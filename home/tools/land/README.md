@@ -6,12 +6,12 @@ Lands one lane on its base branch with one command and keeps history one straigh
 optionally tests the rebased tip, fast-forwards the base checkout to it with `git merge --ff-only` and writes one line to the
 land ledger (below), then clears the lane's folder away (a pool folder from `git-tidy lane claim` stays for the next lane, any
 other worktree is removed) and deletes its branch, then every other branch whose content is all on the base (one content
-proof, below), prints a `left:` list of the branches still there and why, and ends with the tick of the base checkout
-(below). It runs no review, and it never pushes.
+proof, below), prints a `left:` list of the branches still there and why, starts the machine sync in the background in the
+setup's own repository (below) and ends with the tick of the base checkout (below). It runs no review, and it never pushes.
 Node 22, git, no dependencies. It replaces `land-lane` (plan 2026-11-24).
 
 ```sh
-node ~/.claude/tools/land/land.mjs <branch> [--repo <path>] [--test <command>] [--test-timeout <seconds>] [--no-tick]
+node ~/.claude/tools/land/land.mjs <branch> [--repo <path>] [--test <command>] [--test-timeout <seconds>] [--no-tick] [--no-sync]
 ```
 
 `--repo` is the base checkout: the folder where the base branch is checked out (default: the current folder). The base is the
@@ -116,6 +116,25 @@ With no other branch the block is `left: none`. A lane in a pool folder prints
 `lane folder /path/to/.claude/worktrees/lane-1 detached at <full sha> (kept for the next lane)` in place of its
 `removed worktree` line.
 
+## The machine sync after a landing
+
+Once `landed ...` is printed, and only in the setup's own repository (the one holding the running board code, with
+`scripts/sync-machines.mjs`), land starts `node <repo>/scripts/sync-machines.mjs --repo <base checkout>` in the background
+(`sync-after.mjs`), before the tick, so the other machines follow every landing without a step by hand. It runs with no
+shell, detached in its own process group, and its output goes to `~/.claude/state/sync/after-land.log`, cut to empty at each
+start. Land waits at most 3 s for the sync to take its run lock, so the tick that follows shows `sync running`, and never waits
+for the sync to end. One line says what happened:
+
+- `sync started in the background (pid <n>, log <path>)`.
+- `sync running`: a sync runs already (an earlier land's); the tick offers `do: sync` for the newer sha once it ended.
+- `sync not started: <why>`: the sync's run lock or the log is a link or not a plain file, the land was on another branch than
+  the main checkout's, or the sync exited at once (its log says why). The tick then offers `do: sync` (for a run lock it
+  cannot read it shows `sync state unknown` instead).
+
+Nothing starts and nothing prints in any other repository, or when the repository's path is one sync refuses (a space, a quote,
+a Windows drive letter). `--no-sync` starts no sync. The sync never changes land's exit code. It also starts when land exits 1
+after the fast-forward (a clean-up that stopped, a ledger line not written): the base has moved either way.
+
 ## The tick after a landing
 
 Once `landed ...` is printed the base has moved, so land then prints a `tick:` line and the output of
@@ -207,4 +226,4 @@ worktree list and the clean checks are git-tidy's (`../git-tidy/lib/repo.mjs`), 
 `../long-run/lib/process-tree.mjs`; the pool folder detach is git-tidy's (`../git-tidy/lib/lane-pool.mjs`). Files: `land.mjs`
 (the CLI and its steps up to the fast-forward), `after-landing.mjs` (the base mark, the ledger line and the lane's clean-up), `ledger.mjs` (the land ledger), `sweep.mjs` (step 6: the sweep and the `left:` block),
 `test-gate.mjs` (the test step), `run-test.mjs` (runs the command), `refusal.mjs` (the refusal and the
-clean check), `tick-after.mjs` (the tick after a landing). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-test-gate.test.mjs`, `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`.
+clean check), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-test-gate.test.mjs`, `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`.

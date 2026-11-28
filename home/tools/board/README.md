@@ -163,7 +163,8 @@ do <n>: sync failed <n> times since <HH:MM> (<first problem>): tell the owner on
   sync record `sync-machines.mjs` writes after each run (`lib/sync-record.mjs`), so a failed sync stays on screen. A machine is
   synced only at the base's tip by a base run, never by a `--tag` run. `incomplete` names each machine `unreachable`, with
   what to do, when every machine left behind was one ssh did not reach; else each one `behind`. No finding (the exit is
-  unchanged).
+  unchanged). `land` starts the sync itself after each landing in this repository (`../land/README.md`, "The machine sync
+  after a landing"), so its tick shows `sync running`; the `do` line is for a sync that did not start or failed.
 - **next** and **do**: only suggestions: the boss runs each `do` line in order, as printed, and keeps every judgement; the
   lines of a new tick replace every earlier one (a land prints the next tick). The order is land, resume, release, start dev,
   start tess, test branches, sync. `dev <n>/3` counts the lanes not on `test/*`. **land**: each ready lane not on `test/*`
