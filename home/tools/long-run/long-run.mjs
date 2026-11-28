@@ -42,7 +42,7 @@ const HELP = `long-run <command>
   log <run> [<step>] [--tail N] [--raw] the last N readable lines (default ${LOG_TAIL_DEFAULT}, 0 = all)
   pause | stop <run> [<step>]           end a boss cleanly (pause keeps it ready; stop fails the step)
   takeover <run> <step>                 pause a step and print the lines that open its session by hand
-  tell <run> <step> "<message>"         send a step a message (--message-file <f>)
+  tell <run> <step> "<message>" [--now] send a step a message (--message-file <f>); --now ends its boss at the next tool use
   answer <run> <step> "<text>"          answer a step's question (--message-file <f>)
   resume <run> [--account <name>] [--answer <t> | --answer-file <f>] [--item <id>] [--retry | --skip | --abandon] [--reload-job <f>] [--force] [--foreground]
   resume --stale [--delay <s>]          resume every run whose driver died (autostart)

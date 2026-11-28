@@ -64,8 +64,8 @@ Every event of every run is one numbered line in `~/.claude/state/long-run/event
 
 Events: `run-started`, `step-started`, `step-done`, `step-failed`, `waiting-limit until <time>`, `waiting-retry until <time>`,
 `waiting-owner` (a step's question waits for the owner: report it with `LR status <run>`), `answered` (the owner's answer is
-queued), `needs-owner`, `blocked`, `paused`, `taken-over`, `told`, `tell-read` (the step's boss read the owner's message after
-a tool call), `resumed`, `account-switched` (`account <old> -> <new>`),
+queued), `needs-owner`, `blocked`, `paused`, `taken-over`, `told` (the owner's message is queued), `tell-read` (the step's
+boss read the owner's message after a tool call), `resumed`, `account-switched` (`account <old> -> <new>`),
 `run-file-unreadable` (the run's run.json is damaged or replaced: tell the owner), `run-done`, `run-stopped`, `run-abandoned`, `driver-lost` (the runner process died: offer `LR resume <run>`).
 
 ## The owner's words and the command
@@ -81,7 +81,7 @@ a tool call), `resumed`, `account-switched` (`account <old> -> <new>`),
 | try step X again / skip it / give up | `LR resume <run> --retry` / `--skip` / `--abandon` |
 | re-run from step X | `LR rerun <run> --from <step>` |
 | switch the run to account X | see "Switch the account" below |
-| tell step X to ... | `LR tell <run> <step> "<message>"` (long text: write it to a file, then `--message-file <f>`) |
+| tell step X to ... | `LR tell <run> <step> "<message>"` (long text: write it to a file, then `--message-file <f>`); add `--now` only when the owner says now or urgent |
 | the answer to step X's question is ... | `LR answer <run> <step> "<answer>"` (long answer: write it to a file, then `--message-file <f>`) |
 | let me take over step X | `LR takeover <run> <step>`; give the owner the lines it prints, verbatim, to paste in a terminal |
 | I am done with step X | `LR resume <run>` (the step is checked as usual) |
@@ -91,10 +91,13 @@ a tool call), `resumed`, `account-switched` (`account <old> -> <new>`),
 | send me a phone note | `LR notify setup`, then `LR notify test` (`notify off` stops it) |
 | clean up old runs | `LR prune` (done and abandoned runs older than 30 days; `--older-than <days>`) |
 
-`tell` reaches a running step at its next safe point (the end of its current tool use, at most about 2 minutes), then the same
-session continues with the message. A step that waits on its question gets it within 5 s and continues. On a step that waits
-for a limit or a retry, or on a held or paused one, it is sent with the next start. On a done step it is refused: offer
-`rerun --from <step>`.
+`tell` stops nothing: a running step's boss and its running agents read the message after their next tool call (`tell-read`
+says the boss has it), and a boss that gives its result before it read it continues the same session with it. `tell --now`
+ends the boss (its running agents too) at its next tool use, at most about 2 minutes, and the same session continues with
+the message: use it only when the owner says now or urgent, or when `tell` prints that the message hook has not run in this
+run yet. A step that waits on its question gets the message within 5 s and continues. On a step that waits for a limit or a
+retry, or on a held or paused one, it is sent with the next start. `LR status <run>` shows `tell=<n> unread` on a step while
+its messages wait. On a done step it is refused: offer `rerun --from <step>`.
 
 ## Switch the account
 

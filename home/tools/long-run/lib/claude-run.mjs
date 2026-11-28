@@ -1,5 +1,6 @@
 // Purpose: one `claude -p` start of a step (spec 7.4): its arguments, the scrubbed log stream, the result line, a graceful end
-//   (now or at the next safe point, spec 19.2), and the exhaustive classification of how it ended (spec 7.2, 5).
+//   (now, or at the next safe point for a `tell --now` or an account switch, spec 19.2), and the exhaustive classification of
+//   how it ended (spec 7.2, 5).
 // Exports: KILL_AFTER, LOG_MAX_BYTES, SAFE_POINT_MAX_MS, claudeArgs, startClaude, orphanAlive, endOrphan, classify, parseVerdict,
 //   scrub.
 // Invariants: the prompt goes on stdin, never argv; the run's message hook comes in by `--settings <file>`, the last argument;
@@ -21,7 +22,7 @@ import { listDescendants, signalProcessTree, sweepDescendants } from './process-
 export const KILL_AFTER = { term: 10 * 1000, kill: 20 * 1000 };
 /** Past this size a step log keeps only `result` lines (and one note that it was cut). */
 export const LOG_MAX_BYTES = 50 * 1024 * 1024;
-/** `tell` waits at most this long for a safe point before it ends the child anyway (spec 19.2). */
+/** `tell --now` and an account switch wait at most this long for a safe point before they end the child anyway (spec 19.2). */
 export const SAFE_POINT_MAX_MS = 120 * 1000;
 const DROPPED_ENV = /^(?:CLAUDE_CODE_RETRY_WATCHDOG.*|CLAUDECODE)$/;
 // What `claude --resume` prints for a session it cannot find (older than the 30-day transcript retention, or never written).
@@ -75,7 +76,7 @@ const isSafePoint = (event) => event?.type === 'result'
 /**
  * Whether an account switch must let this boss end by itself: its result line is a success with a final verdict (done,
  * blocked, needs-owner), which ending it as `switched` would throw away. An error or limit result still follows the switch,
- * and a `tell` still ends the boss there, so the message is delivered by the next start.
+ * and a `tell --now` still ends the boss there, so the message is delivered by the next start.
  */
 const keepsVerdict = (reason, result) => reason === 'account' && result?.subtype === 'success' && result.is_error !== true
   && parseVerdict(result.result).verdict !== null;

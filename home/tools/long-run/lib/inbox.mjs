@@ -2,11 +2,11 @@
 //   (../inbox-hook.mjs), which puts them into a running step's session after a tool call: the message files, the read markers,
 //   the texts a session gets, and the settings file that adds the hook to a step's `claude` child.
 // Exports: TELL_MAX_BYTES, QUESTION_MAX_BYTES, MESSAGE_FILE_MAX_BYTES, HOOK_OK, BOSS_KEY, AGENT_ID_PATTERN, writeMessage,
-//   messageFiles, readMessages, markerPath, readByBoss, claim, removeMessage, keyOf, answerText, bossText, agentText,
-//   writeHookSettings.
+//   messageFiles, readMessages, markerPath, readByBoss, unreadCount, claim, removeMessage, keyOf, answerText, bossText,
+//   agentText, writeHookSettings.
 // Invariants: imports only node:, ids.mjs, private-fs.mjs and read-regular-file.mjs, so the hook loads no zod and no run store;
-//   a message file is `<unit>.<ms15>-<seq6>-<uuid>.tell`, one JSON line `{at, message, kind, question?}` written whole by rename
-//   (two writers never share a name); an older runner's `<unit>.tell` of JSON lines is read too; writer and reader share one
+//   a message file is `<unit>.<ms15>-<seq6>-<uuid>.tell`, one JSON line `{at, message, kind, question?, now?}` written whole
+//   by rename (two writers never share a name); an older runner's `<unit>.tell` of JSON lines is read too; writer and reader share one
 //   byte cap (MESSAGE_FILE_MAX_BYTES); a file is read without following a link or blocking on a FIFO; a session K (`boss`, or
 //   `agent-<agent_id>`) has read a message once the marker `<file>.to-<K>` exists, made with `wx`, so of two hook calls racing
 //   for one message exactly one gets it; removing a message removes its markers.
@@ -47,7 +47,8 @@ function checkId(unitId) {
  * Writes one message for a step as a file of its own.
  * @param {string} controlDir the run's control folder.
  * @param {string} unitId the step or item.
- * @param {{at: string, message: string, kind: string, question?: string}} record the message (control.mjs queueTell checks it).
+ * @param {{at: string, message: string, kind: string, question?: string, now?: true}} record the message (control.mjs queueTell
+ *   checks it; `now`: `tell --now`).
  * @throws {Error} for a bad step id, or a record over MESSAGE_FILE_MAX_BYTES.
  */
 export function writeMessage(controlDir, unitId, record) {
@@ -74,8 +75,9 @@ export function messageFiles(controlDir, unitId) {
 }
 
 /**
- * The messages of one file as `{message, kind, question}`; a line without a kind (an older runner's) is a `tell`. A link, a
- * FIFO, a file over MESSAGE_FILE_MAX_BYTES and a line that is torn or holds no message text give nothing.
+ * The messages of one file as `{message, kind, question, now}`; a line without a kind (an older runner's) is a `tell`, one
+ * without `now: true` is no `tell --now`. A link, a FIFO, a file over MESSAGE_FILE_MAX_BYTES and a line that is torn or holds
+ * no message text give nothing.
  * @throws {Error} with the system's code when the file cannot be opened (ENOENT, EACCES, ...).
  */
 export function readMessages(path) {
@@ -84,7 +86,7 @@ export function readMessages(path) {
   return read.bytes.toString('utf8').split('\n').filter(Boolean).flatMap((line) => {
     try {
       const record = JSON.parse(line);
-      return typeof record.message === 'string' ? [{ message: record.message, kind: record.kind ?? 'tell', question: record.question ?? null }] : [];
+      return typeof record.message === 'string' ? [{ message: record.message, kind: record.kind ?? 'tell', question: record.question ?? null, now: record.now === true }] : [];
     } catch {
       return []; // a line torn by a killed writer of an older runner's file, or not a record
     }
@@ -96,6 +98,9 @@ export const markerPath = (file, key) => `${file}${MARKER}${key}`;
 
 /** Whether the step's boss has read message `file`. */
 export const readByBoss = (file) => existsSync(markerPath(file, BOSS_KEY));
+
+/** How many message files of a step its boss has not read (an older runner's `<id>.tell` counts as one; 0 with no control folder). */
+export const unreadCount = (controlDir, unitId) => messageFiles(controlDir, unitId).filter((file) => !readByBoss(file)).length;
 
 /**
  * Claims message `file` for session `key`: true when this call made the marker, false when it existed already.

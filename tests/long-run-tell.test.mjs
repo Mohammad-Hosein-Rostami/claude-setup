@@ -1,6 +1,6 @@
-// Tests of `tell` (spec 19.2; acceptance 14): a running step is ended at its next safe point (a tool_result or result line, at most
-// 120 s) and resumed in the same session with the message; a waiting step gets it first in its next prompt; a held step is resumed
-// with it; a done step refuses.
+// Tests of `tell` (spec 19.2; acceptance 14): a running step reads it after a tool call through the hook, or continues with it
+// after its result (the fake runs no hooks); a waiting step gets it first in its next prompt; a held step is resumed with it; a
+// done step refuses.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ const MESSAGE = 'Reply with the word PELICAN';
 const TOLD = `Message from the owner, sent while you worked: ${MESSAGE}. Take it into account, continue the step, and end with your STEP-RESULT line.`;
 const flagValue = (args, flag) => args[args.indexOf(flag) + 1];
 
-test('running step: ended only after its next tool_result line, resumed in the same session with the message, counted as a start', async () => {
+test('running step: runs to its own result, then continues the same session with the message, counted as a start', async () => {
   const box = makeSandbox();
   box.script({ one: ['tool:2500', 'echo'] });
   const started = cli(box, ['start', box.writeJob({ name: 'tell', cwd: box.work('repo'), steps: [{ id: 'one', prompt: 'One.' }] })]);
@@ -23,14 +23,14 @@ test('running step: ended only after its next tool_result line, resumed in the s
   await waitFor(() => readJson(paths.driver)?.live?.one?.state === 'running', 20000, 'one running');
   const told = cli(box, ['tell', paths.runId, 'one', MESSAGE]);
   assert.equal(told.status, 0, told.stderr);
-  assert.match(told.stdout, /gets it at its next safe point/);
+  assert.match(told.stdout, /reads it after its next tool call/);
   await waitFor(() => readJson(paths.driver)?.status === 'done', 30000, 'run done');
   const calls = readCalls(box);
   assert.equal(calls.length, 2);
-  assert.equal(calls[0].ended, 'SIGINT');
+  assert.equal(calls[0].ended, 'exit');
   const firstLog = readFileSync(join(paths.logs, 'one.1.jsonl'), 'utf8');
   assert.ok(firstLog.includes('"tool_result"'), 'the child reached its safe point before it was ended');
-  assert.ok(!firstLog.includes('"type":"result"'), 'it was ended at the safe point, before its own result');
+  assert.ok(firstLog.includes('"type":"result"'), 'it ran to its own result');
   assert.equal(flagValue(calls[1].args, '--resume'), flagValue(calls[0].args, '--session-id'));
   assert.equal(calls[1].stdin, TOLD);
   const journal = journalOf(paths, 'one');

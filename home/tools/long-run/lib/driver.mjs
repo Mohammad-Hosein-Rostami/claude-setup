@@ -1,8 +1,8 @@
 // Purpose: the driver of one run (`long-run drive <run>`, usually detached): takes the run lock, beats, keeps the machine awake,
-//   reads the control files and run.json's account every 2 s (CLAUDE_LONG_RUN_CONTROL_POLL_MS, env-ms.mjs; a boss on another
-//   account than the recorded one ends at its next safe point), runs the graph from where it stopped (new,
-//   resumed, answered or re-run), and records how it ended (held, done, abandoned, paused, stopped) with events, the summary and
-//   a note to the owner.
+//   reads the control files and run.json's account every 2 s (CLAUDE_LONG_RUN_CONTROL_POLL_MS, env-ms.mjs; a boss with an unread
+//   `tell --now`, or on another account than the recorded one, ends at its next safe point; a plain `tell` reaches it through
+//   the message hook and ends nothing), runs the graph from where it stopped (new, resumed, answered or re-run), and records
+//   how it ended (held, done, abandoned, paused, stopped) with events, the summary and a note to the owner.
 // Exports: CONTROL_POLL_MS, BEAT_MS, STOP_SIGNALS, NativeModuleError, assertInstallStamp, assertNativeModule, makeSemaphore,
 //   drive.
 // Invariants: one driver per run (run-store lock); driver.json is written only here; a run-level pause or stop ends every child
@@ -14,7 +14,8 @@
 //   failure; a question pings at once, when its step or item starts to wait for the answer (`waiting-owner`) or, in a job that
 //   holds on questions, ends needs-owner (PING_TEXTS), so a hold pings only for its other statuses, and a question the step
 //   routes to another step (`next["needs-owner"]`) pings nobody; each start writes `<run>/hooks.json` (the message hook of the
-//   run's steps, inbox.mjs), and each owner message a running boss read through it is one `tell-read` event.
+//   run's steps, inbox.mjs), and each owner message a running boss read through it is one `tell-read` event (seen by the poll,
+//   or when the start ends, so one read after the last poll still gets it).
 import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -152,6 +153,13 @@ function buildContext(paths, deps, run, job) {
     if (ping) tellOwner(ctx, ...ping(unitId, detail));
   };
   ctx.emit = (unitId, final) => ctx.event(unitId, FINAL_EVENTS[final.status] ?? 'step-failed', final.status === 'failed' ? final.reason ?? '' : final.status === 'needs-owner' ? `question waiting: long-run status ${paths.runId}` : '');
+  // One `tell-read` per message the boss read: pollControl calls it while the boss runs, step-start.mjs when its start ends.
+  ctx.noteReads = (unitId) => {
+    for (const name of ctx.control.readByBossNames(unitId).filter((one) => !ctx.toldRead.has(one))) {
+      ctx.toldRead.add(name);
+      ctx.event(unitId, 'tell-read', 'the boss read an owner message');
+    }
+  };
   ctx.park = (unitId) => { ctx.parked.add(unitId); return new Promise(() => {}); }; // never settles: the driver exits (pollControl)
   return ctx;
 }
@@ -175,14 +183,11 @@ function pollControl(ctx) {
     recordEvent(ctx.paths, { event: 'run-file-unreadable', detail: 'run.json is not a readable regular file; the steps keep their account', at: ctx.now() });
   }
   for (const [unitId, handle] of ctx.live.handles) {
-    for (const name of ctx.control.readByBossNames(unitId).filter((one) => !ctx.toldRead.has(one))) {
-      ctx.toldRead.add(name);
-      ctx.event(unitId, 'tell-read', 'the boss read an owner message');
-    }
+    ctx.noteReads(unitId);
     if (signal !== null) handle.end(signal);
     const unitSignal = ctx.control.unitSignal(unitId);
     if (unitSignal !== null) handle.end(unitSignal);
-    else if (ctx.control.hasTell(unitId)) handle.endAtSafePoint('tell');
+    else if (ctx.control.hasUrgentTell(unitId)) handle.endAtSafePoint('tell');
     // A switch recorded while this boss runs: it ends at its next safe point and step.mjs starts it again on the new account.
     else if (recorded !== null && recorded !== ctx.live.accountOf(unitId)) handle.endAtSafePoint('account');
   }

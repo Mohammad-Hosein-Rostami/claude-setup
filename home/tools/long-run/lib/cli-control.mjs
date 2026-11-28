@@ -1,6 +1,6 @@
 // Purpose: the commands that steer a run (spec 7.8, 19.2): `pause` and `stop` (a run or one step), `takeover` (continue a step by
-//   hand), `tell` (send a running or waiting step a message) and `answer` (reply to the question a step or item waits on, or that
-//   a held one asked).
+//   hand), `tell` (send a running or waiting step a message; `--now` ends its boss at its next tool use) and `answer` (reply
+//   to the question a step or item waits on, or that a held one asked).
 // Exports: TAKEOVER_WAIT_MS, pauseOrStop, takeoverCommand, tellCommand, answerCommand.
 // Invariants: a live driver is steered only through control files; a run with no live driver is changed only in its own records
 //   (driver.json status, the step journal), so nothing restarts it by itself after a stop; takeover prints the session id every
@@ -8,9 +8,11 @@
 //   `answer` to a unit that waits on its question queues an `answer` message (the wait reads it within 5 s; a run with no live
 //   driver is resumed); otherwise it resumes only a run held on that unit's question (else `resume --answer` would drop the
 //   reply on a run that is not held).
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { findUnit } from './job.mjs';
 import { queueTell, requestControl, takeoverLines } from './control.mjs';
+import { HOOK_OK } from './inbox.mjs';
 import { recordEvent } from './events.mjs';
 import { driverAlive, readJournal, readJson, readRunJob, writeJournal, writeJson } from './run-store.mjs';
 import { NotFound, Refusal, UsageError, openRun } from './cli-common.mjs';
@@ -88,7 +90,13 @@ export async function takeoverCommand({ runId, stepId, root, write, platform = p
   write(`When you quit that session: long-run resume ${runId} (the boss checks what you did and finishes the step).`);
 }
 
-/** `tell <run> <step> "<message>"` / `--message-file <f>` (spec 19.2). */
+/** Whether the message hook has run in a step session of this run (its first call makes `control/hook-ok`). */
+const hookRan = (paths) => existsSync(join(paths.control, HOOK_OK));
+
+/**
+ * `tell <run> <step> "<message>" [--now]` / `--message-file <f>` (spec 19.2): a running boss and its agents read the message
+ * after their next tool call (the message hook); `--now` ends the boss at its next tool use instead, and it continues with it.
+ */
 export async function tellCommand({ runId, stepId, positional, flags, env, root, write }) {
   const paths = openRun(root, runId);
   if (!stepId) throw new UsageError('tell needs a step and a message');
@@ -97,11 +105,18 @@ export async function tellCommand({ runId, stepId, positional, flags, env, root,
   const state = runState(paths);
   const journal = readJournal(paths, stepId);
   if (journal?.final?.status === 'done' || ENDED.has(state)) throw new Refusal(`step ${stepId} is done; use rerun --from ${stepId}`);
-  queueTell(paths, stepId, message);
+  const now = flags.now === true;
+  queueTell(paths, stepId, message, { now });
   recordEvent(paths, { event: 'told', step: stepId, detail: 'owner message queued' });
   if (driverAlive(paths)) {
-    const live = readJson(paths.driver)?.live?.[stepId];
-    write(live ? `queued; step ${stepId} gets it at its next safe point (at most 2 min)` : `queued; step ${stepId} gets it at its next start`);
+    // A waiting step has a live entry too, but no boss to read the message: it gets it when it starts.
+    const running = readJson(paths.driver)?.live?.[stepId]?.state === 'running';
+    if (!running) write(`queued; step ${stepId} gets it at its next start`);
+    else if (now) write(`queued; step ${stepId} ends at its next tool use (its running agents too) and continues with it (at most 2 min)`);
+    else {
+      write(`queued; step ${stepId} reads it after its next tool call (its running agents at theirs), or at its next start`);
+      if (!hookRan(paths)) write(`the message hook has not run in this run yet; long-run tell --now ${runId} ${stepId} "..." ends ${stepId} at its next tool use instead`);
+    }
     return;
   }
   write(`queued; resuming run ${runId} so step ${stepId} gets it`);

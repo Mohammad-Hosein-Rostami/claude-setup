@@ -37,7 +37,7 @@ running (pause or stop it first) or the folder is used by another live run.
 | `log <run> [<step>] [--tail N] [--raw]` | the last N readable lines (default 20, 0 = all); `--raw` the stream lines |
 | `pause` / `stop <run> [<step>]` | end a boss cleanly; pause keeps it ready, stop fails the step (routed by `next.failed` or held) |
 | `takeover <run> <step>` | pause the step and print the lines that open its session in a terminal |
-| `tell <run> <step> "<message>"` | a message for a running step, delivered at its next safe point (`--message-file <f>`; at most 8 KB each) |
+| `tell <run> <step> "<message>" [--now]` | a message for a step: the boss and its running agents read it after their next tool call; `--now` ends the boss at its next tool use and continues with it (`--message-file <f>`; at most 8 KB each). A waiting or held step gets it at its next start; `status <run>` shows `tell=<n> unread` while a message waits |
 | `answer <run> <step> "<text>"` | answer the question a step or parallel item asked (`--message-file <f>`): a step that waits on it continues within 5 s (a run with no live driver is resumed); a held one resumes the run with it; refused when that step or item has no open question |
 | `resume <run> [--account <name>] [--answer <t> \| --answer-file <f>] [--item <id>] [--retry \| --skip \| --abandon] [--reload-job <f>] [--force] [--foreground]` | continue a held, paused, stopped, taken-over or stale run; `--account` moves it to another stored account |
 | `resume --stale [--delay <s>]` | resume every run whose driver died (what autostart runs) |
@@ -138,6 +138,7 @@ off: end your reply only when every agent and command has returned") and must en
     hooks.json                            the message hook of this run's steps (`--settings`), written at each driver start
     control/                              PAUSE, STOP, <id>.pause, <id>.stop, <id>.takeover, <id>.<time>-<n>-<uuid>.tell (one per message),
                                           <message>.to-boss and <message>.to-agent-<agent id> (who read it), hook-ok (the hook has run)
+                                          (a `tell --now` message holds `now: true`)
     steps/<id>.json, steps/.rerun-<n>/    one journal per step or item; journals a rerun set aside
     logs/<id>.<start>.jsonl, .stderr.log  each start's stream, token-shaped text scrubbed, cut at 50 MB
     events.jsonl, summary.md              this run's events; the report (steps, starts, tokens, branches)
@@ -216,8 +217,9 @@ When a run stops (a pause, a stop, a reboot, a crash or a killed driver) while a
 - After the start it follows the run's events by itself and tells you each one in one line: a step started, finished or failed,
   waiting for the usage limit (with the time it resumes), a question for you, the run finished.
 - Talk to it in plain words: "how is it going?", "pause the build step", "stop everything", "continue", "re-run from step 2",
-  "tell the build step to skip the docs and only fix the tests". The last one reaches the running boss within about 2 minutes:
-  the runner stops it at the end of its current tool use and continues the same session with your message.
+  "tell the build step to skip the docs and only fix the tests". The last one reaches the running boss and its running agents
+  after their next tool call, and nothing is stopped; a boss that gives its result before it read the message continues the
+  same session with it. "Tell it now" (`tell --now`) ends the boss at its next tool use and continues with your message.
 - "Let me take over step 2": it pauses that step and gives you three lines to paste in a terminal; you are inside that session
   with its whole history. When you quit, say "continue" and the step is checked as usual.
 - The controller only steers: it does no project work itself. Each step's boss does the work with its own team (lex, dev, tess).

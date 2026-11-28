@@ -9,7 +9,8 @@
 //   the child env; the usage row and the journal hold the account name and token counts, never the token; check output is scrubbed.
 //   Every child runs with background tasks off, so no agent or command of the step outlives its final reply.
 //   Queued owner messages open the prompt: a `tell` as the owner's message, an `answer` with the question it answers; a
-//   resumed session gets only those its boss has not read yet (the message hook put the others into it), a fresh one all.
+//   resumed session gets only those its boss has not read yet (the message hook put the others into it), a fresh one all; a
+//   start that ends done, blocked or needs-owner while a message waits unread is `told`, so the session continues with it.
 //   The child runs the run's message hook (`--settings <run>/hooks.json`) and knows its run folder (LONG_RUN_DIR).
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -48,6 +49,9 @@ const MS_PER_MINUTE = 60 * 1000;
 // The exit a check gets when it has no exit code of its own, or was stopped at its deadline: a timed-out check never passes,
 // even when it exits 0 on the SIGTERM that stops it.
 const NO_EXIT_CODE = -1;
+// The verdicts a message the boss has not read overrides: it came after the boss's last tool call, or no hook gave it.
+const TOLD_LATE_OUTCOMES = new Set(['done', 'blocked', 'needs-owner']);
+const TOLD_LATE_NOTE = 'an owner message came after the last tool call: started again with it';
 
 /** The full sha of HEAD of `folder`, or null when it is not a git folder. */
 export function gitHead(folder) {
@@ -202,7 +206,7 @@ async function runChild(ctx, unit, begun, { args, prompt, token, logBase, fresh 
  * @param {{reply: object | null}} input the owner's hold reply. The queued messages are taken here (control.mjs takeTells):
  *   the unread ones for a resumed session, all of them for a fresh one.
  * @returns {Promise<{journal: object, verdict: object}>} the journal after the start and `classify`'s verdict (check-failed when
- *   the boss said done and the check failed).
+ *   the boss said done and the check failed; told when it gave a verdict with an owner message still unread).
  * @throws {AccountRefusal} before any spawn when the recorded account cannot be used.
  */
 export async function startOnce(ctx, unit, journal, { reply }) {
@@ -217,13 +221,16 @@ export async function startOnce(ctx, unit, journal, { reply }) {
   const prompt = promptFor(ctx, unit, { ...begun, last: journal.last }, { fresh, reply, told });
   const started = ctx.now().getTime();
   const { run, journal: ran } = await runChild(ctx, unit, begun, { args, prompt, token, logBase, fresh });
+  ctx.noteReads(unit.id); // a message the boss read since the last poll gets its event before a later start or the final drops it
   let verdict = classify(run);
+  const toldLate = TOLD_LATE_OUTCOMES.has(verdict.outcome) && ctx.control.hasTell(unit.id);
+  if (toldLate) verdict = { ...verdict, outcome: 'told' };
   const check = verdict.outcome === 'done' && unit.check ? await runCheck(ctx, unit, ran.folder, token) : null;
   if (check && check.exit !== 0) verdict = { ...verdict, outcome: 'check-failed' };
   const ms = ctx.now().getTime() - started;
   const tokens = usageRow(ctx, unit, ran, run, ms);
   const startsLog = ran.startsLog.map((entry, index) => (index === ran.startsLog.length - 1 ? { ...entry, endedHow: run.endedHow, exitCode: run.exitCode, outcome: verdict.outcome } : entry));
-  const notes = run.treeError ? [...ran.notes, `the boss's process tree could not be read: ${run.treeError}`] : ran.notes;
+  const notes = [...ran.notes, ...(run.treeError ? [`the boss's process tree could not be read: ${run.treeError}`] : []), ...(toldLate ? [TOLD_LATE_NOTE] : [])];
   const after = withWorktrees(ctx, {
     ...ran, running: false, pid: null, last: verdict.outcome, endedHow: run.endedHow, startsLog, check: check ?? ran.check,
     tokens: addTokens(ran.tokens, tokens), wallMs: (ran.wallMs ?? 0) + ms, headAfter: gitHead(ran.folder),
