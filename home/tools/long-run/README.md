@@ -33,11 +33,11 @@ running (pause or stop it first) or the folder is used by another live run.
 | `status [<run>] [--json]` | all runs, one line each; one run: a line per step and per running, paused or taken-over session |
 | `watch <run> [<step>]` | follow the live log as readable lines; Ctrl-C ends only the watching |
 | `live [--once] [--all]` | every run that is not done or abandoned (`--all`: those too), newest first: its state, account and steps, a limit or retry wait with its time, the short session id; redrawn every 2 s until Ctrl-C (which ends only the view); `--once` prints one frame |
-| `view [<run>] [--port N] [--no-open]` | a browser screen of the runs (`<run>`: that run only): each job as boxes with each step's state, starts, attempts, times and waits, the routes between them, and the last 15 events; refreshed every 2 s; on 127.0.0.1 only (default port 4790), read-only; Ctrl-C ends only the view |
+| `view [<run>] [--port N] [--no-open]` | a browser screen of the runs (`<run>`: that run only): each job as boxes with each step's state, starts, attempts, times and waits, each step's question, asks and unread messages, the routes between them, and the last 15 events; click a step for its live output (its last 40 log lines); refreshed every 2 s; on 127.0.0.1 only (default port 4790), read-only; Ctrl-C ends only the view |
 | `log <run> [<step>] [--tail N] [--raw]` | the last N readable lines (default 20, 0 = all); `--raw` the stream lines |
-| `pause` / `stop <run> [<step>]` | end a boss cleanly; pause keeps it ready, stop fails the step (routed by `next.failed` or held) |
+| `pause` / `stop <run> [<step>]` | end a boss cleanly; pause keeps it ready, stop fails the step (routed by `next.failed` or held); a parallel group's id acts on each of its items that is not done, one line each |
 | `takeover <run> <step>` | pause the step and print the lines that open its session in a terminal |
-| `tell <run> <step> "<message>" [--now]` | a message for a step: the boss and its running agents read it after their next tool call; `--now` ends the boss at its next tool use and continues with it (`--message-file <f>`; at most 8 KB each). A waiting or held step gets it at its next start; `status <run>` shows `tell=<n> unread` while a message waits |
+| `tell <run> <step> "<message>" [--now]` | a message for a step: the boss and its running agents read it after their next tool call; `--now` ends the boss at its next tool use and continues with it (`--message-file <f>`; at most 8 KB each). A waiting or held step gets it at its next start; `status <run>` shows `tell=<n> unread` while a message waits; a parallel group's id sends it to each of its items that is not done |
 | `answer <run> <step> "<text>"` | answer the question a step or parallel item asked (`--message-file <f>`): a step that waits on it continues within 5 s (a run with no live driver is resumed); a held one resumes the run with it; a step that asked with `ask` reads it after its next tool call (one answer covers all its open questions); refused when that step or item has no open question |
 | `ask "<question>"` | run by a step's boss or agent, inside the step only (`LONG_RUN_ID` and `LONG_RUN_STEP` set, else exit 2): a one-line question for you (`--message-file <f>`; at most 500 bytes); it returns at once and the step works on; you get a ping and an `asked` event (never the question text), and `status <run>` shows it with the `answer` line |
 | `resume <run> [--account <name>] [--answer <t> \| --answer-file <f>] [--item <id>] [--retry \| --skip \| --abandon] [--reload-job <f>] [--force] [--foreground]` | continue a held, paused, stopped, taken-over or stale run; `--account` moves it to another stored account |
@@ -190,9 +190,11 @@ When a run stops (a pause, a stop, a reboot, a crash or a killed driver) while a
 - See it: `long-run status` lists every run; `long-run status <run>` lists each boss session that is running, paused or taken
   over, with its step, account, session id, folder and log file. `long-run watch <run> [step]` shows a step working live.
   `long-run live` keeps every running run on screen, its steps, waits and account, redrawn every 2 s; Ctrl-C quits.
-  `long-run view` shows the same in a browser page, with each job drawn as boxes and its recent events; Ctrl-C quits.
+  `long-run view` shows the same in a browser page, with each job drawn as boxes and its recent events; click a step for its
+  live output; Ctrl-C quits.
 - Pause or stop: `long-run pause <run> [step]` stops the session cleanly and keeps it ready to continue; `long-run stop <run>
-  [step]` ends it (nothing restarts it by itself). `long-run resume <run>` continues either.
+  [step]` ends it (nothing restarts it by itself). `long-run resume <run>` continues either. A parallel group's id pauses or
+  stops each of its items that is not done.
 - Do a step yourself: `long-run takeover <run> <step>` pauses it and prints three lines (account, folder, `claude --resume <id>`).
   Paste them into a terminal and you are inside that session with its full history. When you quit, run `long-run resume <run>`:
   the boss checks what you did, finishes what is left and the step is judged as usual.
@@ -293,7 +295,8 @@ for a Node in use, C replaces only `lib/graph.mjs`.
   questions of `long-run ask` (one line each, at most 500 bytes), and the wrapper tells the boss that only you answer. See
   `docs/adr/0027-long-run-message-hook.md`.
 - `view` binds 127.0.0.1 only, refuses a Host header other than `127.0.0.1:<port>` or `localhost:<port>`, answers GET and
-  HEAD only and writes nothing. The page shows question texts and step reasons, on this machine only.
+  HEAD only and writes nothing. The page shows question texts, step reasons and a step's log lines (cleaned), on this machine
+  only.
 - Two writers on one transcript: `resume` after a takeover refuses while the session looks open (its transcript changed in the
   last 60 s, or a running process has the session id in its command line) unless `--force`.
 

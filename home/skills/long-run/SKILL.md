@@ -77,6 +77,7 @@ boss read the owner's message after a tool call), `resumed`, `account-switched` 
 | show me a live view | give the owner `node ~/.claude/tools/long-run/long-run.mjs live` to run in a terminal, from any folder (it redraws every 2 s; Ctrl-C quits); never run `live` yourself, it does not end; for a look in chat run `LR live --once`; or a browser screen: `node ~/.claude/tools/long-run/long-run.mjs view` (the owner runs it; it does not end) |
 | pause step X / pause everything | `LR pause <run> <step>` / `LR pause <run>` |
 | stop step X / stop everything | `LR stop <run> <step>` / `LR stop <run>` |
+| pause, stop or tell a parallel group ("pause the pages group") | `LR pause <run> <group>` (or `stop`, or `tell <run> <group> "<message>"`): it acts on each item of the group that is not done |
 | continue | `LR resume <run>` |
 | try step X again / skip it / give up | `LR resume <run> --retry` / `--skip` / `--abandon` |
 | re-run from step X | `LR rerun <run> --from <step>` |
