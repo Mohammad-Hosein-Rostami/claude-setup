@@ -11,7 +11,8 @@
 //   at the end of a run the worktrees its bosses' agents named are removed when they hold no work, every other one is kept and
 //   named in the summary;
 //   every timer and signal handler is removed before drive() returns; a note that fails is one events.jsonl line, never a run
-//   failure.
+//   failure; a question pings at once, when its step or item ends needs-owner (PING_TEXTS), so a hold pings only for its other
+//   statuses.
 import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -36,6 +37,14 @@ export const BEAT_MS = 30 * 1000;
 /** The signals that pause the run: every boss is ended cleanly, then the driver exits (a SIGKILL no handler sees: `status` warns). */
 export const STOP_SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 const FINAL_EVENTS = { done: 'step-done', failed: 'step-failed', 'needs-owner': 'needs-owner', blocked: 'blocked', paused: 'paused', 'taken-over': 'taken-over' };
+/**
+ * The events that ping the owner at once: `[phone kind, desktop detail]` of a unit's event (never its question, notify.mjs).
+ * A question pings when its unit ends, not at the hold, so a parallel item's question is not held back by its siblings.
+ */
+const PING_TEXTS = {
+  'waiting-limit': (unitId, detail) => [`${unitId} waits for the usage limit`, `${unitId} waits for the usage limit, ${detail}`],
+  'needs-owner': (unitId) => [`${unitId} needs your answer`, `${unitId} needs your answer`],
+};
 
 /** The install stamp `scripts/install` writes: `<lockfile sha256>:<Node ABI>` of the last install of this tool's dependencies. */
 const INSTALL_STAMP = fileURLToPath(new URL('../node_modules/.lock-sha256', import.meta.url));
@@ -130,7 +139,8 @@ function buildContext(paths, deps, run, job) {
   ctx.control = { ...files, runSignal: () => (ctx.signalled ? 'pause' : files.runSignal()) };
   ctx.event = (unitId, event, detail, data = {}) => {
     recordEvent(paths, { event, step: unitId, detail, at: deps.now(), data });
-    if (event === 'waiting-limit') tellOwner(ctx, `${unitId} waits for the usage limit`, `${unitId} waits for the usage limit, ${detail}`);
+    const ping = PING_TEXTS[event];
+    if (ping) tellOwner(ctx, ...ping(unitId, detail));
   };
   ctx.emit = (unitId, final) => ctx.event(unitId, FINAL_EVENTS[final.status] ?? 'step-failed', final.status === 'failed' ? final.reason ?? '' : final.status === 'needs-owner' ? `question waiting: long-run status ${paths.runId}` : '');
   ctx.park = (unitId) => { ctx.parked.add(unitId); return new Promise(() => {}); }; // never settles: the driver exits (pollControl)
@@ -228,7 +238,9 @@ async function finishRun(ctx, app) {
     }
     const answer = hold.status === 'needs-owner' ? ' --answer "..."' : '';
     writeSummary(ctx.paths, { nextCommand: `long-run resume ${ctx.runId}${answer}`, now: ctx.now() });
-    await tellOwner(ctx, hold.status === 'needs-owner' ? `${hold.stepId} needs your answer` : `${hold.stepId} held (${hold.status})`, `${hold.stepId} held: ${hold.status}`);
+    // Each question already pinged when its unit ended (PING_TEXTS): the hold pings only for the statuses it holds besides them.
+    const others = [...new Set((hold.items ?? [hold]).map((one) => one.status).filter((status) => status !== 'needs-owner'))];
+    if (others.length > 0) await tellOwner(ctx, `${hold.stepId} held (${others.join(', ')})`, `${hold.stepId} held: ${others.join(', ')}`);
     return 'held';
   }
   const abandoned = Object.values(state.values.steps ?? {}).some((outcome) => outcome.status === 'abandoned');

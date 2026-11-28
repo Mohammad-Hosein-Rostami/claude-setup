@@ -184,8 +184,8 @@ When a run stops (a pause, a stop, a reboot, a crash or a killed driver) while a
 - Do a step yourself: `long-run takeover <run> <step>` pauses it and prints three lines (account, folder, `claude --resume <id>`).
   Paste them into a terminal and you are inside that session with its full history. When you quit, run `long-run resume <run>`:
   the boss checks what you did, finishes what is left and the step is judged as usual.
-- Answer a question: when a step needs you, you get a ping; `long-run status <run>` shows the question; `long-run resume <run>
-  --answer "..."`.
+- Answer a question: when a step needs you, you get a ping at once (a parallel item too, while its siblings still work); the
+  ping names the step, never the question. `long-run status <run>` shows the question; `long-run resume <run> --answer "..."`.
 - Switch account: `long-run pause <run>`, wait until `long-run status <run>` says `paused`, then `long-run resume <run>
   --account <name>`. It prints `account <old> -> <new>` and records an `account-switched` event; `summary.md` names both
   accounts. Each unfinished step continues its own session on the new account, and a limit wait of the old account ends.
