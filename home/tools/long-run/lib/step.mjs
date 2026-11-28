@@ -1,5 +1,6 @@
 // Purpose: one step or parallel item from its first start to its outcome (spec 7.2): the journal per visit, the outcome table
-//   (retry with backoff, wait for a limit reset, hold, fail), the loop guards and the waits that the owner's control files cut short.
+//   (retry with backoff, wait for a limit reset, wait for the owner's answer, hold, fail), the loop guards and the waits that the
+//   owner's control files cut short.
 // Exports: backoffMs, runUnit, finalOf.
 // Invariants: an outcome is returned, never thrown; waits are wall-clock targets saved in the journal and read in 30 s slices, so a
 //   sleep or a crash loses only the wait already spent; a limit wait, a pause, a stop, a takeover or an owner message is never an
@@ -7,7 +8,11 @@
 //   run-level pause or stop parks the unit after its journal is written (the driver then exits: spec 7.2, the P3 crash path); the
 //   account is read from run.json at each attempt and in each wait slice, so a recorded switch (`resume --account`) ends a wait
 //   at once and drops a limit wait of the old account; a running boss follows a switch at its next safe point (driver.mjs
-//   pollControl, outcome `switched`, never an attempt) and continues its own session on the new account.
+//   pollControl, outcome `switched`, never an attempt) and continues its own session on the new account; a question waits in
+//   place with no time limit (journal `ownerWait`, read in 5 s slices) until an owner message for the unit is queued, while its
+//   siblings work, unless the job sets `ownerWait: "hold"` or the step (an item's group) routes `needs-owner`; a pause or a stop
+//   cuts that wait short and the next resume of the unit enters it again; a takeover, or `resume --answer` on its hold, is the
+//   answer.
 import { claimLane } from '../../git-tidy/lib/lane-pool.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { limitWaitUntil } from './limit-time.mjs';
@@ -17,6 +22,8 @@ import { AccountRefusal } from './run-account.mjs';
 import { startOnce } from './step-start.mjs';
 
 const SLICE_MS = 30 * 1000;
+// An owner message reaches a unit that waits on its question within this (plan decision 12): the wait reads only local files.
+const OWNER_SLICE_MS = 5 * 1000;
 const JITTER = 0.2;
 const MS_PER_SECOND = 1000;
 const RETRIED = new Set(['max-turns', 'timeout', 'crash', 'no-verdict', 'check-failed']);
@@ -60,13 +67,24 @@ function newJournal(ctx, unit, visit, saved) {
   };
 }
 
-/** The journal of this visit: the saved one, a fresh one for a new visit, counters reset when the owner replied. */
+/**
+ * The journal of this visit: the saved one, a fresh one for a new visit, counters reset when the owner replied. A question wait
+ * ends when the owner took the step over during it (they answer by hand in the session), or answers its hold with
+ * `resume --answer` (a stop or pause during the wait held it).
+ */
 function journalFor(ctx, unit, visit, reply) {
   const saved = readJournal(ctx.paths, unit.id);
   if (!saved || saved.visit !== visit) return newJournal(ctx, unit, visit, saved);
-  if (!reply || saved.replyId === reply.id) return saved; // the same reply again: the driver restarted after applying it
-  return { ...saved, final: null, attempts: 0, starts: 0, nextAttemptAt: null, replyId: reply.id, notes: [...saved.notes, `owner: ${reply.action}`] };
+  const ownerWait = saved.last === 'taken-over' ? null : saved.ownerWait ?? null;
+  if (!reply || saved.replyId === reply.id) return { ...saved, ownerWait }; // the same reply again: the driver restarted after applying it
+  return {
+    ...saved, final: null, ownerWait: reply.action === 'answer' ? null : ownerWait, attempts: 0, starts: 0, nextAttemptAt: null,
+    replyId: reply.id, notes: [...saved.notes, `owner: ${reply.action}`],
+  };
 }
+
+/** Whether a question of `unit` holds the run as before: the job says so, or its step (an item's group) routes `needs-owner`. */
+const holdsForOwner = (ctx, unit) => ctx.job.ownerWait === 'hold' || (unit.group ?? unit).next?.['needs-owner'] !== undefined;
 
 /**
  * The journal on the account run.json names now (the same object when nothing changed). run.json is the one truth, not
@@ -118,6 +136,24 @@ async function waitUntil(ctx, unit, { untilIso, state, account }) {
   }
 }
 
+/**
+ * Waits with no time limit until an owner message (an `answer` or a `tell`) for the unit is queued; returns null then, else what
+ * cut the wait short (controlNow). An account switch does not end it: the next start reads run.json.
+ */
+async function waitForOwner(ctx, unit, wait) {
+  ctx.live.waiting(unit.id, { state: 'waiting-owner', question: wait.question });
+  try {
+    for (;;) {
+      const control = controlNow(ctx, unit.id);
+      if (control !== null) return control;
+      if (ctx.control.hasTell(unit.id)) return null;
+      await ctx.sleep(OWNER_SLICE_MS);
+    }
+  } finally {
+    ctx.live.stopped(unit.id);
+  }
+}
+
 function guardReason(ctx, journal) {
   const { maxAttempts, maxStarts } = ctx.job.loopGuards;
   if (journal.attempts >= maxAttempts) return `loop guard: ${journal.attempts} attempts`;
@@ -148,10 +184,22 @@ function act(ctx, unit, journal, verdict) {
     return { journal: { ...journal, attempts, nextAttemptAt: next }, final: null };
   }
   if (verdict.outcome === 'told' || verdict.outcome === 'switched') return { journal, final: null };
+  if (verdict.outcome === 'needs-owner' && !holdsForOwner(ctx, unit)) {
+    ctx.event(unit.id, 'waiting-owner', `question waiting: long-run status ${ctx.runId}`);
+    return { journal: { ...journal, ownerWait: { kind: 'question', question: verdict.question, since: ctx.now().toISOString() } }, final: null };
+  }
   return { journal, final: finalOf(verdict, journal) };
 }
 
+/** The waits before a start, in order: the owner's answer to a question, a limit reset, a retry backoff; then the control now. */
 async function gate(ctx, unit, journal) {
+  if (journal.ownerWait) {
+    const control = await waitForOwner(ctx, unit, journal.ownerWait);
+    if (control !== null) return { journal, control };
+    // The answer (or a tell) starts the session again: a new round for the loop guards, as a hold reply gives (journalFor).
+    journal = { ...journal, ownerWait: null, attempts: 0, starts: 0, last: 'told', notes: [...journal.notes, 'owner: answer'] };
+    writeJournal(ctx.paths, unit.id, journal);
+  }
   for (const [field, state] of [['waitUntil', 'waiting-limit'], ['nextAttemptAt', 'waiting-retry']]) {
     if (!journal[field]) continue;
     const control = await waitUntil(ctx, unit, { untilIso: journal[field], state, account: journal.account });

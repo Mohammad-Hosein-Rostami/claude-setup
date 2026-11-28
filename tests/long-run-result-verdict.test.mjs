@@ -12,7 +12,7 @@ const STEP_WAIT_MS = 60000;
 const CONTROL_POLL_MS = 100;
 // The boss runs this long without a tool call, so the poll sees the switch before the boss gives its result.
 const BOSS_RUN_MS = 3000;
-const oneStep = (box, name) => ({ name, cwd: box.work('repo'), steps: [{ id: 'one', prompt: 'One.' }] });
+const oneStep = (box, name) => ({ name, cwd: box.work('repo'), ownerWait: 'hold', steps: [{ id: 'one', prompt: 'One.' }] });
 
 const TELL_MESSAGE = 'Reply with the word PELICAN';
 

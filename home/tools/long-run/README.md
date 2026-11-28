@@ -38,7 +38,7 @@ running (pause or stop it first) or the folder is used by another live run.
 | `pause` / `stop <run> [<step>]` | end a boss cleanly; pause keeps it ready, stop fails the step (routed by `next.failed` or held) |
 | `takeover <run> <step>` | pause the step and print the lines that open its session in a terminal |
 | `tell <run> <step> "<message>"` | a message for a running step, delivered at its next safe point (`--message-file <f>`; at most 8 KB each) |
-| `answer <run> <step> "<text>"` | answer the question a held step or parallel item asked (`--message-file <f>`): resumes the run with it; refused when that step or item has no open question |
+| `answer <run> <step> "<text>"` | answer the question a step or parallel item asked (`--message-file <f>`): a step that waits on it continues within 5 s (a run with no live driver is resumed); a held one resumes the run with it; refused when that step or item has no open question |
 | `resume <run> [--account <name>] [--answer <t> \| --answer-file <f>] [--item <id>] [--retry \| --skip \| --abandon] [--reload-job <f>] [--force] [--foreground]` | continue a held, paused, stopped, taken-over or stale run; `--account` moves it to another stored account |
 | `resume --stale [--delay <s>]` | resume every run whose driver died (what autostart runs) |
 | `rerun <run> --from <step> [--reload-job <f>]` | run again from an earlier step (fresh sessions; files are not rolled back) |
@@ -93,12 +93,13 @@ environment only. Fable is refused anywhere in a job; the default model is `clau
 | `retry` | first 10-3600 s, factor 1-10, max 60-21600 s, +-20% jitter | 60 s, x4, 1800 s |
 | `stepTimeoutMinutes` | 5-10080, or `null` for none; a step running longer is stopped and retried | 240 |
 | `maxParallel` | 1-3 bosses at once in this run | 3 |
+| `ownerWait` | `"wait"`: a step that asks you a question waits in place for `answer` while the other steps work; `"hold"`: it holds the run, as before | `"wait"` |
 | `steps` | 1-50 entries; ids unique across steps and items | required |
 | `steps[].prompt` / `promptFile` | exactly one; the file relative to the job file and inside its folder (no `..`, no link out), UTF-8, at most 100 KB, not empty | required (not on a group) |
 | `steps[].parallel` | 2-20 items `{ id, prompt \| promptFile, cwd?, model?, effort? }`: a group | none |
 | `steps[].worktree` | groups only: each item runs in its own lane worktree on branch `long-run/<run-id>/<item-id>` | false: each item then needs its own `cwd` |
 | `steps[].check.command` | a shell command run in the step folder after the boss says done; optional `timeoutMinutes` (default 30; a check stopped there fails, whatever its exit) | none |
-| `steps[].next` | `{ done?, blocked?, "needs-owner"?, failed? }` -> a step id or `"end"` | `done` -> the next step; the rest hold the run |
+| `steps[].next` | `{ done?, blocked?, "needs-owner"?, failed? }` -> a step id or `"end"` | `done` -> the next step; the rest hold the run (`needs-owner` waits in place unless `ownerWait` is `"hold"`) |
 | `steps[].maxVisits` | 1-10: how often a step may run in one run | 3 |
 
 The loop guards (`maxAttempts`, `maxStarts`, `maxVisits`) stop a step that loops; they are not usage budgets. The step timeout
@@ -106,9 +107,13 @@ The loop guards (`maxAttempts`, `maxStarts`, `maxVisits`) stop a step that loops
 its steps need, and a weekly-limit wait can last days.
 
 A failed step retries with backoff until a loop guard stops it. A usage limit makes the step wait until the reset time the limit
-message prints plus 120 s, then continue the same session with `--resume`. A step that ends `blocked` or `needs-owner`, or that
-a loop guard stops, holds the run (a LangGraph `interrupt`) until you continue it with `resume --answer`, `--retry`, `--skip`
-or `--abandon`.
+message prints plus 120 s, then continue the same session with `--resume`. A step that ends `blocked`, or that a loop guard
+stops, holds the run (a LangGraph `interrupt`) until you continue it with `resume --retry`, `--skip` or `--abandon`. A step
+that ends `needs-owner` waits in place, with no time limit, while the other steps and parallel items go on; `long-run answer`
+continues its own session with your answer (a `tell` wakes it too). With `ownerWait: "hold"` the question holds the run as
+a blocked step does, and `answer` (or `resume --answer`) continues it; a `next["needs-owner"]` route sends it to that step
+instead. While a question waits the driver keeps the machine from idle sleep; `long-run pause <run>` lets it sleep, and
+`answer` resumes the run. See `docs/adr/0026-long-run-owner-wait.md`.
 
 `start` copies the job, with every `promptFile` inlined, to `<run>/job.json`. Later edits of the original do nothing unless
 `resume --reload-job <file>` (or `rerun --reload-job`) is used; that is allowed only when the steps already finished keep their
@@ -186,12 +191,14 @@ When a run stops (a pause, a stop, a reboot, a crash or a killed driver) while a
   Paste them into a terminal and you are inside that session with its full history. When you quit, run `long-run resume <run>`:
   the boss checks what you did, finishes what is left and the step is judged as usual.
 - Answer a question: when a step needs you, you get a ping at once (a parallel item too, while its siblings still work); the
-  ping names the step, never the question. `long-run status <run>` shows the question; `long-run answer <run> <step> "..."`.
+  ping names the step, never the question. The step waits for you (`waiting-owner`); `long-run status <run>` shows the
+  question and the `answer` line to run; `long-run answer <run> <step> "..."` continues its session within 5 s, and also
+  answers a step held on its question.
 - Switch account: `long-run pause <run>`, wait until `long-run status <run>` says `paused`, then `long-run resume <run>
   --account <name>`. It prints `account <old> -> <new>` and records an `account-switched` event; `summary.md` names both
   accounts. Each unfinished step continues its own session on the new account, and a limit wait of the old account ends.
   Done steps keep the old name in their journal. The first start of each step on the new account writes its whole history
-  into that account's prompt cache once. A running or limit-waiting run is refused with exit 4. A held, paused, stopped or
+  into that account's prompt cache once. A running or waiting run is refused with exit 4. A held, paused, stopped or
   taken-over run needs no pause. A live driver that started before the switch was written follows it at its next start: a
   waiting step ends its wait, and a running boss ends at its next safe point and continues on the new account; a boss that
   has already given its result keeps its verdict, and the next step starts on the new account. Upgrade: a driver started

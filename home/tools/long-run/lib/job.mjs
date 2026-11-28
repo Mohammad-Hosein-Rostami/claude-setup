@@ -5,7 +5,8 @@
 // Invariants: the job file is the owner's code (its check commands run in a shell), but every id, model, path and prompt is
 //   validated here before it reaches a path or a command; Fable is refused in every model field and only full model ids pass
 //   (no alias); a step is stopped after 240 minutes unless the job sets another limit or null; prompts are read once and
-//   inlined, so a run never rereads the owner's files; the normalized job always has every default filled in.
+//   inlined, so a run never rereads the owner's files; the normalized job always has every default filled in; a question waits
+//   in place unless the job sets `ownerWait: "hold"` (a frozen job from before the key reads it as missing, so it waits too).
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -34,6 +35,8 @@ const DEFAULTS = {
   checkTimeoutMinutes: 30,
   // A stuck step otherwise spends until the weekly limit (audit H11); a job may raise it or set null for none.
   stepTimeoutMinutes: 240,
+  // A step's question waits in place while its siblings work (owner decision 5); "hold" holds the run as before.
+  ownerWait: 'wait',
 };
 
 /** A job that cannot run; `problems` lists each reason, one line each. */
@@ -77,6 +80,7 @@ const JOB_SCHEMA = z.strictObject({
   }).optional(),
   stepTimeoutMinutes: z.number().int().min(5).max(10080).nullable().optional(),
   maxParallel: z.number().int().min(1).max(3).optional(),
+  ownerWait: z.enum(['wait', 'hold']).optional(),
   steps: z.array(step).min(1).max(50),
 });
 
@@ -172,6 +176,7 @@ function normalize(raw, jobDir, platform) {
     name: raw.name, model: context.model, effort: context.effort, cwd: jobCwd,
     loopGuards: { ...DEFAULTS.loopGuards, ...raw.loopGuards }, retry: { ...DEFAULTS.retry, ...raw.retry },
     stepTimeoutMinutes: raw.stepTimeoutMinutes === undefined ? DEFAULTS.stepTimeoutMinutes : raw.stepTimeoutMinutes, maxParallel: raw.maxParallel ?? DEFAULTS.maxParallel,
+    ownerWait: raw.ownerWait ?? DEFAULTS.ownerWait,
     steps: raw.steps.map((entry) => normalizeStep(entry, context)),
   };
   if (problems.length === 0) checkCrossRules(job, problems, platform);

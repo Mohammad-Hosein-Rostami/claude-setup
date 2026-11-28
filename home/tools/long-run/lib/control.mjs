@@ -6,8 +6,10 @@
 // Invariants: control is files only, so any terminal (or a controller session) can steer a run without talking to the driver;
 //   ids are checked before they become file names; a tell message is at most TELL_MAX_BYTES and is one file of its own
 //   (`<id>.<time>-<count>-<random>.tell`, written whole by rename, so two `tell`s at once never mix; audit H14), taken in time order by
-//   the next start; a `<id>.tell` file of JSON lines from an older runner is still read; printed commands quote the folder for the shell they are meant for, so a `'` or a space in a
-//   path stays one argument.
+//   the next start; a message is a `tell` or the owner's `answer` to the question the step waits on (that question kept with it,
+//   at most QUESTION_MAX_BYTES); a `<id>.tell` file of JSON lines from an older runner, or a line without a kind, is still read
+//   as a `tell`; printed commands quote the folder for the shell they are meant for, so a `'` or a space in a path stays one
+//   argument.
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -22,6 +24,8 @@ export const TELL_MAX_BYTES = 8 * 1024;
 export const OPEN_WINDOW_MS = 60 * 1000;
 const RUN_FILES = { pause: 'PAUSE', stop: 'STOP' };
 const UNIT_KINDS = ['pause', 'stop', 'takeover'];
+// The question an `answer` message repeats to the step, so its prompt stays short whatever the step asked.
+const QUESTION_MAX_BYTES = 500;
 const TELL_TIME_DIGITS = 15; // milliseconds since 1970, zero-padded so the names sort in time order
 const TELL_SEQ_DIGITS = 6; // then this process's count, so two messages of one millisecond keep their order
 let tellSeq = 0;
@@ -54,20 +58,35 @@ export function clearControl(paths) {
   }
 }
 
+/** `text` cut to at most `maxBytes` UTF-8 bytes, never inside a character. */
+function cutToBytes(text, maxBytes) {
+  let kept = '';
+  let used = 0;
+  for (const char of text) {
+    used += Buffer.byteLength(char);
+    if (used > maxBytes) break;
+    kept += char;
+  }
+  return kept;
+}
+
 /**
  * Queues an owner message for a step, as one file of its own.
  * @param {Record<string, string>} paths runPaths().
  * @param {string} unitId the step or item.
  * @param {string} message the message, at most TELL_MAX_BYTES bytes.
+ * @param {{kind?: 'tell' | 'answer', question?: string | null}} options `answer` with the question it answers (cut to
+ *   QUESTION_MAX_BYTES), or a plain `tell`.
  * @throws {Error} for an empty or too long message.
  */
-export function queueTell(paths, unitId, message) {
+export function queueTell(paths, unitId, message, { kind = 'tell', question = null } = {}) {
   const text = String(message ?? '').trim();
   if (text === '') throw new Error('the message is empty');
   if (Buffer.byteLength(text) > TELL_MAX_BYTES) throw new Error(`the message is over ${TELL_MAX_BYTES} bytes`);
   tellSeq += 1;
   const name = `${String(Date.now()).padStart(TELL_TIME_DIGITS, '0')}-${String(tellSeq).padStart(TELL_SEQ_DIGITS, '0')}-${randomUUID()}`;
-  writeFileAtomic(unitFile(paths, unitId, `${name}.tell`), `${JSON.stringify({ at: new Date().toISOString(), message: text })}\n`);
+  const record = { at: new Date().toISOString(), message: text, kind, ...(question === null ? {} : { question: cutToBytes(question, QUESTION_MAX_BYTES) }) };
+  writeFileAtomic(unitFile(paths, unitId, `${name}.tell`), `${JSON.stringify(record)}\n`);
 }
 
 /** The tell files of a step, oldest first: its own message files and an older runner's `<id>.tell`. */
@@ -81,10 +100,12 @@ function tellFiles(paths, unitId) {
   return ordered.map((name) => join(paths.control, name));
 }
 
+/** The messages of one tell file as `{message, kind, question}`; a line of an older runner has no kind: a `tell`. */
 function readTellFile(path) {
   return readFileSync(path, 'utf8').split('\n').filter(Boolean).flatMap((line) => {
     try {
-      return [JSON.parse(line).message];
+      const record = JSON.parse(line);
+      return [{ message: record.message, kind: record.kind ?? 'tell', question: record.question ?? null }];
     } catch {
       return []; // a line torn by a killed writer of an older runner's file
     }
@@ -97,14 +118,14 @@ function takeTells(paths, unitId) {
     messages.push(...readTellFile(path));
     rmSync(path, { force: true });
   }
-  return messages.filter((message) => typeof message === 'string');
+  return messages.filter((one) => typeof one.message === 'string');
 }
 
 /**
  * The driver's view of the control files.
  * @param {Record<string, string>} paths runPaths().
  * @returns {{runSignal: () => 'pause' | 'stop' | null, unitSignal: (id: string) => 'pause' | 'stop' | 'takeover' | null,
- *   hasTell: (id: string) => boolean, takeTells: (id: string) => string[]}}
+ *   hasTell: (id: string) => boolean, takeTells: (id: string) => {message: string, kind: string, question: string | null}[]}}
  */
 export function makeControl(paths) {
   return {

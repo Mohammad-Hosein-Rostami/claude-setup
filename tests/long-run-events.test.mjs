@@ -42,7 +42,7 @@ test('rotation past 1 MB moves the log to events.log.1 and the numbers go on', (
 test('a real run writes run-started, step-started, needs-owner lines with no prompt, question or token in them', async () => {
   const box = makeSandbox();
   box.script({ one: ['done'], two: ['needs-owner'] });
-  const paths = createRun(box, { name: 'real', cwd: box.work('repo'), steps: [{ id: 'one', prompt: 'SECRET-PROMPT one.' }, { id: 'two', prompt: 'SECRET-PROMPT two.' }] });
+  const paths = createRun(box, { name: 'real', cwd: box.work('repo'), ownerWait: 'hold', steps: [{ id: 'one', prompt: 'SECRET-PROMPT one.' }, { id: 'two', prompt: 'SECRET-PROMPT two.' }] });
   await driveRun(box, paths);
   const text = readFileSync(join(box.root, 'events.log'), 'utf8');
   for (const event of ['run-started', 'step-started', 'step-done', 'needs-owner']) assert.match(text, new RegExp(` ${event}( |$)`, 'm'));

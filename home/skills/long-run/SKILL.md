@@ -63,7 +63,8 @@ Every event of every run is one numbered line in `~/.claude/state/long-run/event
 - Report each event line to the owner in one line: what happened, which step, and the time a wait ends.
 
 Events: `run-started`, `step-started`, `step-done`, `step-failed`, `waiting-limit until <time>`, `waiting-retry until <time>`,
-`needs-owner`, `blocked`, `paused`, `taken-over`, `told`, `resumed`, `account-switched` (`account <old> -> <new>`),
+`waiting-owner` (a step's question waits for the owner: report it with `LR status <run>`), `answered` (the owner's answer is
+queued), `needs-owner`, `blocked`, `paused`, `taken-over`, `told`, `resumed`, `account-switched` (`account <old> -> <new>`),
 `run-file-unreadable` (the run's run.json is damaged or replaced: tell the owner), `run-done`, `run-stopped`, `run-abandoned`, `driver-lost` (the runner process died: offer `LR resume <run>`).
 
 ## The owner's words and the command
@@ -90,14 +91,15 @@ Events: `run-started`, `step-started`, `step-done`, `step-failed`, `waiting-limi
 | clean up old runs | `LR prune` (done and abandoned runs older than 30 days; `--older-than <days>`) |
 
 `tell` reaches a running step at its next safe point (the end of its current tool use, at most about 2 minutes), then the same
-session continues with the message. On a waiting, held or paused step it is sent with the next resume. On a done step it is
-refused: offer `rerun --from <step>`.
+session continues with the message. A step that waits on its question gets it within 5 s and continues. On a step that waits
+for a limit or a retry, or on a held or paused one, it is sent with the next start. On a done step it is refused: offer
+`rerun --from <step>`.
 
 ## Switch the account
 
 A run spends the account it started on until the owner switches it. When the owner asks to switch it to account X:
 
-1. If `LR status <run>` says `running`, `waiting-limit` or `waiting-retry`, run `LR pause <run>` and check `LR status <run>`
+1. If `LR status <run>` says `running`, `waiting-limit`, `waiting-retry` or `waiting-owner`, run `LR pause <run>` and check `LR status <run>`
    until it says `paused` (about 20 seconds). A held, paused, stopped or taken-over run needs no pause.
 2. Run `LR resume <run> --account X` (add `--answer`, `--retry` or `--skip` when a held step needs one). It prints
    `account <old> -> X`. Tell the owner that line, and the `account-switched` event when it comes.
@@ -113,11 +115,13 @@ itself. If `LR status` prints `warning: boss pid <n> of a lost driver is still r
 `LR resume <run>` (it ends that boss first). `--abandon`, `--skip` and `--retry` work only on a held step; on a stopped or
 paused run they are refused. The tool README's section "What survives a stop" has the details.
 
-## A question for the owner (`needs-owner`)
+## A question for the owner (`waiting-owner`, `needs-owner`)
 
-Run `LR status <run>`, show the owner the question it prints for that step, and wait for their answer in the chat (never
-AskUserQuestion). Then `LR answer <run> <step or item> "<their answer>"` (long answer: `--message-file <f>`). For a parallel
-item, name the item that asked, not its group.
+A step or parallel item that asks waits in place for the answer (`waiting-owner`) while the other steps and items go on; a job
+with `ownerWait: "hold"` holds the run instead (`needs-owner`). Run `LR status <run>`, show the owner the question it prints
+for that step, and wait for their answer in the chat (never AskUserQuestion). Then `LR answer <run> <step or item> "<their
+answer>"` (long answer: `--message-file <f>`): the step continues its own session within 5 s, or the run resumes. For a
+parallel item, name the item that asked, not its group.
 
 ## Exit codes
 

@@ -13,7 +13,7 @@ const FINISHED = new Set(['done', 'abandoned']); // hidden until "Show finished 
 // word comes from the run files and must not find an Object property such as `constructor`.
 const STATE_STYLES = new Map(Object.entries({
   running: 's-running', done: 's-done', failed: 's-bad', stopped: 's-bad', 'waiting-retry': 's-wait', 'waiting-limit': 's-wait',
-  held: 's-owner', 'needs-owner': 's-owner', blocked: 's-owner', guard: 's-owner', paused: 's-quiet', 'taken-over': 's-quiet',
+  'waiting-owner': 's-wait', held: 's-owner', 'needs-owner': 's-owner', blocked: 's-owner', guard: 's-owner', paused: 's-quiet', 'taken-over': 's-quiet',
 }));
 const WAIT_WORDS = new Map([['waiting-retry', 'retries at'], ['waiting-limit', 'resets at']]);
 const WHEN = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

@@ -54,7 +54,7 @@ test('the driver sends the phone only the job name, the step and a status word, 
   const box = makeSandbox();
   box.script({ one: ['needs-owner'] });
   const notes = [];
-  const paths = createRun(box, { name: 'quiet', cwd: box.work('repo'), steps: [{ id: 'one', prompt: 'Secret plan text.' }] });
+  const paths = createRun(box, { name: 'quiet', cwd: box.work('repo'), ownerWait: 'hold', steps: [{ id: 'one', prompt: 'Secret plan text.' }] });
   await driveRun(box, paths, { notes });
   assert.deepEqual(notes.map((note) => note.phone), ['quiet: one needs your answer']);
   for (const note of notes) assert.ok(!/colour|Secret/.test(`${note.phone} ${note.desktop}`));

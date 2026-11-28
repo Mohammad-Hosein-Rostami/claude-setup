@@ -36,7 +36,7 @@ test('exit codes: 2 for usage, 3 for no such run or step, 4 for a run whose driv
 test('status: one line per run; status <run>: a line per step; --json gives the same as data', async () => {
   const box = makeSandbox();
   box.script({ two: ['needs-owner'] });
-  const paths = createRun(box, { name: 'lines', cwd: box.work('repo'), steps: [{ id: 'one', prompt: 'One.' }, { id: 'two', prompt: 'Two.' }] });
+  const paths = createRun(box, { name: 'lines', cwd: box.work('repo'), ownerWait: 'hold', steps: [{ id: 'one', prompt: 'One.' }, { id: 'two', prompt: 'Two.' }] });
   await driveRun(box, paths);
   const all = cli(box, ['status']).stdout.trim().split('\n');
   assert.deepEqual(all, [`${paths.runId} held account=acct-a done=1/2`]);

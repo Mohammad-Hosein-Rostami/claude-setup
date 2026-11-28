@@ -1,10 +1,13 @@
 // Purpose: the commands that steer a run (spec 7.8, 19.2): `pause` and `stop` (a run or one step), `takeover` (continue a step by
-//   hand), `tell` (send a running or waiting step a message) and `answer` (reply to the question a held step or item asked).
+//   hand), `tell` (send a running or waiting step a message) and `answer` (reply to the question a step or item waits on, or that
+//   a held one asked).
 // Exports: TAKEOVER_WAIT_MS, pauseOrStop, takeoverCommand, tellCommand, answerCommand.
 // Invariants: a live driver is steered only through control files; a run with no live driver is changed only in its own records
 //   (driver.json status, the step journal), so nothing restarts it by itself after a stop; takeover prints the session id every
 //   time (a `-p` session is never in the interactive picker) and only once the child is gone, so two writers never share a transcript;
-//   `answer` resumes only a run held on that unit's question (else `resume --answer` would drop the reply on a run that is not held).
+//   `answer` to a unit that waits on its question queues an `answer` message (the wait reads it within 5 s; a run with no live
+//   driver is resumed); otherwise it resumes only a run held on that unit's question (else `resume --answer` would drop the
+//   reply on a run that is not held).
 import { readFileSync } from 'node:fs';
 import { findUnit } from './job.mjs';
 import { queueTell, requestControl, takeoverLines } from './control.mjs';
@@ -113,8 +116,9 @@ function asksOwner(hold, unit) {
 }
 
 /**
- * `answer <run> <step|item> "<text>"` / `--message-file <f>`: the owner's answer to the question a held step or item asked; it
- * resumes the run with `resume --answer` (plus `--item` for an item).
+ * `answer <run> <step|item> "<text>"` / `--message-file <f>`: the owner's answer to the question of a step or item. A unit that
+ * waits on its question (journal `ownerWait`) gets it as an `answer` message, and a run with no live driver is resumed; a run
+ * held on the unit's question is resumed with `resume --answer` (plus `--item` for an item).
  * @throws {UsageError} with no step, no text, or a group id; {NotFound} for an unknown step; {Refusal} when that unit has no open
  *   question; and whatever resumeCommand throws.
  */
@@ -125,6 +129,18 @@ export async function answerCommand({ runId, stepId, positional, flags, env, roo
   if (unit.kind === 'group') throw new UsageError(`${stepId} is a parallel group: name the item that asked`);
   const text = (flags['message-file'] ? readFileSync(flags['message-file'], 'utf8') : positional.join(' ')).trim();
   if (!text) throw new UsageError('answer needs the answer: a text after the step, or --message-file <f>');
+  const journal = readJournal(paths, stepId);
+  if (journal?.ownerWait && !journal.final) {
+    queueTell(paths, stepId, text, { kind: 'answer', question: journal.ownerWait.question ?? null });
+    recordEvent(paths, { event: 'answered', step: stepId, detail: 'owner answer queued' });
+    if (driverAlive(paths)) {
+      write(`answered; step ${stepId} continues within 5 s`);
+      return;
+    }
+    write(`answered; resuming run ${runId} so step ${stepId} continues`);
+    await resumeCommand({ runId, flags: { foreground: flags.foreground }, env, root, write });
+    return;
+  }
   const driver = readJson(paths.driver);
   if (driver?.status !== 'held' || !asksOwner(driver.hold, unit)) throw new Refusal(`step ${stepId} has no open question; use tell to send it a message`);
   const item = unit.kind === 'item' ? stepId : undefined;

@@ -8,6 +8,7 @@
 //   `--resume`d; the token is read from the store for the recorded account at each start and goes only to
 //   the child env; the usage row and the journal hold the account name and token counts, never the token; check output is scrubbed.
 //   Every child runs with background tasks off, so no agent or command of the step outlives its final reply.
+//   Queued owner messages open the prompt: a `tell` as the owner's message, an `answer` with the question it answers.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -34,6 +35,8 @@ export const FOLLOW_UPS = {
   'taken-over': () => 'The owner continued this step by hand and has quit. Check what is done, finish what is left, and give your STEP-RESULT line.',
 };
 const TELL = (message) => `Message from the owner, sent while you worked: ${message}. Take it into account, continue the step, and end with your STEP-RESULT line.`;
+/** The owner's answer to the question the step waited on (step.mjs waitForOwner); a question kept empty is left out. */
+const ANSWER = (question, message) => `The owner answered your question${question ? ` ("${question}")` : ''}: ${message}. Continue the step and end with your STEP-RESULT line.`;
 // `-p` (Claude Code 2.1.330) stops background work 10 min after the final reply, so a step's agents and commands run in the foreground.
 const DISABLE_BACKGROUND_TASKS = '1';
 // With background off, a long command blocks the step: allow it up to 2 h (an upper bound; the Bash default timeout is unchanged).
@@ -76,12 +79,13 @@ function resumeState(journal) {
 
 /**
  * The prompt of the next start: the first prompt for a fresh session, else the follow-up of the last outcome; queued owner
- * messages (`tell`) come first; the RESUME-STATE block comes before the follow-up (after the prompt of a fresh start that
- * replaces a lost session) whenever agents, worktrees or commits of the step were recorded.
+ * messages (`tell`, or the owner's `answer` to the question the step waited on) come first; the RESUME-STATE block comes before
+ * the follow-up (after the prompt of a fresh start that replaces a lost session) whenever agents, worktrees or commits of the
+ * step were recorded.
  * @returns {string}
  */
 export function promptFor(ctx, unit, journal, { fresh, reply, told }) {
-  const tells = told.map(TELL);
+  const tells = told.map((one) => (one.kind === 'answer' ? ANSWER(one.question, one.message) : TELL(one.message)));
   const state = resumeState(journal);
   const inFlight = state ? [state] : [];
   if (fresh) return [...tells, `${unit.prompt}\n\n${WRAPPER(ctx.runId, unit.id)}${earlierSummaries(ctx, unit.id)}`, ...inFlight].join('\n\n');
@@ -193,7 +197,8 @@ async function runChild(ctx, unit, begun, { args, prompt, token, logBase, fresh 
  * @param {object} ctx the run context (driver.mjs).
  * @param {object} unit the step or item (job.mjs units).
  * @param {object} journal its journal (folder, counters, session).
- * @param {{reply: object | null, told: string[]}} input the owner's hold reply and queued messages for this start.
+ * @param {{reply: object | null, told: {message: string, kind: string, question: string | null}[]}} input the owner's hold reply
+ *   and the queued messages for this start (control.mjs takeTells).
  * @returns {Promise<{journal: object, verdict: object}>} the journal after the start and `classify`'s verdict (check-failed when
  *   the boss said done and the check failed).
  * @throws {AccountRefusal} before any spawn when the recorded account cannot be used.

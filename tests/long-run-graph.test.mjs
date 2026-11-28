@@ -75,7 +75,7 @@ function maxAlive(calls) {
 test('a group of 5 with maxParallel 3: never more than 3 bosses alive; one needs-owner -> the other 4 finish, join holds listing it; --item answer re-runs only it', async () => {
   const box = makeSandbox();
   box.script({ p1: ['sleep:400'], p2: ['sleep:400'], p3: ['needs-owner', 'echo'], p4: ['sleep:400'], p5: ['sleep:400'] });
-  const paths = createRun(box, group(box));
+  const paths = createRun(box, { ...group(box), ownerWait: 'hold' });
   assert.equal(await driveRun(box, paths), 'held');
   const first = readCalls(box);
   assert.equal(first.length, 5);

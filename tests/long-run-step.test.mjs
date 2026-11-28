@@ -112,7 +112,7 @@ test('blocked: held at once, no retry', async () => {
 test('needs-owner: held with the question; resume --answer x sends "The owner answered: x" to the same session', async () => {
   const box = makeSandbox();
   box.script({ one: ['needs-owner', 'done'] });
-  const paths = createRun(box, steps3(box));
+  const paths = createRun(box, { ...steps3(box), ownerWait: 'hold' });
   assert.equal(await driveRun(box, paths), 'held');
   assert.equal(readJson(paths.driver).hold.question, 'Which colour should the button be?');
   assert.equal(await driveRun(box, paths, { reply: { action: 'answer', text: 'x' } }), 'done');

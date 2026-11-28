@@ -59,7 +59,7 @@ test('tell: each message is a file of its own; the next start takes them all in 
   assert.equal(readdirSync(paths.control).filter((name) => name.endsWith('.tell')).length, 3);
   const control = makeControl(paths);
   assert.equal(control.hasTell('one'), true);
-  assert.deepEqual(control.takeTells('one'), ['old', 'first', 'second']);
+  assert.deepEqual(control.takeTells('one').map((one) => one.message), ['old', 'first', 'second']);
   assert.equal(control.hasTell('one'), false);
   assert.deepEqual(readdirSync(paths.control), []);
 });
