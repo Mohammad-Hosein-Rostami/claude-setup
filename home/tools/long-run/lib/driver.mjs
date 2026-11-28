@@ -12,17 +12,21 @@
 //   named in the summary;
 //   every timer and signal handler is removed before drive() returns; a note that fails is one events.jsonl line, never a run
 //   failure; a question pings at once, when its step or item starts to wait for the answer (`waiting-owner`) or, in a job that
-//   holds on questions, ends needs-owner (PING_TEXTS), so a hold pings only for its other statuses.
+//   holds on questions, ends needs-owner (PING_TEXTS), so a hold pings only for its other statuses, and a question the step
+//   routes to another step (`next["needs-owner"]`) pings nobody; each start writes `<run>/hooks.json` (the message hook of the
+//   run's steps, inbox.mjs), and each owner message a running boss read through it is one `tell-read` event.
 import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { hostname } from 'node:os';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command, RunControl, isGraphDrained } from '@langchain/langgraph';
 import { appendJsonLine, acquireLock, readJournal, readJson, readRunJob, releaseFolder, releaseLock, runAccount, writeJournal, writeJson } from './run-store.mjs';
 import { removeIfEmpty } from './worktrees.mjs';
 import { units } from './job.mjs';
 import { makeControl } from './control.mjs';
+import { writeHookSettings } from './inbox.mjs';
 import { recordEvent } from './events.mjs';
 import { buildGraph, graphConfig, holdEventOf, openHold } from './graph.mjs';
 import { startAwake } from './awake.mjs';
@@ -136,13 +140,15 @@ function buildContext(paths, deps, run, job) {
   const ctx = {
     ...deps, paths, job, runId: paths.runId, account: run.account, unitIds: units(job).map((unit) => unit.id),
     semaphore: makeSemaphore(job.maxParallel), live: makeLive(paths, base, deps.now), parked: new Set(),
-    signalled: null, runControl: new RunControl(),
+    signalled: null, runControl: new RunControl(), toldRead: new Set(),
   };
+  // A question routed to another step (an item's: its group's route) is that step's to answer, so it pings nobody.
+  const routed = new Set(units(job).filter((unit) => (unit.group ?? unit).next['needs-owner'] !== undefined).map((unit) => unit.id));
   // A signal of the driver counts as the owner's run-level pause, read where the PAUSE file is read.
   ctx.control = { ...files, runSignal: () => (ctx.signalled ? 'pause' : files.runSignal()) };
   ctx.event = (unitId, event, detail, data = {}) => {
     recordEvent(paths, { event, step: unitId, detail, at: deps.now(), data });
-    const ping = PING_TEXTS[event];
+    const ping = event === 'needs-owner' && routed.has(unitId) ? null : PING_TEXTS[event];
     if (ping) tellOwner(ctx, ...ping(unitId, detail));
   };
   ctx.emit = (unitId, final) => ctx.event(unitId, FINAL_EVENTS[final.status] ?? 'step-failed', final.status === 'failed' ? final.reason ?? '' : final.status === 'needs-owner' ? `question waiting: long-run status ${paths.runId}` : '');
@@ -169,6 +175,10 @@ function pollControl(ctx) {
     recordEvent(ctx.paths, { event: 'run-file-unreadable', detail: 'run.json is not a readable regular file; the steps keep their account', at: ctx.now() });
   }
   for (const [unitId, handle] of ctx.live.handles) {
+    for (const name of ctx.control.readByBossNames(unitId).filter((one) => !ctx.toldRead.has(one))) {
+      ctx.toldRead.add(name);
+      ctx.event(unitId, 'tell-read', 'the boss read an owner message');
+    }
     if (signal !== null) handle.end(signal);
     const unitSignal = ctx.control.unitSignal(unitId);
     if (unitSignal !== null) handle.end(unitSignal);
@@ -239,8 +249,9 @@ async function finishRun(ctx, app) {
     if (hold.status === 'guard' || (held && ctx.job.steps.some((entry) => entry.id === hold.stepId && entry.kind === 'group'))) {
       recordEvent(ctx.paths, { event: held ?? 'step-failed', step: hold.stepId, detail: hold.reason ?? '', at: ctx.now() });
     }
-    const answer = hold.status === 'needs-owner' ? ' --answer "..."' : '';
-    writeSummary(ctx.paths, { nextCommand: `long-run resume ${ctx.runId}${answer}`, now: ctx.now() });
+    // A question is answered on the unit that asked (in a group, the first item that asked; summary.md lists every question).
+    const asker = hold.status === 'needs-owner' ? hold.items?.find((one) => one.status === 'needs-owner')?.id ?? hold.stepId : null;
+    writeSummary(ctx.paths, { nextCommand: asker ? `long-run answer ${ctx.runId} ${asker} "..."` : `long-run resume ${ctx.runId}`, now: ctx.now() });
     // Each question already pinged when its unit ended (PING_TEXTS): the hold pings only for the statuses it holds besides them.
     const others = [...new Set((hold.items ?? [hold]).map((one) => one.status).filter((status) => status !== 'needs-owner'))];
     if (others.length > 0) await tellOwner(ctx, `${hold.stepId} held (${others.join(', ')})`, `${hold.stepId} held: ${others.join(', ')}`);
@@ -276,6 +287,7 @@ export async function drive(paths, deps) {
   const timers = [setInterval(() => ctx.live.write(), BEAT_MS), setInterval(() => pollControl(ctx), CONTROL_POLL_MS)];
   const removeHandlers = onStopSignals(ctx);
   try {
+    ctx.hookSettings = writeHookSettings(resolve(paths.dir), deps.platform); // at every driver start, so the hook path follows a moved tool folder
     if (deps.keepAwake) startAwake({ platform: deps.platform });
     const app = buildGraph(ctx);
     const { input, config, event, detail } = await invokeInput(ctx, app);

@@ -12,13 +12,14 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
+import { ID_PATTERN } from './ids.mjs';
+
+export { ID_PATTERN }; // its home is ids.mjs (no zod); control.mjs and os-schedule.mjs import it from here
 
 /** The shape version of a frozen job.json; a run of any other version is refused with the version named. */
 export const RUNNER_VERSION = 1;
 /** The model of a step that names none (owner decision O5). Never Fable. */
 export const DEFAULT_MODEL = 'claude-opus-5-5';
-/** A job name and every step and item id: they become file names and branch parts. */
-export const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 const JOB_MAX_BYTES = 256 * 1024;
 const PROMPT_MAX_BYTES = 100 * 1024;

@@ -2,9 +2,9 @@
 //   (now or at the next safe point, spec 19.2), and the exhaustive classification of how it ended (spec 7.2, 5).
 // Exports: KILL_AFTER, LOG_MAX_BYTES, SAFE_POINT_MAX_MS, claudeArgs, startClaude, orphanAlive, endOrphan, classify, parseVerdict,
 //   scrub.
-// Invariants: the prompt goes on stdin, never argv; the token is only in the child env (claude-child.mjs childEnv drops every
-//   billing variable, CLAUDE_CODE_RETRY_WATCHDOG* and CLAUDECODE); every stdout and stderr line is scrubbed of the token and any
-//   token-shaped text before it is written; no `--bare`, no permission flag, no `--max-turns` (owner decisions O2, O4); the exit
+// Invariants: the prompt goes on stdin, never argv; the run's message hook comes in by `--settings <file>`, the last argument;
+//   the token is only in the child env (claude-child.mjs childEnv drops every billing variable, CLAUDE_CODE_RETRY_WATCHDOG* and
+//   CLAUDECODE); every stdout and stderr line is scrubbed of the token and any token-shaped text before it is written; no `--bare`, no permission flag, no `--max-turns` (owner decisions O2, O4); the exit
 //   code alone never makes a step done; an unknown result subtype is `crash`; an account switch never ends a boss whose result
 //   line carries a final verdict (it is kept; the next step takes the new account); an ended boss's descendants that outlive it are
 //   ended too (process-tree.mjs) before `done` resolves, so a driver that exits right after leaves none of them running.
@@ -36,13 +36,17 @@ const ORPHAN_POLL_MS = 250;
 export const scrub = (text, token) => (token ? String(text).split(token).join('<token>') : String(text)).replace(TOKEN_SHAPED, '<token>');
 
 /**
- * @param {{model: string, effort: string | null, sessionId: string, resume: boolean}} start
- * @returns {string[]} `-p --output-format stream-json --verbose --model <m> [--effort <e>]` and `--session-id`/`--resume <id>`.
+ * @param {{model: string, effort: string | null, sessionId: string, resume: boolean, settings?: string | null}} start
+ *   `settings`: the run's hooks.json (the message hook), passed as a file, never inline JSON (claude.cmd on Windows quotes
+ *   every argument through a shell).
+ * @returns {string[]} `-p --output-format stream-json --verbose --model <m> [--effort <e>]`, `--session-id`/`--resume <id>`,
+ *   then `--settings <file>` when it is set.
  */
-export function claudeArgs({ model, effort, sessionId, resume }) {
+export function claudeArgs({ model, effort, sessionId, resume, settings = null }) {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--model', model];
   if (effort) args.push('--effort', effort);
   args.push(resume ? '--resume' : '--session-id', sessionId);
+  if (settings) args.push('--settings', settings);
   return args;
 }
 

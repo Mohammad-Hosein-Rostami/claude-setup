@@ -1,34 +1,33 @@
 // Purpose: the owner's control of a run (spec 7.8, 19.2): the files in `<run>/control/` (PAUSE, STOP, <id>.pause, <id>.stop,
-//   <id>.takeover, <id>.tell), the driver's reader of them, the check that a session is open in a terminal, and the lines that
-//   open a step's session by hand.
+//   <id>.takeover, and the message files of inbox.mjs), the driver's reader of them, the check that a session is open in a
+//   terminal, and the lines that open a step's session by hand.
 // Exports: TELL_MAX_BYTES, OPEN_WINDOW_MS, requestControl, clearControl, queueTell, makeControl, hasTranscript, sessionLooksOpen,
 //   takeoverLines.
 // Invariants: control is files only, so any terminal (or a controller session) can steer a run without talking to the driver;
 //   ids are checked before they become file names; a tell message is at most TELL_MAX_BYTES and is one file of its own
-//   (`<id>.<time>-<count>-<random>.tell`, written whole by rename, so two `tell`s at once never mix; audit H14), taken in time order by
-//   the next start; a message is a `tell` or the owner's `answer` to the question the step waits on (that question kept with it,
-//   at most QUESTION_MAX_BYTES); a `<id>.tell` file of JSON lines from an older runner, or a line without a kind, is still read
-//   as a `tell`; printed commands quote the folder for the shell they are meant for, so a `'` or a space in a path stays one
-//   argument.
+//   (inbox.mjs, written whole by rename, so two `tell`s at once never mix; audit H14); a message is a `tell` or the owner's
+//   `answer` to the question the step waits on (that question kept with it, at most QUESTION_MAX_BYTES); a `<id>.tell` file of
+//   JSON lines from an older runner, or a line without a kind, is still read as a `tell`; the message hook marks a message the
+//   boss read after a tool call (inbox.mjs), so a waiting or new start counts only unread messages, the next start takes all of
+//   the unit's messages (putting the unread ones, or all of them for a fresh session, in its prompt) and the unit's final drops
+//   the read ones; resume clears only pause, stop and takeover files, never messages, markers or `hook-ok`; printed commands
+//   quote the folder for the shell they are meant for, so a `'` or a space in a path stays one argument.
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { PRIVATE_FILE_MODE, writeFileAtomic } from '../../account/lib/private-fs.mjs';
+import { basename, join } from 'node:path';
+import { PRIVATE_FILE_MODE } from '../../account/lib/private-fs.mjs';
 import { ID_PATTERN } from './job.mjs';
+import { QUESTION_MAX_BYTES, TELL_MAX_BYTES, messageFiles, readByBoss, readMessages, removeMessage, writeMessage } from './inbox.mjs';
 
-/** The largest owner message `tell` queues (spec 19.2). */
-export const TELL_MAX_BYTES = 8 * 1024;
+export { TELL_MAX_BYTES }; // its home is inbox.mjs, beside the file cap the hook reads; still exported here as before
+
 /** A transcript written to within this window counts as an open session (spec 7.8). */
 export const OPEN_WINDOW_MS = 60 * 1000;
 const RUN_FILES = { pause: 'PAUSE', stop: 'STOP' };
 const UNIT_KINDS = ['pause', 'stop', 'takeover'];
-// The question an `answer` message repeats to the step, so its prompt stays short whatever the step asked.
-const QUESTION_MAX_BYTES = 500;
-const TELL_TIME_DIGITS = 15; // milliseconds since 1970, zero-padded so the names sort in time order
-const TELL_SEQ_DIGITS = 6; // then this process's count, so two messages of one millisecond keep their order
-let tellSeq = 0;
+// The only files resume clears: a unit's pause, stop or takeover request (an allowlist, so messages and markers stay).
+const UNIT_SIGNAL_FILE = new RegExp(`\\.(?:${UNIT_KINDS.join('|')})$`);
 
 function checkId(unitId) {
   if (!ID_PATTERN.test(unitId)) throw new Error(`not a step id: ${String(unitId).slice(0, 60)}`);
@@ -50,11 +49,11 @@ export function requestControl(paths, kind, unitId) {
   writeFileSync(path, `${new Date().toISOString()}\n`, { mode: PRIVATE_FILE_MODE });
 }
 
-/** Removes every pause, stop and takeover file (resume does this); queued messages stay. */
+/** Removes every pause, stop and takeover file (resume does this); messages, their markers and `hook-ok` stay. */
 export function clearControl(paths) {
   if (!existsSync(paths.control)) return;
   for (const name of readdirSync(paths.control)) {
-    if (!name.endsWith('.tell')) rmSync(join(paths.control, name), { force: true });
+    if (Object.values(RUN_FILES).includes(name) || UNIT_SIGNAL_FILE.test(name)) rmSync(join(paths.control, name), { force: true });
   }
 }
 
@@ -83,56 +82,42 @@ export function queueTell(paths, unitId, message, { kind = 'tell', question = nu
   const text = String(message ?? '').trim();
   if (text === '') throw new Error('the message is empty');
   if (Buffer.byteLength(text) > TELL_MAX_BYTES) throw new Error(`the message is over ${TELL_MAX_BYTES} bytes`);
-  tellSeq += 1;
-  const name = `${String(Date.now()).padStart(TELL_TIME_DIGITS, '0')}-${String(tellSeq).padStart(TELL_SEQ_DIGITS, '0')}-${randomUUID()}`;
   const record = { at: new Date().toISOString(), message: text, kind, ...(question === null ? {} : { question: cutToBytes(question, QUESTION_MAX_BYTES) }) };
-  writeFileAtomic(unitFile(paths, unitId, `${name}.tell`), `${JSON.stringify(record)}\n`);
+  writeMessage(paths.control, unitId, record);
 }
 
-/** The tell files of a step, oldest first: its own message files and an older runner's `<id>.tell`. */
-function tellFiles(paths, unitId) {
-  checkId(unitId); // the id goes into a pattern below
-  if (!existsSync(paths.control)) return [];
-  const legacy = `${unitId}.tell`;
-  const own = new RegExp(`^${unitId}\\.\\d{${TELL_TIME_DIGITS}}-\\d{${TELL_SEQ_DIGITS}}-[0-9a-f-]{36}\\.tell$`);
-  const names = readdirSync(paths.control);
-  const ordered = [...names.filter((name) => name === legacy), ...names.filter((name) => own.test(name)).sort()];
-  return ordered.map((name) => join(paths.control, name));
-}
-
-/** The messages of one tell file as `{message, kind, question}`; a line of an older runner has no kind: a `tell`. */
-function readTellFile(path) {
-  return readFileSync(path, 'utf8').split('\n').filter(Boolean).flatMap((line) => {
-    try {
-      const record = JSON.parse(line);
-      return [{ message: record.message, kind: record.kind ?? 'tell', question: record.question ?? null }];
-    } catch {
-      return []; // a line torn by a killed writer of an older runner's file
-    }
-  });
-}
-
-function takeTells(paths, unitId) {
+/**
+ * Removes every message file of a unit with its markers; returns the messages the boss has not read (all of them with
+ * `includeRead`, for a fresh session that never saw any), oldest first.
+ */
+function takeTells(paths, unitId, { includeRead = false } = {}) {
   const messages = [];
-  for (const path of tellFiles(paths, unitId)) {
-    messages.push(...readTellFile(path));
-    rmSync(path, { force: true });
+  for (const file of messageFiles(paths.control, unitId)) {
+    if (includeRead || !readByBoss(file)) messages.push(...readMessages(file));
+    removeMessage(file);
   }
-  return messages.filter((one) => typeof one.message === 'string');
+  return messages;
 }
 
 /**
  * The driver's view of the control files.
  * @param {Record<string, string>} paths runPaths().
  * @returns {{runSignal: () => 'pause' | 'stop' | null, unitSignal: (id: string) => 'pause' | 'stop' | 'takeover' | null,
- *   hasTell: (id: string) => boolean, takeTells: (id: string) => {message: string, kind: string, question: string | null}[]}}
+ *   hasTell: (id: string) => boolean,
+ *   takeTells: (id: string, options?: {includeRead?: boolean}) => {message: string, kind: string, question: string | null}[],
+ *   dropRead: (id: string) => void, readByBossNames: (id: string) => string[]}} `hasTell`: a message the boss has not read
+ *   waits; `dropRead` removes the read ones with their markers (the unit's final); `readByBossNames`: the file names of the
+ *   messages the boss has read.
  */
 export function makeControl(paths) {
+  const readFiles = (unitId) => messageFiles(paths.control, unitId).filter(readByBoss);
   return {
     runSignal: () => (existsSync(join(paths.control, RUN_FILES.stop)) ? 'stop' : existsSync(join(paths.control, RUN_FILES.pause)) ? 'pause' : null),
     unitSignal: (unitId) => UNIT_KINDS.find((kind) => existsSync(unitFile(paths, unitId, kind))) ?? null,
-    hasTell: (unitId) => tellFiles(paths, unitId).length > 0,
-    takeTells: (unitId) => takeTells(paths, unitId),
+    hasTell: (unitId) => messageFiles(paths.control, unitId).some((file) => !readByBoss(file)),
+    takeTells: (unitId, options) => takeTells(paths, unitId, options),
+    dropRead: (unitId) => { for (const file of readFiles(unitId)) removeMessage(file); },
+    readByBossNames: (unitId) => readFiles(unitId).map((file) => basename(file)),
   };
 }
 

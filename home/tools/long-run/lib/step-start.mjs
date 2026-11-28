@@ -8,16 +8,19 @@
 //   `--resume`d; the token is read from the store for the recorded account at each start and goes only to
 //   the child env; the usage row and the journal hold the account name and token counts, never the token; check output is scrubbed.
 //   Every child runs with background tasks off, so no agent or command of the step outlives its final reply.
-//   Queued owner messages open the prompt: a `tell` as the owner's message, an `answer` with the question it answers.
+//   Queued owner messages open the prompt: a `tell` as the owner's message, an `answer` with the question it answers; a
+//   resumed session gets only those its boss has not read yet (the message hook put the others into it), a fresh one all.
+//   The child runs the run's message hook (`--settings <run>/hooks.json`) and knows its run folder (LONG_RUN_DIR).
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { logUsage } from '../../account/lib/usage.mjs';
 import { claudeArgs, classify, scrub, startClaude } from './claude-run.mjs';
 import { endProcessTree } from './process-tree.mjs';
 import { readJournal, writeJournal } from './run-store.mjs';
 import { accountToken } from './run-account.mjs';
 import { hasTranscript } from './control.mjs';
+import { answerText } from './inbox.mjs';
 import { openAgents, resumeStateBlock, trackAgent } from './in-flight.mjs';
 import { WORKTREES_MAX, commitsSince, listWorktrees, newWorktrees, worktreeState } from './worktrees.mjs';
 
@@ -35,8 +38,6 @@ export const FOLLOW_UPS = {
   'taken-over': () => 'The owner continued this step by hand and has quit. Check what is done, finish what is left, and give your STEP-RESULT line.',
 };
 const TELL = (message) => `Message from the owner, sent while you worked: ${message}. Take it into account, continue the step, and end with your STEP-RESULT line.`;
-/** The owner's answer to the question the step waited on (step.mjs waitForOwner); a question kept empty is left out. */
-const ANSWER = (question, message) => `The owner answered your question${question ? ` ("${question}")` : ''}: ${message}. Continue the step and end with your STEP-RESULT line.`;
 // `-p` (Claude Code 2.1.330) stops background work 10 min after the final reply, so a step's agents and commands run in the foreground.
 const DISABLE_BACKGROUND_TASKS = '1';
 // With background off, a long command blocks the step: allow it up to 2 h (an upper bound; the Bash default timeout is unchanged).
@@ -85,7 +86,7 @@ function resumeState(journal) {
  * @returns {string}
  */
 export function promptFor(ctx, unit, journal, { fresh, reply, told }) {
-  const tells = told.map((one) => (one.kind === 'answer' ? ANSWER(one.question, one.message) : TELL(one.message)));
+  const tells = told.map((one) => (one.kind === 'answer' ? answerText(one.question, one.message) : TELL(one.message)));
   const state = resumeState(journal);
   const inFlight = state ? [state] : [];
   if (fresh) return [...tells, `${unit.prompt}\n\n${WRAPPER(ctx.runId, unit.id)}${earlierSummaries(ctx, unit.id)}`, ...inFlight].join('\n\n');
@@ -143,7 +144,7 @@ const addTokens = (sum = {}, more) => Object.fromEntries(Object.entries(more).ma
 function beginJournal(ctx, unit, journal, fresh) {
   journal = withWorktrees(ctx, journal);
   const sessionId = fresh ? randomUUID() : journal.sessionId;
-  const args = claudeArgs({ model: unit.model, effort: unit.effort, sessionId, resume: !fresh });
+  const args = claudeArgs({ model: unit.model, effort: unit.effort, sessionId, resume: !fresh, settings: ctx.hookSettings ?? null });
   const n = journal.totalStarts + 1;
   const begun = {
     ...journal, sessionId, starts: journal.starts + 1, totalStarts: n, running: true, last: null,
@@ -175,6 +176,7 @@ async function runChild(ctx, unit, begun, { args, prompt, token, logBase, fresh 
       CLAUDE_ACCOUNT: begun.account,
       LONG_RUN_ID: ctx.runId,
       LONG_RUN_STEP: unit.id,
+      LONG_RUN_DIR: resolve(ctx.paths.dir), // the message hook reads `<run>/control/`; it refuses a relative folder
       CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: DISABLE_BACKGROUND_TASKS,
       BASH_MAX_TIMEOUT_MS,
     };
@@ -197,19 +199,20 @@ async function runChild(ctx, unit, begun, { args, prompt, token, logBase, fresh 
  * @param {object} ctx the run context (driver.mjs).
  * @param {object} unit the step or item (job.mjs units).
  * @param {object} journal its journal (folder, counters, session).
- * @param {{reply: object | null, told: {message: string, kind: string, question: string | null}[]}} input the owner's hold reply
- *   and the queued messages for this start (control.mjs takeTells).
+ * @param {{reply: object | null}} input the owner's hold reply. The queued messages are taken here (control.mjs takeTells):
+ *   the unread ones for a resumed session, all of them for a fresh one.
  * @returns {Promise<{journal: object, verdict: object}>} the journal after the start and `classify`'s verdict (check-failed when
  *   the boss said done and the check failed).
  * @throws {AccountRefusal} before any spawn when the recorded account cannot be used.
  */
-export async function startOnce(ctx, unit, journal, { reply, told }) {
+export async function startOnce(ctx, unit, journal, { reply }) {
   const token = accountToken(journal.account, { env: ctx.env, store: ctx.store });
   if (journal.sessionId !== null && !hasTranscript({ sessionId: journal.sessionId, env: ctx.env })) {
     // A crash between the journal write and the spawn, or the transcript cleanup, leaves nothing to resume (audit H14).
     journal = { ...journal, sessionId: null, notes: [...journal.notes, `session ${journal.sessionId} has no transcript: fresh start`] };
   }
   const fresh = journal.sessionId === null;
+  const told = ctx.control.takeTells(unit.id, { includeRead: fresh }); // a fresh session never saw what the hook gave the old one
   const { begun, args, logBase } = beginJournal(ctx, unit, journal, fresh);
   const prompt = promptFor(ctx, unit, { ...begun, last: journal.last }, { fresh, reply, told });
   const started = ctx.now().getTime();

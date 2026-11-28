@@ -12,7 +12,8 @@
 //   place with no time limit (journal `ownerWait`, read in 5 s slices) until an owner message for the unit is queued, while its
 //   siblings work, unless the job sets `ownerWait: "hold"` or the step (an item's group) routes `needs-owner`; a pause or a stop
 //   cuts that wait short and the next resume of the unit enters it again; a takeover, or `resume --answer` on its hold, is the
-//   answer.
+//   answer; each start takes the unit's queued owner messages itself (step-start.mjs), and the unit's final removes the ones its
+//   boss read through the message hook.
 import { claimLane } from '../../git-tidy/lib/lane-pool.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { limitWaitUntil } from './limit-time.mjs';
@@ -162,6 +163,7 @@ function guardReason(ctx, journal) {
 }
 
 function finish(ctx, unit, journal, final) {
+  ctx.control.dropRead(unit.id); // the messages its boss read are done with; unread ones stay for a later start
   writeJournal(ctx.paths, unit.id, { ...journal, final, nextAttemptAt: null, waitUntil: null });
   ctx.emit(unit.id, final);
   return final;
@@ -245,7 +247,7 @@ export async function runUnit(ctx, unit, { visit, reply }) {
     if (guard) return finish(ctx, unit, journal, finalOf({ outcome: 'guard', reason: guard }, journal));
     let started;
     try {
-      started = await startOnce(ctx, unit, journal, { reply: pendingReply, told: ctx.control.takeTells(unit.id) });
+      started = await startOnce(ctx, unit, journal, { reply: pendingReply });
     } catch (error) {
       if (!(error instanceof AccountRefusal)) throw error;
       return finish(ctx, unit, journal, { status: 'failed', reason: error.message });
