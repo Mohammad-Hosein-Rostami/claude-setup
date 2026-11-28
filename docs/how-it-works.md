@@ -15,7 +15,7 @@ what it does. Everything is plain text and Node scripts. You can read, change an
 | `home/agents/` | The agents (lex, dev, tess, max and their helpers), one file each, with their model, effort and preloaded skills. |
 | `home/project-notes/` | Shared notes, one file per project; personal notes live in `personal/project-notes/`, which `~/.claude/project-notes` links to. |
 | `personal/` | Your own layer, git-ignored and its own git repo, made by the installer from `personal.example/`: `CLAUDE.md` (your rules), `project-notes/`, `share-deny.txt`. |
-| `home/hooks/` | Node scripts Claude Code runs on events (after an edit, at session start, when a question waits, ...). |
+| `home/hooks/` | Node scripts Claude Code runs on events (after an edit, at session start, before a compaction, when a question waits, ...). |
 | `home/tools/` | Command-line tools with their own README (`ui-check`, `ui-coverage`, `land`, ...). |
 | `settings/` | `base.json` plus one file per OS. They are merged into `~/.claude/settings.json`. |
 | `plugins/` | The list of plugins to install. |
@@ -48,7 +48,8 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    before deleting or overwriting" in `home/CLAUDE.md`. A question for you is Claude Code's own terminal question;
    left unanswered it auto-continues after 5 minutes with no keypress and Claude takes the recommended option. The timer
    does not count down while that terminal window is focused, so to let it run, switch to another window or app.
-6. After each edit, `post-edit.mjs` runs the project's formatter.
+6. After each edit, `post-edit.mjs` runs the project's formatter. Before each compaction, `compact-note.mjs` tells the summary
+   what to keep (the goal, your constraints and language, decisions, files, the last failure, the next step); it never blocks.
 7. Tests, type check, lint and reviews run on main, one feature at a time, by the table "Which tess work a change gets" in the
    `qa-plan` skill (`home/CLAUDE.md`, "Quality checks", sums it up): dev's report names the change's risk
    (`node ~/.claude/tools/risk/risk.mjs`). By default tess does a quick look: the tests the change touched, a type or syntax
