@@ -63,8 +63,8 @@ Every event of every run is one numbered line in `~/.claude/state/long-run/event
 - Report each event line to the owner in one line: what happened, which step, and the time a wait ends.
 
 Events: `run-started`, `step-started`, `step-done`, `step-failed`, `waiting-limit until <time>`, `waiting-retry until <time>`,
-`waiting-owner` (a step's question waits for the owner: report it with `LR status <run>`), `answered` (the owner's answer is
-queued), `needs-owner`, `blocked`, `paused`, `taken-over`, `told` (the owner's message is queued), `tell-read` (the step's
+`waiting-owner` (a step's question waits for the owner: report it with `LR status <run>`), `asked` (a step asked the owner a
+question while it works on: report it with `LR status <run>`), `answered` (the owner's answer is queued), `needs-owner`, `blocked`, `paused`, `taken-over`, `told` (the owner's message is queued), `tell-read` (the step's
 boss read the owner's message after a tool call), `resumed`, `account-switched` (`account <old> -> <new>`),
 `run-file-unreadable` (the run's run.json is damaged or replaced: tell the owner), `run-done`, `run-stopped`, `run-abandoned`, `driver-lost` (the runner process died: offer `LR resume <run>`).
 
@@ -125,7 +125,9 @@ A step or parallel item that asks waits in place for the answer (`waiting-owner`
 with `ownerWait: "hold"` holds the run instead (`needs-owner`). Run `LR status <run>`, show the owner the question it prints
 for that step, and wait for their answer in the chat (never AskUserQuestion). Then `LR answer <run> <step or item> "<their
 answer>"` (long answer: `--message-file <f>`): the step continues its own session within 5 s, or the run resumes. For a
-parallel item, name the item that asked, not its group.
+parallel item, name the item that asked, not its group. A step may also ask while it works (`asked`): it does not stop, and
+`LR status <run>` shows `asks: ...` on its line; answer it the same way (one answer covers all its open questions), and its
+boss reads the answer after its next tool call.
 
 ## Exit codes
 

@@ -38,7 +38,8 @@ running (pause or stop it first) or the folder is used by another live run.
 | `pause` / `stop <run> [<step>]` | end a boss cleanly; pause keeps it ready, stop fails the step (routed by `next.failed` or held) |
 | `takeover <run> <step>` | pause the step and print the lines that open its session in a terminal |
 | `tell <run> <step> "<message>" [--now]` | a message for a step: the boss and its running agents read it after their next tool call; `--now` ends the boss at its next tool use and continues with it (`--message-file <f>`; at most 8 KB each). A waiting or held step gets it at its next start; `status <run>` shows `tell=<n> unread` while a message waits |
-| `answer <run> <step> "<text>"` | answer the question a step or parallel item asked (`--message-file <f>`): a step that waits on it continues within 5 s (a run with no live driver is resumed); a held one resumes the run with it; refused when that step or item has no open question |
+| `answer <run> <step> "<text>"` | answer the question a step or parallel item asked (`--message-file <f>`): a step that waits on it continues within 5 s (a run with no live driver is resumed); a held one resumes the run with it; a step that asked with `ask` reads it after its next tool call (one answer covers all its open questions); refused when that step or item has no open question |
+| `ask "<question>"` | run by a step's boss or agent, inside the step only (`LONG_RUN_ID` and `LONG_RUN_STEP` set, else exit 2): a one-line question for you (`--message-file <f>`; at most 500 bytes); it returns at once and the step works on; you get a ping and an `asked` event (never the question text), and `status <run>` shows it with the `answer` line |
 | `resume <run> [--account <name>] [--answer <t> \| --answer-file <f>] [--item <id>] [--retry \| --skip \| --abandon] [--reload-job <f>] [--force] [--foreground]` | continue a held, paused, stopped, taken-over or stale run; `--account` moves it to another stored account |
 | `resume --stale [--delay <s>]` | resume every run whose driver died (what autostart runs) |
 | `rerun <run> --from <step> [--reload-job <f>]` | run again from an earlier step (fresh sessions; files are not rolled back) |
@@ -120,7 +121,8 @@ instead. While a question waits the driver keeps the machine from idle sleep; `l
 ids, kinds and order, and it prints which unfinished prompts changed.
 
 Each boss gets the prompt on stdin with a fixed wrapper (run id, step, the earlier steps' summaries, "background tasks are
-off: end your reply only when every agent and command has returned") and must end with one line `STEP-RESULT: done`, `STEP-RESULT: blocked: <reason>` or `STEP-RESULT: needs-owner:
+off: end your reply only when every agent and command has returned", and "ask an owner decision with `long-run ask`, go on with
+what does not depend on it, and end needs-owner only when still blocked") and must end with one line `STEP-RESULT: done`, `STEP-RESULT: blocked: <reason>` or `STEP-RESULT: needs-owner:
 <question>`. A missing line gets a follow-up asking for it (each counts as a start, so `maxStarts` ends the loop).
 
 ## State
@@ -137,6 +139,7 @@ off: end your reply only when every agent and command has returned") and must en
                                           `<pid> <host> <start>` (the driver's process start)
     hooks.json                            the message hook of this run's steps (`--settings`), written at each driver start
     control/                              PAUSE, STOP, <id>.pause, <id>.stop, <id>.takeover, <id>.<time>-<n>-<uuid>.tell (one per message),
+                                          <id>.<time>-<n>-<uuid>.ask (a question the step asked, until answered or its final),
                                           <message>.to-boss and <message>.to-agent-<agent id> (who read it), hook-ok (the hook has run)
                                           (a `tell --now` message holds `now: true`)
     steps/<id>.json, steps/.rerun-<n>/    one journal per step or item; journals a rerun set aside
@@ -178,7 +181,7 @@ When a run stops (a pause, a stop, a reboot, a crash or a killed driver) while a
   status does not show edits there) and no commit that is not on the step folder's HEAD or a remote; any other is kept and named in `summary.md`. Any other worktree that appeared during the step (another session's
   lane, say) is only listed, never removed. Branches are never deleted.
 - A question (AskUserQuestion) inside a headless step has no popup to answer it (removed on 2026-11-25): Claude Code offers the
-  tool in a `-p` run only when the run has a permission host to receive it, so a step should not count on asking.
+  tool in a `-p` run only when the run has a permission host to receive it, so a step asks with `long-run ask` (the wrapper tells it how).
 
 ## How you control a run
 
@@ -196,7 +199,8 @@ When a run stops (a pause, a stop, a reboot, a crash or a killed driver) while a
 - Answer a question: when a step needs you, you get a ping at once (a parallel item too, while its siblings still work); the
   ping names the step, never the question. The step waits for you (`waiting-owner`); `long-run status <run>` shows the
   question and the `answer` line to run; `long-run answer <run> <step> "..."` continues its session within 5 s, and also
-  answers a step held on its question.
+  answers a step held on its question. A step can also ask while it works (`long-run ask`): it does not stop, you get the
+  same ping, `status <run>` shows `asks: ...` with the `answer` line, and the boss reads your answer after its next tool call.
 - Switch account: `long-run pause <run>`, wait until `long-run status <run>` says `paused`, then `long-run resume <run>
   --account <name>`. It prints `account <old> -> <new>` and records an `account-switched` event; `summary.md` names both
   accounts. Each unfinished step continues its own session on the new account, and a limit wait of the old account ends.
@@ -285,7 +289,8 @@ for a Node in use, C replaces only `lib/graph.mjs`.
   every file is capped; it ends within 5 s and always exits 0, so it never blocks or breaks a tool call. It gives the boss your
   `tell` and `answer` messages, and each agent of the step a `tell` until the boss has read it; each is marked as read for
   that session, and one `tell-read` event says the boss has it. A message is the owner's text in the model's context; a
-  step's own agents can write control files too (full access), which the hook does not tell apart. See
+  step's own agents can write control files too (full access), which the hook does not tell apart; the same holds for the
+  questions of `long-run ask` (one line each, at most 500 bytes), and the wrapper tells the boss that only you answer. See
   `docs/adr/0027-long-run-message-hook.md`.
 - `view` binds 127.0.0.1 only, refuses a Host header other than `127.0.0.1:<port>` or `localhost:<port>`, answers GET and
   HEAD only and writes nothing. The page shows question texts and step reasons, on this machine only.
