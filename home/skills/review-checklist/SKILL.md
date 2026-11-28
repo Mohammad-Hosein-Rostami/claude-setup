@@ -38,6 +38,7 @@ description: Use when reviewing a diff, or before returning a risky lane - check
    behaviour change a person sees has its doc, help or changelog line in the diff (X1); a user-facing error says what to do
    next (X6).
 7. Each finding: file:line, a one-sentence claim, the invariant, other sites of the class (with the search used), a repro command
-   or `follow-up`. A guess you could not check is not reported.
+   or `follow-up`. A suspicion you could not check is no finding; where the output has an `unchecked` list (tess-review), a
+   risky one goes there, with why.
 
 Done-gate: every changed file read; every acceptance line mapped; every finding has a repro or is marked follow-up.

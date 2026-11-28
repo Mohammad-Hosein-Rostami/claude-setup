@@ -65,13 +65,17 @@ Complexity a requirement truly needs is no finding. Skip formatting and taste. E
 Every finding you could check, worst first. Each: `id` (R1...), `class`, `file`, `line`, `claim` (one sentence), `invariant`, `sites` (every other
 place of the class, with the search used), `repro` (a command you ran in the scratch copy that fails now and exits 0 once fixed;
 else `null`), `breaks` (`acceptance <id>`, `threat-model` or `none`), `severity` (`must-fix` only with a repro and `breaks` not
-`none`; else `follow-up`), `confidence` (high or medium; a guess you could not check is not reported).
+`none`; else `follow-up`), `confidence` (high or medium). A suspicion you could not check is no finding: in a review with a
+risk class, list it in `unchecked` (file:line, the claim, why it could not be checked); else drop it. A full read that finds
+nothing is `findings: []` and `verdict: no findings`, a valid result; never add a finding to look thorough. A follow-up names
+its trigger (the input or state that hits it, and the bad outcome) or, for design and simplicity, the simpler form; else it
+is not reported.
 
 Only this JSON, then one verdict line:
 
 ```
 {"tip":"<40-hex>","read":"<changed files read>/<changed files>","findings":[{"id","class","file","line","claim","invariant",
 "sites":[],"repro":"<command>"|null,"breaks":"acceptance <id>"|"threat-model"|"none","severity":"must-fix"|"follow-up",
-"confidence":"high"|"medium"}],"not_run":"<checks you did not run and why, or none>"}
+"confidence":"high"|"medium"}],"unchecked":["<file:line> <claim> (<why>)"],"not_run":"<checks you did not run and why, or none>"}
 verdict: <n> must-fix, <m> follow-up | no findings | not reviewed: <why>
 ```

@@ -262,7 +262,7 @@ test('tess-review carries no finding or word cap; tess-review keeps its must-fix
   const review = flat(agent('tess-review'));
   assert.ok(review.includes('Every finding you could check, worst first.'), 'tess-review: no cap');
   assert.ok(review.includes('`severity` (`must-fix` only with a repro and `breaks` not `none`; else `follow-up`)'), 'tess-review: the must-fix rule');
-  assert.ok(review.includes('`confidence` (high or medium; a guess you could not check is not reported)'), 'tess-review: confidence');
+  assert.ok(review.includes('`confidence` (high or medium). A suspicion you could not check is no finding:'), 'tess-review: confidence and unchecked');
   assert.ok(flat(agent('tess-review')).includes('Complexity a requirement truly needs is no finding.'), 'tess-review: simplicity list');
 });
 
