@@ -2,7 +2,8 @@
 
 The status line's engine: a detached refresh writes each session's board file, `show` prints it as plain lines, `tick` is
 the boss's sync of the base (the branch checked out in the main checkout), its lanes and the plan, `done` is tess's record
-that it returned, and `start` claims a piece's lane or a tess snapshot and prints the brief to send.
+that it returned, and `start` claims a piece's lane or a tess snapshot (or first adds an off-plan fix as a piece) and prints
+the brief to send.
 
 The engine behind the status line: which agents run and the git state of the session's worktrees, in one small file the
 status line reads (`~/.claude/state/board/<session>.json`, at most 48 KB). Node 22, no dependencies.
@@ -255,6 +256,7 @@ The boss runs `start` for a step the tick names, so no claim, tess mark or brief
 ```sh
 node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --piece <id> [--job <slug>] [--session <id>]
 node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]
+node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--session <id>]
 ```
 
 It first runs `tick --json` (`lib/start.mjs`), so it judges a piece or feature by the facts the tick prints: the remembered
@@ -278,7 +280,9 @@ tests: none (owner rule): write and run no tests; where your change alters text 
 report: starts with `verdict:` (dev.md, Report)
 ```
 
-`spec` is the feature's `spec`, with `#<id>` added when it names no section. It refuses (exit 1, `start refused: <why>`) a
+`spec` is the feature's `spec`, with `#<id>` added when it names no section (in a `rolling` plan it is the fix's own line). A
+fix piece (one whose `acceptance` starts `Fix: `, as `--fix` writes it) gets that line first, right after the header, so dev
+works in its Fix mode. It refuses (exit 1, `start refused: <why>`) a
 piece that has landed, any piece while the base has a finding of its own or the land ledger cannot be read, and a piece the
 queue does not call `startable`, with its queue state as the reason (`<id> after <piece>`, `held by <feature>`, `overlaps
 <lane>`, `clash`, `waits <branch>`): a held piece is never started. A piece whose branch a pool lane already holds gets no
@@ -317,7 +321,29 @@ and the mark are not under one lock.
 `repro`, `e2e`; several with spaces or commas), only on the owner's ask. `suite: yes` only for the first `full` tess at that
 sha (no mark at it has `full`), so one full suite runs per sha. A feature with no land is refused; with the quick look, so is
 one the tick does not list for tess: `<feature> is checked at <sha8>`, `waits for its fix` (no commit on its files has landed
-since the must-fix), `tess is on <feature>`, or `not due yet`. A mark that cannot be written after the claim is refused with the command that releases the spare snapshot.
+since the must-fix), `tess is on <feature>`, or `not due yet` (in the fixes job: `not due yet (fixes get tess three at a time,
+or at once when risky)`). A mark that cannot be written after the claim is refused with the command that releases the spare snapshot.
+
+`--fix` is for an off-plan fix: it adds the fix to a plan as a piece, so the tick's queue, holds and tess rounds count it like
+any piece, then starts it as `--piece` does. Without `--job`, the piece goes into the repository's own fixes plan,
+`~/.claude/state/board/repos/<repo-key>/fixes.pieces.json` (job `fixes`, `rolling: true`, made and remembered on first use),
+with a feature of its own (risk `none`: the risk tool still names a risky land, and tess then comes at once); with `--job
+<slug> --feature <feature>` it becomes a piece of that feature in the job's remembered plan (the fix of a must-fix, so one tess
+checks the feature again). The piece is `{ "id", "feature", "files", "branch"?, "acceptance": "Fix: <spec>" }`, and the brief
+starts `Fix: <spec>`. `--files` is a comma-separated list of repository-relative paths (`\` read as `/`); `--branch` names
+tess-write's `test/<topic>` when the fix makes its failing tests pass, else the branch is `lane/<id>`. The plan is changed only
+by an append under `<plan>.lock`: the new plan is written to `<plan>.<pid>.tmp`, checked by the plan reader, then renamed over
+the plan; a temp file a killed writer left is removed by the next one.
+
+The same `--fix` again (same id, files, branch and spec) writes nothing and starts the piece again, so a second call prints
+`already claimed in lane-<n>; brief again:`. `--fix` refuses (exit 1, `start refused: <why>`): a file that is empty, absolute,
+holds `..`, NUL or a line break; a spec that is empty, over 500 characters or more than one line; an id the plan already has
+as a feature or piece with other files, branch or spec; a `lane/<id>` that exists, or a branch that has landed before; and,
+without `--job`, a remembered plan of lex's whose job is `fixes`. A bad id or branch name is usage (exit 2). When the start is
+refused after the fix was added (the piece overlaps a lane, is held, the base has a finding), its first line ends `the fix is
+queued as piece <id> of job <job>: start it with node ~/.claude/tools/board/board.mjs start --repo <repo> --piece <id> --job
+<job> once the tick says startable`; the tick shows it in the queue meanwhile. A lex re-plan that rewrites its pieces.json
+drops a piece `--fix` appended to it (`docs/adr/0023-off-plan-fix-start.md`).
 
 Every name and path is cleaned of control characters; the folder, repository and file paths and every word of a printed command
 are shell-quoted when they hold a space or a quote. Exit 0
