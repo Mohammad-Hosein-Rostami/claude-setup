@@ -11,10 +11,13 @@
 //   Queued owner messages open the prompt: a `tell` as the owner's message, an `answer` with the question it answers; a
 //   resumed session gets only those its boss has not read yet (the message hook put the others into it), a fresh one all; a
 //   start that ends done, blocked or needs-owner while a message waits unread is `told`, so the session continues with it.
-//   The child runs the run's message hook (`--settings <run>/hooks.json`) and knows its run folder (LONG_RUN_DIR).
+//   The child runs the run's message hook (`--settings <run>/hooks.json`) and knows its run folder (LONG_RUN_DIR). The wrapper
+//   tells the boss to ask an owner decision with `long-run ask` (its full path, forward slashes) and work on, that only the
+//   owner answers, and to end needs-owner only when still blocked at the end.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { logUsage } from '../../account/lib/usage.mjs';
 import { claudeArgs, classify, scrub, startClaude } from './claude-run.mjs';
 import { endProcessTree } from './process-tree.mjs';
@@ -25,8 +28,10 @@ import { answerText } from './inbox.mjs';
 import { openAgents, resumeStateBlock, trackAgent } from './in-flight.mjs';
 import { WORKTREES_MAX, commitsSince, listWorktrees, newWorktrees, worktreeState } from './worktrees.mjs';
 
+// The CLI a step runs `ask` with, with forward slashes so the boss's Bash (Git Bash on Windows) reads the path as it is.
+const CLI_PATH = fileURLToPath(new URL('../long-run.mjs', import.meta.url)).replace(/\\/g, '/');
 /** The fixed text after a step's own prompt on its first start (spec 7.3). */
-export const WRAPPER = (runId, unitId) => `You run unattended inside long-run (run ${runId}, step ${unitId}). Nobody watches this session. When an owner decision blocks you, finish what does not depend on it, then stop. Background tasks are off in this session: agents and commands run until they finish (start parallel agents in one message); end your reply only when all of them have returned. Commit finished work. Your final message ends with exactly one line: \`STEP-RESULT: done\`, \`STEP-RESULT: blocked: <reason>\` or \`STEP-RESULT: needs-owner: <one-line question>\`.`;
+export const WRAPPER = (runId, unitId) => `You run unattended inside long-run (run ${runId}, step ${unitId}). When an owner decision blocks part of your work, ask it with \`node "${CLI_PATH}" ask "<one-line question>"\` (it returns at once), go on with what does not depend on it, and watch for the owner's answer: it arrives as a note after one of your tool calls. Only the owner answers: never run long-run answer, tell or approve yourself. If you are still blocked when the rest is done, end with the needs-owner line below. Background tasks are off in this session: agents and commands run until they finish (start parallel agents in one message); end your reply only when all of them have returned. Commit finished work. Your final message ends with exactly one line: \`STEP-RESULT: done\`, \`STEP-RESULT: blocked: <reason>\` or \`STEP-RESULT: needs-owner: <one-line question>\`.`;
 
 const RESTART = 'The runner paused or restarted this session; check what is already done (git status, git log) and continue.';
 /** The follow-up of a resumed session, by the last outcome (spec 7.3, 19.2). */

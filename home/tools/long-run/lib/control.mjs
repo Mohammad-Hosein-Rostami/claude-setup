@@ -1,5 +1,5 @@
 // Purpose: the owner's control of a run (spec 7.8, 19.2): the files in `<run>/control/` (PAUSE, STOP, <id>.pause, <id>.stop,
-//   <id>.takeover, and the message files of inbox.mjs), the driver's reader of them, the check that a session is open in a
+//   <id>.takeover, and the message and ask files of inbox.mjs), the driver's reader of them, the check that a session is open in a
 //   terminal, and the lines that open a step's session by hand.
 // Exports: TELL_MAX_BYTES, OPEN_WINDOW_MS, requestControl, clearControl, queueTell, makeControl, hasTranscript, sessionLooksOpen,
 //   takeoverLines.
@@ -11,16 +11,18 @@
 //   `<id>.tell` file of JSON lines from an older runner, or a line without a kind, is still read as a `tell`; the message hook
 //   marks a message the boss read after a tool call (inbox.mjs), so a waiting or new start counts only unread messages, the
 //   next start takes all of the unit's messages (putting the unread ones, or all of them for a fresh session, in its prompt)
-//   and the unit's final drops the read ones; resume clears only pause, stop and takeover files, never messages, markers or
-//   `hook-ok`; printed commands quote the folder for the shell they are meant for, so a `'` or a space in a path stays one
-//   argument.
+//   and the unit's final drops the read ones and the unit's open asks (`long-run ask`); resume clears only pause, stop and
+//   takeover files, never messages, markers, asks or `hook-ok`; printed commands quote the folder for the shell they are meant
+//   for, so a `'` or a space in a path stays one argument.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { PRIVATE_FILE_MODE } from '../../account/lib/private-fs.mjs';
 import { ID_PATTERN } from './job.mjs';
-import { QUESTION_MAX_BYTES, TELL_MAX_BYTES, messageFiles, readByBoss, readMessages, removeMessage, writeMessage } from './inbox.mjs';
+import {
+  QUESTION_MAX_BYTES, TELL_MAX_BYTES, cutToBytes, messageFiles, openAsks, readByBoss, readMessages, removeAsks, removeMessage, writeMessage,
+} from './inbox.mjs';
 
 export { TELL_MAX_BYTES }; // its home is inbox.mjs, beside the file cap the hook reads; still exported here as before
 
@@ -51,24 +53,12 @@ export function requestControl(paths, kind, unitId) {
   writeFileSync(path, `${new Date().toISOString()}\n`, { mode: PRIVATE_FILE_MODE });
 }
 
-/** Removes every pause, stop and takeover file (resume does this); messages, their markers and `hook-ok` stay. */
+/** Removes every pause, stop and takeover file (resume does this); messages, their markers, asks and `hook-ok` stay. */
 export function clearControl(paths) {
   if (!existsSync(paths.control)) return;
   for (const name of readdirSync(paths.control)) {
     if (Object.values(RUN_FILES).includes(name) || UNIT_SIGNAL_FILE.test(name)) rmSync(join(paths.control, name), { force: true });
   }
-}
-
-/** `text` cut to at most `maxBytes` UTF-8 bytes, never inside a character. */
-function cutToBytes(text, maxBytes) {
-  let kept = '';
-  let used = 0;
-  for (const char of text) {
-    used += Buffer.byteLength(char);
-    if (used > maxBytes) break;
-    kept += char;
-  }
-  return kept;
 }
 
 /**
@@ -107,9 +97,12 @@ function takeTells(paths, unitId, { includeRead = false } = {}) {
  * @returns {{runSignal: () => 'pause' | 'stop' | null, unitSignal: (id: string) => 'pause' | 'stop' | 'takeover' | null,
  *   hasTell: (id: string) => boolean, hasUrgentTell: (id: string) => boolean,
  *   takeTells: (id: string, options?: {includeRead?: boolean}) => {message: string, kind: string, question: string | null}[],
- *   dropRead: (id: string) => void, readByBossNames: (id: string) => string[]}} `hasTell`: a message the boss has not read
- *   waits; `hasUrgentTell`: one of those is a `tell --now`; `dropRead` removes the read ones with their markers (the unit's
- *   final); `readByBossNames`: the file names of the messages the boss has read.
+ *   dropRead: (id: string) => void, readByBossNames: (id: string) => string[],
+ *   openAsks: (id: string) => {file: string, at: string | null, question: string}[], dropAsks: (id: string) => void}} `hasTell`:
+ *   a message the boss has not read waits; `hasUrgentTell`: one of those is a `tell --now`; `dropRead` removes the read ones
+ *   with their markers (the unit's final); `readByBossNames`: the file names of the messages the boss has read; `openAsks`:
+ *   the questions the unit asked with `long-run ask` and nobody answered yet (inbox.mjs); `dropAsks` removes them (the unit's
+ *   final).
  */
 export function makeControl(paths) {
   const readFiles = (unitId) => messageFiles(paths.control, unitId).filter(readByBoss);
@@ -121,6 +114,8 @@ export function makeControl(paths) {
     takeTells: (unitId, options) => takeTells(paths, unitId, options),
     dropRead: (unitId) => { for (const file of readFiles(unitId)) removeMessage(file); },
     readByBossNames: (unitId) => readFiles(unitId).map((file) => basename(file)),
+    openAsks: (unitId) => openAsks(paths.control, unitId),
+    dropAsks: (unitId) => removeAsks(openAsks(paths.control, unitId).map((one) => one.file)),
   };
 }
 

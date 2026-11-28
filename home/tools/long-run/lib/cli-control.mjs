@@ -1,18 +1,20 @@
 // Purpose: the commands that steer a run (spec 7.8, 19.2): `pause` and `stop` (a run or one step), `takeover` (continue a step by
-//   hand), `tell` (send a running or waiting step a message; `--now` ends its boss at its next tool use) and `answer` (reply
-//   to the question a step or item waits on, or that a held one asked).
-// Exports: TAKEOVER_WAIT_MS, pauseOrStop, takeoverCommand, tellCommand, answerCommand.
+//   hand), `tell` (send a running or waiting step a message; `--now` ends its boss at its next tool use), `answer` (reply
+//   to the question a step or item waits on, asked with `ask`, or that a held one asked) and `ask` (run inside a step: a
+//   question for the owner that does not stop it).
+// Exports: TAKEOVER_WAIT_MS, pauseOrStop, takeoverCommand, tellCommand, askCommand, answerCommand.
 // Invariants: a live driver is steered only through control files; a run with no live driver is changed only in its own records
 //   (driver.json status, the step journal), so nothing restarts it by itself after a stop; takeover prints the session id every
 //   time (a `-p` session is never in the interactive picker) and only once the child is gone, so two writers never share a transcript;
-//   `answer` to a unit that waits on its question queues an `answer` message (the wait reads it within 5 s; a run with no live
-//   driver is resumed); otherwise it resumes only a run held on that unit's question (else `resume --answer` would drop the
-//   reply on a run that is not held).
+//   `answer` to a unit that waits on its question or has open asks queues one `answer` message quoting them all (a wait reads
+//   it within 5 s, a working boss after a tool call; a run with no live driver is resumed), then removes those asks; otherwise
+//   it resumes only a run held on that unit's question (else `resume --answer` would drop the reply on a run that is not
+//   held); `ask` and its event never put the question in an event or a ping.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findUnit } from './job.mjs';
 import { queueTell, requestControl, takeoverLines } from './control.mjs';
-import { HOOK_OK } from './inbox.mjs';
+import { HOOK_OK, openAsks, questionLine, removeAsks, writeAsk } from './inbox.mjs';
 import { recordEvent } from './events.mjs';
 import { driverAlive, readJournal, readJson, readRunJob, writeJournal, writeJson } from './run-store.mjs';
 import { NotFound, Refusal, UsageError, openRun } from './cli-common.mjs';
@@ -123,6 +125,24 @@ export async function tellCommand({ runId, stepId, positional, flags, env, root,
   await resumeCommand({ runId, flags: { foreground: flags.foreground }, env, root, write });
 }
 
+/**
+ * `ask "<question>"` / `--message-file <f>`, run inside a step (its child env names the run and the step, step-start.mjs): writes
+ * the question for the owner and returns at once, so the step works on; the owner's `answer` reaches its boss after one of its
+ * tool calls (the message hook), and the driver pings the owner (never with the question).
+ * @throws {UsageError} outside a step, or with no question; {NotFound} for a run or step that is not there.
+ */
+export function askCommand({ positional, flags, env, root, write }) {
+  const { LONG_RUN_ID: runId, LONG_RUN_STEP: stepId } = env;
+  if (!runId || !stepId) throw new UsageError('ask runs inside a long-run step only');
+  const paths = openRun(root, runId);
+  unitOf(paths, stepId, { allowGroup: false });
+  const question = questionLine(flags['message-file'] ? readFileSync(flags['message-file'], 'utf8') : positional.join(' '));
+  if (!question) throw new UsageError('ask needs a question: one line after ask, or --message-file <f>');
+  writeAsk(paths.control, stepId, question);
+  recordEvent(paths, { event: 'asked', step: stepId, detail: `question waiting: long-run status ${runId}` });
+  write('asked; keep working on what does not depend on it; the answer arrives as a note after one of your tool calls');
+}
+
 /** Whether the open hold is a question of this step, or of this item in its group's hold. */
 function asksOwner(hold, unit) {
   if (!hold) return false;
@@ -132,8 +152,9 @@ function asksOwner(hold, unit) {
 
 /**
  * `answer <run> <step|item> "<text>"` / `--message-file <f>`: the owner's answer to the question of a step or item. A unit that
- * waits on its question (journal `ownerWait`) gets it as an `answer` message, and a run with no live driver is resumed; a run
- * held on the unit's question is resumed with `resume --answer` (plus `--item` for an item).
+ * waits on its question (journal `ownerWait`) or asked with `ask` gets it as one `answer` message quoting its questions (cut to
+ * QUESTION_MAX_BYTES by queueTell), its asks are removed, and a run with no live driver is resumed; a run held on the unit's
+ * question is resumed with `resume --answer` (plus `--item` for an item).
  * @throws {UsageError} with no step, no text, or a group id; {NotFound} for an unknown step; {Refusal} when that unit has no open
  *   question; and whatever resumeCommand throws.
  */
@@ -145,11 +166,17 @@ export async function answerCommand({ runId, stepId, positional, flags, env, roo
   const text = (flags['message-file'] ? readFileSync(flags['message-file'], 'utf8') : positional.join(' ')).trim();
   if (!text) throw new UsageError('answer needs the answer: a text after the step, or --message-file <f>');
   const journal = readJournal(paths, stepId);
-  if (journal?.ownerWait && !journal.final) {
-    queueTell(paths, stepId, text, { kind: 'answer', question: journal.ownerWait.question ?? null });
+  const waits = Boolean(journal?.ownerWait) && !journal.final;
+  // An ask left after the unit's final (its final removes them) is no open question.
+  const asks = journal?.final ? [] : openAsks(paths.control, stepId);
+  if (waits || asks.length > 0) {
+    // One answer covers the question the unit waits on and every question it asked while it worked.
+    const questions = [...(waits ? [journal.ownerWait.question] : []), ...asks.map((one) => one.question)].filter(Boolean);
+    queueTell(paths, stepId, text, { kind: 'answer', question: questions.length > 0 ? questions.join('; ') : null });
+    removeAsks(asks.map((one) => one.file)); // after the answer is queued, so a crash between the two loses no question
     recordEvent(paths, { event: 'answered', step: stepId, detail: 'owner answer queued' });
     if (driverAlive(paths)) {
-      write(`answered; step ${stepId} continues within 5 s`);
+      write(waits ? `answered; step ${stepId} continues within 5 s` : `answered; step ${stepId} reads it after its next tool call, or at its next start`);
       return;
     }
     write(`answered; resuming run ${runId} so step ${stepId} continues`);

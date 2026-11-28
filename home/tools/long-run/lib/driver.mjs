@@ -15,7 +15,8 @@
 //   holds on questions, ends needs-owner (PING_TEXTS), so a hold pings only for its other statuses, and a question the step
 //   routes to another step (`next["needs-owner"]`) pings nobody; each start writes `<run>/hooks.json` (the message hook of the
 //   run's steps, inbox.mjs), and each owner message a running boss read through it is one `tell-read` event (seen by the poll,
-//   or when the start ends, so one read after the last poll still gets it).
+//   or when the start ends, so one read after the last poll still gets it); each question a running step asks (`long-run ask`)
+//   pings once, seen by the poll (a driver restart may ping it again).
 import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -141,7 +142,7 @@ function buildContext(paths, deps, run, job) {
   const ctx = {
     ...deps, paths, job, runId: paths.runId, account: run.account, unitIds: units(job).map((unit) => unit.id),
     semaphore: makeSemaphore(job.maxParallel), live: makeLive(paths, base, deps.now), parked: new Set(),
-    signalled: null, runControl: new RunControl(), toldRead: new Set(),
+    signalled: null, runControl: new RunControl(), toldRead: new Set(), askPinged: new Set(),
   };
   // A question routed to another step (an item's: its group's route) is that step's to answer, so it pings nobody.
   const routed = new Set(units(job).filter((unit) => (unit.group ?? unit).next['needs-owner'] !== undefined).map((unit) => unit.id));
@@ -184,6 +185,10 @@ function pollControl(ctx) {
   }
   for (const [unitId, handle] of ctx.live.handles) {
     ctx.noteReads(unitId);
+    for (const ask of ctx.control.openAsks(unitId).filter((one) => !ctx.askPinged.has(one.file))) {
+      ctx.askPinged.add(ask.file);
+      tellOwner(ctx, `${unitId} asks you a question`, `${unitId} asks you a question`); // ids only, never the question (notify.mjs)
+    }
     if (signal !== null) handle.end(signal);
     const unitSignal = ctx.control.unitSignal(unitId);
     if (unitSignal !== null) handle.end(unitSignal);

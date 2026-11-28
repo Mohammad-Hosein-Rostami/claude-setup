@@ -13,7 +13,7 @@
 //   siblings work, unless the job sets `ownerWait: "hold"` or the step (an item's group) routes `needs-owner`; a pause or a stop
 //   cuts that wait short and the next resume of the unit enters it again; a takeover, or `resume --answer` on its hold, is the
 //   answer; each start takes the unit's queued owner messages itself (step-start.mjs), and the unit's final removes the ones its
-//   boss read through the message hook.
+//   boss read through the message hook and the questions it asked with `long-run ask` that nobody answered.
 import { claimLane } from '../../git-tidy/lib/lane-pool.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { limitWaitUntil } from './limit-time.mjs';
@@ -164,6 +164,7 @@ function guardReason(ctx, journal) {
 
 function finish(ctx, unit, journal, final) {
   ctx.control.dropRead(unit.id); // the messages its boss read are done with; unread ones stay for a later start
+  ctx.control.dropAsks(unit.id); // a question it asked while it worked ends with it (an answer now has no step to read it)
   writeJournal(ctx.paths, unit.id, { ...journal, final, nextAttemptAt: null, waitUntil: null });
   ctx.emit(unit.id, final);
   return final;

@@ -2,7 +2,8 @@
 //   for a lost driver's boss that still runs), `--json`, and the summary file `summary.md` (M3, with the worktrees the bosses
 //   made, and the last account switch) rewritten at every hold and at the end; a step that waits on its question (journal
 //   `ownerWait`) is `waiting-owner`, with its question and the `answer` command in `status <run>`, and so is a run whose only
-//   live units wait on the owner; a step line counts the owner messages its boss has not read (`tell=<n> unread`).
+//   live units wait on the owner; a step line counts the owner messages its boss has not read (`tell=<n> unread`) and lists
+//   the questions it asked with `long-run ask` while it works (`asks: ...`, with the `answer` command).
 // Exports: RUN_STATES, STATUS_RUNS, runState, runView, statusLines, writeSummary, formatWhen.
 // Invariants: reads only; one line per run, step or session (spec 19.4); a question text is shown on the owner's own machine
 //   (status, summary) and never leaves it (notify.mjs sends no text); times are shown in local time with Intl, stored as UTC ISO.
@@ -12,7 +13,7 @@ import { PRIVATE_FILE_MODE } from '../../account/lib/private-fs.mjs';
 import { units } from './job.mjs';
 import { driverAlive, isPidAlive, readJournal, readJson, readRunFile, readRunJob } from './run-store.mjs';
 import { orphanAlive } from './claude-run.mjs';
-import { unreadCount } from './inbox.mjs';
+import { openAsks, unreadCount } from './inbox.mjs';
 
 /** Every status word of a run (spec 7.9). */
 export const RUN_STATES = ['running', 'waiting-limit', 'waiting-retry', 'waiting-owner', 'held', 'paused', 'taken-over', 'done', 'stopped', 'stale', 'abandoned'];
@@ -78,7 +79,7 @@ function unfinishedStatus(journal, alive) {
  *   (`lastSwitch`: run.json's last `{ from, to, at }` of `resume --account`, or null; `warnings`: a stale run's bosses that still run;
  *   each step's `group`: the id of its parallel group, or null; `startedAt`: when this visit began, `lastStartAt`: when its last
  *   start began, both UTC ISO or null before the first start; `wallMs`: the time its starts ran, 0 before the first; `unread`:
- *   its message files the boss has not read).
+ *   its message files the boss has not read; `asks`: the questions it asked with `long-run ask` that nobody answered yet).
  */
 export function runView(paths, now = new Date()) {
   const job = readRunJob(paths);
@@ -100,7 +101,7 @@ export function runView(paths, now = new Date()) {
       starts: journal?.totalStarts ?? 0, attempts: journal?.attempts ?? 0, waitUntil: journal?.waitUntil ?? journal?.nextAttemptAt ?? null,
       question: journal?.final?.question ?? journal?.ownerWait?.question ?? null, reason: journal?.final?.reason ?? null,
       startedAt: journal?.startedAt ?? null, lastStartAt: journal?.startsLog?.at(-1)?.at ?? null, wallMs: journal?.wallMs ?? 0,
-      unread: unreadCount(paths.control, unit.id),
+      unread: unreadCount(paths.control, unit.id), asks: openAsks(paths.control, unit.id).map((one) => one.question),
     });
     const session = sessionOf(paths, unit, journal, alive ? driver : null);
     if (session) sessions.push(session);
@@ -113,6 +114,7 @@ const stepLine = (step) => [
   step.unread ? `tell=${step.unread} unread` : '',
   step.waitUntil && !['done', 'skipped'].includes(step.status) ? `resumes ${formatWhen(step.waitUntil)}` : '',
   step.reason ? `(${step.reason})` : '', step.question ? `question: ${step.question}` : '',
+  step.asks.length > 0 ? `asks: ${step.asks.join('; ')}` : '',
 ].filter(Boolean).join(' ');
 
 const sessionLine = (session) => [
@@ -137,7 +139,7 @@ export function statusLines(views, detailed) {
   }
   const [view] = views;
   const hold = view.hold ? [`  held at ${view.hold.stepId}: ${view.hold.status}${view.hold.question ? ` - ${view.hold.question}` : ''}`] : [];
-  const answers = view.steps.filter((step) => step.status === 'waiting-owner').map((step) => `  answer: long-run answer ${view.runId} ${step.id} "..."`);
+  const answers = view.steps.filter((step) => step.status === 'waiting-owner' || step.asks.length > 0).map((step) => `  answer: long-run answer ${view.runId} ${step.id} "..."`);
   return [`${view.runId} ${view.state} account=${view.account}`, ...view.steps.map(stepLine), ...view.sessions.map(sessionLine), ...hold, ...answers, ...view.warnings.map((line) => `  warning: ${line}`)];
 }
 
