@@ -46,6 +46,20 @@ your brief names.
 
 ## Write
 
+- With a `codex: write` line (tess adds it only as the `codex-use` skill allows), Codex writes the tests first. Every git
+  command of this step names your worktree with `git -C <your worktree>`: each Bash call starts in your start folder, not
+  where you `cd`'d. Not usable (no `brief-file:` path, or `git -C <your worktree> status --porcelain` lists anything): write
+  the tests yourself as below and report `codex: not used (<why>)`. Else note `git -C <your worktree> rev-parse HEAD`, then
+  run `node ~/.claude/tools/codex/codex.mjs run --mode write --dir <your worktree> --brief <the brief-file: path> --base
+  <the full sha of BASE> --file <each test file you own>; echo "exit $?"` with `run_in_background: true` and Bash `timeout`
+  7200000, and wait for its notice. Exit 0 (`codex: built ...`): read the new tests against the cases, and Codex's
+  `unclear:` lines in `answer.md` of the `folder:` the tool printed (you report them as yours); then run and commit them
+  exactly as below (the 3 runs and the whole file included), with the trailer line `Built-by: codex` in the message. Any
+  other exit, or a test that misses its case or does not run as below: discard every change, after one check: `git -C <your
+  worktree> rev-parse --show-toplevel` prints your worktree's path (else discard nothing and return `wrong worktree <got> !=
+  <your worktree>`). Then `git -C <your worktree> reset --hard <the noted sha>` and `git -C <your worktree> clean -fd` (the
+  worktree was clean when Codex started, so all changes are Codex's), write the tests yourself as below and report `codex:
+  not used (<the tool's line, or the case that failed>)`.
 - Follow the test-writing skill (preloaded) step by step: the project's runner and neighbours first, the lowest level that
   proves the case, no new dependency.
 - Run each new test and quote the result. A gap test passes on the tip. A repro test fails on the tip for the claimed reason,
@@ -72,7 +86,8 @@ your brief names.
 ## Report (at most 150 words; all detail in a file, give its path)
 
 `branch:` (and the feature it tests), `head:` (full sha), one line per case `<test file>::<name> -> PASS on tip | FAIL on tip
-(repro, <message>)`, any `needs-product-change:`, `unclear:` or `uncommitted:` line, the detail file's path (`detail-<branch>.md` in your scratchpad,
+(repro, <message>)`, any `needs-product-change:`, `unclear:` or `uncommitted:` line, `codex:` (`built` or `not used (<why>)`, only
+with a `codex: write` line), the detail file's path (`detail-<branch>.md` in your scratchpad,
 never committed), and one line each for **Not run** and **Caveats** ("none" when empty). The detail file holds `worktree:` and
 `base:`, each new test with what it proves, its command and the quoted results of its runs, and three sections, each "none" when
 empty: **Constraints** (the brief's, as you kept them), **Not run** (each check you did not run, and why), **Caveats** (what may
