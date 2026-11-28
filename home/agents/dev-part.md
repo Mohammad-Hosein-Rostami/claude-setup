@@ -44,17 +44,20 @@ that edit and return `needs-judgement: <file:line> <why>`; go on with the others
 
 ## Build
 
-- With a `codex: build` line (dev adds it only as the `codex-use` skill allows), Codex builds the part first. Not usable
-  (no `brief-file:` path, a folder or glob in `files:`, or `git status --porcelain` lists anything): build the part
-  yourself as below and report `codex: not used (<why>)`. Else note `git rev-parse HEAD`, then run `node
-  ~/.claude/tools/codex/codex.mjs run --mode build --dir <your worktree> --brief <the brief-file: path> --base <the full
-  sha of BASE> --file <each file of files:>; echo "exit $?"` with `run_in_background: true` and Bash `timeout` 7200000,
-  and wait for its notice. Exit 0 (`codex: built ...`): run the parse check; clean -> commit, unchanged, the files `git status
-  --porcelain` lists (stage, check, commit as below) with the trailer line `Built-by: codex` in the message, and
-  report `codex: built`; never edit Codex's lines first. Any other exit, a failed parse check or a hit of the project's
-  pre-commit checks: discard every change (`git reset --hard <the noted sha>` and `git clean -fd`: the worktree was clean
-  when Codex started, so all of them are Codex's), then build the part yourself as below and report `codex: not used
-  (<the tool's line>)`.
+- With a `codex: build` line (dev adds it only as the `codex-use` skill allows), Codex builds the part first. Every git
+  command of this step names your worktree with `git -C <your worktree>`: each Bash call starts in your start folder (the
+  main checkout or dev's lane), not where you `cd`'d. Not usable (no `brief-file:` path, a folder or glob in `files:`, or
+  `git -C <your worktree> status --porcelain` lists anything): build the part yourself as below and report `codex: not
+  used (<why>)`. Else note `git -C <your worktree> rev-parse HEAD`, then run `node ~/.claude/tools/codex/codex.mjs run
+  --mode build --dir <your worktree> --brief <the brief-file: path> --base <the full sha of BASE> --file <each file of
+  files:>; echo "exit $?"` with `run_in_background: true` and Bash `timeout` 7200000, and wait for its notice. Exit 0
+  (`codex: built ...`): run the parse check; clean -> commit, unchanged, the files `git -C <your worktree> status --porcelain`
+  lists (stage, check, commit as below) with the trailer line `Built-by: codex` in the message, and report `codex: built`;
+  never edit Codex's lines first. Any other exit, a failed parse check or a hit of the project's pre-commit checks: discard
+  every change, after one check: `git -C <your worktree> rev-parse --show-toplevel` prints your worktree's path (else
+  discard nothing and return `wrong worktree <got> != <your worktree>`). Then `git -C <your worktree> reset --hard <the
+  noted sha>` and `git -C <your worktree> clean -fd` (the worktree was clean when Codex started, so all changes are
+  Codex's), build the part yourself as below and report `codex: not used (<the tool's line>)`.
 - Read the code you change, its neighbours and the installed docs first; never guess a library API. Before the first edit,
   read as `~/.claude/agents/dev.md` "Read the brief, then the code" says: each acceptance line with the file:line that will show
   it, every user of what you change (a test that pins the old behaviour: never edit it, name it as a stale pin for dev to
