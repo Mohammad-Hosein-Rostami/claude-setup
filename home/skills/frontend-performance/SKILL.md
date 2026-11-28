@@ -12,6 +12,7 @@ Targets at the 75th percentile (web.dev): LCP <= 2.5 s, INP <= 200 ms, CLS <= 0.
 5. Bundles: route-level `import()`, tree-shaking, no whole-library imports (`lodash`), a bundle-size budget checked in CI (size-limit or build analysis). Third-party scripts load `async`/`defer` and are counted.
 6. Fonts: self-host WOFF2, subset, preload only the critical ones. Images below the fold use `loading="lazy"`.
 7. React/Vue: memoize only after profiling (unless React Compiler is on); stable props for memoized children; virtualize long lists; avoid state high in the tree that re-renders everything.
+   React or Next.js: read `react-rules/INDEX.md` (Vercel's 70 rules by impact), then only the `react-rules/rules/<id>.md` files the change touches. Where a rule differs from this skill or `~/.claude/rules/frontend.md`, ours win.
 8. SSR/static helps LCP but adds hydration cost: no time or random values in server output.
 
 Done-gate: before/after numbers for LCP, INP, CLS and bundle size quoted; budget check in CI.
