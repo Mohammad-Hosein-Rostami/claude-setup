@@ -1,14 +1,16 @@
 // Purpose: one Codex run of `codex.mjs run`: the readiness check, the one fixed `codex exec` command with a mode's prompt, the
-//   deadline, the result line and the runs log.
-// Exports: CODEX_MODEL, RUN_DEADLINE_MS, runCodex.
+//   deadline, the result line and the runs log; also the run of a detached opinion in its own folder (`run --in-folder`).
+// Exports: CODEX_MODEL, RUN_DEADLINE_MS, preparePrompt, runCodex, runInFolder.
 // Out folder (mkdtemp, unique per run): prompt.md (what Codex got on stdin), events.jsonl (its --json events), stderr.txt,
 //   answer.md (its last message). The tool never deletes it: the caller reads answer.md, and the folder is in the OS temp dir.
+//   A detached opinion uses its opinion folder (opinions.mjs) in place of it, with the same files and result.txt.
 // Invariants:
 // - The command is fixed in codexArgs: model, effort and flags never come from the caller; the sandbox comes from the mode's
 //   template (templates.mjs), so only read-only or workspace-write reach Codex. The env is codexEnv (no API key, no Claude
 //   variable); the user's Codex config, with its MCP servers, plugins and hooks, is not loaded (auth still uses CODEX_HOME).
 // - Codex runs in the tool's own process group (not detached), so a stop of the caller's group (TaskStop of the Bash task)
-//   ends Codex too. On the deadline the tool ends Codex's whole tree, not only its pid (a sandboxed command it runs included).
+//   ends Codex too; for a detached opinion that group is the detached child's own (detach.mjs), which outlives its caller.
+//   On the deadline the tool ends Codex's whole tree, not only its pid (a sandboxed command it runs included).
 // - Codex's text is untrusted: only one line of it, control characters removed and capped at MAX_LINE_CHARS, reaches stdout.
 // - A write mode (a `sandbox: workspace-write` template) starts Codex only in a clean worktree, and a `done` becomes built,
 //   scope, important or no-change by the checks of after-write.mjs; the tool never stages, commits or discards.
@@ -17,7 +19,9 @@
 //   events `error` {message} and `turn.failed` {error: {message}} carry a failure, the usage-limit text "You've hit your usage
 //   limit." among them (plan-codex-collab F4, F8; the field paths are from the source, not seen in a real failure here).
 import { spawn } from 'node:child_process';
-import { closeSync, createReadStream, fstatSync, mkdtempSync, openSync, readFileSync, readSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  closeSync, createReadStream, fstatSync, lstatSync, mkdtempSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -25,6 +29,7 @@ import { TERM_GRACE_MS, endProcessTree, listDescendants, sweepDescendants } from
 import { WRITE_NEEDS, changedPaths, checkWrite, headOf } from './after-write.mjs';
 import { readiness, reasonText } from './check.mjs';
 import { codexEnv, codexLaunch } from './launch.mjs';
+import { OPINION_FILES, preparedOpinion } from './opinions.mjs';
 import { logRun } from './runs-log.mjs';
 import { UsageError, fillTemplate, loadTemplate } from './templates.mjs';
 
@@ -172,6 +177,24 @@ async function classify(ended, folder) {
 const fileList = (files) => (files.length === 0 ? undefined : files.map((file) => `\`${file}\``).join(', '));
 
 /**
+ * The mode's template and its filled prompt, after the options the template (or a write mode) needs were checked.
+ * @param {{mode: string, dir: string, brief: string, base?: string, tip?: string, files?: string[]}} request as runCodex;
+ *   `dir` and `brief` are the paths the prompt names (a detached opinion's snapshot and brief copy).
+ * @param {Record<string, string | undefined>} env HOME, for {{claude_home}}.
+ * @returns {{template: {sandbox: string, needs: string[], body: string}, isWriteMode: boolean, prompt: string}}
+ * @throws {UsageError} for a bad mode or template, or a missing option.
+ */
+export function preparePrompt({ mode, dir, brief, base, tip, files = [] }, env) {
+  const template = loadTemplate(mode);
+  const isWriteMode = template.sandbox === WRITE_SANDBOX;
+  const needs = isWriteMode ? [...new Set([...template.needs, ...WRITE_NEEDS])] : template.needs;
+  checkNeeds(mode, needs, { base, tip, files });
+  const claudeHome = join(env.HOME || homedir(), '.claude');
+  const prompt = fillTemplate(template.body, { dir, brief, base, tip, files: fileList(files), claude_home: claudeHome });
+  return { template, isWriteMode, prompt };
+}
+
+/**
  * Runs Codex once in a mode: checks the template and its options, then readiness (check.mjs), then Codex with the filled
  * prompt, and logs the run (a refused one too). A write mode also needs a clean `dir` before Codex starts, and checks a `done`
  * run's edits (after-write.mjs checkWrite).
@@ -187,12 +210,7 @@ const fileList = (files) => (files.length === 0 ? undefined : files.map((file) =
  *   a git failure in `dir` included, is the tool's own.
  */
 export async function runCodex({ mode, dir, brief, base, tip, files = [] }, { env = process.env, platform = process.platform } = {}) {
-  const template = loadTemplate(mode);
-  const isWriteMode = template.sandbox === WRITE_SANDBOX;
-  const needs = isWriteMode ? [...new Set([...template.needs, ...WRITE_NEEDS])] : template.needs;
-  checkNeeds(mode, needs, { base, tip, files });
-  const claudeHome = join(env.HOME || homedir(), '.claude');
-  const prompt = fillTemplate(template.body, { dir, brief, base, tip, files: fileList(files), claude_home: claudeHome });
+  const { template, isWriteMode, prompt } = preparePrompt({ mode, dir, brief, base, tip, files }, env);
   const verdict = await readiness({ env, now: Date.now(), platform });
   const used = verdict.worst?.percent ?? null;
   const finish = (result) => {
@@ -216,4 +234,47 @@ export async function runCodex({ mode, dir, brief, base, tip, files = [] }, { en
     : await classify(ended, folder);
   const checked = isWriteMode && result.outcome === 'done' ? checkWrite({ dir, headBefore, base, files }) : result;
   return finish({ ...checked, folder, seconds });
+}
+
+/** The result of a detached opinion's Codex run; a tool error is `failed`, so result.txt is still written. */
+async function opinionResult({ sandbox, tree, folder, env, platform }) {
+  try {
+    const ended = await startAndWait({ sandbox, dir: tree, folder, env, platform });
+    if (ended.timedOut) return { outcome: 'timeout', line: `codex: timeout (${RUN_DEADLINE_MS / MINUTE_MS} min)` };
+    return await classify(ended, folder);
+  } catch (error) {
+    return { outcome: 'failed', line: `codex: failed (tool error): ${reasonText(error)}` };
+  }
+}
+
+/**
+ * Runs a detached opinion that detach.mjs prepared (`codex.mjs run --in-folder`, in the detached child): Codex with the
+ * folder's prompt.md in its snapshot `tree/`, the out files in the folder, and the deadline; then it removes `tree/`, writes
+ * the result line to result.txt last, and logs the run. The usage gate was read by the parent seconds before, so it is not
+ * read again here.
+ * @param {string} folder the opinion folder (opinions.mjs preparedOpinion checks it).
+ * @param {{env?: object, platform?: string}} [options] stand-ins for process.env and process.platform.
+ * @returns {Promise<{outcome: string, line: string, folder: string, seconds: number, used: number | null}>} `outcome` done |
+ *   limit | failed | timeout | not-run, as runCodex.
+ * @throws {UsageError} when `folder` is not a prepared opinion folder, or its mode is not a read-only one.
+ */
+export async function runInFolder(folder, { env = process.env, platform = process.platform } = {}) {
+  const meta = preparedOpinion(folder, env);
+  if (meta === null) throw new UsageError('--in-folder must be an opinion folder that run --detach prepared');
+  const template = loadTemplate(meta.mode);
+  if (template.sandbox === WRITE_SANDBOX) throw new UsageError(`mode ${meta.mode} is a write mode, which never runs detached`);
+  const tree = join(folder, OPINION_FILES.tree);
+  const started = Date.now();
+  const result = await opinionResult({ sandbox: template.sandbox, tree, folder, env, platform });
+  const seconds = Math.round((Date.now() - started) / SECOND_MS);
+  try {
+    // A real directory this run's parent made; rm never follows a link inside it.
+    if (lstatSync(tree, { throwIfNoEntry: false })?.isDirectory()) rmSync(tree, { recursive: true, force: true });
+  } catch (error) {
+    console.error(`codex: snapshot not removed (${reasonText(error)}); the prune removes it with the folder`);
+  }
+  writeFileSync(join(folder, OPINION_FILES.result), `${result.line}\n`, { flag: 'wx', mode: 0o600 });
+  // The log names the repository by its common dir: the caller's worktree may be gone, and the snapshot is another repo.
+  logRun({ mode: meta.mode, outcome: result.outcome, seconds, used: meta.used, dir: meta.commonDir }, env);
+  return { ...result, folder, seconds, used: meta.used };
 }

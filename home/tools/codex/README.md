@@ -42,16 +42,18 @@ is local time (`TZ` is honoured).
 
 ```sh
 node ~/.claude/tools/codex/codex.mjs run --mode <name> --dir <abs> --brief <abs file> [--base <40-hex>] [--tip <40-hex>] \
-  [--file <path>]...
+  [--file <path>]... [--detach]
 ```
 
-`run` runs Codex once, in the mode's prompt template, and waits for it (at most 60 minutes). The options:
+`run` runs Codex once, in the mode's prompt template, and waits for it (at most 60 minutes); with `--detach` it does not wait
+([Detached opinions](#detached-opinions)). The options:
 
 - `--mode`: a template in `prompts/` (the modes below).
 - `--dir`: the absolute path of the top folder of a git worktree; Codex works there (`-C`).
 - `--brief`: the absolute path of a regular file the caller wrote: what Codex reviews or does. Codex reads it itself.
 - `--base`, `--tip`: full 40-hex commit shas, for the modes that need them (the change is `git diff <base>..<tip>`).
 - `--file`: a path relative to `--dir`, with no `..` part; repeatable.
+- `--detach`: start a read-only mode in the background and return at once; a write mode with `--detach` is a usage error.
 
 Every option is checked before anything else runs; a wrong one is a usage error (exit 2) that names it, such as
 `no prompt template nope`. Then `run` does the `check` above: not ready is `codex: not run (<why>)`, and Codex does not start.
@@ -78,7 +80,7 @@ non-empty `answer.md`; an empty answer is `failed`. `limit` is a failure whose e
 
 | Exit code | Meaning |
 | --------- | ------- |
-| 0 | `done`: the answer is in `<out>/answer.md`; for a write mode, `built` ([Write modes](#write-modes)) |
+| 0 | `done`: the answer is in `<out>/answer.md`; for a write mode, `built` ([Write modes](#write-modes)); with `--detach`, the `opinion:` line |
 | 1 | `not run`, `limit`, `failed` or `timeout`; for a write mode also `scope`, `important` or `no change` (or a tool error: `codex: failed (tool error): <why>`) |
 | 2 | usage error |
 
@@ -93,9 +95,11 @@ reads `answer.md` from it.
 | `plan-opinion` | read-only | | lex-codex | a second opinion on lex's plan or analysis |
 | `diff-opinion` | read-only | `--base`, `--tip` | dev-codex | a review of dev's finished change against its brief |
 | `qa-opinion` | read-only | `--base`, `--tip` | tess-codex | a second opinion on tess's qa plan for a change |
+| `design` | read-only | | lex-codex | an independent design (at most 3 options and a pick) before lex picks one |
+| `build` | workspace-write | `--base`, `--file` | dev-part | one part of dev's change, edited in the part's worktree ([Write modes](#write-modes)) |
 
-The three helpers (`lex-codex`, `dev-codex`, `tess-codex`) run Codex only through this tool. Each read-only prompt also asks
-Codex to list what it could not check or run.
+The three helpers (`lex-codex`, `dev-codex`, `tess-codex`) and dev-part run Codex only through this tool. Each read-only
+prompt also asks Codex to list what it could not check or run.
 
 A template is `prompts/<mode>.md`: line 1 `sandbox: read-only` or `sandbox: workspace-write` (nothing else is accepted), an
 optional line `needs: <base tip file>` naming the options the mode cannot do without, a line `---`, then the prompt. The prompt
@@ -128,6 +132,74 @@ without control characters, at most 300 characters. A write run that ends `limit
 The tool never stages, commits or discards anything. On `built` the caller reads and commits the listed files; on exit 1 it
 discards every change `git status` lists in `--dir` (all of them are Codex's, since the dir was clean) and builds the part
 itself. `git status` does not list ignored files, so the checks do not see a file Codex writes that git ignores.
+
+### Detached opinions
+
+A Codex opinion takes some 7 to 15 minutes. With `--detach` the caller does not wait for it: `run` checks the options and
+readiness as above, prepares the opinion in its own folder, starts Codex in a background process and prints, within seconds:
+
+```text
+opinion: /Users/me/.claude/state/codex/opinions/3f2a9c0d1e4b5a67/20261129T081500Z-diff-opinion-a1b2c3
+```
+
+or `codex: not run (<why>)` (exit 1; nothing is left behind). Only a read-only mode runs detached. Stopping the caller does
+not stop the opinion; its 60-minute deadline does. tess reads the answer in a later round.
+
+The folder is `~/.claude/state/codex/opinions/<repository key>/<UTC start>-<mode>-<6 hex>/` (private, 0700; the key is the
+land ledger's, so every worktree of one repository shares it). It holds:
+
+| File | What it is |
+| ---- | ---------- |
+| `meta.json` | `mode`, `branch` (null for a detached HEAD), `tip`, `base` (or null), `started`, `used` (the usage percent at the check), `commonDir` (the repository's git folder) |
+| `brief.md` | a copy of `--brief` |
+| `tree/` | the snapshot: a shared clone of the repository at the tip (`git clone --shared`, no object copy), so a land that removes the caller's worktree does not disturb Codex; removed when the run ends |
+| `prompt.md`, `events.jsonl`, `stderr.txt`, `answer.md` | as in a run that waits |
+| `child.log` | the background process's own output |
+| `result.txt` | the result line (`codex: done ...`, `codex: limit (...)`, ...), written last |
+| `claimed` | the time a tess claimed it |
+
+Without `--tip` the snapshot is the HEAD of `--dir`. The run's runs-log line names the repository by its git folder, so its
+`head` is the HEAD of the repository's main checkout at the end of the run, not the tip.
+
+List and claim the opinions of a repository:
+
+```sh
+node ~/.claude/tools/codex/codex.mjs opinions --repo <abs>
+node ~/.claude/tools/codex/codex.mjs opinions --repo <abs> --claim <folder>
+```
+
+`opinions` prints one line per opinion no tess has claimed, oldest first, or `opinions: none`:
+
+```text
+opinion: running not landed lane/cx-9 /Users/me/.claude/state/codex/opinions/3f2a9c0d1e4b5a67/20261129T081500Z-diff-opinion-a1b2c3
+opinion: done landed lane/cx-8 /Users/me/.claude/state/codex/opinions/3f2a9c0d1e4b5a67/20261128T221000Z-diff-opinion-d4e5f6
+```
+
+| State | Meaning |
+| ----- | ------- |
+| `running` | no result yet, started less than 75 minutes ago |
+| `done` | `answer.md` holds Codex's answer |
+| `limit`, `failed`, `timeout`, `not-run` | Codex gave no answer; the word is the result line's |
+| `lost` | no result 75 minutes after the start: the process died (a kill, a sleep, a reboot) |
+| `broken` | `meta.json` or `result.txt` is missing a field or does not parse |
+
+`landed` means the land ledger has a landing of the opinion's branch after its start; an opinion on a detached HEAD is never
+`landed`.
+
+`--claim <folder>` takes one opinion, so no later list shows it; of two claims at once, one wins:
+
+| Line | Exit |
+| ---- | ---- |
+| `claimed <folder>/answer.md` | 0 |
+| `claimed <folder> (<state>: no answer)` | 0 |
+| `already claimed` | 1 |
+| `not finished` (still `running`) | 1 |
+| `not an opinion of this repo` | 1 |
+
+Each `opinions` call first removes the opinions started more than 14 days ago, claimed or not. It lists, claims and removes
+only real folders with an opinion name directly in the repository's key folder; anything else there is left alone. A tool
+error (a folder that is not this user's, a file it cannot read) is `opinions: failed (tool error): <why>`, exit 1; a `--repo`
+that is not in a git repository is a usage error (exit 2).
 
 ### Runs log
 
@@ -172,7 +244,11 @@ Run `codex login` to log in; a limit clears at its reset time.
 ## Files
 
 - `codex.mjs`: the command line, and the checks of the `run` options.
-- `lib/run.mjs`: one run: the fixed command, the deadline and the result line (`runCodex`, `CODEX_MODEL`, `RUN_DEADLINE_MS`).
+- `lib/run.mjs`: one run: the fixed command, the deadline and the result line (`runCodex`, `runInFolder` for a detached
+  opinion, `preparePrompt`, `CODEX_MODEL`, `RUN_DEADLINE_MS`).
+- `lib/detach.mjs`: `run --detach`: the opinion folder, the snapshot and the background process (`startDetached`).
+- `lib/opinions.mjs`: the opinions folder: its layout, the list, the claim and the 14-day removal (`listOpinions`,
+  `claimOpinion`, `preparedOpinion`).
 - `lib/templates.mjs`: the prompt templates (`loadTemplate`, `fillTemplate`, `UsageError`).
 - `lib/after-write.mjs`: the checks of a write mode (`checkWrite`, `changedPaths`, `headOf`, `WRITE_NEEDS`).
 - `lib/runs-log.mjs`: the runs log (`logRun`).
@@ -182,5 +258,6 @@ Run `codex login` to log in; a limit clears at its reset time.
 - `lib/launch.mjs`: how `codex` is started (`codex.cmd` through a shell on Windows) and its environment: no `OPENAI_API_KEY`,
   `CODEX_API_KEY`, `OPENAI_BASE_URL`, `CLAUDE*` or `ANTHROPIC_*` variables.
 
-`check` writes no file; `run` writes only its out folder and its runs-log line (in a write mode Codex itself edits `--dir`).
+`check` writes no file; `run` writes only its out folder (with `--detach`, its opinion folder) and its runs-log line (in a
+write mode Codex itself edits `--dir`); `opinions` writes only a `claimed` file and removes old opinion folders.
 Each `codex` child has a deadline that ends its whole process tree, and the app-server is ended as soon as it has answered.

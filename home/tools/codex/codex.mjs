@@ -8,8 +8,16 @@
 //          started, then one line: `codex: done <out>/answer.md`, `codex: not run (<why>)`, `codex: limit (<line>)`,
 //          `codex: failed (exit <n>): <line>` or `codex: timeout (60 min)`; a write mode prints `codex: built <n> files:
 //          <paths>`, `codex: scope (<why>)`, `codex: important (<why>)` or `codex: no change` in place of done.
-// Exports: none (a CLI). Exit codes: check 0 Codex can run now, 1 not now (or the check failed); run 0 done or built, 1 any
-//   other result; 2 usage error.
+//          With --detach (a read-only mode only) it prints `opinion: <folder>` within seconds while Codex runs on in a
+//          detached child (lib/detach.mjs), or `codex: not run (<why>)`.
+//        node ~/.claude/tools/codex/codex.mjs opinions --repo <abs> [--claim <folder>]
+//          lists the repository's unclaimed detached opinions, one `opinion: <state> <landed|not landed> <branch|no branch>
+//          <folder>` line each, oldest first, or `opinions: none`; --claim prints `claimed <folder>/answer.md` (or `claimed
+//          <folder> (<state>: no answer)`), `already claimed`, `not finished` or `not an opinion of this repo`
+//          (lib/opinions.mjs).
+//        `run --in-folder <folder>` is internal: the detached child of --detach (lib/run.mjs runInFolder).
+// Exports: none (a CLI). Exit codes: check 0 Codex can run now, 1 not now (or the check failed); run 0 done, built or
+//   started (--detach), 1 any other result; opinions 0 listed or claimed, 1 not claimed (or a tool error); 2 usage error.
 // Invariants: an unexpected error is "not ready" or "failed" (exit 1), never ready or done; every `run` option is checked
 //   here, before the usage check or Codex start, so a wrong call costs nothing.
 import { isAbsolute, win32 } from 'node:path';
@@ -17,17 +25,19 @@ import { realpathSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { gitText } from '../git-tidy/lib/git.mjs';
 import { checkLine, reasonText } from './lib/check.mjs';
-import { runCodex } from './lib/run.mjs';
+import { startDetached } from './lib/detach.mjs';
+import { claimOpinion, listOpinions } from './lib/opinions.mjs';
+import { runCodex, runInFolder } from './lib/run.mjs';
 import { UsageError, loadTemplate } from './lib/templates.mjs';
 
 const USAGE = 'usage: node ~/.claude/tools/codex/codex.mjs check | run --mode <name> --dir <abs> --brief <abs file> '
-  + '[--base <40-hex>] [--tip <40-hex>] [--file <path>]...';
-// 0: check ready, run done; 1: any other result of either.
+  + '[--base <40-hex>] [--tip <40-hex>] [--file <path>]... [--detach] | opinions --repo <abs> [--claim <folder>]';
+// 0: check ready, run done (or started), opinions listed (or claimed); 1: any other result of them.
 const EXIT_OK = 0;
 const EXIT_NOT_OK = 1;
 const EXIT_USAGE = 2;
-// The run outcomes the caller may use: a read mode's answer, a write mode's checked edits (lib/run.mjs).
-const USABLE_OUTCOMES = new Set(['done', 'built']);
+// The run outcomes the caller may use: a read mode's answer, a write mode's checked edits (lib/run.mjs), a started opinion.
+const USABLE_OUTCOMES = new Set(['done', 'built', 'started']);
 const RUN_OPTIONS = {
   mode: { type: 'string' },
   dir: { type: 'string' },
@@ -35,7 +45,11 @@ const RUN_OPTIONS = {
   base: { type: 'string' },
   tip: { type: 'string' },
   file: { type: 'string', multiple: true },
+  detach: { type: 'boolean' },
+  'in-folder': { type: 'string' },
 };
+const OPINIONS_OPTIONS = { repo: { type: 'string' }, claim: { type: 'string' } };
+const READ_ONLY_SANDBOX = 'read-only';
 const FULL_SHA = /^[0-9a-f]{40}$/;
 // A path holding a newline or another control character could forge lines in the prompt or the output.
 const CONTROL_CHARACTER = /\p{Cc}/u;
@@ -75,23 +89,40 @@ function checkFile(file) {
   if (bad) throw new UsageError('each --file must be a relative path inside --dir, with no .. part');
 }
 
-/**
- * The checked options of `run`, in the order a caller's mistake is reported: the mode (a template must exist), then the
- * folders and files, then the shas.
- * @param {string[]} args the arguments after `run`.
- * @returns {{mode: string, dir: string, brief: string, base?: string, tip?: string, files: string[]}}
- * @throws {UsageError} for any option that fails its check.
- */
-function runRequest(args) {
-  let values;
+/** The parsed options of a subcommand; a parse error (an unknown option, a missing value) is a UsageError. */
+function parsedOptions(args, options) {
   try {
-    ({ values } = parseArgs({ args, options: RUN_OPTIONS, strict: true }));
+    return parseArgs({ args, options, strict: true }).values;
   } catch (error) {
     throw new UsageError(reasonText(error));
   }
-  const { mode, dir, brief, base, tip, file: files = [] } = values;
+}
+
+/** Checks `--in-folder`: alone, and an absolute path; run.mjs runInFolder checks that it is a prepared opinion folder. */
+function inFolderRequest(values) {
+  const inFolder = values['in-folder'];
+  if (Object.keys(values).length !== 1) throw new UsageError('--in-folder takes no other option');
+  if (!isAbsolute(inFolder) || CONTROL_CHARACTER.test(inFolder)) throw new UsageError('--in-folder must be an absolute path');
+  return { inFolder };
+}
+
+/**
+ * The checked options of `run`, in the order a caller's mistake is reported: the mode (a template must exist, a read-only one
+ * for --detach), then the folders and files, then the shas.
+ * @param {string[]} args the arguments after `run`.
+ * @returns {{mode: string, dir: string, brief: string, base?: string, tip?: string, files: string[], detach: boolean} |
+ *   {inFolder: string}} the second for the internal `--in-folder`.
+ * @throws {UsageError} for any option that fails its check.
+ */
+function runRequest(args) {
+  const values = parsedOptions(args, RUN_OPTIONS);
+  if (values['in-folder'] !== undefined) return inFolderRequest(values);
+  const { mode, dir, brief, base, tip, file: files = [], detach = false } = values;
   if (mode === undefined) throw new UsageError('run needs --mode');
-  loadTemplate(mode);
+  // A write mode's edits need the caller's own worktree and its checks right away, so only an opinion runs detached.
+  if (loadTemplate(mode).sandbox !== READ_ONLY_SANDBOX && detach) {
+    throw new UsageError(`--detach runs only a read-only mode, not ${mode}`);
+  }
   if (dir === undefined || brief === undefined) throw new UsageError('run needs --dir and --brief');
   checkDir(dir);
   checkBrief(brief);
@@ -99,7 +130,14 @@ function runRequest(args) {
     if (sha !== undefined && !FULL_SHA.test(sha)) throw new UsageError(`--${option} must be a full 40-hex commit sha`);
   }
   files.forEach(checkFile);
-  return { mode, dir, brief, base, tip, files };
+  return { mode, dir, brief, base, tip, files, detach };
+}
+
+/** Runs what the request asks: a detached child's opinion, a detached start, or one run that waits for Codex. */
+function runOf(request) {
+  if (request.inFolder !== undefined) return runInFolder(request.inFolder);
+  const { detach, ...options } = request;
+  return detach ? startDetached(options) : runCodex(options);
 }
 
 /** `check`: prints the readiness line. */
@@ -114,12 +152,12 @@ async function check() {
   }
 }
 
-/** `run`: runs Codex once and prints the folder and the result line. */
+/** `run`: runs Codex once and prints the folder and the result line (--detach: the `opinion:` line, which names the folder). */
 async function run(args) {
   const request = runRequest(args);
   try {
-    const result = await runCodex(request);
-    if (result.folder !== null) console.log(`folder: ${result.folder}`);
+    const result = await runOf(request);
+    if (result.folder !== null && result.outcome !== 'started') console.log(`folder: ${result.folder}`);
     console.log(result.line);
     return USABLE_OUTCOMES.has(result.outcome) ? EXIT_OK : EXIT_NOT_OK;
   } catch (error) {
@@ -129,11 +167,48 @@ async function run(args) {
   }
 }
 
+/** Checks `--repo`: absolute, existing, in a git repository; returns its real path. */
+function checkRepo(repo) {
+  if (repo === undefined) throw new UsageError('opinions needs --repo');
+  if (!isAbsolute(repo) || CONTROL_CHARACTER.test(repo)) throw new UsageError('--repo must be an absolute path');
+  const real = realPathOf('repo', repo);
+  try {
+    gitText(real, ['rev-parse', '--git-common-dir']);
+  } catch (error) {
+    throw new UsageError('--repo is not in a git repository', { cause: error });
+  }
+  return real;
+}
+
+/** One `opinions` line of a listed opinion. */
+const opinionLine = ({ state, landed, branch, folder }) =>
+  `opinion: ${state} ${landed ? 'landed' : 'not landed'} ${branch ?? 'no branch'} ${folder}`;
+
+/** `opinions`: lists the repository's unclaimed detached opinions, or claims one with --claim. */
+function opinions(args) {
+  const values = parsedOptions(args, OPINIONS_OPTIONS);
+  const repo = checkRepo(values.repo);
+  try {
+    if (values.claim !== undefined) {
+      const { claimed, line } = claimOpinion({ repo, folder: values.claim, now: Date.now() });
+      console.log(line);
+      return claimed ? EXIT_OK : EXIT_NOT_OK;
+    }
+    const listed = listOpinions({ repo, now: Date.now() });
+    console.log(listed.length === 0 ? 'opinions: none' : listed.map(opinionLine).join('\n'));
+    return EXIT_OK;
+  } catch (error) {
+    console.log(`opinions: failed (tool error): ${reasonText(error)}`);
+    return EXIT_NOT_OK;
+  }
+}
+
 /** Runs the subcommand the arguments name; returns the exit code. */
 async function main(argv) {
   try {
     if (argv.length === 1 && argv[0] === 'check') return await check();
     if (argv[0] === 'run') return await run(argv.slice(1));
+    if (argv[0] === 'opinions') return opinions(argv.slice(1));
     console.error(USAGE);
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
