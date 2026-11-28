@@ -36,6 +36,13 @@ From the transcripts under `~/.claude/projects/`; re-run with `node scripts/agen
 - 25% of dev's turns were above 200k of context; cache rebuilds after a gap of more than 5 minutes were 0.5% of dev's reads, so
   the subagent cache stays at 5 minutes.
 
+The cost lines `C1`-`C6` come after the rule lines: the boss's tokens and calls from its lines since `--since` (C1), the tokens
+per lex, dev, tess and max run with its helpers rolled up (C2), helpers by parent (C3), how many dev and tess runs `board start`
+began (C4), tess verdicts from the reports' `main:` line (C5) and the lands (C6); `--json` has them under `cost`. Add
+`--repo <abs>`, a folder of the repository, for the lands and the time from a piece's dev start to its land (from the land
+ledger) and the board's tess marks; without it C6 says `no --repo`. A project key that starts with `-` goes as
+`--project=<key>`: `node scripts/agent-usage.mjs --since <iso> --project=-Users-me-repo --repo /Users/me/repo`.
+
 No hard limits: there are no turn, step, retry or output caps. Caps stop runs mid-task and cost more in redone work
 than they save; cost is steered by the levers above instead. Bash and MCP output use the CLI defaults (30000 chars;
 25000 tokens): larger output is saved to a file and Claude gets a preview plus the path, so nothing is lost.

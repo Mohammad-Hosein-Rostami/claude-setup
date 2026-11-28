@@ -11,7 +11,7 @@ import { cleanEnv } from './clean-env.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/agent-usage.mjs', import.meta.url));
-const USAGE_LINE = 'usage: node scripts/agent-usage.mjs [--since <iso>] [--project <key>] [--json]';
+const USAGE_LINE = 'usage: node scripts/agent-usage.mjs [--since <iso>] [--project=<key>] [--repo <abs>] [--json]';
 const USAGE_EXIT = 2;
 const LONG_AGO = '2020-01-01T00:00:00.000Z'; // before every fixture file, so --since never hides one
 const TURN_STAMP = '2026-01-01T00:00:00.000Z'; // one instant for all turns: no cache gap
@@ -25,7 +25,7 @@ const OLD_MTIME = new Date('2021-01-01T00:00:00Z');
 const NEW_MTIME = new Date('2024-01-01T00:00:00Z');
 const SINCE_BETWEEN = '2022-01-01T00:00:00.000Z';
 const RULE_IDS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10'];
-const JSON_KEYS = ['bossRules', 'project', 'rules', 'runs', 'since', 'skippedLines', 'unreadable'];
+const JSON_KEYS = ['bossRules', 'cost', 'project', 'rules', 'runs', 'since', 'skippedLines', 'unreadable'];
 const cannotChmod = process.platform === 'win32' || process.getuid?.() === 0 ? 'a file cannot be made unreadable here' : false;
 
 const userLine = (content) => ({ type: 'user', message: { role: 'user', content } });

@@ -1,14 +1,18 @@
 // Purpose: read Claude Code transcripts into whole-run numbers for scripts/agent-usage.mjs: per run its turns, context read, cache
 //   writes after a gap, tool calls by kind, background tasks left running, sleep commands, its brief and its last text, and the
 //   facts the boss rules B1-B7 count: land, tick, snapshot claim, lane release, sync and test commands with what they printed
-//   (`ruleCalls`), Agent starts with the plan files their brief names (`starts`), task notices (`notices`), Edit/Write paths.
-// Exports: collectRuns(projectDirs, sinceMs, tally) -> { agents: [{ type, run }], boss: [run] }; BIG_CONTEXT_TOKENS,
-//   LONG_SLEEP_SECONDS (the thresholds the rule labels name).
+//   (`ruleCalls`), Agent starts with the plan files their brief names (`starts`), task notices (`notices`), Edit/Write paths;
+//   and for the cost lines C1-C6 its tokens (input + cache writes + cache reads + output, whole run and from sinceMs on), the
+//   time of its first line, and for an agent its meta file's description and the top-level agent it rolls up to.
+// Exports: collectRuns(projectDirs, sinceMs, tally) -> { agents: [{ type, description, toolUseId, isHelper, root, run }],
+//   boss: [run] }; BIG_CONTEXT_TOKENS, LONG_SLEEP_SECONDS (the thresholds the rule labels name).
 // Invariants: reads only. A line that is not JSON is skipped and counted in tally.skippedLines; a file that cannot be read is
 //   named on stderr and in tally.unreadable. The boss-rule facts come only from lines stamped at or after sinceMs (a line with
 //   no stamp counts), and keep counts, flags and plan file names, never a command's or a report's text. The format is Claude
 //   Code's internal one (observed in 2.1.330): one JSON object per line, `message.usage` and `message.content` blocks on
 //   assistant lines, tool results and task notices on user lines (a notice that waited in the queue on an attachment line).
+//   A helper (meta `spawnDepth` over 1) rolls up through its meta `toolUseId`, the id of the Agent call its caller made in the
+//   same session; its `root` is the top-level agent at the end of that chain, null when a caller's transcript was not read.
 // Not the board's readers (home/tools/board/lib/agent-transcript.mjs, agents.mjs): they read from a stored cursor with a byte cap
 //   per call and keep only what the status board shows; this needs every line of whole runs.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -43,9 +47,10 @@ const NOTICE_TASK = /<task-id>(\w+)<\/task-id>/;
 const AGENT_ID = /agentId: (\w+)/; // the Agent tool result's own words; the task id of the agent's notice
 const VERDICT = /\b(done|partial|blocked)\b/i;
 const PLAN_FILE = /[\w-]*pieces[\w-]*\.json/g; // a plan's file name: word characters only, safe to print
+const NO_META = '(no meta)';
 
 /** Every assistant usage block once: a turn is split over several lines that repeat the same message id and usage. */
-function noteTurn(run, entry) {
+function noteTurn(run, entry, isRecent) {
   const { usage, id } = entry.message;
   if (id && id === run.lastMessageId) return;
   run.lastMessageId = id;
@@ -54,6 +59,12 @@ function noteTurn(run, entry) {
   run.turns += 1;
   run.context += context;
   run.cold ??= context;
+  const tokens = context + (usage.output_tokens ?? 0);
+  run.tokens += tokens;
+  if (isRecent) {
+    run.recentTokens += tokens; // C1: the boss's own calls since --since, as its other rules count them
+    run.recentTurns += 1;
+  }
   if (context > BIG_CONTEXT_TOKENS) run.bigTurns += 1;
   if (run.lastMs !== null && atMs - run.lastMs > CACHE_GAP_MS) run.gapCacheWrites += usage.cache_creation_input_tokens ?? 0;
   run.lastMs = atMs;
@@ -169,17 +180,19 @@ function summariseRun(entries, sinceMs) {
     turns: 0, cold: null, context: 0, bigTurns: 0, gapCacheWrites: 0, lastMs: null, lastMessageId: null, bash: 0, edits: 0,
     backgroundStarts: 0, stops: 0, sleeps: 0, longSleeps: 0, starts: [], fileCalls: [], startedTasks: new Set(),
     endedTasks: new Set(), lastText: '', brief: null, ruleCalls: [], callsById: new Map(), startsById: new Map(), notices: [],
-    editPaths: [],
+    editPaths: [], tokens: 0, recentTokens: 0, recentTurns: 0, firstMs: null,
   };
   for (const entry of entries) {
-    const isRecent = !(Date.parse(entry.timestamp) < sinceMs); // NaN (no stamp) compares false: counted
+    const stampMs = Date.parse(entry.timestamp);
+    const isRecent = !(stampMs < sinceMs); // NaN (no stamp) compares false: counted
+    if (run.firstMs === null && !Number.isNaN(stampMs)) run.firstMs = stampMs;
     if (entry.type === 'user' || entry.type === 'attachment') noteTasks(run, entry);
     if (entry.type === 'user' && run.brief === null) run.brief = contentText(entry.message?.content);
     if (entry.type === 'user') noteResults(run, entry.message?.content);
     if (isRecent && entry.type === 'user') noteNotices(run, contentText(entry.message?.content));
     if (isRecent && entry.type === 'attachment') noteNotices(run, contentText(entry.attachment?.prompt));
     if (entry.type !== 'assistant' || !entry.message) continue;
-    if (entry.message.usage) noteTurn(run, entry);
+    if (entry.message.usage) noteTurn(run, entry, isRecent);
     for (const block of entry.message.content ?? []) noteBlock(run, block, isRecent);
   }
   run.words = wordCount(run.lastText);
@@ -209,12 +222,29 @@ function readEntries(file, tally) {
   return entries;
 }
 
-/** The agent type a subagent transcript's .meta.json names, else `(no meta)`. */
-function agentTypeOf(transcript) {
+/** What a subagent transcript's .meta.json gives: the agent type (else `(no meta)`), description, the id of the Agent call that
+ *  started it, and whether it is a helper (spawn depth over 1; a run with no meta is top-level and never rolled up). */
+function agentMetaOf(transcript) {
   try {
-    return JSON.parse(readFileSync(transcript.replace(/\.jsonl$/, '.meta.json'), 'utf8')).agentType ?? '(no meta)';
+    const meta = JSON.parse(readFileSync(transcript.replace(/\.jsonl$/, '.meta.json'), 'utf8'));
+    return {
+      type: meta.agentType ?? NO_META, description: String(meta.description ?? ''), toolUseId: meta.toolUseId ?? null,
+      isHelper: meta.spawnDepth > 1,
+    };
   } catch {
-    return '(no meta)'; // a run started before meta files existed, or one being written: still counted, under this name
+    // a run started before meta files existed, or one being written: still counted, under this name
+    return { type: NO_META, description: '', toolUseId: null, isHelper: false };
+  }
+}
+
+/** Sets each helper's `root`: the top-level agent of the session it rolls up to through the Agent calls (null when not read). */
+function rollUp(sessionAgents) {
+  const callerOf = new Map(sessionAgents.flatMap((agent) => [...agent.run.startsById.keys()].map((id) => [id, agent])));
+  for (const helper of sessionAgents.filter((agent) => agent.isHelper)) {
+    let caller = callerOf.get(helper.toolUseId);
+    // bounded by the session's runs, so meta files that point at each other end the walk
+    for (let hops = 0; caller?.isHelper && hops < sessionAgents.length; hops += 1) caller = callerOf.get(caller.toolUseId);
+    helper.root = caller !== undefined && !caller.isHelper ? caller : null;
   }
 }
 
@@ -225,7 +255,7 @@ function recentTranscripts(dir, sinceMs) {
     .filter((file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs >= sinceMs);
 }
 
-/** Every run since `sinceMs`: { agents: [{type, run}], boss: [run] }. */
+/** Every run since `sinceMs`: { agents: [{ type, description, toolUseId, isHelper, root, run }], boss: [run] }. */
 export function collectRuns(projectDirs, sinceMs, tally) {
   const agents = [];
   const boss = [];
@@ -236,9 +266,10 @@ export function collectRuns(projectDirs, sinceMs, tally) {
     }
     const sessions = readdirSync(projectDir, { withFileTypes: true }).filter((entry) => entry.isDirectory());
     for (const session of sessions) {
-      for (const file of recentTranscripts(join(projectDir, session.name, 'subagents'), sinceMs)) {
-        agents.push({ type: agentTypeOf(file), run: summariseRun(readEntries(file, tally), sinceMs) });
-      }
+      const sessionAgents = recentTranscripts(join(projectDir, session.name, 'subagents'), sinceMs)
+        .map((file) => ({ ...agentMetaOf(file), root: null, run: summariseRun(readEntries(file, tally), sinceMs) }));
+      rollUp(sessionAgents);
+      agents.push(...sessionAgents);
     }
   }
   return { agents, boss };

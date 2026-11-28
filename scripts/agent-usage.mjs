@@ -2,42 +2,62 @@
 // Purpose: prints read-only usage numbers for the agents of this setup, taken from Claude Code's own transcripts.
 //   They are the per-agent table of the final-pass plan (section 2) and the numbers its rules M1-M10 (section 7) need, so the
 //   review after real use is one command.
-// Usage: node scripts/agent-usage.mjs [--since <iso>] [--project <key>] [--json]
+// Usage: node scripts/agent-usage.mjs [--since <iso>] [--project=<key>] [--repo <abs>] [--json]
 //   --since    an ISO 8601 instant; transcripts last written before it are skipped (default: 7 days ago)
-//   --project  one folder name under <config dir>/projects, the project key (default: every project)
-//   --json     one JSON object { since, project, runs, rules, bossRules, skippedLines, unreadable } instead of the text
+//   --project  one folder name under <config dir>/projects, the project key (default: every project); a key that starts with
+//              `-` (every key of a macOS or Linux path) must be given as --project=<key>, else parseArgs takes it for a flag
+//   --repo     an absolute path in a git repository: adds its lands (C6) and tess marks (C5) since --since
+//   --json     one JSON object { since, project, runs, rules, bossRules, cost, skippedLines, unreadable } instead of the text
 // Reads: <config dir>/projects/<key>/<session>/subagents/*.jsonl (the agent type from the .meta.json beside each) and
 //   <config dir>/projects/<key>/<session>.jsonl (the main session, the boss). <config dir> is CLAUDE_CONFIG_DIR, else ~/.claude.
+//   With --repo also the repository's land ledger (home/tools/land/ledger.mjs) and its board marks files (board/lib/tick-plan.mjs).
 // Output: a summary line, the table (one row per agent type: runs, cold start, context read, turns and own Bash per run as means,
 //   like the plan's baseline, background shells, TaskStop and `sleep` commands, report words as a median), then one line per
 //   rule `M<n> <what>: <number>`, then one per boss rule `B<n> <what>: <number>` (plan-core-best.md cb-usage-1: B1-B6 how the
 //   boss runs the round loop, B7 effort and dev verdicts per plan), counted from main-session lines stamped since --since
-//   (B3's releases from every transcript). A number with no runs behind it prints `no runs`, never 0%.
-// Exit: 0, also when nothing matched (a zero table and `no runs since <iso>`); 2 on a bad or unknown flag or an unknown project.
+//   (B3's releases from every transcript), then one per cost line `C<n> <what>: <numbers>` (C1 the boss's tokens from its lines
+//   since --since, C2-C5 whole agent runs with helpers rolled up to their top-level agent, C6 the lands). A number with no runs
+//   behind it prints `no runs`, never 0%.
+// Exit: 0, also when nothing matched (a zero table and `no runs since <iso>`); 2 on a bad or unknown flag, an unknown project
+//   or a --repo that is not an absolute path in a git repository.
 // Exports: main(argv, env, nowMs) -> exit code.
 // Invariants: reads only and prints counts only, never transcript text (B7 names plan files: word characters only). A line
 //   that is not JSON is skipped and counted; a file that cannot be read is named on stderr and skipped. Reading the transcripts
 //   is agent-usage/transcripts.mjs.
 import { readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { BIG_CONTEXT_TOKENS, LONG_SLEEP_SECONDS, collectRuns } from './agent-usage/transcripts.mjs';
+import { readMarks } from '../home/tools/board/lib/tick-plan.mjs';
+import { repoStateDir } from '../home/tools/board/lib/tick-jobs.mjs';
+import { UsageError, runGit } from '../home/tools/git-tidy/lib/git.mjs';
+import { landLedgerPath, readLandEntries } from '../home/tools/land/ledger.mjs';
 
 const EXIT = { ok: 0, usage: 2 };
-const USAGE = 'usage: node scripts/agent-usage.mjs [--since <iso>] [--project <key>] [--json]';
-const DAY_MS = 24 * 60 * 60 * 1000;
+const USAGE = 'usage: node scripts/agent-usage.mjs [--since <iso>] [--project=<key>] [--repo <abs>] [--json]';
+const MINUTE_MS = 60 * 1000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 const DEFAULT_SINCE_DAYS = 7;
 const MANY_EDITS = 60; // M1: own Edit/Write calls above this in one dev run
 const REPORT_CAP_WORDS = { 'lex-web': 250, 'lex-scout': 200 }; // M8: the agents' own default caps
 const MAP_CAP_WORDS = 500; // lex-scout's cap when its brief asks for a map
-const BOSS_OWN_FILES = /REPORT-|HANDOFF|\/scratchpad\/|claude-setup-reports/; // M3: notes and reports the boss may touch
+const BOSS_OWN_FILES = /REPORT-|detail-|HANDOFF|\/scratchpad\/|claude-setup-reports/; // M3: notes and reports the boss may touch
 const RAISED_EFFORTS = new Set(['xhigh', 'max']);
 const EFFORT_NAMES = new Set(['low', 'medium', 'high', 'xhigh', 'max']); // B7: any other value is the agent file's own effort
 const BOSS_REPORT_CAP_WORDS = 150; // B5: the cap of a lex, dev, tess or max report to the boss (home/CLAUDE.md)
 const BOSS_REPORTERS = new Set(['lex', 'dev', 'tess', 'max']);
 const SAFE_PROJECT_KEY = /^(?!\.\.?$)[^/\\]+$/; // one folder name: no separator, not . or ..
-const OPTIONS = { since: { type: 'string' }, project: { type: 'string' }, json: { type: 'boolean' } };
+const OPTIONS = { since: { type: 'string' }, project: { type: 'string' }, repo: { type: 'string' }, json: { type: 'boolean' } };
+// C4: the descriptions `board start` gives the agents it starts (home/tools/board/lib/start.mjs)
+const BOARD_DEV_START = /^dev [\w-]+$/;
+const BOARD_TESS_START = /^tess lane-\d+ [\w-]+$/;
+const REPORT_OK = /\bmain:\s*ok\b/; // C5: tess's verdict line, `main: ok` or `main: must-fix <n>`
+const REPORT_MUST_FIX = /\bmain:\s*must-fix\b/;
+const MARKS_FILE = /^marks-(.+)\.json$/; // C5: one job's tess marks in the repository's board state folder
+const UNKNOWN_PARENT = '<unknown>'; // C3: a helper whose caller's transcript was not read (older than --since)
+const LANE_PREFIX = 'lane/';
+const TEST_PREFIX = 'test/';
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 const sum = (values) => values.reduce((total, value) => total + value, 0);
@@ -220,6 +240,131 @@ function bossRules(boss, agents) {
   };
 }
 
+/** C1: the boss's tokens and model calls, from its lines stamped since --since (a session may have started long before). */
+function bossCost(boss) {
+  const total = sum(boss.map((run) => run.recentTokens));
+  const calls = sum(boss.map((run) => run.recentTurns));
+  const sessions = boss.filter((run) => run.recentTurns > 0).length;
+  const text = calls === 0 ? 'no runs'
+    : `${tokens(total)} tokens in ${calls} calls over ${sessions} sessions (${tokens(Math.round(total / calls))} per call)`;
+  return { label: 'boss', tokens: total, calls, sessions, text };
+}
+
+/** C2: per top-level lex, dev, tess and max run, its own tokens plus those of every helper that rolls up to it. */
+function perRunCost(agents, tops) {
+  const helperTokens = new Map();
+  for (const helper of agents.filter((agent) => agent.root !== null)) {
+    helperTokens.set(helper.root, (helperTokens.get(helper.root) ?? 0) + helper.run.tokens);
+  }
+  const byType = Object.fromEntries([...BOSS_REPORTERS].map((type) => {
+    const totals = tops.filter((top) => top.type === type).map((top) => top.run.tokens + (helperTokens.get(top) ?? 0));
+    return [type, { runs: totals.length, median: median(totals), sum: sum(totals) }];
+  }));
+  const typeText = ([type, each]) => (each.runs === 0 ? `${type} no runs` : `${type} ${tokens(each.median)}, ${tokens(each.sum)}`);
+  return { label: 'per run with helpers (median, sum)', byType, text: Object.entries(byType).map(typeText).join('; ') };
+}
+
+/** C3: helper runs and tokens per `<parent>><helper>` type pair, the parent being the top-level agent; largest first. */
+function helperCost(agents) {
+  const helpers = agents.filter((agent) => agent.isHelper);
+  const pairs = [...Map.groupBy(helpers, (agent) => `${agent.root?.type ?? UNKNOWN_PARENT}>${agent.type}`)]
+    .map(([pair, list]) => ({ pair, runs: list.length, tokens: sum(list.map((agent) => agent.run.tokens)) }))
+    .sort((a, b) => b.tokens - a.tokens || a.pair.localeCompare(b.pair));
+  const text = pairs.length === 0 ? 'no runs' : pairs.map((each) => `${each.pair} ${each.runs} ${tokens(each.tokens)}`).join('; ');
+  return { label: 'helpers by parent', pairs, text };
+}
+
+/** C4: how many top-level dev and tess runs `board start` began, known by the description it gives them. */
+function boardStartShare(tops) {
+  const started = (type, description) => {
+    const runs = tops.filter((top) => top.type === type);
+    return { count: runs.filter((top) => description.test(top.description)).length, of: runs.length };
+  };
+  const dev = started('dev', BOARD_DEV_START);
+  const tess = started('tess', BOARD_TESS_START);
+  return { label: 'started by board start', dev, tess, text: `dev ${dev.count} of ${dev.of}, tess ${tess.count} of ${tess.of}` };
+}
+
+/** C5: tess's verdicts from its reports' `main:` line, and with --repo from the board's marks (`marks` null without it). */
+function tessVerdicts(tops, marks) {
+  const texts = tops.filter((top) => top.type === 'tess').map((top) => top.run.lastText);
+  const mustFix = texts.filter((text) => REPORT_MUST_FIX.test(text)).length;
+  const ok = texts.filter((text) => !REPORT_MUST_FIX.test(text) && REPORT_OK.test(text)).length;
+  const reports = { ok, mustFix, none: texts.length - ok - mustFix };
+  const marksText = marks === null ? '' : `; marks ok ${marks.ok}, must-fix ${marks.mustFix}, open ${marks.open}`;
+  return { label: 'tess verdicts', reports, marks, text: `reports ok ${ok}, must-fix ${mustFix}, none ${reports.none}${marksText}` };
+}
+
+/** The tess marks set since `sinceMs` over every job of the repository (one per feature, the latest): ok, must-fix or open. */
+function markCounts(repo, sinceMs, env, tally) {
+  const dir = repoStateDir(repo, env);
+  const names = statSync(dir, { throwIfNoEntry: false })?.isDirectory() ? readdirSync(dir) : []; // no tick ran here yet: none
+  const counts = { ok: 0, mustFix: 0, open: 0 };
+  for (const job of names.map((name) => MARKS_FILE.exec(name)?.[1]).filter(Boolean)) {
+    let marks;
+    try {
+      marks = readMarks({ dir: repo }, job, env);
+    } catch (error) {
+      if (!(error instanceof UsageError)) throw error;
+      tally.unreadable.push(join(dir, `marks-${job}.json`));
+      process.stderr.write(`agent-usage: cannot read the tess marks of job ${job}: ${error.message}\n`);
+      continue;
+    }
+    for (const { done } of Object.values(marks).filter((mark) => Date.parse(mark.at) >= sinceMs)) {
+      if (done === undefined) counts.open += 1;
+      else if (done.verdict === 'ok') counts.ok += 1;
+      else counts.mustFix += 1;
+    }
+  }
+  return counts;
+}
+
+/** The repository's lands since `sinceMs`, oldest first; a ledger that cannot be read is named on stderr and gives none. */
+function readLands(repo, sinceMs, env, tally) {
+  try {
+    const { entries, skipped } = readLandEntries(repo, env);
+    tally.skippedLines += skipped;
+    return entries.filter((entry) => Date.parse(entry.at) >= sinceMs);
+  } catch (error) {
+    tally.unreadable.push(landLedgerPath(repo, env));
+    process.stderr.write(`agent-usage: cannot read the land ledger of ${repo}: ${error.message}\n`);
+    return [];
+  }
+}
+
+const medianMinutes = (values) => (values.length === 0 ? 'none' : `${Math.round(median(values))} min`);
+
+/** C6: the lands, the median gap between two in a row, and the median time from a piece's first `dev <id>` start to its land. */
+function landFacts(lands, tops) {
+  const landMs = lands.map((entry) => Date.parse(entry.at));
+  const gaps = landMs.slice(1).map((at, index) => (at - landMs[index]) / MINUTE_MS);
+  const devStarts = tops.filter((top) => top.type === 'dev' && top.run.firstMs !== null);
+  const startToLand = lands.flatMap((entry, index) => {
+    if (!entry.branch.startsWith(LANE_PREFIX)) return [];
+    const piece = `dev ${entry.branch.slice(LANE_PREFIX.length)}`;
+    const starts = devStarts.filter((top) => top.description === piece && top.run.firstMs < landMs[index])
+      .map((top) => top.run.firstMs);
+    return starts.length === 0 ? [] : [(landMs[index] - Math.min(...starts)) / MINUTE_MS];
+  });
+  const lane = lands.filter((entry) => entry.branch.startsWith(LANE_PREFIX)).length;
+  const test = lands.filter((entry) => entry.branch.startsWith(TEST_PREFIX)).length;
+  return {
+    label: 'lands', lands: lands.length, lane, test, matched: startToLand.length,
+    text: `${lands.length} (lane/ ${lane}, test/ ${test}), median gap ${medianMinutes(gaps)}, `
+      + `dev start -> land median ${medianMinutes(startToLand)} over ${startToLand.length} matched`,
+  };
+}
+
+/** Lines C1-C6: what the runs cost and how the work went; the marks (C5) and the lands (C6) only with --repo. */
+function costFacts({ agents, boss, sinceMs, repo, env, tally }) {
+  const tops = agents.filter((agent) => !agent.isHelper);
+  const marks = repo === null ? null : markCounts(repo, sinceMs, env, tally);
+  return {
+    C1: bossCost(boss), C2: perRunCost(agents, tops), C3: helperCost(agents), C4: boardStartShare(tops), C5: tessVerdicts(tops, marks),
+    C6: repo === null ? { label: 'lands', text: 'no --repo' } : landFacts(readLands(repo, sinceMs, env, tally), tops),
+  };
+}
+
 /** The table and rule lines as text. */
 function renderText(report) {
   const where = report.project ?? 'all projects';
@@ -231,7 +376,9 @@ function renderText(report) {
     lines.push([row.type, row.runs, tokens(row.coldStart), tokens(row.contextPerRun), row.turnsPerRun, row.bashPerRun,
       row.backgroundShells, row.taskStops, row.sleepCommands, row.reportWords].join(' | '));
   }
-  for (const [id, rule] of Object.entries({ ...report.rules, ...report.bossRules })) lines.push(`${id} ${rule.label}: ${rule.text}`);
+  for (const [id, rule] of Object.entries({ ...report.rules, ...report.bossRules, ...report.cost })) {
+    lines.push(`${id} ${rule.label}: ${rule.text}`);
+  }
   return `${lines.join('\n')}\n`;
 }
 
@@ -247,7 +394,9 @@ function readOptions(argv, nowMs) {
   if (Number.isNaN(sinceMs)) return { error: `--since is not an ISO 8601 instant: ${values.since}` };
   const project = values.project ?? null;
   if (project !== null && !SAFE_PROJECT_KEY.test(project)) return { error: `--project is not a folder name: ${project}` };
-  return { sinceMs, project, json: values.json === true };
+  const repo = values.repo ?? null;
+  if (repo !== null && !isAbsolute(repo)) return { error: `--repo is not an absolute path: ${repo}` };
+  return { sinceMs, project, repo, json: values.json === true };
 }
 
 /** The project folders to read: every one under `root`, or the one named (null when it does not exist). */
@@ -256,6 +405,10 @@ function projectFolders(root, project) {
   if (project !== null) return isFolder(join(root, project)) ? [join(root, project)] : null;
   return isFolder(root) ? readdirSync(root).map((name) => join(root, name)).filter(isFolder) : [];
 }
+
+/** Whether `path` is a folder inside a git repository (a checkout or a worktree of one). */
+const isRepository = (path) => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true
+  && runGit(path, ['rev-parse', '--git-dir']).status === 0;
 
 /** Runs the report; returns the exit code. */
 export function main(argv, env = process.env, nowMs = Date.now()) {
@@ -270,12 +423,18 @@ export function main(argv, env = process.env, nowMs = Date.now()) {
     process.stderr.write(`agent-usage: no such project under ${root}: ${options.project}\n${USAGE}\n`);
     return EXIT.usage;
   }
+  if (options.repo !== null && !isRepository(options.repo)) {
+    process.stderr.write(`agent-usage: --repo is not a folder in a git repository: ${options.repo}\n${USAGE}\n`);
+    return EXIT.usage;
+  }
   const tally = { skippedLines: 0, unreadable: [] };
   const { agents, boss } = collectRuns(projectDirs, options.sinceMs, tally);
   const runsOf = (type) => agents.filter((agent) => agent.type === type).map((agent) => agent.run);
+  // before the report: reading the ledger and the marks adds to the tally it spreads
+  const cost = costFacts({ agents, boss, sinceMs: options.sinceMs, repo: options.repo, env, tally });
   const report = {
     since: new Date(options.sinceMs).toISOString(), project: options.project, runs: tableRows(agents),
-    rules: { ...rulesOneToFive(runsOf, boss), ...rulesSixToTen(agents, runsOf) }, bossRules: bossRules(boss, agents), ...tally,
+    rules: { ...rulesOneToFive(runsOf, boss), ...rulesSixToTen(agents, runsOf) }, bossRules: bossRules(boss, agents), cost, ...tally,
   };
   process.stdout.write(options.json ? `${JSON.stringify(report, null, 2)}\n` : renderText(report));
   return EXIT.ok;
