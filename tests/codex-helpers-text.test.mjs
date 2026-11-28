@@ -1,5 +1,6 @@
-// Text pins for the Codex second-opinion helpers (lex-codex, dev-codex, tess-codex): each is read-only and runs one fixed Codex
-// command, and its parent starts it only when the boss's brief has `codex: yes`. Each case asserts the rule, not the sentence.
+// Text pins for the Codex second-opinion helpers (lex-codex, dev-codex, tess-codex): each is read-only and runs Codex only through
+// home/tools/codex/codex.mjs, and its parent starts it only when the boss's brief has `codex: yes`. Each case asserts the rule,
+// not the sentence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -23,12 +24,12 @@ function section(text, heading) {
 const MODEL = 'gpt-6.2-sol';
 const WRITE_TOOLS = ['Write', 'Edit', 'NotebookEdit'];
 const PARENTS = [
-  { helper: 'lex-codex', parent: 'lex', heading: 'Codex second opinion' },
-  { helper: 'dev-codex', parent: 'dev', heading: 'Build' },
-  { helper: 'tess-codex', parent: 'tess', heading: 'Plan' },
+  { helper: 'lex-codex', parent: 'lex', heading: 'Codex second opinion', mode: 'plan-opinion' },
+  { helper: 'dev-codex', parent: 'dev', heading: 'Build', mode: 'diff-opinion' },
+  { helper: 'tess-codex', parent: 'tess', heading: 'Plan', mode: 'qa-opinion' },
 ];
 
-for (const { helper } of PARENTS) {
+for (const { helper, mode } of PARENTS) {
   const text = read(`home/agents/${helper}.md`);
   const body = text.split('---').slice(2).join('---');
 
@@ -40,15 +41,15 @@ for (const { helper } of PARENTS) {
     for (const tool of ['Write', 'Edit']) assert.ok(disallowed.includes(tool), `disallowedTools lacks ${tool}`);
   });
 
-  test(`${helper}: runs codex exec with the fixed model, max effort and a read-only sandbox`, () => {
-    // the command spans lines joined by a trailing backslash
-    const command = /^\s*codex exec\b.*(?:\\\n.*)*/m.exec(body)?.[0];
-    assert.ok(command, 'no codex exec command in the body');
-    const line = flat(command.replace(/\\\n/g, ' '));
-    assert.match(line, new RegExp(`-m ${MODEL}\\b`));
-    assert.match(line, /model_reasoning_effort="max"/);
-    assert.match(line, /--sandbox read-only\b/);
-    assert.doesNotMatch(line, /--dangerously/);
+  test(`${helper}: runs Codex only through codex.mjs run with a read-only template`, () => {
+    // the fixed command lives in the tool, so the model and effort are pinned there
+    const run = read('home/tools/codex/lib/run.mjs');
+    assert.ok(run.includes(`'${MODEL}'`), `run.mjs lacks the model ${MODEL}`);
+    assert.match(run, /model_reasoning_effort="max"/);
+    assert.doesNotMatch(run, /--dangerously/);
+    assert.ok(body.includes(`codex.mjs run --mode ${mode}`), `the body does not run codex.mjs run --mode ${mode}`);
+    assert.match(read(`home/tools/codex/prompts/${mode}.md`), /^sandbox: read-only\r?\n/);
+    assert.doesNotMatch(body, /^\s*codex exec\b/m, 'the body runs codex exec itself');
   });
 
   test(`${helper}: forbids --dangerously flags and an API-key login, and never retries`, () => {

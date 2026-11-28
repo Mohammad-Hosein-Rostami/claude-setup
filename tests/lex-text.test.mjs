@@ -87,7 +87,8 @@ test('lex runs the checks and counts its reply', () => {
 
 test('the helpers', () => {
   assertIncludes(LEX_SCOUT, ['An impact brief', '`truncated: <what is not listed>`']);
-  assertIncludes(LEX_CODEX, ["with the Bash tool's `timeout` parameter at 60000", 'an acceptance line that cannot fail', '-C "<repo>"']);
+  assertIncludes(LEX_CODEX, ["the Bash tool's `timeout` parameter set to 7200000", '--mode plan-opinion']);
+  assertIncludes('home/tools/codex/prompts/plan-opinion.md', ['an acceptance line that cannot fail']);
   assertIncludes(LEX_WEB, ['mark each fact `verified`']);
   assertIncludes(TRADEOFF, ['Confirmation (the check or signal that shows the decision holds)', 'a new one supersedes it']);
   assert.ok(!read(TRADEOFF).includes('(X3)'), 'tradeoff-analysis drops the (X3) tag');
