@@ -9,12 +9,14 @@ import { buildCatalog } from '../scripts/catalog.mjs';
 const REPO_DIR = fileURLToPath(new URL('..', import.meta.url));
 const read = (relative) => readFileSync(fileURLToPath(new URL(`../${relative}`, import.meta.url)), 'utf8');
 
-// The owner's own language (Persian) is in personal/CLAUDE.md; the shared text keeps the user's-language rule and its compaction line.
+// The owner's own language (Persian) is in personal/CLAUDE.md; the shared text keeps the user's-language rule. The compaction line
+// moved to the compaction note hook (home/hooks/compact-note.mjs, lean-pass lp-tx1), which says the same at every compaction.
 // The STATUS.md re-read and the token-discipline lines left with the short global rules (lex-dev-tess plan).
-test('home/CLAUDE.md names user-language replies, the compaction language and the outward-action confirm', () => {
+test('home/CLAUDE.md names user-language replies and the outward-action confirm; the compaction note keeps the owner\'s language', () => {
   const text = read('home/CLAUDE.md');
   assert.match(text, /Reply in the language the user writes in \(never default to English\)/);
-  assert.match(text, /When compacting, keep the goal, the owner's constraints and language/);
+  assert.doesNotMatch(text, /When compacting/);
+  assert.match(read('home/hooks/compact-note.mjs'), /the owner's constraints and the language the owner writes in/);
   assert.doesNotMatch(text, /Persian/i, 'one person\'s language is personal');
   assert.match(text, /Confirm every outward-facing action \(push, publish, deploy, PR merge, prod-host writes\)\./);
   // max ships: it prepares the outward step and runs it only on the owner's own words (the timed-allow click rule left with the

@@ -164,7 +164,8 @@ or `needs: none`), for a failing repro `needs: dev to Fix: <file#R1> on test/<to
 `land: test/<topic> (passes at <sha>)` line per passing test branch (a test branch with no commit is deleted before you
 report); the `done:` and `released:` lines (below); one line each for **Not run** and **Caveats** ("none" when empty).
 
-- Each must-fix carries a one-line repro command: the boss re-runs it on the newest main before it becomes a dev `Fix:`.
+- Each must-fix carries a one-line repro command: the boss re-runs it on the newest main before it starts the fix with
+  `board start --fix`.
 - `main: ok` only when every planned check ran to its end with no new failure and the review has 0 must-fix. A `not run`
   check on a risky feature counts as one must-fix (`not run: <check>`), never ok.
 - Your last two commands, once every helper has returned and the folder is as you got it (Where checks run), are the

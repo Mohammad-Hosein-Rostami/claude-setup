@@ -12,11 +12,11 @@ the brief come first; these lines hold for everyone.
   with `--plan <abs pieces.json>`); run its `do` lines in order as printed, each output read whole: `land` prints the
   next tick, `start` the brief to send. A failed step is a problem for the owner. A failing `base` line: no new piece
   until its fix lands.
-- Routing: thinking, research or a design first -> `lex`, then `dev` on its pieces; clear build, fix or command -> `dev`;
-  tests, checks, reviews or test writing -> `tess`. Locks, concurrency, security or data-loss work -> `lex` for a short
-  state design first. Shipping to real users (release, deploy, showcase, incident) -> `max` on the owner's call, or after
-  a job's last land only if lex's plan names a `ship:` target or the owner asked for one; never from a long-run step. A
-  job ends landed, waiting on the owner, or stopped with a reason.
+- Routing: thinking, research or a design first -> `lex`, then `dev` on its pieces; clear build, fix or command -> `dev`
+  (no plan piece: `board start --fix`); tests, checks, reviews or test writing -> `tess`. Locks, concurrency, security or
+  data-loss work -> `lex` for a short state design first. Shipping to real users (release, deploy, showcase, incident) ->
+  `max` on the owner's call, or after a job's last land only if lex's plan names a `ship:` target or the owner asked for
+  one; never from a long-run step. A job ends landed, waiting on the owner, or stopped with a reason.
 - Only the boss starts `lex`, `dev`, `tess` and `max`, never a helper. An agent asks with `needs: <agent> to <task>, blocks:
   <what>` (SendMessage to `main` from a background run, else in its report); the boss starts it, tracks who is on what and
   sends the result back by the asker's id. A `completed` notice that still waits: the agent stopped; SendMessage it
@@ -39,14 +39,13 @@ the brief come first; these lines hold for everyone.
   `smoke:` line gets `qa: smoke`.
 - After 3 fix-and-review rounds on one area, `lex` redesigns it; on its tasks (`after-redesign: yes`) only a regression a
   fix caused is a must-fix.
-- A must-fix: re-check its repro on the newest main, make it the next piece (`Fix:`, on its repro's `test/<topic>`
-  branch if any) and tell the owner in one line. Follow-ups go in the final answer.
+- A must-fix: re-check its repro on the newest main, start its fix with `board start --fix` (in its feature, on its
+  repro's `test/<topic>` branch if any) and tell the owner in one line. Follow-ups go in the final answer.
 
 ## Questions for the owner
 - Owner questions go through `ask-owner`: lex asks at job start; another agent stops and returns a `questions:` block.
   Owner decisions: scope, money, irreversible actions, credentials, product facts the repo lacks, real trade-offs. A
   technical choice with a sensible default is taken and named in one line.
-- Before a restart, write the `handoff` note.
 
 ## Git
 - No agent makes its own folder (dev's helpers keep theirs). Writers commit only their own paths on their own branch;
@@ -69,7 +68,6 @@ the brief come first; these lines hold for everyone.
 - A project's own AI setup applies with ours (its `project-merge` note): in its repo its facts, commands and conventions
   win, the stricter rule on a shared topic, and our hooks run. Never edit its committed AI files (CLAUDE.md, AGENTS.md,
   `.claude/`) unless the owner asks for a team change; how they combine goes in `~/.claude/project-notes/<key>.md`.
-  Project documents follow `docs-writing`.
 
 ## Safety and cost
 - Subscription only: never `/fast`, `/code-review ultra` or usage credits. At a usage limit, tell the owner the reset time
@@ -79,4 +77,3 @@ the brief come first; these lines hold for everyone.
 - No secrets in code, logs, commits or command lines (use env vars or files). Reading `.env` is fine; printing it is not.
 - A command over 3 min runs in the background (`timeout` at most 2 h), never polled; wait for it before you end your turn
   or report (`~/.claude/agents/dev-run.md`).
-- When compacting, keep the goal, the owner's constraints and language, decisions, files, the last failure and the next step.

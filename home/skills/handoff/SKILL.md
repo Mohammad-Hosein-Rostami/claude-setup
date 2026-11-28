@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Use when work must carry over to a fresh session - at a phase change, after repeated compactions, before /clear, or when the user says handoff or continue later. Writes a compact HANDOFF.md.
+description: Use when work must carry over to a fresh session - at a phase change, after repeated compactions, before /clear or a restart, or when the user says handoff or continue later. Writes a compact HANDOFF.md.
 effort: low
 ---
 

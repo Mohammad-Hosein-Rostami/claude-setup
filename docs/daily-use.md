@@ -65,16 +65,22 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        SendMessage with the helper results that reached the boss.
      - `release`: a tess snapshot still locked after an hour with no tess on it.
      - `land <test branch>`: a passing `test/<topic>` branch from tess's `land: test/<topic>` line, landed like a dev report.
-     - `sync`: the machine sync, run in the background; `sync failed` is told to you once and becomes a `Fix:` piece.
+     - `sync`: the machine sync, run in the background; `sync failed` is told to you once and becomes a fix
+       (`board start --fix`).
   3. tess is due when 3 features have landed unchecked or the job's last piece has landed, and at once for a risky one. It
      tests its feature in its snapshot, never in the main folder, which keeps moving as pieces land. When you asked for
      `full`, only one of them runs the full suite (`suite: yes`); the others reuse its result. tess answers `main: ok` or
      `main: must-fix <n>`, records it with the brief's `done:` command and frees its snapshot with `release:`. The boss
-     re-checks a must-fix on the newest main, then makes it the next piece (`Fix:`), which lands on its repro's
-     `test/<topic>` branch when it has one.
+     re-checks a must-fix on the newest main, then starts its fix with `board start --fix` (in its feature, on its repro's
+     `test/<topic>` branch when it has one).
   4. A report's `questions:` go to you (skill `ask-owner`); a `needs:` line starts that agent with the description
      `<type> for <asker id7>: <task>`, so the board keeps who asked after a compaction. A failed step (a land or a claim
-     refused, a sync that failed) is told to you once and becomes a `Fix:` piece.
+     refused, a sync that failed) is told to you once and becomes a fix (`board start --fix`).
+
+  A small fix with no plan:
+  `node ~/.claude/tools/board/board.mjs start --repo <abs> --fix <id> --files <path,...> --spec '<what>'` claims the lane
+  and prints dev's brief. The fix joins the repository's `fixes` job: tess checks fixes three at a time, or at once when the
+  risk tool finds a risky class.
 
   The tick's `agents` and `job` lines answer "where are we" and "how long": the agents running and for how long, each job's
   pieces landed, in lanes and waiting, its features checked, and its pace measured from the land ledger
