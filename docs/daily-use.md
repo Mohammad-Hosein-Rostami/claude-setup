@@ -26,7 +26,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     another), may write any part itself and reads every helper's diff before taking it. Its helpers: `dev-part` (one part;
     Sonnet by default, Opus or xhigh for an important, risky or hard part), `dev-ui` (screens, components, forms), `dev-pixel`
     (Figma to code; its final gate is `pixel-qa`), `dev-debug` (hard bugs, root cause), `dev-docs` (the docs and user-facing
-    text, written while the code is built), `dev-run` (installs, long logs, returned as a short summary) and `lex-scout`.
+    text, written while the code is built), `dev-run` (installs, long logs, returned as a short summary) and `lex-scout`;
+    on a job you asked Codex for, `dev-review` (Opus) also reads each part Codex built before dev takes it.
   - `tess` runs the quality checks in the background, only on main and one feature at a time, by the table "Which tess work a
     change gets" in the `qa-plan` skill (`home/CLAUDE.md`, "Quality checks", sums it up). By default tess does only a quick
     look: the tests the change touched, a type or syntax check, and one read of the diff against the brief and its
@@ -40,7 +41,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     more, and a review runs at effort `xhigh` only for data, money, concurrency or security work. The helpers: `tess-run`
     (the runs, the full suite once per tree), `tess-edge` (edge cases), `tess-review` (reviews the code against lex's spec,
     and in `full` also reads it for needless complexity) and `tess-write`
-    (writes the missing tests in its own worktree, one per area; tess then proves each one can fail).
+    (writes the missing tests in its own worktree, one per area; tess then proves each one can fail). On a job you asked
+    Codex for, `tess-codex` gives Codex's review of a feature that is not important, in place of tess's own read or
+    `tess-review`.
   - `max` (the ship agent; Opus, high) starts rarely: when you call it, or after a job's last land when lex's plan names a
     `ship:` target or you asked for a release, deploy or showcase. It prepares everything (release notes, deploy and rollback
     plans, the exact commands) and never pushes, publishes, deploys or writes to production on its own; it runs one of those
@@ -179,18 +182,38 @@ History stays one straight line: no merge commits, no branch merged into another
 - Agents never push unless you ask.
 
 ## Codex
-No session uses Codex unless you ask for it in chat, and then only for a second opinion: Codex reads and gives its view, and
-never builds or edits.
+No session uses Codex unless you ask for it in chat for that job: it is never the default, and everything works without it,
+so a machine or a teammate with no Codex runs the same job on Claude alone.
 
-Say "use codex" (for example "build this, use codex for a second opinion") and the boss adds a `codex: yes` line to that
-job's `lex`, `dev` or `tess` brief. Each of them then starts its own Codex helper once, which runs
-`codex exec -m gpt-6.2-sol -c 'model_reasoning_effort="max"' --sandbox read-only` and passes Codex's opinion back unchanged:
-- `lex-codex`: after lex has written its plan, a second opinion on the plan.
-- `dev-codex`: after dev has committed its work, a review of the diff against the brief; dev fixes what it agrees with.
-- `tess-codex`: at the start, a second opinion on tess's test plan; tess adjusts the plan, then runs the checks.
+Say "use codex" (for example "build this, use codex") and the boss adds a `codex: yes` line to that job's `lex`, `dev` and
+`tess` briefs. The `codex-use` skill then says what each of them does, and Codex runs only through
+`home/tools/codex/codex.mjs` ([README](../home/tools/codex/README.md)):
+- `lex`: one Codex pass beside its own work: an independent design when the job has two or more credible options, else a
+  second opinion on the written plan. lex weighs it, and stops it if its plan is done first.
+- `dev`: on a piece that is not important, Codex builds the plain code and config parts (at most 2 at once), and an Opus
+  `dev-review` reads each one before dev takes it: pass, a fix by an Opus `dev-part`, or a rebuild by an Opus `dev-part`.
+  Otherwise `dev-codex` starts a Codex review of the finished work that runs on after dev reports.
+- `tess`: on a feature that is not important, Codex reviews first, in place of tess's own read or `tess-review`, which stay
+  the fallback; Codex writes the tests only when you asked for tests (`tess-write`). On an important feature Codex gives a
+  second opinion on tess's check plan. tess also weighs the finished Codex reviews of landed pieces.
+- Test runs, typechecks, builds, repros and checks stay on Claude (`tess-run` on Haiku, edge probes on `tess-edge`).
 
-Each agent weighs the opinion and reports what it took and what it rejected, and why (`codex: took <n>, rejected <m>`). If
-Codex is not logged in or hits a usage limit, the helper says so in one line and the job goes on without it; nothing retries.
+Important work gets only a read-only Codex opinion when you ask, never a Codex edit: a risk other than `none` (a missing
+risk counts), a `Fix:`, a redesigned area, any change to steering text (agent files, skills, rules, CLAUDE.md, AGENTS.md,
+`.claude/`, `.codex/`, settings) and `max`'s work. In this repository most work is steering text, so Codex gives only
+opinions here.
+
+No Codex opinion holds up a piece: dev reports at once, and tess weighs the opinion in a later round; one not weighed by
+the end of the job is in the boss's final answer. Only the `dev-review` of a Codex-built part is waited for.
+
+The stop line: Codex does not start at 90% of any usage window of the ChatGPT plan, because past the plan's limit ChatGPT
+spends the account's credits automatically and there is no switch to turn that off. With Codex missing, not logged in with
+ChatGPT or near the limit, everything goes on with Claude and the report says `codex: not used (...)`; nothing retries or
+waits for a reset.
+
+How it is measured ([ADR 0025](adr/0025-codex-collaboration.md), "Confirmation"): the `dev-review` verdicts on Codex parts,
+tess's must-fix rate on features with a `Built-by: codex` commit, Claude tokens per land on Codex jobs, opinions never
+weighed, and the runs log (`~/.claude/state/codex/runs-<YYYY-MM>.jsonl`: each Codex run's mode, outcome, time and usage).
 
 The install also turns on OpenAI's Codex plugin (`codex@openai-codex`), whose commands you start yourself:
 - `/codex:review`: a read-only Codex review of your uncommitted changes, or of the branch with `--base main`.

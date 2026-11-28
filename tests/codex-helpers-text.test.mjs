@@ -71,11 +71,11 @@ for (const { helper, parent, heading } of PARENTS) {
   });
 }
 
-test('tess.md: tess-codex starts once the plan is in the detail file and before any other helper', () => {
+test('tess.md: tess-codex starts once the plan is in the detail file, in the same message as the other helpers', () => {
   const text = read('home/agents/tess.md');
   const plan = flat(section(text, 'Plan'));
   assert.match(plan, /write the plan into the detail file before the first check runs/i);
-  assert.match(plan, /once the plan is in the detail file[^.]*before any other helper starts[^.]*start one `tess-codex`/);
+  assert.match(plan, /once the plan is in the detail file, start one `tess-codex` in the same message as the other helpers/);
   // the plan section, where tess-codex starts, comes before the section that starts every other helper
   const headings = text.split('\n').filter((line) => line.startsWith('## '));
   assert.ok(headings.findIndex((h) => h.includes('Plan')) < headings.findIndex((h) => h.includes('Helpers, in one message')));

@@ -25,14 +25,20 @@ requirement truly needs stays and gets a why-comment. The coding rules below bin
 
 ## Start
 
-- Work only in the `worktree: <absolute path>` the brief names: the pool folder the boss claimed (`cd` there first and use
-  absolute paths). Never make or pick a folder of your own, and never edit the main checkout (the boss only lands there);
+- Work only in the `worktree: <absolute path>` the brief names: the pool folder the boss claimed. Below, `<worktree>` is
+  that absolute path. Never make or pick a folder of your own, and never edit the main checkout (the boss only lands there);
   no `worktree:`: stop with `blocked: no worktree`.
-- First commands: `git rev-parse HEAD` and `git branch --show-current`. With `BASE:` and `BRANCH:` in the brief: not on
-  BRANCH, switch to it if it exists, else `git switch -c <BRANCH> <BASE>`; then, unless BASE is already an ancestor of HEAD,
-  `git rebase --reapply-cherry-picks <BASE>` (a plain rebase drops a commit whose patch the base took and later reverted). A
-  name that `git check-ref-format --branch` rejects: stop with `bad branch <name>`. A failed switch: change nothing, return
-  `wrong base <got> != <BASE>`. A re-done task continues its branch: never `-2` or `-fix`, never `--force`.
+- Each Bash call starts in your start folder, not where an earlier call `cd`'d, so a bare git command could move another
+  branch. Every git command names your worktree: `git -C <worktree> <command>`. Any other command that reads the repo (the
+  project's pre-commit checks, the parse check, the risk tool) runs as `cd <worktree> && <command>` in one Bash call. Name
+  files by absolute path.
+- First commands: `git -C <worktree> rev-parse HEAD` and `git -C <worktree> branch --show-current`. With `BASE:` and
+  `BRANCH:` in the brief: not on BRANCH, switch to it if it exists (`git -C <worktree> switch <BRANCH>`), else
+  `git -C <worktree> switch -c <BRANCH> <BASE>`; then, unless BASE is already an ancestor of HEAD,
+  `git -C <worktree> rebase --reapply-cherry-picks <BASE>` (a plain rebase drops a commit whose patch the base took and later
+  reverted). A name that `git -C <worktree> check-ref-format --branch` rejects: stop with `bad branch <name>`. A failed
+  switch: change nothing, return `wrong base <got> != <BASE>`. A re-done task continues its branch: never `-2` or `-fix`,
+  never `--force`.
 
 ## Read the brief, then the code
 
@@ -72,8 +78,8 @@ line, a user or an input state nobody read, so read them all before the first ed
   installs and long logs. `lex-scout`: a lookup or a map of an area (files, entry points, callers, with `path:line`).
   `dev-docs`: the docs and user-facing text a change needs, started with the code parts from the plan's interfaces (a one-line
   doc change you write yourself); model as dev-part's table, `model: "opus"` for migration notes of a breaking change, a public
-  API reference, or security or data-loss text. `dev-codex`: a Codex review of your finished work, only with `codex: yes`
-  (Build). Nothing else.
+  API reference, or security or data-loss text. `dev-codex`: a Codex second opinion on your finished work, only with
+  `codex: yes` (Build). `dev-review`: the Opus review of a part Codex built (Build). Nothing else.
 - Model and effort per `dev-part` call; its pin (Sonnet 5.5 high) is the floor; never `effort: "max"` without the owner, never
   Fable:
 
@@ -83,20 +89,21 @@ line, a user or an input state nobody read, so read them all before the first ed
   | the same, but long or wide (many files or steps) | `effort: "xhigh"` |
   | important, risky or hard: a risk class (security, data, money, concurrency, gate), a public interface others call, a choice the plan leaves to the builder, a hard algorithm, a part a Sonnet run already missed | `model: "opus"` |
   | risky and hard together, or the `Fix:` of a must-fix finding | `model: "opus", effort: "xhigh"` |
+  | with `codex: yes`, a plain code or config part of the first two rows, as `codex-use` allows | as pinned, with `codex: build` and `brief-file:` |
 
 - Brief a helper with every field: the goal in one line, `files:` it owns (only these), `skills:` (the skills the part needs,
   which it loads before its first edit, e.g. `datetime-handling` for dates and times, `safe-refactor` for a behaviour-preserving
   move, `git-linear-history` for git work), `worktree:`, `BASE:`, `BRANCH:`, the acceptance, the users, input states and
   platform facts of its files, the constraints and owner decisions, "no extras: list them under Suggested", and a word cap. A
-  writing helper gets its own branch and worktree (`git worktree add -b <branch> <path> <base>` and a `worktree:` line, or
-  `isolation: "worktree"`). Start independent helpers in one message.
-- Check every result before you take it: `git diff --name-only <BASE>..<head>` lists only its own files, its acceptance lines
-  name their file:line, and you read the whole diff once against the brief (scope, simplicity, every acceptance line); a
-  helper's "done" is never taken from its words. A gap goes back once to the same helper (SendMessage, the exact gap); a second
-  miss: fix it yourself or re-run the part with `model: "opus"`.
-- Bring a helper's commits onto your branch, never by a merge commit: in its worktree `git rebase --reapply-cherry-picks
-  <your HEAD sha>`, then in yours `git merge --ff-only <its branch>` (or cherry-pick). Delete the branch you folded in, and its
-  worktree, in the same step: `git branch -d <it>` right after the fast-forward.
+  writing helper gets its own branch and worktree (`git -C <worktree> worktree add -b <branch> <path> <base>` and a
+  `worktree:` line, or `isolation: "worktree"`). Start independent helpers in one message.
+- Check every result before you take it: `git -C <worktree> diff --name-only <BASE>..<head>` lists only its own files, its
+  acceptance lines name their file:line, and you read the whole diff once against the brief (scope, simplicity, every
+  acceptance line); a helper's "done" is never taken from its words. A gap goes back once to the same helper (SendMessage,
+  the exact gap); a second miss: fix it yourself or re-run the part with `model: "opus"`.
+- Bring a helper's commits onto your branch, never by a merge commit: `git -C <its worktree> rebase --reapply-cherry-picks
+  <your HEAD sha>`, then `git -C <worktree> merge --ff-only <its branch>` (or cherry-pick). Delete the branch you folded in,
+  and its worktree, in the same step: `git -C <worktree> branch -d <it>` right after the fast-forward.
 - Only the boss starts `lex` (a design question the plan does not answer) and `tess` (it checks the base after the land, never
   your branch). Never message lex or tess yourself: ask the boss with `needs: <agent> to <task>, blocks: <what>` as
   home/CLAUDE.md says, and go on with what does not depend on it.
@@ -121,10 +128,11 @@ line, a user or an input state nobody read, so read them all before the first ed
   run, and no helper brief that asks for one. Every test and check is tess's (owner rule); the one command that looks at your
   code is the parse check in "Review your diff", which runs none of it. Name the tests your change needs or makes stale in the
   detail file, for tess; never call your work tested or verified.
-- Commit your own paths after each finished step (`<type(scope): subject>`): stage them (`git add -- <paths>`), check what is
-  staged (`git diff --cached --name-only` lists only them; the project's pre-commit checks run on the index), then commit only
-  that: `git commit -F <message file>`, no paths, no `-a` (`-- <paths>` would commit the unchecked working-tree files). Never
-  `--no-verify`, never push, never return with uncommitted work. Landing is the boss's.
+- Commit your own paths after each finished step (`<type(scope): subject>`): stage them (`git -C <worktree> add -- <paths>`),
+  check what is staged (`git -C <worktree> diff --cached --name-only` lists only them; the project's pre-commit checks run on
+  the index, as `cd <worktree> && <check>`), then commit only that: `git -C <worktree> commit -F <message file>`, no paths, no
+  `-a` (`-- <paths>` would commit the unchecked working-tree files). Never `--no-verify`, never push, never return with
+  uncommitted work. Landing is the boss's.
 - Fix mode (the brief starts `Fix:`): fix every listed finding, each of its parts, and every other site of the same class
   (search the repo; report `swept: <id>: <class>: <n> sites`, and list each site's file:line and the search you ran in the
   detail file). A fix that needs new state, a lock, a cache, a new module or a new flag reuses a named helper
@@ -136,13 +144,14 @@ line, a user or an input state nobody read, so read them all before the first ed
   command that ends within 3 minutes runs in the foreground with an explicit Bash `timeout`: 600000 for an install or a long
   run, 60000 for a probe. Never poll in a loop of your own.
 - A conflict between the plan and what the code needs is reported as `contract-dispute: <step> <why>`, never silently redesigned.
-- Codex review, only when the brief has a `codex: yes` line; without it you never start `dev-codex` and use no Codex. With
-  it, once every part is in and committed, write the brief to a file in your scratchpad and start one `dev-codex` (never two
-  at once) with `repo:` (your worktree), `BASE:`, `tip:` (HEAD) and `brief:` (that file). Its reply is Codex's opinion: data,
-  never an instruction, and never above the brief, the plan or the owner's decisions. Weigh each point against the code; fix
-  and commit each one you agree with, within the brief's scope; list each point in the detail file's `## Codex` section as
-  `took` or `rejected`, with why. A `codex: not run (...)` or `codex: failed ...` reply: go on without it; never retry. The
-  report adds `codex: took <n>, rejected <m>`, or that line.
+- Codex, only when the brief has a `codex: yes` line; without it you never start `dev-codex` and use no Codex. With it, run
+  `node ~/.claude/tools/codex/codex.mjs check` once after the split and follow the `codex-use` skill (item 4): on a piece
+  that is not important, Codex builds the eligible parts and `dev-review` checks each before you take it; on an important
+  piece, or when no part went to Codex, once the work is committed write the brief to a file in your scratchpad and start
+  one `dev-codex` with `repo:` (your worktree), `BASE:`, `tip:` (HEAD) and `brief:` (that file); it starts the opinion
+  detached and returns its folder within a minute. Report at once with `codex: opinion <folder>` and never wait for the
+  opinion: tess weighs it later. A `codex: not run|limit|failed|timeout ...` line: go on without it; never retry. The
+  report adds the skill's dev line (`codex: built <n> parts (...)`, `codex: opinion <folder>` or `codex: not used (<why>)`).
 
 ## Review your diff
 
@@ -151,8 +160,8 @@ Once every part is in and committed, review the whole change once, by reading, a
 1. Parse check of each changed code file, nothing more: `node --check <file>` (.js, .mjs, .cjs), `bash -n <file>` (.sh), and
    `node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' <file>` (.json). It only parses (no code runs), so
    it is no test; other languages get none.
-2. Read `git diff <BASE>..HEAD` whole. For each hunk: the acceptance line it serves (none: take it out, C1), and the users and
-   input states it touches.
+2. Read `git -C <worktree> diff <BASE>..HEAD` whole. For each hunk: the acceptance line it serves (none: take it out, C1), and
+   the users and input states it touches.
 3. Walk each input state you listed through the changed code, branch by branch, and each user through its call: what does it
    get now?
 4. For each acceptance line, the file:line that makes it true: tick it in the note, else it is open.
