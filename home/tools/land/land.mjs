@@ -47,8 +47,8 @@
 //   moved is the base the tick reads (the main checkout's branch); else one `tick skipped:` line. It never changes land's exit: a
 //   tick that fails is one `tick failed:` line on stderr. A refusal before the fast-forward prints no tick.
 // - The machine sync starts under the same rule as the tick (`landed ...` printed), before it, so the tick shows it running; one
-//   line says it started, runs already or did not start and why (none outside the setup's own repository). It never changes
-//   land's exit, and land never waits for the sync to end.
+//   line says it started, runs already (one more is then queued to start once it ended) or did not start and why (none outside
+//   the setup's own repository). It never changes land's exit, and land never waits for the sync to end.
 import { realpathSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { LANE_BASE_KEY, readLaneBase } from '../git-tidy/lib/base-record.mjs';

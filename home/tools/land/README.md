@@ -121,15 +121,22 @@ With no other branch the block is `left: none`. A lane in a pool folder prints
 Once `landed ...` is printed, and only in the setup's own repository (the one holding the running board code, with
 `scripts/sync-machines.mjs`), land starts `node <repo>/scripts/sync-machines.mjs --repo <base checkout>` in the background
 (`sync-after.mjs`), before the tick, so the other machines follow every landing without a step by hand. It runs with no
-shell, detached in its own process group, and its output goes to `~/.claude/state/sync/after-land.log`, cut to empty at each
-start. Land waits at most 3 s for the sync to take its run lock, so the tick that follows shows `sync running`, and never waits
-for the sync to end. One line says what happened:
+shell, detached in its own process group, and its output goes to `~/.claude/state/sync/after-land.log`, cut to empty each
+time land starts it. Land waits at most 3 s for the sync to take its run lock, so the tick that follows shows `sync running`,
+and never waits for the sync to end. One line says what happened:
 
 - `sync started in the background (pid <n>, log <path>)`.
-- `sync running`: a sync runs already (an earlier land's); the tick offers `do: sync` for the newer sha once it ended.
-- `sync not started: <why>`: the sync's run lock or the log is a link or not a plain file, the land was on another branch than
-  the main checkout's, or the sync exited at once (its log says why). The tick then offers `do: sync` (for a run lock it
-  cannot read it shows `sync state unknown` instead).
+- `sync running; one more sync queued after it (pid <n>, log <path>)`: a sync runs already (an earlier land's), and it read
+  the base's tip before this land moved it. A waiter process (`sync-after.mjs --queued`) checks every second whether that sync
+  still runs and then starts one more, as land does, so the newer sha reaches the machines too; its lines and that sync's are
+  added to the log, after the run before them. It gives up after an hour (a hung sync; once that ended, the tick offers
+  `do: sync`). The running sync then finds this machine (and a target that got the newer sha) past the tip it read: the sync
+  record counts that as no failure (`../board/lib/sync-record.mjs`), so the tick asks no one to tell the owner.
+- `sync running; one more sync is queued already (pid <n>)`: a waiter waits already (its pid is in
+  `~/.claude/state/sync/after-land.queued`); the sync it starts reads the newest tip, this land's too.
+- `sync not started: <why>`: the sync's run lock, the log or the queue file is a link or not a plain file, the land was on
+  another branch than the main checkout's, or the sync exited at once (its log says why). The tick then offers `do: sync` (for
+  a run lock it cannot read it shows `sync state unknown` instead).
 
 Nothing starts and nothing prints in any other repository, or when the repository's path is one sync refuses (a space, a quote,
 a Windows drive letter). `--no-sync` starts no sync. The sync never changes land's exit code. It also starts when land exits 1

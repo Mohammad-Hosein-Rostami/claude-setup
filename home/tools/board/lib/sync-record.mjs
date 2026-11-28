@@ -10,19 +10,23 @@
 //     reading the tip: verify or a crash); problem: why the run itself stopped before any machine ('' when it did not).
 //   - ok: every configured machine is at that base tip, synced there by a base run (a `--tag` run never counts).
 //   - failures: the failed runs in a row (a run fails on a problem or a machine it did not sync, except a target ssh could not
-//     reach: that one is skipped, not a failure), 0 after a run that failed nothing; failedSince: the time of the first of them
-//     ('' when failures is 0). A run that synced every machine it reached and skipped an unreachable one is no failure, but not ok.
+//     reach: that one is skipped, not a failure; and a machine a land moved past the run's tip: see isMovedPastTip), 0 after a run
+//     that failed nothing; failedSince: the time of the first of them ('' when failures is 0). A run that synced every machine it
+//     reached and skipped an unreachable one, or found one moved past its tip, is no failure, but not ok.
 //   - machines: one entry per configured machine, this machine first. sha: the base tip a base run last synced it to ('' when
 //     none); ok: its last run synced it there by a base run; at: the time of that run ('' when none); problem: why not ok
-//     (`<machine>: unreachable: ...` or `unreachable: ...` for a target ssh did not reach).
+//     (`<machine>: unreachable: ...` or `unreachable: ...` for a target ssh did not reach, `<machine>: the base moved on ...` for
+//     one a land moved past the tip).
 //     A run updates only the machines it ran (`--targets` runs a subset); an entry of a machine no longer configured is dropped.
 // Invariants: only sync writes the record, under its run lock, so there is one writer at a time; the write is a temp file and a
 //   rename (hooks/lib/session-store.mjs, 0600, no link followed, never swept), so a reader sees the old or the new record, never
 //   half of one. Writer and reader share MAX_RECORD_BYTES. A record that cannot be read is `{ unreadable }`, never a crash.
+//   nextSyncRecord reads git only for a machine at another sha than the tip (one `merge-base --is-ancestor` each).
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readSessionFile, writeSessionFile } from '../../../hooks/lib/session-store.mjs';
 import { readPlainFile } from '../../../hooks/lib/plain-file.mjs';
+import { runGit } from '../../git-tidy/lib/git.mjs';
 import { repoKey } from '../../land/ledger.mjs';
 import { isPidAlive } from '../../long-run/lib/run-store.mjs';
 
@@ -135,33 +139,60 @@ export function writeSyncRecord(repoDir, record, env = process.env) {
 
 const capped = (problem) => problem.slice(0, MAX_PROBLEM_CHARS);
 
-/** A machine's entry after this run ran it: ok only when a base run synced it, else its last base sha stays with the problem. */
-function machineEntry(old, row, { at, tag }) {
+/**
+ * Whether a land moved the base on during the run and the machine's install ended at that newer commit: sync reads the tip at its
+ * start, so its check after the install (sync-machines.mjs syncMachine) finds the machine at a sha past it. That machine is
+ * ahead, not broken, so it is no failure: the land queued one more sync after this one (land/sync-after.mjs), which checks the
+ * machines at the new tip. A machine at any other sha (not past the tip, or one this checkout lacks) stays a failure.
+ * @param {object} row sync's row ({ machine, synced, sha, problem })
+ * @param {{ repo: string, sha: string }} run the run's --repo folder and the base tip it read
+ * @returns {boolean} true when the row's only problem is the tip it passed
+ */
+function isMovedPastTip(row, { repo, sha }) {
+  // the problem sync-machines.mjs syncMachine writes for a machine at another sha than the tip: keep the two texts the same
+  const pastTip = `${row.machine}: at ${row.sha} after the install, not the tip ${sha}`;
+  if (row.synced || row.sha === '' || row.problem !== pastTip) return false;
+  // exit 0: the tip is an ancestor of the machine's sha; 1 (it is not) and 128 (a sha this checkout lacks) are a real mismatch
+  return runGit(repo, ['merge-base', '--is-ancestor', sha, row.sha]).status === 0;
+}
+
+/**
+ * A machine's entry after this run ran it: ok only when a base run synced it, else its last base sha stays with the problem
+ * (for one moved past the tip, that the next sync takes it on).
+ */
+function machineEntry(old, row, { at, tag, isMoved }) {
+  if (isMoved) {
+    const problem = `${row.machine}: the base moved on to ${row.sha} during the sync (a land); the next sync checks it there`;
+    return { machine: row.machine, sha: old.sha, ok: false, at, problem };
+  }
   if (!row.synced) return { machine: row.machine, sha: old.sha, ok: false, at, problem: capped(row.problem) };
   if (tag) return { machine: row.machine, sha: old.sha, ok: false, at, problem: `synced by a --tag ${tag} run, which never counts as the base: sync again without --tag` };
   return { machine: row.machine, sha: row.sha, ok: true, at, problem: '' };
 }
 
 /**
- * The record after a run, merged with the one before it (see the header for each field).
+ * The record after a run, merged with the one before it (see the header for each field). Runs git for a machine at another sha
+ * than the tip (isMovedPastTip).
  * @param {object | null} previous the record before (readSyncRecord's), null when there is none or it was unreadable
  * @param {{ at: string, repo: string, sha: string, tag: string, configured: string[], rows: object[], problem: string }} run
  *   at: this run's ISO time; sha: the base tip it synced to ('' when it stopped before); tag: the --tag ('' for a base run);
  *   configured: every machine name, this machine first; rows: sync's rows ({ machine, synced, unreachable, sha, problem }, none
- *   when it stopped before the machines; an unreachable row is not a failure); problem: why it stopped before the machines ('' when
- *   it did not)
+ *   when it stopped before the machines; an unreachable row, or one moved past the tip, is not a failure); problem: why it stopped
+ *   before the machines ('' when it did not); repo: the checkout git reads for a row at another sha than the tip
  * @returns {object} the new record
  */
 export function nextSyncRecord(previous, { at, repo, sha, tag, configured, rows, problem }) {
   const before = new Map((previous?.machines ?? []).map((entry) => [entry.machine, entry]));
   const ran = new Map(rows.map((row) => [row.machine, row]));
+  const moved = new Set(rows.filter((row) => isMovedPastTip(row, { repo, sha })).map((row) => row.machine));
   const machines = configured.map((machine) => {
     const old = before.get(machine) ?? { machine, ...NO_RUN_YET };
     const row = ran.get(machine);
-    return row ? machineEntry(old, row, { at, tag }) : old;
+    return row ? machineEntry(old, row, { at, tag, isMoved: moved.has(machine) }) : old;
   });
-  // A target that is off or out of reach is skipped and says so; only a machine sync reached and could not sync is a failure.
-  const isFailed = problem !== '' || rows.some((row) => !row.synced && !row.unreachable);
+  // A target that is off or out of reach is skipped and says so, a machine a land moved past the tip waits for the next sync;
+  // only a machine sync reached and could not sync is a failure.
+  const isFailed = problem !== '' || rows.some((row) => !row.synced && !row.unreachable && !moved.has(row.machine));
   const wasFailing = (previous?.failures ?? 0) > 0;
   return {
     at,
