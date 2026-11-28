@@ -90,12 +90,14 @@ const isRisky = (feature) => feature.risk !== NO_RISK || feature.riskFound !== n
 
 /**
  * Whether a tess round is due (design section 1, step 5, and the owner's rule for risky features): a risky feature landed and
- * not checked, TESS_DUE_AT features fully landed and not checked, or the job's last piece landed. A landed feature with a
+ * not checked, TESS_DUE_AT features fully landed and not checked, or the job's last piece landed. A rolling job (`isRolling`,
+ * the fixes job `board start --fix` adds pieces to over time) has no last piece: each landed fix would end the job, so tess would
+ * run after every fix instead of three at a time; there only the risky and TESS_DUE_AT reasons count. A landed feature with a
  * `must-fix` verdict waits for its fix (`fixing`): not checked, but never due until its fix lands (featureState drops the
  * verdict then). A feature tess was started on and has not returned on (`underTess`) is not due again while a tess runs: only
  * with none running did that tess die.
  */
-function tessDue(features, isJobLanded, isTessRunning) {
+function tessDue(features, isJobLanded, isTessRunning, isRolling) {
   const isUnderTess = (feature) => feature.tessOn !== null && isTessRunning;
   const open = features.filter((feature) => feature.landed > 0 && feature.verdict === null);
   const unchecked = open.filter((feature) => !isUnderTess(feature));
@@ -105,7 +107,7 @@ function tessDue(features, isJobLanded, isTessRunning) {
   let reason = null;
   if (risky.length > 0) reason = `risky ${risky.map((feature) => feature.id).join(', ')}`;
   else if (full.length >= TESS_DUE_AT) reason = `${full.length} features landed`;
-  else if (isJobLanded && unchecked.length > 0) reason = 'last piece landed';
+  else if (isJobLanded && !isRolling && unchecked.length > 0) reason = 'last piece landed';
   const listed = unchecked.filter((feature) => isRisky(feature) || feature.landed === feature.pieces);
   return { reason, fullyLanded: full.length, features: listed, underTess: open.filter(isUnderTess), fixing };
 }
@@ -180,7 +182,7 @@ export function planState(repo, plan, { lanes, entries, marks, isTessRunning }) 
   const uncovered = planLands.filter(({ to }) => lastMark === null || !isCovered(repo, to, lastMark.sha));
   const landedSince = new Set(uncovered.map(({ piece }) => piece)).size;
   return {
-    waiting, features, tess: tessDue(features, plan.pieces.every((piece) => isLanded(piece.id)), isTessRunning),
+    waiting, features, tess: tessDue(features, plan.pieces.every((piece) => isLanded(piece.id)), isTessRunning, plan.rolling),
     holds: holdsOf(repo, plan, features, (id) => markOf(id) !== undefined), lastTessSha: lastMark?.sha ?? null, landedSince,
   };
 }

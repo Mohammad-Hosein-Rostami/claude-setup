@@ -139,7 +139,8 @@ do <n>: sync failed <n> times since <HH:MM> (<first problem>): tell the owner on
   any commit on the base since the mark's sha that touches the feature's files (its landed pieces' declared files and every
   file its lands changed), so a fix made on a branch that is no plan piece is re-checked too.
   tess (its quick look; `full` only when the owner asks) is due when a risky feature is listed without `must-fix`, when 3
-  features are fully landed and not checked, or when the plan's last piece has landed.
+  features are fully landed and not checked, or when the plan's last piece has landed (never in a `rolling` plan, whose pieces
+  are added over time: there a risky fix or 3 landed fixes make tess due).
 - **hold**: a risky feature with a land holds its files until tess returns: the declared `files` of its landed pieces and
   every file its lands changed (`git diff-tree` of each ledger range, so a stray landed with `land --test` is held too). It is
   `tess not started` (no mark), `landed since its tess mark` (a land the mark does not hold) or `tess on it at <sha>` (the
@@ -208,7 +209,9 @@ repository, a missing or bad `--plan` or marks file (the message names what is w
 lex writes it next to the plan; the tick reads it with `--plan` and remembers it. Ids (`job`, features, pieces) are letters,
 digits, `-` and `_` (at most 64, starting with a letter or digit); `base` is the full sha of the base when the plan was written (a
 commit of the repository); `files` is a non-empty list of repository-relative paths; `after`, `branch` and `waits` are optional,
-and so are the texts a brief takes: a feature's `spec`, `qa` and `acceptance`, a piece's `acceptance` (strings):
+and so are the texts a brief takes: a feature's `spec`, `qa` and `acceptance`, a piece's `acceptance` (strings), and the plan's
+`rolling` (`true` or `false`, anything else is a bad plan; false when absent). `rolling` is written only by `board start --fix`: its
+pieces are added over time, so the last landed piece does not make tess due; a risky fix or 3 landed fixes do:
 
 ```json
 { "job": "<slug>", "repo": "<abs>", "base": "<40-hex>",
@@ -217,7 +220,7 @@ and so are the texts a brief takes: a feature's `spec`, `qa` and `acceptance`, a
     "waits": ["<branch of another job>"], "acceptance": "<text>" }] }
 ```
 
-The tick knows these fields: `job`, `repo`, `base`; a feature's `id`, `risk`, `qa`, `spec` and `acceptance`; a piece's `id`,
+The tick knows these fields: `job`, `repo`, `base`, `rolling`; a feature's `id`, `risk`, `qa`, `spec` and `acceptance`; a piece's `id`,
 `feature`, `files`, `after`, `branch`, `waits` and `acceptance`. It ignores any other field (`test` included), so a plan may
 carry notes for lex or dev.
 

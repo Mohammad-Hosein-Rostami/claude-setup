@@ -8,7 +8,8 @@
 //   the repository (the base's sha when the plan was written). A piece's `branch` passes the check `lane claim --branch` makes
 //   (lane-pool.mjs checkBranchName), is no base branch (git-tidy's lane-release.mjs baseNames) and no two pieces share a branch.
 //   A piece's `files` is never empty, its `after` lists make no cycle (no piece of one could ever start), and each of its `waits`
-//   (another job's branches that land first, at most MAX_WAITS) passes the same branch-name check.
+//   (another job's branches that land first, at most MAX_WAITS) passes the same branch-name check. A plan's optional `rolling`
+//   (only true or false; `board start --fix` writes it for the fixes job, whose pieces are added over time) reads false when absent.
 //   Marks live per repository and job in `<repoStateDir>/marks-<job>.json` (tick-jobs.mjs; an old `<boardDir>/jobs/<job>.json` is
 //   read when that file is not there yet, and never written) as `{ "<feature>": { "sha": "<40-hex>", "at": "<ISO>", "qa"?: "<text>",
 //   "done"?: { "verdict": "ok" | "must-fix", "at": "<ISO>" } } }`, written through session-store.mjs: a temp file and a rename, no
@@ -74,6 +75,7 @@ function planProblem(plan) {
   if (!isObject(plan)) return 'it is not a JSON object';
   if (!isName(plan.job)) return '"job" must be a name of letters, digits, - and _';
   if (!FULL_SHA.test(plan.base ?? '')) return '"base" must be the full 40-hex sha of the base when the plan was written';
+  if (plan.rolling !== undefined && typeof plan.rolling !== 'boolean') return '"rolling" must be true or false';
   if (!Array.isArray(plan.features) || !Array.isArray(plan.pieces)) return 'it needs a "features" list and a "pieces" list';
   const problem = plan.features.map(featureProblem).find((found) => found !== null);
   if (problem !== undefined) return problem;
@@ -150,10 +152,10 @@ function branchProblem(repo, pieces) {
  * @param {string} path the absolute path of the plan's pieces.json
  * @param {{ dir: string }} repo openRepo's result: a piece's `branch` and `waits` are checked against its git, `branch` also against
  *   its base branches
- * @returns {{ job: string, base: string, features: { id: string, risk: string, spec?: string, qa?: string, acceptance?: string }[],
+ * @returns {{ job: string, base: string, rolling: boolean, features: { id: string, risk: string, spec?: string, qa?: string, acceptance?: string }[],
  *   pieces: { id: string, feature: string, files: string[], after: string[], branch: string | null, waits?: string[],
  *   acceptance?: string }[] }} the plan, files with `/` separators, `branch` null when the piece names none (it is then
- *   `lane/<id>`), `waits` and each optional text only when the plan gives them
+ *   `lane/<id>`), `waits` and each optional text only when the plan gives them, `rolling` false when the plan gives none
  * @throws {UsageError} `plan <path>: <problem>`: the file is missing, unreadable, not JSON or not in the pieces.json format
  */
 export function readPlan(path, repo) {
@@ -175,6 +177,7 @@ export function readPlan(path, repo) {
   return {
     job: plan.job,
     base: plan.base,
+    rolling: plan.rolling === true,
     features: plan.features.map((feature) => ({ id: feature.id, risk: feature.risk, ...textsOf(feature, FEATURE_TEXTS) })),
     pieces: plan.pieces.map((piece) => ({
       id: piece.id,
