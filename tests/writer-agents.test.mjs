@@ -16,7 +16,7 @@ const posix = { skip: process.platform === 'win32' && 'FIFOs and links need POSI
 const WRITER_MODULE = pathToFileURL(fileURLToPath(new URL('../home/hooks/lib/writer-agents.mjs', import.meta.url))).href;
 const CHILD_TIMEOUT_MS = 30_000; // only so a read that waits ends the run; the assertion reads the answer, never the time
 const AGENT_FILE_BYTES = 64 * 1024; // the writer-agents head read: a line past it is not seen
-const READ_ONLY_TYPES = ['lex', 'lex-scout', 'lex-web', 'pixel-qa', 'dev-run', 'tess', 'tess-review', 'tess-simple', 'tess-edge', 'Explore', 'Plan'];
+const READ_ONLY_TYPES = ['lex', 'lex-scout', 'lex-web', 'pixel-qa', 'dev-run', 'tess', 'tess-review', 'tess-edge', 'Explore', 'Plan'];
 const WRITER_TYPES = ['dev', 'dev-part', 'dev-docs', 'dev-ui', 'dev-pixel', 'dev-debug', 'tess-write', 'max', 'general-purpose', 'claude'];
 
 /** A temp HOME and project folder; agent(type, lines, where) writes `<where>/.claude/agents/<type>.md` with the given front-matter lines. */

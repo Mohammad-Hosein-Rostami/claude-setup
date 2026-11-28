@@ -15,7 +15,7 @@ const DEFAULT_TYPE = 'general-purpose'; // what an Agent call with no subagent_t
 // tess's test writer tess-write and the ship agent max write in their own worktree; lex writes plans, never product code, and the rest only read. Built-in types: general-purpose and claude write,
 // Explore and Plan only read.
 const WRITER_TYPES = new Set(['dev', 'dev-part', 'dev-docs', 'dev-ui', 'dev-pixel', 'dev-debug', 'tess-write', 'max', 'general-purpose', 'claude']);
-const READ_ONLY_TYPES = new Set(['lex', 'lex-scout', 'lex-web', 'pixel-qa', 'dev-run', 'tess', 'tess-review', 'tess-simple', 'tess-edge', 'Explore', 'Plan']);
+const READ_ONLY_TYPES = new Set(['lex', 'lex-scout', 'lex-web', 'pixel-qa', 'dev-run', 'tess', 'tess-review', 'tess-edge', 'Explore', 'Plan']);
 
 /** The type an Agent call runs: its subagent_type, or general-purpose when it names none. */
 function agentTypeOf(type) {

@@ -78,12 +78,12 @@ function tableRows(agents) {
   }).sort((a, b) => b.runs - a.runs || a.type.localeCompare(b.type));
 }
 
-/** Rules M1-M5: helpers, tess-simple, boss file calls, raised lex, tess on Opus. */
+/** Rules M1-M5: helpers, tess-review not reviewed, boss file calls, raised lex, tess on Opus. */
 function rulesOneToFive(runsOf, boss) {
   const dev = runsOf('dev');
   const manyEdits = dev.filter((run) => run.edits > MANY_EDITS && !run.starts.some((start) => start.type === 'dev-part'));
-  const simple = runsOf('tess-simple');
-  const notReviewed = simple.filter((run) => /verdict: not reviewed/.test(run.lastText));
+  const reviews = runsOf('tess-review');
+  const notReviewed = reviews.filter((run) => /verdict: not reviewed/.test(run.lastText));
   const bossFiles = boss.map((run) => run.fileCalls.filter((path) => path && !BOSS_OWN_FILES.test(path)).length);
   const bossCalls = sum(bossFiles);
   const bossSessions = bossFiles.filter(Boolean).length;
@@ -94,7 +94,7 @@ function rulesOneToFive(runsOf, boss) {
   const tessContext = mean(tess.map((run) => run.context));
   return {
     M1: { label: `dev runs with > ${MANY_EDITS} own Edit/Write calls and no dev-part start`, ...share(manyEdits.length, dev.length) },
-    M2: { label: 'tess-simple runs ending in verdict: not reviewed', ...share(notReviewed.length, simple.length) },
+    M2: { label: 'tess-review runs ending in verdict: not reviewed', ...share(notReviewed.length, reviews.length) },
     M3: {
       label: 'boss Read/Edit/Write/Grep/Glob calls on project files', count: bossCalls, sessions: bossSessions,
       text: boss.length === 0 ? 'no runs' : `${bossCalls} calls in ${bossSessions} of ${boss.length} sessions`,

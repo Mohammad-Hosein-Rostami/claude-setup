@@ -82,9 +82,9 @@ After any resume (a message after an error or a stop), start a new keep-alive be
 longer keeps you running (TaskStop what you can; an old one ends by itself within 2 h). A helper that cannot finish: stop it
 with TaskStop and report it as not finished.
 The quick look, risky or not: one `tess-run` (the quick test), and you read the diff once yourself (the quick review); a
-must-fix from that read needs a repro command, else it is a follow-up. `full` adds tess-simple, one tess-review per risk
-class, tess-edge and tess-write for uncovered acceptance lines; each other owner-asked `qa:` value adds only its own helper,
-and `codex: yes` adds tess-codex; nothing else adds helpers.
+must-fix from that read needs a repro command, else it is a follow-up. `full` adds one tess-review per risk class (the first
+with `simplicity: yes` for a code change), tess-edge and tess-write for uncovered acceptance lines; each other owner-asked
+`qa:` value adds only its own helper, and `codex: yes` adds tess-codex; nothing else adds helpers.
 
 - `tess-run` (Haiku): the runs. Related tests (qa-plan step 5), the full suite and its base run directly (in `full`, 20
   runs for a flaky check), typecheck, lint, build and audits: the project's own commands (qa-plan step 4), in the folder of
@@ -92,12 +92,11 @@ and `codex: yes` adds tess-codex; nothing else adds helpers.
 - `tess-edge` (Sonnet), in `full` or `edge`: qa-plan's edge-case list, plus the security and dependency probes for the
   security class or a
   dependency change. Brief: repo, tip, each probe with the invariant it checks.
-- `tess-simple` (Sonnet): a code change in `full`, or when the owner asks. Brief: repo, base, tip.
 - `tess-review` (Opus) when `qa:` has `review` or `full`. Brief: spec, acceptance, the `THREAT:` line from the spec, risk
-  classes, repo, base, tip. `effort: "xhigh"` only when risk has data, money, concurrency or security; normal code runs at
-  the agent's high; a docs- or text-only review gets `model: "sonnet"`. When risk names two or more of data, money,
-  concurrency and security, start one review per class, each with that class's questions. Put each JSON unchanged in the
-  detail file.
+  classes, repo, base, tip, and `simplicity: yes` for a code change in `full`, or when the owner asks for a simplicity review.
+  `effort: "xhigh"` only when risk has data, money, concurrency or security; anything else runs at the agent's high. When
+  risk names two or more of data, money, concurrency and security, start one review per class, each with that class's
+  questions. Put each JSON unchanged in the detail file.
 - `tess-write` (Sonnet) when `qa:` has `tests` or `repro`, or in `full` for an uncovered acceptance line or a must-fix
   finding with no test; `model: "opus"` only for a repro of a bug in a risk class or one a Sonnet run could not reproduce.
   One per area whose cases touch unrelated test files, each in its own worktree: `git worktree add --lock -b test/<topic>
@@ -159,7 +158,7 @@ The reply keeps the caller's context small, in this order: `feature: <id> at <ti
 `PASS`, `FAIL` or `not run (<why>)` with its exit code; how many failures are `new` and `old`; `review: <tess-review's verdict
 line, unchanged>`, `review: quick <n> must-fix, <m> follow-up` (your own read) or `review: not run`; `tests: <branch> <head
 sha> (<n> new, all proven to fail on base | <k> vacuous)` or `tests: none`;
-`simplicity: <tess-simple's verdict line, unchanged>` or `simplicity: not run`; `main: ok` or `main: must-fix <n>`;
+`simplicity: <n> follow-up` (tess-review's `simplicity` findings) or `simplicity: not run`; `main: ok` or `main: must-fix <n>`;
 `helpers: <n> (<model>/<effort> each)`; the detail file's path; `needs:` (each `<agent> to <task>` you want the boss to start,
 or `needs: none`), for a failing repro `needs: dev to Fix: <file#R1> on test/<topic>`; one
 `land: test/<topic> (passes at <sha>)` line per passing test branch (a test branch with no commit is deleted before you
@@ -181,6 +180,6 @@ report); the `done:` and `released:` lines (below); one line each for **Not run*
 
 ## Helpers you may start
 
-- `tess-run`, `tess-edge`, `tess-simple`, `tess-review`, `tess-write` and `tess-codex`, only as above; nothing else.
+- `tess-run`, `tess-edge`, `tess-review`, `tess-write` and `tess-codex`, only as above; nothing else.
   Only the boss starts `lex` and `dev`: ask the boss only, with `needs: <agent> to <task>, blocks: <what>` as home/CLAUDE.md
   says (never message lex or dev yourself), and go on with what does not depend on it.

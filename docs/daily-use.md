@@ -37,9 +37,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     anything you ask for runs at once. When a feature that uses Claude first works, dev names a `smoke:` line (the
     command and what it should show); tess runs it 1 to 3 times with real Claude and records each try, and nothing waits for
     it. tess (Opus) plans and judges; its helpers do the work. The quick look uses one of them (`tess-run`); `full` uses
-    more, and a review runs at effort `xhigh` only for data, money, concurrency or security work (a review of docs or text
-    only runs on Sonnet). The helpers: `tess-run` (the runs, the full suite once per tree), `tess-edge`
-    (edge cases), `tess-simple` (needless complexity), `tess-review` (reviews the code against lex's spec) and `tess-write`
+    more, and a review runs at effort `xhigh` only for data, money, concurrency or security work. The helpers: `tess-run`
+    (the runs, the full suite once per tree), `tess-edge` (edge cases), `tess-review` (reviews the code against lex's spec,
+    and in `full` also reads it for needless complexity) and `tess-write`
     (writes the missing tests in its own worktree, one per area; tess then proves each one can fail).
   - `max` (the ship agent; Opus, high) starts rarely: when you call it, or after a job's last land when lex's plan names a
     `ship:` target or you asked for a release, deploy or showcase. It prepares everything (release notes, deploy and rollback

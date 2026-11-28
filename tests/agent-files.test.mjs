@@ -1,4 +1,4 @@
-// Tests for home/agents/*.md: exactly the twenty-one agents of the lex/dev/tess setup, each with frontmatter whose name matches its
+// Tests for home/agents/*.md: exactly the twenty agents of the lex/dev/tess setup, each with frontmatter whose name matches its
 // file, the model and effort pins, the preloaded skills of the plan, the Agent tool
 // for the agents that start helpers, the browser servers only where the plan puts them, tess in the background, and no text
 // about the removed job machinery.
@@ -48,9 +48,8 @@ const PLAN = {
   tess: { model: OPUS, effort: 'high', skills: ['qa-plan'] },
   'tess-review': { model: OPUS, effort: 'high', skills: ['review-checklist'] },
   'tess-write': { model: SONNET, effort: 'high', skills: ['test-writing'] },
-  // team-split plan, 5.1 and 5.6: dev's part builder (dev may raise its model or effort per call) and two of tess's helpers
+  // team-split plan, 5.1 and 5.6: dev's part builder (dev may raise its model or effort per call) and one of tess's helpers
   'dev-part': { model: SONNET, effort: 'high', skills: ['clean-code'] },
-  'tess-simple': { model: SONNET, effort: 'high', skills: ['clean-code'] },
   'tess-edge': { model: SONNET, effort: 'high', skills: [] },
   // owner decisions: dev-docs writes a job's docs on Sonnet, high; max ships on Opus, high
 // final-pass plan, lane A (T1-T3): an agent preloads only the skills every run of it needs; the rest load on demand
@@ -66,7 +65,7 @@ const HELPER_STARTERS = ['lex', 'dev', 'dev-part', 'dev-ui', 'dev-pixel', 'dev-d
 const BROWSER_AGENTS = ['dev-ui', 'dev-pixel', 'pixel-qa'];
 const REMOVED_MACHINERY = /done-check|road\.mjs|status\.mjs|estimate|recall|ask\.mjs|ASK_QUEUE|land-lane|watch\.mjs|lead-rules|lead\.md/;
 
-test('home/agents holds exactly the twenty-one agents, each named like its file, with a description', () => {
+test('home/agents holds exactly the twenty agents, each named like its file, with a description', () => {
   assert.deepEqual(readdirSync(AGENTS_DIR).sort(), NAMES.map((name) => `${name}.md`).sort());
   for (const name of NAMES) {
     assert.ok(agent(name).startsWith('---\n'), `${name}: frontmatter opens the file`);
@@ -130,8 +129,8 @@ test('tess runs in the background; no other agent does', () => {
 
 // omitClaudeMd and autoCompactWindow are documented subagent frontmatter fields (code.claude.com/docs/en/sub-agents.md);
 // the window is a plain integer, since frontmatter reads `200k` as 200.
-test('only lex-scout, lex-web, dev-run, tess-run, dev-part, dev-docs, tess-simple, tess-edge and the three codex helpers skip CLAUDE.md, and each carries the global rules it needs', () => {
-  const skipping = ['lex-scout', 'lex-web', 'dev-run', 'tess-run', 'dev-part', 'dev-docs', 'tess-simple', 'tess-edge'];
+test('only lex-scout, lex-web, dev-run, tess-run, dev-part, dev-docs, tess-edge and the three codex helpers skip CLAUDE.md, and each carries the global rules it needs', () => {
+  const skipping = ['lex-scout', 'lex-web', 'dev-run', 'tess-run', 'dev-part', 'dev-docs', 'tess-edge'];
   // the codex helpers return Codex's opinion in Codex's own words, so their language line says so
   const codexHelpers = ['lex-codex', 'dev-codex', 'tess-codex'];
   for (const name of NAMES) assert.equal(field(name, 'omitClaudeMd') === 'true', [...skipping, ...codexHelpers].includes(name), name);
@@ -157,7 +156,7 @@ test('dev-run, tess-run, tess and lex-web compact at 200000 tokens; no other age
 });
 
 test('read-only agents cannot write files', () => {
-  for (const name of ['lex-scout', 'lex-web', 'dev-run', 'tess-run', 'tess', 'tess-review', 'tess-simple', 'tess-edge', 'pixel-qa', 'lex-codex', 'dev-codex', 'tess-codex']) {
+  for (const name of ['lex-scout', 'lex-web', 'dev-run', 'tess-run', 'tess', 'tess-review', 'tess-edge', 'pixel-qa', 'lex-codex', 'dev-codex', 'tess-codex']) {
     const tools = listed(name, 'tools');
     const denied = listed(name, 'disallowedTools');
     const writes = ['Write', 'Edit'].some((tool) => (tools.length === 0 || tools.includes(tool)) && !denied.includes(tool));
@@ -248,11 +247,11 @@ test('no agent file names the unpinned playwright server or the old chrome-devto
   for (const name of NAMES) assert.doesNotMatch(agent(name), /mcp@latest|chrome-devtools-mcp@1\.11/, name);
 });
 
-test('tess-review and tess-simple carry no finding or word cap; tess-review keeps its must-fix rule and confidence', () => {
+test('tess-review carries no finding or word cap; tess-review keeps its must-fix rule and confidence', () => {
   // The whole file, its frontmatter description included, and the catalog row generated from it: a leftover "at most 8" in either says the cap is still there.
   // docs/catalog.md is generated and git-ignored (ADR 0009), so the text is built from the files here, not read from disk.
   const catalog = buildCatalog(REPO_DIR).text;
-  for (const name of ['tess-review', 'tess-simple']) {
+  for (const name of ['tess-review']) {
     assert.doesNotMatch(agent(name), /at most 8|at most 200 words/i, `home/agents/${name}.md`);
     const row = catalog.split('\n').find((line) => line.startsWith(`| \`${name}\` |`));
     assert.ok(row, `docs/catalog.md has a row for ${name}`);
@@ -262,7 +261,7 @@ test('tess-review and tess-simple carry no finding or word cap; tess-review keep
   assert.ok(review.includes('Every finding you could check, worst first.'), 'tess-review: no cap');
   assert.ok(review.includes('`severity` (`must-fix` only with a repro and `breaks` not `none`; else `follow-up`)'), 'tess-review: the must-fix rule');
   assert.ok(review.includes('`confidence` (high or medium; a guess you could not check is not reported)'), 'tess-review: confidence');
-  assert.ok(flat(agent('tess-simple')).includes('Every finding, each with its rule id, the simpler form and the number of callers you found.'), 'tess-simple: no cap');
+  assert.ok(flat(agent('tess-review')).includes('Complexity a requirement truly needs is no finding.'), 'tess-review: simplicity list');
 });
 
 test('dev briefs a helper with a skills: field and dev-part loads the brief\'s skills before its first edit', () => {
