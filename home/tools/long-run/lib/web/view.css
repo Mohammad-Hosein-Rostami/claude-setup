@@ -1,5 +1,7 @@
 /* Styles of the `long-run view` page: light and dark colours (prefers-color-scheme), one colour family per state, every text
-   colour at least 4.5:1 on its background. Works from 320 px wide; only the events table may scroll sideways. */
+   colour at least 4.5:1 on its background. Works from 320 px wide; only the events table may scroll sideways. The output panel
+   (html.with-output) is a column beside the runs from 60rem wide, so it covers none of them, and a full-width sheet at the
+   bottom below that, with room left under the runs so they can scroll above it. */
 :root {
   --bg: #ffffff;
   --text: #1a1a1a;
@@ -171,8 +173,40 @@ a {
 }
 
 .details {
+  display: block;
   margin: 0.2rem 0 0;
   color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* A step box is a button: it keeps the box look, and shows the keyboard focus and the step whose output is open. */
+button.box {
+  display: block;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.box:hover .label {
+  text-decoration: underline;
+}
+
+button.box:focus-visible,
+.output button:focus-visible,
+.output pre:focus-visible {
+  outline: 3px solid var(--running-text);
+  outline-offset: 2px;
+}
+
+button.box[aria-current="true"] {
+  box-shadow: 0 0 0 3px var(--text);
+}
+
+.question {
+  display: block;
+  margin: 0.2rem 0 0;
   font-size: 0.9rem;
 }
 
@@ -242,4 +276,98 @@ td {
 td.detail {
   min-width: 8rem;
   overflow-wrap: anywhere;
+}
+
+.output {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.output[hidden] {
+  display: none;
+}
+
+.output-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.output h2 {
+  margin: 0;
+}
+
+.output p {
+  margin: 0;
+}
+
+.output button {
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.output pre {
+  flex: 1 1 auto;
+  min-height: 4rem;
+  margin: 0;
+  padding: 0.5rem;
+  overflow: auto;
+  background: var(--bg);
+  font: 0.85rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Narrow: a full-width sheet at the bottom; the page keeps room under the runs and scrolls a focused box above the sheet. */
+@media (max-width: 59.99rem) {
+  .output {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1;
+    max-height: 50vh;
+    border-width: 2px 0 0;
+  }
+
+  html.with-output {
+    scroll-padding-bottom: 50vh;
+  }
+
+  html.with-output body {
+    padding-bottom: calc(50vh + 1rem);
+  }
+}
+
+/* Wide: the panel is a column beside the runs and stays in view while they scroll. */
+@media (min-width: 60rem) {
+  html.with-output body {
+    max-width: 100rem;
+  }
+
+  html.with-output .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(22rem, 34rem);
+    gap: 1rem;
+    align-items: start;
+  }
+
+  .output {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 2rem);
+    margin: 1rem 0;
+    border-radius: 8px;
+  }
 }
