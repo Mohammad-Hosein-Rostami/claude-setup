@@ -6,7 +6,8 @@
 //   The jobs are every plan the repository's ticks remember (tick-jobs.mjs): each `--plan` is added to that list,
 //   `--forget-plan` removes one, and a job whose pieces all landed and whose features are all checked leaves it. `--mark-tess`
 //   records that tess was started on a feature.
-// Exports: TICK_USAGE, runTick(args, loadBoard) -> exit code.
+// Exports: TICK_USAGE, runTick(args, loadBoard) -> exit code, syncFacts(repo) -> the sync facts | null (also land's sync after a
+//   landing, land/sync-after.mjs).
 // Facts: the base is git-tidy's (openRepo: the branch checked out in the main checkout, by its own name; the `main` key holds it);
 //   its findings from git-tidy check (runCheck), split by kind: the base's own findings block new work, the side ones (other refs and
 //   folders, SIDE_KINDS) only go on the `tidy` line; the lanes are the lane pool's folders that hold a branch (tick-lanes.mjs), each with
@@ -116,9 +117,10 @@ function isSetupRepo(repo) {
 /**
  * The sync facts, null outside the setup's own repository or without its sync script: the script, whether sync takes the
  * repository's path, its last record (`{ unreadable }` when it cannot be read) and whether a sync runs; a run lock that cannot
- * be read (a link, a folder: sync refuses to run then too) is `lockProblem`, and the rest of the tick still prints.
+ * be read (a link, a folder: sync refuses to run then too) is `lockProblem`, and the rest of the tick still prints. Only
+ * `repo.dir` is read, so land (land/sync-after.mjs) passes `{ dir }` and opens no repository outside the setup's own.
  */
-function syncFacts(repo) {
+export function syncFacts(repo) {
   const script = join(repo.dir, SYNC_SCRIPT);
   if (!existsSync(script) || !isSetupRepo(repo)) return null;
   const facts = { script, isSyncable: isSyncablePath(repo.dir), record: readSyncRecord(repo.dir) };

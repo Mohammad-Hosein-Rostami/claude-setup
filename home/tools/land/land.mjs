@@ -3,12 +3,15 @@
 //   fast-forward the base checkout to it and record that in the land ledger (ledger.mjs), then clear the lane away (a pool folder
 //   of `git-tidy lane claim` is kept for the next lane, any other worktree is removed) and delete its branch, then every other
 //   branch whose content is all on the base, and print what is left and why (sweep.mjs; the steps after the fast-forward are in
-//   after-landing.mjs), then the tick of the base checkout (tick-after.mjs: `board tick` with the remembered plans), so the next
-//   round shows at once. It runs no review.
+//   after-landing.mjs), then, in the setup's own repository, starts the machine sync in the background (sync-after.mjs), then the
+//   tick of the base checkout (tick-after.mjs: `board tick` with the remembered plans), so the next round shows at once. It runs
+//   no review.
 // Usage: node ~/.claude/tools/land/land.mjs <branch> [--repo <path>] [--test <command>] [--test-timeout <seconds>] [--no-tick]
+//   [--no-sync]
 //   --repo is the base checkout (the folder where the base branch is checked out), default the current folder; the base is the
 //   branch checked out there, never a lane (a branch with a lane record, ../git-tidy/lib/base-record.mjs). --test runs
-//   <command> in the lane's worktree at the rebased tip; a failing test refuses the land. --no-tick prints no tick.
+//   <command> in the lane's worktree at the rebased tip; a failing test refuses the land. --no-tick prints no tick. --no-sync
+//   starts no machine sync.
 // Exports: none (a CLI). Exit codes: 0 landed, 1 refused or stopped (the message says why and what to do), 2 usage error.
 // Invariants:
 // - Nothing changes before every check passed: an unknown branch, a dirty or half-merged base checkout or lane worktree, or a
@@ -43,6 +46,9 @@
 // - The tick prints whenever `landed ...` was printed (the base moved), also when land then exits 1, and only when the base that
 //   moved is the base the tick reads (the main checkout's branch); else one `tick skipped:` line. It never changes land's exit: a
 //   tick that fails is one `tick failed:` line on stderr. A refusal before the fast-forward prints no tick.
+// - The machine sync starts under the same rule as the tick (`landed ...` printed), before it, so the tick shows it running; one
+//   line says it started, runs already or did not start and why (none outside the setup's own repository). It never changes
+//   land's exit, and land never waits for the sync to end.
 import { realpathSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { LANE_BASE_KEY, readLaneBase } from '../git-tidy/lib/base-record.mjs';
@@ -54,7 +60,7 @@ import { LandRefusal, firstLine, refuseUnclean } from './refusal.mjs';
 import { MAX_TIMEOUT_SECONDS } from './run-test.mjs';
 import { testRebasedTip } from './test-gate.mjs';
 
-const USAGE = 'usage: node ~/.claude/tools/land/land.mjs <branch> [--repo <path>] [--test <command>] [--test-timeout <seconds>] [--no-tick]';
+const USAGE = 'usage: node ~/.claude/tools/land/land.mjs <branch> [--repo <path>] [--test <command>] [--test-timeout <seconds>] [--no-tick] [--no-sync]';
 const HEADS = 'refs/heads/';
 const EXIT_LANDED = 0;
 const EXIT_REFUSED = 1;
@@ -64,6 +70,7 @@ const DEFAULT_TEST_TIMEOUT_SECONDS = 30 * 60;
 // The options that take a value, and what each value is (for the usage error when it is missing).
 const OPTION_VALUES = { '--repo': 'a folder', '--test': 'a command', '--test-timeout': 'a number of seconds' };
 const NO_TICK = '--no-tick';
+const NO_SYNC = '--no-sync';
 
 /** The --test-timeout value as whole seconds; anything but a whole number from 1 to MAX_TIMEOUT_SECONDS is a UsageError. */
 function parseSeconds(text) {
@@ -74,17 +81,20 @@ function parseSeconds(text) {
 }
 
 /**
- * The parsed command line: `{ branch, repo, test, testTimeoutSeconds, tick }` (`repo` defaults to the current folder, `test` to
- * null, `tick` to true). Anything else is a UsageError.
+ * The parsed command line: `{ branch, repo, test, testTimeoutSeconds, tick, sync }` (`repo` defaults to the current folder,
+ * `test` to null, `tick` and `sync` to true). Anything else is a UsageError.
  */
 function parseArgs(argv) {
   const positional = [];
   const values = {};
   let tick = true;
+  let sync = true;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === NO_TICK) {
       tick = false;
+    } else if (arg === NO_SYNC) {
+      sync = false;
     } else if (Object.hasOwn(OPTION_VALUES, arg)) {
       if (argv[i + 1] === undefined) throw new UsageError(`${arg} needs ${OPTION_VALUES[arg]}\n${USAGE}`);
       values[arg] = argv[i + 1];
@@ -103,6 +113,7 @@ function parseArgs(argv) {
     test: values['--test'] ?? null,
     testTimeoutSeconds: values['--test-timeout'] === undefined ? DEFAULT_TEST_TIMEOUT_SECONDS : parseSeconds(values['--test-timeout']),
     tick,
+    sync,
   };
 }
 
@@ -219,6 +230,20 @@ async function printTick(checkout) {
   }
 }
 
+/**
+ * Starts the machine sync after a landing and prints its line (sync-after.mjs startSyncAfterLand, which never throws). A module
+ * that fails to load (imported only here, as the tick's) is one `sync not started:` line, so land's exit stays its own.
+ */
+async function startSync(checkout) {
+  try {
+    const { startSyncAfterLand } = await import('./sync-after.mjs');
+    const line = await startSyncAfterLand(checkout);
+    if (line !== '') console.log(line);
+  } catch (error) {
+    console.log(`sync not started: ${firstLine(String(error?.message ?? error))}`);
+  }
+}
+
 async function main(argv) {
   let options = null;
   let landing = null;
@@ -235,7 +260,9 @@ async function main(argv) {
     console.error(error instanceof LandRefusal ? `land: ${error.message}` : error);
     return EXIT_REFUSED;
   } finally {
-    // once `landed ...` printed, the base moved: the tick shows the next round, also after a stop in the clean-up (exit 1)
+    // once `landed ...` printed, the base moved: the machines follow it and the tick shows the next round, also after a stop in
+    // the clean-up (exit 1); the sync starts first, so the tick shows it running
+    if (landing !== null && options.sync) await startSync(landing.checkout);
     if (landing !== null && options.tick) await printTick(landing.checkout);
   }
 }
