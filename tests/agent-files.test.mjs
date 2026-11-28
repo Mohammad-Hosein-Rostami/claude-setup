@@ -1,4 +1,4 @@
-// Tests for home/agents/*.md: exactly the twenty agents of the lex/dev/tess setup, each with frontmatter whose name matches its
+// Tests for home/agents/*.md: exactly the twenty-one agents of the lex/dev/tess setup, each with frontmatter whose name matches its
 // file, the model and effort pins, the preloaded skills of the plan, the Agent tool
 // for the agents that start helpers, the browser servers only where the plan puts them, tess in the background, and no text
 // about the removed job machinery.
@@ -57,6 +57,8 @@ const PLAN = {
   'lex-codex': { model: HAIKU, effort: 'high', skills: [] },
   'dev-codex': { model: HAIKU, effort: 'high', skills: [] },
   'tess-codex': { model: HAIKU, effort: 'high', skills: [] },
+  // the Opus review of Codex-built parts (codex-collab plan)
+  'dev-review': { model: OPUS, effort: 'high', skills: ['review-checklist'] },
   'dev-docs': { model: SONNET, effort: 'high', skills: ['docs-writing'] },
   max: { model: OPUS, effort: 'high', skills: ['ship-readiness'] },
 };
@@ -65,7 +67,7 @@ const HELPER_STARTERS = ['lex', 'dev', 'dev-part', 'dev-ui', 'dev-pixel', 'dev-d
 const BROWSER_AGENTS = ['dev-ui', 'dev-pixel', 'pixel-qa'];
 const REMOVED_MACHINERY = /done-check|road\.mjs|status\.mjs|estimate|recall|ask\.mjs|ASK_QUEUE|land-lane|watch\.mjs|lead-rules|lead\.md/;
 
-test('home/agents holds exactly the twenty agents, each named like its file, with a description', () => {
+test('home/agents holds exactly the twenty-one agents, each named like its file, with a description', () => {
   assert.deepEqual(readdirSync(AGENTS_DIR).sort(), NAMES.map((name) => `${name}.md`).sort());
   for (const name of NAMES) {
     assert.ok(agent(name).startsWith('---\n'), `${name}: frontmatter opens the file`);
