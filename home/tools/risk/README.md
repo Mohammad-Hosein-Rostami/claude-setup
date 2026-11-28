@@ -3,9 +3,9 @@
 Prints one line naming the risk classes a change falls in (security, data, money, concurrency, gate, large), or `none`.
 
 Says which risk classes a change falls in, so the boss knows whether landing waits for tess: `security` (login, sessions,
-tokens, secrets, permissions, uploads), `data` (migrations, schemas, SQL), `money` (payments, billing, refunds), `concurrency`
-(locks, queues, workers), `gate` (the setup's own hooks, gate tools, agent files and settings, a project's CI, git hooks and
-Claude Code settings) and `large`. It runs only when someone calls it (dev before its report, tess in its `qa-plan`); no hook or setting
+tokens, secrets, permissions, uploads), `data` (migrations, schemas, SQL), `money` (payments, billing, refunds, the codex tool's
+usage-limit gate), `concurrency` (locks, queues, workers), `gate` (the setup's own hooks, gate tools, agent files and settings, a
+project's CI, git hooks and Claude Code settings) and `large`. It runs only when someone calls it (dev before its report, tess in its `qa-plan`); no hook or setting
 calls it. Node 22, git, no dependencies.
 
 ```sh
@@ -53,8 +53,10 @@ prints the same `risk: unknown (...)` line as without it.
 
 ## Tuning the rules
 
-The rules are restored from the removed done-check classifier. The `gate` class covers, among others, the setup's gate tools,
-CI workflows, husky hooks and the `.claude` settings and hooks.
+The rules are restored from the removed done-check classifier. The `gate` class covers, among others, the setup's gate tools
+(`land`, `git-tidy`, `risk` and `codex`, whose write runs end `built` only on `risk: none`), CI workflows, husky hooks and the
+`.claude` settings and hooks. `money` also holds the codex tool's usage-limit gate (`codex/lib/limits.mjs` and
+`codex/lib/check.mjs`, the `codex.mjs check` command): it decides whether a run may spend the plan's usage.
 
 The classes live in `risk-rules.json` (version 2: `leftOut`, `keep`, `classes.<name>.paths` or `.words`, `large.lines`,
 `large.files`; every entry is a regular expression read against the path form above). Edit that file, then make

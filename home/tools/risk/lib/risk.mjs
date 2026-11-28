@@ -52,9 +52,12 @@ const LIST_KEYS = ['paths', 'words'];
 // The steering texts are never left out (paths are read in lower case). GATE_TEXTS are also `gate`: agent files and settings.
 const GATE_TEXTS = ['^home/agents/[^/]*\\.md$', '(^|/)\\.claude/agents/[^/]*\\.md$', '^settings/[^/]*\\.json$'];
 const PLAIN_TEXTS = ['^home/skills/.*/skill\\.md$', '^home/claude\\.md$', '(^|/)(claude|agents)\\.md$', '^home/rules/[^/]*\\.md$'];
-// The setup's own gate tools and a project's CI, git hooks and Claude Code settings or hooks (they decide what runs or blocks).
-const GATE_PATHS = ['^home/hooks/', '^home/tools/(land|git-tidy|risk)/', '(^|/)\\.github/workflows/', '(^|/)\\.husky/',
+// The setup's own gate tools and a project's CI, git hooks and Claude Code settings or hooks (they decide what runs or blocks). The
+// codex tool is one: its write runs end `built` only when this tool finds no class.
+const GATE_PATHS = ['^home/hooks/', '^home/tools/(land|git-tidy|risk|codex)/', '(^|/)\\.github/workflows/', '(^|/)\\.husky/',
   '(^|/)\\.claude/(settings[^/]*\\.json|hooks/)'];
+// The codex tool's usage-limit gate (`codex.mjs check` and lib/limits.mjs): it decides whether a run may spend the plan's usage.
+const CODEX_USAGE_GATE = '^home/tools/codex/lib/(limits|check)\\.mjs$';
 const COMMIT_HASH = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/; // SHA-1 or SHA-256
 const GIT_TIMEOUT_MS = 30_000; // one diff or ls-files call; normally a few ms
 const PATHSPEC_CHUNK = 100; // paths per git call, far below the command line limit
@@ -73,7 +76,7 @@ export const DEFAULT_RISK_RULES = Object.freeze({
         'uploads?', 'webhooks?', 'accounts?', 'sanitiz(e|ed|es|er|ers|ing|ation)'],
     },
     data: { paths: ['(^|/)(migrations?|prisma)/', '\\.sql$', 'schema\\.'] },
-    money: { paths: ['payment', 'invoice', 'billing', 'refund', 'stripe', 'wallet'] },
+    money: { paths: ['payment', 'invoice', 'billing', 'refund', 'stripe', 'wallet', CODEX_USAGE_GATE] },
     concurrency: { paths: ['(^|[^a-z0-9])(un)?lock(s|ed|ing|file)?([^a-z0-9]|$)', '(^|[^a-z0-9])(mutex|semaphore|queue|worker|flock)(es|s)?([^a-z0-9]|$)'] },
     gate: { paths: [...GATE_PATHS, ...GATE_TEXTS] },
   },
