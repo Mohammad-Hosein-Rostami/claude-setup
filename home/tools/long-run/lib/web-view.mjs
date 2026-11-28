@@ -1,14 +1,20 @@
-// Purpose: `long-run view`: a small web server on 127.0.0.1 that serves one page (web/) and the runs as JSON (runsData()), and
-//   starts the default browser at it.
-// Exports: VIEW_PORT_DEFAULT, startViewServer, openBrowser, viewCommand.
+// Purpose: `long-run view`: a small web server on 127.0.0.1 that serves one page (web/), the runs as JSON (runsData()) and a
+//   step's last readable log lines (`/api/log`), and starts the default browser at it.
+// Exports: VIEW_PORT_DEFAULT, LOG_TAIL_MAX, startViewServer, openBrowser, viewCommand.
 // Invariants: binds 127.0.0.1 only; answers GET and HEAD only (405 else); a Host header other than 127.0.0.1:<port> or
 //   localhost:<port> gets 403, so a DNS-rebinding page cannot read the runs; the three page files are read once at start from a
-//   fixed name map, so no URL path reaches the file system; no CORS header and a strict CSP on every answer; it writes nothing and
-//   never touches a run's driver, lock or checkpoint database (runsData reads only).
+//   fixed name map, so no URL path reaches the file system; `/api/log` reaches a log only through a run id that openRun accepts,
+//   a step or item of that run's job (findUnit) and the log name its journal records; no CORS header and a strict CSP on every
+//   answer; it writes nothing and never touches a run's driver, lock or checkpoint database (runsData and the log read only).
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { Refusal, UsageError, openRun } from './cli-common.mjs';
+import { join } from 'node:path';
+import { NotFound, Refusal, UsageError, openRun } from './cli-common.mjs';
+import { findUnit } from './job.mjs';
+import { clean } from './live.mjs';
+import { readJournal, readRunJob } from './run-store.mjs';
+import { readableLines } from './watch.mjs';
 import { runsData } from './web-data.mjs';
 
 /** The port `view` listens on without --port. */
@@ -23,6 +29,10 @@ const PAGE_FILES = {
   '/view.css': ['view.css', 'text/css; charset=utf-8'],
 };
 const RUNS_PATH = '/api/runs';
+const LOG_PATH = '/api/log';
+/** `/api/log` returns at most this many lines; LOG_TAIL_SHOWN without `tail`. */
+export const LOG_TAIL_MAX = 200;
+const LOG_TAIL_SHOWN = 40;
 const JSON_TYPE = 'application/json; charset=utf-8';
 const TEXT_TYPE = 'text/plain; charset=utf-8';
 const READ_METHODS = new Set(['GET', 'HEAD']);
@@ -40,20 +50,63 @@ function send(response, status, type, body) {
   response.end(body); // Node sends no body for HEAD
 }
 
+/** `tail` of `/api/log`: a whole number from 1 to LOG_TAIL_MAX, LOG_TAIL_SHOWN when absent, null for anything else. */
+function tailOf(value) {
+  if (value === null) return LOG_TAIL_SHOWN;
+  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > LOG_TAIL_MAX) return null;
+  return Number(value);
+}
+
+/** The run `/api/log` names, or null: openRun throws only UsageError (no id) and NotFound, and both mean no such run here. */
+function runOf(root, runId) {
+  try {
+    return openRun(root, runId);
+  } catch (error) {
+    if (error instanceof UsageError || error instanceof NotFound) return null;
+    throw error;
+  }
+}
+
+/**
+ * The answer of `/api/log?run=<id>&step=<id>&tail=<n>`: the last `tail` readable lines (watch.mjs) of the step's or item's last
+ * start, each cleaned with clean(), as `{ lines }`; an empty list before its first start. Only the last start's log is read,
+ * whole (at most 50 MB, the log cap); a half-written last line waits for the next poll.
+ * @returns {{status: number, body: object}} 200 `{ lines }`, 400 for a bad `tail`, 404 for an unknown run or step (a group too:
+ *   it has no log of its own), each error as `{ error }`.
+ */
+function logAnswer(root, query) {
+  const tail = tailOf(query.get('tail'));
+  if (tail === null) return { status: 400, body: { error: `tail takes a whole number from 1 to ${LOG_TAIL_MAX}` } };
+  const paths = runOf(root, query.get('run'));
+  if (!paths) return { status: 404, body: { error: 'no such run' } };
+  const unit = findUnit(readRunJob(paths), query.get('step')); // null for a missing step: no job id is null
+  if (!unit || unit.kind === 'group') return { status: 404, body: { error: 'no such step or item in this run' } };
+  const log = readJournal(paths, unit.id)?.startsLog?.at(-1)?.log;
+  const file = log ? join(paths.dir, log) : null;
+  if (!file || !existsSync(file)) return { status: 200, body: { lines: [] } };
+  const text = readFileSync(file, 'utf8');
+  const lines = readableLines(text.slice(0, text.lastIndexOf('\n') + 1));
+  return { status: 200, body: { lines: lines.slice(-tail).map(clean) } };
+}
+
+/** One answer of a JSON route; an error the route throws is a 500 the page shows, and the server keeps running. */
+function sendJson(response, route) {
+  try {
+    const { status, body } = route();
+    return send(response, status, JSON_TYPE, JSON.stringify(body));
+  } catch (error) {
+    return send(response, 500, JSON_TYPE, JSON.stringify({ error: clean(error.message) }));
+  }
+}
+
 /** One answer: the Host check first, then the method, then the fixed routes. */
 function answer({ request, response, port, pages, root, now }) {
   const host = request.headers.host;
   if (host !== `${LOOPBACK}:${port}` && host !== `localhost:${port}`) return send(response, 403, TEXT_TYPE, 'forbidden host\n');
   if (!READ_METHODS.has(request.method)) return send(response, 405, TEXT_TYPE, 'only GET and HEAD\n');
   const path = request.url.split('?')[0];
-  if (path === RUNS_PATH) {
-    try {
-      return send(response, 200, JSON_TYPE, JSON.stringify(runsData(root, { now: now() })));
-    } catch (error) {
-      // The page shows the error and polls again; the server keeps running.
-      return send(response, 500, JSON_TYPE, JSON.stringify({ error: error.message }));
-    }
-  }
+  if (path === RUNS_PATH) return sendJson(response, () => ({ status: 200, body: runsData(root, { now: now() }) }));
+  if (path === LOG_PATH) return sendJson(response, () => logAnswer(root, new URL(request.url, `http://${host}`).searchParams));
   const page = pages.get(path); // a Map: a path like `__proto__` finds nothing
   if (!page) return send(response, 404, TEXT_TYPE, 'not found\n');
   return send(response, 200, page.type, page.body);

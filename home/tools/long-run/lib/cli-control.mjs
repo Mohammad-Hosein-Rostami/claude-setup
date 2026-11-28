@@ -1,5 +1,6 @@
-// Purpose: the commands that steer a run (spec 7.8, 19.2): `pause` and `stop` (a run or one step), `takeover` (continue a step by
-//   hand), `tell` (send a running or waiting step a message; `--now` ends its boss at its next tool use), `answer` (reply
+// Purpose: the commands that steer a run (spec 7.8, 19.2): `pause` and `stop` (a run, one step, or each unfinished item of a
+//   parallel group), `takeover` (continue a step by hand), `tell` (send a running or waiting step, or each unfinished item of a
+//   group, a message; `--now` ends its boss at its next tool use), `answer` (reply
 //   to the question a step or item waits on, asked with `ask`, or that a held one asked) and `ask` (run inside a step: a
 //   question for the owner that does not stop it).
 // Exports: TAKEOVER_WAIT_MS, pauseOrStop, takeoverCommand, tellCommand, askCommand, answerCommand.
@@ -34,15 +35,31 @@ function unitOf(paths, stepId, { allowGroup }) {
 }
 
 /**
- * `pause` / `stop <run> [<step>]`.
+ * The units a `pause`, `stop` or `tell` of `id` acts on: the step or item itself, or each item of a parallel group that is not
+ * done, in job order.
+ * @returns {string[]} unit ids, never empty.
+ * @throws {NotFound} for an id that is not in the run's job; {Refusal} for a group whose items are all done.
+ */
+function targetsOf(paths, id) {
+  const unit = unitOf(paths, id, { allowGroup: true });
+  if (unit.kind !== 'group') return [id];
+  const unfinished = unit.items.map((item) => item.id).filter((itemId) => readJournal(paths, itemId)?.final?.status !== 'done');
+  if (unfinished.length === 0) throw new Refusal(`every item of group ${id} is done`);
+  return unfinished;
+}
+
+/**
+ * `pause` / `stop <run> [<step>]`; a group id acts on each of its unfinished items (targetsOf), one line each.
  * @param {'pause' | 'stop'} kind
  */
 export function pauseOrStop(kind, { runId, stepId, root, write }) {
   const paths = openRun(root, runId);
-  if (stepId) unitOf(paths, stepId, { allowGroup: false });
+  const targets = stepId ? targetsOf(paths, stepId) : [null];
   if (driverAlive(paths)) {
-    requestControl(paths, kind, stepId ?? null);
-    write(`asked the driver to ${kind} ${stepId ? `step ${stepId}` : 'every boss'} of ${runId}; it ends the session within about 20 s`);
+    for (const unitId of targets) {
+      requestControl(paths, kind, unitId);
+      write(`asked the driver to ${kind} ${unitId ? `step ${unitId}` : 'every boss'} of ${runId}; it ends the session within about 20 s`);
+    }
     return;
   }
   const state = runState(paths);
@@ -95,33 +112,40 @@ export async function takeoverCommand({ runId, stepId, root, write, platform = p
 /** Whether the message hook has run in a step session of this run (its first call makes `control/hook-ok`). */
 const hookRan = (paths) => existsSync(join(paths.control, HOOK_OK));
 
+/** The line `tell` prints for one unit while a driver runs; `running`: its boss runs now (not a wait). */
+function toldLine(unitId, { running, now }) {
+  if (!running) return `queued; step ${unitId} gets it at its next start`;
+  if (now) return `queued; step ${unitId} ends at its next tool use (its running agents too) and continues with it (at most 2 min)`;
+  return `queued; step ${unitId} reads it after its next tool call (its running agents at theirs), or at its next start`;
+}
+
 /**
  * `tell <run> <step> "<message>" [--now]` / `--message-file <f>` (spec 19.2): a running boss and its agents read the message
  * after their next tool call (the message hook); `--now` ends the boss at its next tool use instead, and it continues with it.
+ * A group id queues the message for each of its unfinished items (targetsOf), one line each.
  */
 export async function tellCommand({ runId, stepId, positional, flags, env, root, write }) {
   const paths = openRun(root, runId);
   if (!stepId) throw new UsageError('tell needs a step and a message');
-  unitOf(paths, stepId, { allowGroup: false });
+  const targets = targetsOf(paths, stepId);
   const message = flags['message-file'] ? readFileSync(flags['message-file'], 'utf8') : positional.join(' ');
   const state = runState(paths);
-  const journal = readJournal(paths, stepId);
-  if (journal?.final?.status === 'done' || ENDED.has(state)) throw new Refusal(`step ${stepId} is done; use rerun --from ${stepId}`);
+  const stepDone = targets.some((unitId) => readJournal(paths, unitId)?.final?.status === 'done'); // only a step: targetsOf leaves out done items
+  if (stepDone || ENDED.has(state)) throw new Refusal(`step ${stepId} is done; use rerun --from ${stepId}`);
   const now = flags.now === true;
-  queueTell(paths, stepId, message, { now });
-  recordEvent(paths, { event: 'told', step: stepId, detail: 'owner message queued' });
-  if (driverAlive(paths)) {
-    // A waiting step has a live entry too, but no boss to read the message: it gets it when it starts.
-    const running = readJson(paths.driver)?.live?.[stepId]?.state === 'running';
-    if (!running) write(`queued; step ${stepId} gets it at its next start`);
-    else if (now) write(`queued; step ${stepId} ends at its next tool use (its running agents too) and continues with it (at most 2 min)`);
-    else {
-      write(`queued; step ${stepId} reads it after its next tool call (its running agents at theirs), or at its next start`);
-      if (!hookRan(paths)) write(`the message hook has not run in this run yet; long-run tell --now ${runId} ${stepId} "..." ends ${stepId} at its next tool use instead`);
-    }
-    return;
+  // A waiting step has a live entry too, but no boss to read the message: it gets it when it starts.
+  const live = driverAlive(paths) ? readJson(paths.driver)?.live ?? {} : null;
+  const hookOk = hookRan(paths);
+  for (const unitId of targets) {
+    queueTell(paths, unitId, message, { now });
+    recordEvent(paths, { event: 'told', step: unitId, detail: 'owner message queued' });
+    if (!live) continue;
+    const running = live[unitId]?.state === 'running';
+    write(toldLine(unitId, { running, now }));
+    if (running && !now && !hookOk) write(`the message hook has not run in this run yet; long-run tell --now ${runId} ${unitId} "..." ends ${unitId} at its next tool use instead`);
   }
-  write(`queued; resuming run ${runId} so step ${stepId} gets it`);
+  if (live) return;
+  write(`queued; resuming run ${runId} so ${targets.length === 1 ? `step ${targets[0]} gets` : `items ${targets.join(', ')} get`} it`);
   await resumeCommand({ runId, flags: { foreground: flags.foreground }, env, root, write });
 }
 
