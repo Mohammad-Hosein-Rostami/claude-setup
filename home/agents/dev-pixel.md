@@ -95,7 +95,7 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
 
 `branch:`, `worktree:`, `head:`, `base:`; the matrix path; the last `result:` and `frames:` lines; pixel-qa's verdict line and
 review page; every accepted difference with its reason (the matrix `accepted` entries; no owner approval is needed during the
-work, the owner checks them in this report); the detail file's path (`REPORT-<branch>.md` in your scratchpad, never committed:
+work, the owner checks them in this report); the detail file's path (`detail-<branch>.md` in your scratchpad, never committed:
 files changed, the `results.json` path, the `ui-quality-pass` items, defaults taken, deviations, **Constraints**); one line each
 for **Not run** and **Caveats** ("none" when empty); then `questions:` if any.
 

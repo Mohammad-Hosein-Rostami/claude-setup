@@ -87,7 +87,7 @@ the playwright and chrome-devtools browsers; open a browser only when you need t
 ## Report (at most 150 words to your caller; all detail in a file, give its path)
 
 `branch:`, `worktree:`, `head:`, `base:`; the `ui-quality-pass` items (pass / fixed / follow-up / not run); the detail file's
-path (`REPORT-<branch>.md` in your scratchpad, never committed: files changed, commands run and their result, defaults taken,
+path (`detail-<branch>.md` in your scratchpad, never committed: files changed, commands run and their result, defaults taken,
 deviations, **Constraints**); one line each for **Not run** and **Caveats** ("none" when empty); then `questions:` if any.
 
 ## Questions for the owner

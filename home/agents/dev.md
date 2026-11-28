@@ -239,12 +239,14 @@ not run: <short, or none>; caveats: <short, or none>
 `risk:` is the line `node ~/.claude/tools/risk/risk.mjs --base <BASE> --tip HEAD` prints in the worktree, or `risk: not run
 (<why>)`; `needs:` (each `<agent> to <task>` you want the boss to start, or `needs: none`).
 
-The detail file (the path the brief gives, else `REPORT-<branch>.md` in your scratchpad; never committed) opens with the
+The detail file (the path the brief gives, else `detail-<branch>.md` in your scratchpad; never committed) opens with the
 verdict and each acceptance line with its file:line, then holds `worktree:`, `base:`, files changed, commits, the users and
 input states with what the code does with each, the stale pins you updated, the parse check's result, the tests for tess
 (needed or made stale), failures verbatim, `helpers:` (`<n> (<model>/<effort> each)`), defaults you took, deviations from
 the brief, and **Constraints** (as you kept them), **Not run** (each check not run, and why) and **Caveats** (what may be wrong
-or is unproven), each "none" when empty.
+or is unproven), each "none" when empty. Claude Code refuses a subagent's Write of a file whose name starts with
+REPORT, SUMMARY, FINDINGS or ANALYSIS (any case) and ends in `.md`: give such a path from your brief the name
+`detail-<that name>` in the same folder, report that path, and name your helpers' detail files `detail-<...>.md`.
 
 When a Claude-facing feature first works end to end: `smoke: <command that runs it with real Claude> | expect: <what shows it
 worked>`; for text that works only once landed, `smoke: after land: <command>`.
