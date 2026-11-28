@@ -11,7 +11,7 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const LAYER_NAMES = ['base', 'macos', 'linux', 'windows'];
 const layers = Object.fromEntries(LAYER_NAMES.map((name) => [name, JSON.parse(readFileSync(join(REPO, 'settings', `${name}.json`), 'utf8'))]));
 const base = layers.base;
-const BASE_HOOK_EVENTS = ['Notification', 'PostToolUse', 'PreCompact', 'SessionStart', 'StopFailure'];
+const BASE_HOOK_EVENTS = ['Notification', 'PostToolUse', 'PostToolUseFailure', 'PreCompact', 'SessionStart', 'StopFailure'];
 const GATING_HOOK_EVENTS = ['PreToolUse', 'PermissionRequest'];
 const WORKFLOW_RULE = /workflow/i;
 const HOME_PLACEHOLDER = '{{CLAUDE_HOME}}';
@@ -42,7 +42,7 @@ for (const name of LAYER_NAMES) {
   });
 }
 
-test('base hook events are exactly Notification, PostToolUse, PreCompact, SessionStart and StopFailure', () => {
+test('base hook events are exactly Notification, PostToolUse, PostToolUseFailure, PreCompact, SessionStart and StopFailure', () => {
   assert.deepEqual(Object.keys(base.hooks).sort(), BASE_HOOK_EVENTS);
 });
 

@@ -1,15 +1,19 @@
 // Tells an agent that ran the same Bash command 5 times in a row to stop polling or retrying it; never blocks.
-// PostToolUse(Bash), registered with `async: true` in settings/base.json: Claude Code runs it beside the session and turns its
-// `hookSpecificOutput.additionalContext` into a note for the model on the next turn (Claude Code 2.1.330, plan lean-pass,
-// Contract facts). Each agent of a session counts on its own: the key is the session id, plus `-<agent_id>` inside a subagent.
+// PostToolUse(Bash) and PostToolUseFailure(Bash), registered with `async: true` in settings/base.json: Claude Code runs it beside
+// the session and turns its `hookSpecificOutput.additionalContext` into a note for the model on the next turn (Claude Code
+// 2.1.330, plan lean-pass, Contract facts). A Bash call that fails, as a non-zero exit does, fires PostToolUseFailure instead of
+// PostToolUse (hooks reference, "PostToolUseFailure input": its `error` starts `Exit code N`), so both count, in one run per
+// command.
+// Each agent of a session counts on its own: the key is the session id, plus `-<agent_id>` inside a subagent.
 // Exports: none (a hook script).
 // Invariants: never blocks a tool call: the exit code is always 0 and the output is one JSON line (multi-line JSON from an async
 //   hook was once ignored, changelog). No model call, no network. State: ~/.claude/state/loop-note/<key>.json through
 //   lib/session-store.mjs (no link or FIFO followed, files older than 7 days swept), read and written inside withSessionLock
 //   (lib/session-lock.mjs; at most 1 s wait, then nothing is stored or said). It keeps only sha256 hashes of the last 5 commands
 //   and the hash already noted, never a command's text. One note per run of repeats: a 6th identical call says nothing, a
-//   different command ends the run. Input that is not PostToolUse Bash hook JSON, is over 64 KiB or is not closed within 2 s,
-//   and any error, print nothing.
+//   different command ends the run. Input over 64 KiB (a large tool_response or error) is cut there and counted when its
+//   command is whole before the cut (closeAtLastMember). Input that is not Bash hook JSON of these events, whose command is
+//   cut, or that is not closed within 2 s, and any error, print nothing.
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -23,29 +27,29 @@ const READ_DEADLINE_MS = 2000; // below the 5 s timeout in settings/base.json, s
 const REPEAT_LIMIT = 5; // identical calls in a row that get the note (research: 3 gave notes on legitimate repeats)
 const MAX_STORE_BYTES = 4096; // 5 hashes and one more are about 420 bytes; a bigger file was not written here
 const HASH = /^[0-9a-f]{64}$/;
-const NOTE = {
-  hookSpecificOutput: {
-    hookEventName: 'PostToolUse',
-    additionalContext: `The same Bash command ran ${REPEAT_LIMIT} times in a row. Do not poll or retry it again: wait on the background `
-      + "task's notice, use Monitor with an until-loop, change the approach, or report.",
-  },
-};
+const EVENTS = new Set(['PostToolUse', 'PostToolUseFailure']);
+const DEPTH_CHANGE = new Map([['{', 1], ['[', 1], ['}', -1], [']', -1]]);
+const NOTE_TEXT = `The same Bash command ran ${REPEAT_LIMIT} times in a row. Do not poll or retry it again: wait on the background `
+  + "task's notice, use Monitor with an until-loop, change the approach, or report.";
 
 const stateDir = (env) => join(env.HOME || env.USERPROFILE || homedir(), '.claude', 'state', 'loop-note');
 const isFilled = (value) => typeof value === 'string' && value !== '';
+// hookSpecificOutput needs hookEventName set to the event that fired (hooks reference, "JSON output")
+const noteFor = (event) => ({ hookSpecificOutput: { hookEventName: event, additionalContext: NOTE_TEXT } });
 
 /**
- * The store key and command hash of one hook input.
+ * The store key, command hash and event of one hook input.
  * @param {unknown} input - the parsed hook JSON (hook_event_name, tool_name, session_id, agent_id, tool_input.command).
- * @returns {{key: string, hash: string} | null} null for any input that is not a PostToolUse Bash call with a safe key.
+ * @returns {{key: string, hash: string, event: string} | null} null for any input that is not a PostToolUse or
+ *   PostToolUseFailure Bash call with a safe key.
  */
 function callOf(input) {
-  if (input?.hook_event_name !== 'PostToolUse' || input.tool_name !== 'Bash') return null;
+  if (!EVENTS.has(input?.hook_event_name) || input.tool_name !== 'Bash') return null;
   const command = input.tool_input?.command;
   if (typeof input.session_id !== 'string' || typeof command !== 'string') return null;
   const key = isFilled(input.agent_id) ? `${input.session_id}-${input.agent_id}` : input.session_id;
   if (!isSessionId(key)) return null;
-  return { key, hash: createHash('sha256').update(JSON.stringify(command)).digest('hex') };
+  return { key, hash: createHash('sha256').update(JSON.stringify(command)).digest('hex'), event: input.hook_event_name };
 }
 
 /** The stored record {last: hashes, noted: hash | null}; empty when the file is missing or odd. */
@@ -79,38 +83,69 @@ function recordCall(dir, { key, hash }) {
   return due === true;
 }
 
-/** The whole stdin as text; null when it is over MAX_INPUT_BYTES, fails, or does not close within READ_DEADLINE_MS. */
+/**
+ * The stdin as text, cut to its first MAX_INPUT_BYTES when it is longer.
+ * @returns {Promise<{text: string, isCut: boolean} | null>} null when stdin fails or does not close within READ_DEADLINE_MS
+ */
 function readInput() {
   return new Promise((resolve) => {
     const chunks = [];
     let size = 0;
-    const finish = (text) => {
+    const finish = (read) => {
       clearTimeout(deadline);
       process.stdin.destroy(); // releases a pipe or FIFO that is still open, so the hook exits now
-      resolve(text);
+      resolve(read);
     };
     const deadline = setTimeout(() => finish(null), READ_DEADLINE_MS);
     process.stdin.on('data', (chunk) => {
+      chunks.push(chunk);
       size += chunk.length;
-      if (size > MAX_INPUT_BYTES) finish(null);
-      else chunks.push(chunk);
+      if (size > MAX_INPUT_BYTES) {
+        finish({ text: Buffer.concat(chunks).subarray(0, MAX_INPUT_BYTES).toString('utf8'), isCut: true });
+      }
     });
-    process.stdin.on('end', () => finish(Buffer.concat(chunks).toString('utf8')));
+    process.stdin.on('end', () => finish({ text: Buffer.concat(chunks).toString('utf8'), isCut: false }));
     process.stdin.on('error', () => finish(null)); // an unreadable stdin is no hook input: nothing to count
   });
 }
 
-async function main() {
-  const raw = await readInput();
-  if (raw === null) return;
-  let input;
-  try {
-    input = JSON.parse(raw);
-  } catch {
-    return; // not hook JSON: nothing to count
+/**
+ * A JSON object text that was cut, ended after its last whole top-level member and closed again.
+ * Claude Code 2.1.330 writes the hook input as the common fields (session_id ... agent_id), hook_event_name, tool_name and
+ * tool_input, then tool_response (PostToolUse) or error (PostToolUseFailure), so only that large field is lost in a cut input.
+ * @param {string} text the first MAX_INPUT_BYTES of the input
+ * @returns {string} the closed object text; '' (no JSON) when the text holds no whole member
+ */
+function closeAtLastMember(text) {
+  let depth = 0;
+  let inString = false;
+  let lastComma = -1;
+  for (let at = 0; at < text.length; at += 1) {
+    const char = text[at];
+    if (inString) {
+      if (char === '\\') at += 1; // the escaped character cannot end the string
+      else if (char === '"') inString = false;
+    } else if (char === '"') inString = true;
+    else if (DEPTH_CHANGE.has(char)) depth += DEPTH_CHANGE.get(char);
+    else if (char === ',' && depth === 1) lastComma = at; // a comma between two top-level members
   }
-  const call = callOf(input);
-  if (call && recordCall(stateDir(process.env), call)) process.stdout.write(`${JSON.stringify(NOTE)}\n`);
+  return lastComma === -1 ? '' : `${text.slice(0, lastComma)}}`;
+}
+
+/** The hook JSON of one read (a cut one closed by closeAtLastMember); null when it is not JSON. */
+function parseInput({ text, isCut }) {
+  try {
+    return JSON.parse(isCut ? closeAtLastMember(text) : text);
+  } catch {
+    return null; // not hook JSON: nothing to count
+  }
+}
+
+async function main() {
+  const read = await readInput();
+  if (read === null) return;
+  const call = callOf(parseInput(read));
+  if (call && recordCall(stateDir(process.env), call)) process.stdout.write(`${JSON.stringify(noteFor(call.event))}\n`);
 }
 
 // ~/.claude/hooks is a symlink into this repo and import.meta.url is the resolved path, so compare real paths.
