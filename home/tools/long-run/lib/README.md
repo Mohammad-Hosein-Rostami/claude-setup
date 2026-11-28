@@ -31,4 +31,4 @@ The modules of `long-run.mjs`. The tool's own README has the commands, the job f
 | `os-schedule.mjs` | launchd agents and scheduled tasks: autostart after login, timed starts |
 | `cli-common.mjs` | what the commands share: error kinds (one per exit code), opening a run, folder claims, starting the driver |
 | `cli-run.mjs` | `check`, `start`, `resume`, `rerun` |
-| `cli-control.mjs` | `pause`, `stop`, `takeover`, `tell` |
+| `cli-control.mjs` | `pause`, `stop`, `takeover`, `tell`, `answer` |

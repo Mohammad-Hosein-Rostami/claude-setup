@@ -38,6 +38,7 @@ running (pause or stop it first) or the folder is used by another live run.
 | `pause` / `stop <run> [<step>]` | end a boss cleanly; pause keeps it ready, stop fails the step (routed by `next.failed` or held) |
 | `takeover <run> <step>` | pause the step and print the lines that open its session in a terminal |
 | `tell <run> <step> "<message>"` | a message for a running step, delivered at its next safe point (`--message-file <f>`; at most 8 KB each) |
+| `answer <run> <step> "<text>"` | answer the question a held step or parallel item asked (`--message-file <f>`): resumes the run with it; refused when that step or item has no open question |
 | `resume <run> [--account <name>] [--answer <t> \| --answer-file <f>] [--item <id>] [--retry \| --skip \| --abandon] [--reload-job <f>] [--force] [--foreground]` | continue a held, paused, stopped, taken-over or stale run; `--account` moves it to another stored account |
 | `resume --stale [--delay <s>]` | resume every run whose driver died (what autostart runs) |
 | `rerun <run> --from <step> [--reload-job <f>]` | run again from an earlier step (fresh sessions; files are not rolled back) |
@@ -185,7 +186,7 @@ When a run stops (a pause, a stop, a reboot, a crash or a killed driver) while a
   Paste them into a terminal and you are inside that session with its full history. When you quit, run `long-run resume <run>`:
   the boss checks what you did, finishes what is left and the step is judged as usual.
 - Answer a question: when a step needs you, you get a ping at once (a parallel item too, while its siblings still work); the
-  ping names the step, never the question. `long-run status <run>` shows the question; `long-run resume <run> --answer "..."`.
+  ping names the step, never the question. `long-run status <run>` shows the question; `long-run answer <run> <step> "..."`.
 - Switch account: `long-run pause <run>`, wait until `long-run status <run>` says `paused`, then `long-run resume <run>
   --account <name>`. It prints `account <old> -> <new>` and records an `account-switched` event; `summary.md` names both
   accounts. Each unfinished step continues its own session on the new account, and a limit wait of the old account ends.

@@ -80,6 +80,7 @@ Events: `run-started`, `step-started`, `step-done`, `step-failed`, `waiting-limi
 | re-run from step X | `LR rerun <run> --from <step>` |
 | switch the run to account X | see "Switch the account" below |
 | tell step X to ... | `LR tell <run> <step> "<message>"` (long text: write it to a file, then `--message-file <f>`) |
+| the answer to step X's question is ... | `LR answer <run> <step> "<answer>"` (long answer: write it to a file, then `--message-file <f>`) |
 | let me take over step X | `LR takeover <run> <step>`; give the owner the lines it prints, verbatim, to paste in a terminal |
 | I am done with step X | `LR resume <run>` (the step is checked as usual) |
 | what happened / the summary | `LR summary <run>` |
@@ -115,8 +116,8 @@ paused run they are refused. The tool README's section "What survives a stop" ha
 ## A question for the owner (`needs-owner`)
 
 Run `LR status <run>`, show the owner the question it prints for that step, and wait for their answer in the chat (never
-AskUserQuestion). Then `LR resume <run> --answer "<their answer>"` (long answer: `--answer-file <f>`). For a parallel item add
-`--item <id>`.
+AskUserQuestion). Then `LR answer <run> <step or item> "<their answer>"` (long answer: `--message-file <f>`). For a parallel
+item, name the item that asked, not its group.
 
 ## Exit codes
 

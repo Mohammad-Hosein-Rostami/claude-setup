@@ -13,7 +13,7 @@ import { AccountRefusal } from './lib/run-account.mjs';
 import { RunBusy, listRunIds, runPaths, stateRoot } from './lib/run-store.mjs';
 import { NotFound, Refusal, UsageError, driverDeps, openRun } from './lib/cli-common.mjs';
 import { checkCommand, resumeCommand, resumeStale, rerunCommand, startCommand } from './lib/cli-run.mjs';
-import { pauseOrStop, takeoverCommand, tellCommand } from './lib/cli-control.mjs';
+import { answerCommand, pauseOrStop, takeoverCommand, tellCommand } from './lib/cli-control.mjs';
 import { drive } from './lib/driver.mjs';
 import { pruneCommand } from './lib/prune.mjs';
 import { followEvents, readEventLines, waitNextEvents } from './lib/events.mjs';
@@ -43,6 +43,7 @@ const HELP = `long-run <command>
   pause | stop <run> [<step>]           end a boss cleanly (pause keeps it ready; stop fails the step)
   takeover <run> <step>                 pause a step and print the lines that open its session by hand
   tell <run> <step> "<message>"         send a step a message (--message-file <f>)
+  answer <run> <step> "<text>"          answer a step's question (--message-file <f>)
   resume <run> [--account <name>] [--answer <t> | --answer-file <f>] [--item <id>] [--retry | --skip | --abandon] [--reload-job <f>] [--force] [--foreground]
   resume --stale [--delay <s>]          resume every run whose driver died (autostart)
   rerun <run> --from <step> [--reload-job <f>]
@@ -175,6 +176,7 @@ const COMMANDS = {
   stop: (context) => pauseOrStop('stop', { ...context, runId: context.positional[0], stepId: context.positional[1] }),
   takeover: (context) => takeoverCommand({ ...context, runId: context.positional[0], stepId: context.positional[1] }),
   tell: (context) => tellCommand({ ...context, runId: context.positional[0], stepId: context.positional[1], positional: context.positional.slice(2) }),
+  answer: (context) => answerCommand({ ...context, runId: context.positional[0], stepId: context.positional[1], positional: context.positional.slice(2) }),
   resume: (context) => (context.flags.stale ? resumeStale({ ...context, sleep: driverDeps(context.env).sleep }) : resumeCommand({ ...context, runId: context.positional[0] })),
   rerun: (context) => rerunCommand({ ...context, runId: context.positional[0] }),
   summary: ({ positional, root, write }) => {

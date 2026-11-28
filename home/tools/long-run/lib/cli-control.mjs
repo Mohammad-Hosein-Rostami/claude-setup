@@ -1,9 +1,10 @@
 // Purpose: the commands that steer a run (spec 7.8, 19.2): `pause` and `stop` (a run or one step), `takeover` (continue a step by
-//   hand) and `tell` (send a running or waiting step a message).
-// Exports: TAKEOVER_WAIT_MS, pauseOrStop, takeoverCommand, tellCommand.
+//   hand), `tell` (send a running or waiting step a message) and `answer` (reply to the question a held step or item asked).
+// Exports: TAKEOVER_WAIT_MS, pauseOrStop, takeoverCommand, tellCommand, answerCommand.
 // Invariants: a live driver is steered only through control files; a run with no live driver is changed only in its own records
 //   (driver.json status, the step journal), so nothing restarts it by itself after a stop; takeover prints the session id every
-//   time (a `-p` session is never in the interactive picker) and only once the child is gone, so two writers never share a transcript.
+//   time (a `-p` session is never in the interactive picker) and only once the child is gone, so two writers never share a transcript;
+//   `answer` resumes only a run held on that unit's question (else `resume --answer` would drop the reply on a run that is not held).
 import { readFileSync } from 'node:fs';
 import { findUnit } from './job.mjs';
 import { queueTell, requestControl, takeoverLines } from './control.mjs';
@@ -102,4 +103,30 @@ export async function tellCommand({ runId, stepId, positional, flags, env, root,
   }
   write(`queued; resuming run ${runId} so step ${stepId} gets it`);
   await resumeCommand({ runId, flags: { foreground: flags.foreground }, env, root, write });
+}
+
+/** Whether the open hold is a question of this step, or of this item in its group's hold. */
+function asksOwner(hold, unit) {
+  if (!hold) return false;
+  if (unit.kind === 'item') return (hold.items ?? []).some((one) => one.id === unit.id && one.status === 'needs-owner');
+  return hold.stepId === unit.id && hold.status === 'needs-owner';
+}
+
+/**
+ * `answer <run> <step|item> "<text>"` / `--message-file <f>`: the owner's answer to the question a held step or item asked; it
+ * resumes the run with `resume --answer` (plus `--item` for an item).
+ * @throws {UsageError} with no step, no text, or a group id; {NotFound} for an unknown step; {Refusal} when that unit has no open
+ *   question; and whatever resumeCommand throws.
+ */
+export async function answerCommand({ runId, stepId, positional, flags, env, root, write }) {
+  const paths = openRun(root, runId);
+  if (!stepId) throw new UsageError('answer needs a step and the answer');
+  const unit = unitOf(paths, stepId, { allowGroup: true });
+  if (unit.kind === 'group') throw new UsageError(`${stepId} is a parallel group: name the item that asked`);
+  const text = (flags['message-file'] ? readFileSync(flags['message-file'], 'utf8') : positional.join(' ')).trim();
+  if (!text) throw new UsageError('answer needs the answer: a text after the step, or --message-file <f>');
+  const driver = readJson(paths.driver);
+  if (driver?.status !== 'held' || !asksOwner(driver.hold, unit)) throw new Refusal(`step ${stepId} has no open question; use tell to send it a message`);
+  const item = unit.kind === 'item' ? stepId : undefined;
+  await resumeCommand({ runId, flags: { answer: text, item, foreground: flags.foreground }, env, root, write });
 }
