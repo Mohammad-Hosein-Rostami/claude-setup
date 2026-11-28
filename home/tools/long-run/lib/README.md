@@ -1,9 +1,11 @@
 # long-run/lib
 
-The modules of `long-run.mjs`. The tool's own README has the commands, the job file and the state layout.
+The modules of `long-run.mjs`, and of `../inbox-hook.mjs`, the message hook that the run's step sessions run after each tool
+call (it loads only `ids.mjs` and `inbox.mjs`). The tool's own README has the commands, the job file and the state layout.
 
 | File | What it holds |
 |---|---|
+| `ids.mjs` | the step id rule (`ID_PATTERN`), with no imports, so the message hook needs no zod; `job.mjs` re-exports it |
 | `job.mjs` | the job file: zod schema, defaults, prompt files, `~/` folders, the frozen copy a run keeps, the reload rule |
 | `run-store.mjs` | the state folder: paths, atomic JSON, the driver lock and heartbeat, folder locks, journals |
 | `run-account.mjs` | the account a run spends (selected at start, recorded, reused) and its token, read in process |
@@ -18,6 +20,7 @@ The modules of `long-run.mjs`. The tool's own README has the commands, the job f
 | `prune.mjs` | `prune`: removes finished runs older than a number of days |
 | `limit-time.mjs` | when a usage limit resets, from the printed text or the limit samples |
 | `control.mjs` | the control files (pause, stop, takeover, tell), the open-session check, the takeover lines per shell |
+| `inbox.mjs` | the owner's message files, who read each one (`.to-<session>` markers), the texts a session gets, the run's `hooks.json` |
 | `events.mjs` | the per-run and global event lines, rotation, `events --follow` / `--wait-next`, `driver-lost` |
 | `view.mjs` | the run status word, `status` lines and `--json` (also read by `live`), `summary.md` |
 | `watch.mjs` | readable log lines: `log --tail` and `watch` |

@@ -135,7 +135,9 @@ off: end your reply only when every agent and command has returned") and must en
     checkpoints.sqlite                    LangGraph checkpoints (thread_id = run id)
     driver.json, driver.lock, driver.log  the driver: pid, host, heartbeat (30 s), status, waits, holds; the lock line is
                                           `<pid> <host> <start>` (the driver's process start)
-    control/                              PAUSE, STOP, <id>.pause, <id>.stop, <id>.takeover, <id>.<time>-<n>-<uuid>.tell (one per message)
+    hooks.json                            the message hook of this run's steps (`--settings`), written at each driver start
+    control/                              PAUSE, STOP, <id>.pause, <id>.stop, <id>.takeover, <id>.<time>-<n>-<uuid>.tell (one per message),
+                                          <message>.to-boss and <message>.to-agent-<agent id> (who read it), hook-ok (the hook has run)
     steps/<id>.json, steps/.rerun-<n>/    one journal per step or item; journals a rerun set aside
     logs/<id>.<start>.jsonl, .stderr.log  each start's stream, token-shaped text scrubbed, cut at 50 MB
     events.jsonl, summary.md              this run's events; the report (steps, starts, tokens, branches)
@@ -235,7 +237,8 @@ Two kinds of parallel work, and they stack:
   reply, so the runner starts each boss with `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` and `BASH_MAX_TIMEOUT_MS=7200000`. Its
   agents and commands then run in the foreground until they finish (a command up to 2 h); agents started in one message still
   run in parallel and return together. Monitor and MCP tasks stay in the background. A takeover by hand has no step env, so
-  background work is allowed there.
+  background work is allowed there. Each boss also gets `LONG_RUN_ID`, `LONG_RUN_STEP` and `LONG_RUN_DIR` (the run folder,
+  which the message hook reads).
 - **Across bosses (the runner's).** The runner starts up to 3 bosses at once, each a full `claude -p` session with its own team
   of main agents. Each boss pays its own start-up: measured 75-76k input-side tokens, 29-38k of them new cache writes, about $0.12
   yardstick each. The graph itself costs no tokens.
@@ -275,6 +278,13 @@ for a Node in use, C replaces only `lib/graph.mjs`.
 - Full access in `-p`: no command asks for permission, so a step can push or publish with nobody watching. Where a step can
   ask at all (see "Worktrees and half-made work stay on disk"), an unanswered AskUserQuestion auto-continues after 5 minutes
   and takes the recommended option.
+- The message hook (`inbox-hook.mjs`) runs after every tool call, but only in this run's step sessions (`--settings
+  <run>/hooks.json`), never in your own sessions. It reads only `<run>/control/`: no link is followed, no FIFO waited on and
+  every file is capped; it ends within 5 s and always exits 0, so it never blocks or breaks a tool call. It gives the boss your
+  `tell` and `answer` messages, and each agent of the step a `tell` until the boss has read it; each is marked as read for
+  that session, and one `tell-read` event says the boss has it. A message is the owner's text in the model's context; a
+  step's own agents can write control files too (full access), which the hook does not tell apart. See
+  `docs/adr/0027-long-run-message-hook.md`.
 - `view` binds 127.0.0.1 only, refuses a Host header other than `127.0.0.1:<port>` or `localhost:<port>`, answers GET and
   HEAD only and writes nothing. The page shows question texts and step reasons, on this machine only.
 - Two writers on one transcript: `resume` after a takeover refuses while the session looks open (its transcript changed in the
