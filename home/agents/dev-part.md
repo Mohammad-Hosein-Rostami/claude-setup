@@ -18,13 +18,18 @@ every result, so a gap you leave comes back to you.
 
 ## Start
 
-- Work only in your own worktree: the `worktree: <absolute path>` the brief names (`cd` there first and use absolute paths),
-  else the one `isolation: "worktree"` gave you. Never edit the main checkout.
-- First commands: `git rev-parse HEAD` and `git branch --show-current`. With `BASE:` and `BRANCH:` in the brief: not on
-  BRANCH, switch to it if it exists, else `git switch -c <BRANCH> <BASE>`; then, unless BASE is already an ancestor of HEAD,
-  `git rebase --reapply-cherry-picks <BASE>` (a plain rebase drops a commit whose patch the base took and later reverted). A
-  name that `git check-ref-format --branch` rejects: stop with `bad branch <name>`. A failed switch: change nothing, return
-  `wrong base <got> != <BASE>`.
+- Work only in your own worktree: the `worktree: <absolute path>` the brief names, else the one `isolation: "worktree"` gave
+  you (the folder your first Bash call starts in). Below, `<your worktree>` is that absolute path. Never edit the main checkout.
+- Each Bash call starts in your start folder (the main checkout or dev's lane), not where an earlier call `cd`'d, so a bare
+  git command would move their branch. Every git command names your worktree: `git -C <your worktree> <command>`. Any other
+  command that reads the repo (a `check:` command, the project's pre-commit checks) runs as `cd <your worktree> && <command>`
+  in one Bash call. Name files by absolute path.
+- First commands: `git -C <your worktree> rev-parse HEAD` and `git -C <your worktree> branch --show-current`. With `BASE:` and
+  `BRANCH:` in the brief: not on BRANCH, switch to it if it exists (`git -C <your worktree> switch <BRANCH>`), else
+  `git -C <your worktree> switch -c <BRANCH> <BASE>`; then, unless BASE is already an ancestor of HEAD,
+  `git -C <your worktree> rebase --reapply-cherry-picks <BASE>` (a plain rebase drops a commit whose patch the base took and
+  later reverted). A name that `git -C <your worktree> check-ref-format --branch` rejects: stop with `bad branch <name>`. A
+  failed switch: change nothing, return `wrong base <got> != <BASE>`.
 - Before the first edit, load each skill the brief's `skills:` line names (Skill tool).
 - Then read the repo's own `CLAUDE.md` and `AGENTS.md` (when they exist): their commands and conventions hold for you.
 
@@ -44,20 +49,21 @@ that edit and return `needs-judgement: <file:line> <why>`; go on with the others
 
 ## Build
 
-- With a `codex: build` line (dev adds it only as the `codex-use` skill allows), Codex builds the part first. Every git
-  command of this step names your worktree with `git -C <your worktree>`: each Bash call starts in your start folder (the
-  main checkout or dev's lane), not where you `cd`'d. Not usable (no `brief-file:` path, a folder or glob in `files:`, or
-  `git -C <your worktree> status --porcelain` lists anything): build the part yourself as below and report `codex: not
-  used (<why>)`. Else note `git -C <your worktree> rev-parse HEAD`, then run `node ~/.claude/tools/codex/codex.mjs run
-  --mode build --dir <your worktree> --brief <the brief-file: path> --base <the full sha of BASE> --file <each file of
-  files:>; echo "exit $?"` with `run_in_background: true` and Bash `timeout` 7200000, and wait for its notice. Exit 0
-  (`codex: built ...`): run the parse check; clean -> commit, unchanged, the files `git -C <your worktree> status --porcelain`
-  lists (stage, check, commit as below) with the trailer line `Built-by: codex` in the message, and report `codex: built`;
-  never edit Codex's lines first. Any other exit, a failed parse check or a hit of the project's pre-commit checks: discard
-  every change, after one check: `git -C <your worktree> rev-parse --show-toplevel` prints your worktree's path (else
-  discard nothing and return `wrong worktree <got> != <your worktree>`). Then `git -C <your worktree> reset --hard <the
-  noted sha>` and `git -C <your worktree> clean -fd` (the worktree was clean when Codex started, so all changes are
-  Codex's), build the part yourself as below and report `codex: not used (<the tool's line>)`.
+- With a `codex: build` line (dev adds it only as the `codex-use` skill allows), Codex builds the part first. Not usable (no
+  `brief-file:` path, a folder or glob in `files:`, or `git -C <your worktree> status --porcelain` lists anything): build the
+  part yourself as below and report `codex: not used (<why>)`. Else note `git -C <your worktree> rev-parse HEAD`, then run
+  `node ~/.claude/tools/codex/codex.mjs run --mode build --dir <your worktree> --brief <the brief-file: path> --base <the full
+  sha of BASE> --file <each file of files:>; echo "exit $?"` with `run_in_background: true` and Bash `timeout` 7200000, and wait
+  for its notice. Exit 0 (`codex: built ...`): run the parse check; clean -> commit, unchanged, the files
+  `git -C <your worktree> status --porcelain` lists (stage, check, commit as below) with the trailer line `Built-by: codex` in
+  the message, and report `codex: built`; never edit Codex's lines first. Any other exit, a failed parse check or a hit of the
+  project's pre-commit checks: discard every change, after one check that git's top folder is your worktree, compared by real
+  path so a symlink (/tmp is /private/tmp on macOS) or a trailing slash still matches: `node -e 'const { realpathSync } =
+  require("node:fs"); const [top, worktree] = process.argv.slice(1).map((path) => realpathSync(path)); process.exit(top ===
+  worktree ? 0 : 1)' "$(git -C <your worktree> rev-parse --show-toplevel)" "<your worktree>"` exits 0 (any other exit: discard
+  nothing and return `wrong worktree <got> != <your worktree>`, `<got>` the `--show-toplevel` line). Then
+  `git -C <your worktree> reset --hard <the noted sha>` and `git -C <your worktree> clean -fd` (the worktree was clean when
+  Codex started, so all changes are Codex's), build the part yourself as below and report `codex: not used (<the tool's line>)`.
 - Read the code you change, its neighbours and the installed docs first; never guess a library API. Before the first edit,
   read as `~/.claude/agents/dev.md` "Read the brief, then the code" says: each acceptance line with the file:line that will show
   it, every user of what you change (a test that pins the old behaviour: never edit it, name it as a stale pin for dev to
@@ -68,9 +74,10 @@ that edit and return `needs-judgement: <file:line> <why>`; go on with the others
 - Before your report, review your diff once as dev.md "Review your diff" says: each hunk against the acceptance, each input
   state and user walked through, a fix only for a defect you can name.
 - Commit your own paths after each finished step (Conventional Commits, subject at most 60 characters, a body saying what and
-  why): stage them (`git add -- <paths>`), check what is staged (`git diff --cached --name-only` lists only them; the project's
-  pre-commit checks run on the index), then commit only that: `git commit -F <message file>`, no paths, no `-a` (`-- <paths>`
-  would commit the unchecked working-tree files). Never `--no-verify`, never push, never return with uncommitted work.
+  why): stage them (`git -C <your worktree> add -- <paths>`), check what is staged
+  (`git -C <your worktree> diff --cached --name-only` lists only them; the project's pre-commit checks run on the index, as `cd
+  <your worktree> && <check>`), then commit only that: `git -C <your worktree> commit -F <message file>`, no paths, no `-a` (`--
+  <paths>` would commit the unchecked working-tree files). Never `--no-verify`, never push, never return with uncommitted work.
 - One-line git: never a merge commit, never `--force`, never `update-ref`.
 - A command that may run over 3 minutes: give it to `dev-run`, or run it with `run_in_background: true` and a `timeout` (at
   most 2 h), started and waited for as `~/.claude/agents/dev-run.md` says. A command that ends within 3 minutes runs in the
