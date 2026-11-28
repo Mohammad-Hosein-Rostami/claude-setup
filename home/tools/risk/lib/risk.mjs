@@ -19,7 +19,9 @@
 // - A `leftOut` file is in no class and is not counted for `large`, unless `keep` names it: a test by its own name (`*.test.ts`, not by
 //   its folder, so `src/test/authServer.ts` is code) and docs (`.md`, `.txt`; `.mdx` is code). They do not change what runs, and a
 //   weakened test is tess's to find (qa-plan step 8). `keep` holds the texts that steer every run (agent files, SKILL.md, CLAUDE.md,
-//   AGENTS.md, the rules, settings): they are the setup's own guards (`gate`) and count like code. Every other file is matched on its path.
+//   AGENTS.md, the rules, settings): they count like code. Only agent files and settings are also `gate`, because an agent header sets
+//   its tools, model and effort and settings set what runs; skills, rules, CLAUDE.md and AGENTS.md are prose that the normal tess round
+//   checks (owner decision, 2026-11-28), so they are classed only by their words. Every other file is matched on its path.
 // - A file whose changed lines (range.mjs `changedLines`) are all comments or blank lines is left out (a comment edit to billing code is
 //   not a money change); any doubt (no git base, a deleted file, a pure deletion, an unreadable file or git error, a Vue file) keeps the
 //   class. The file text is read only for that test, and it can only switch a class off for
@@ -47,8 +49,9 @@ const CLASS_NAME = /^[a-z][a-z-]{0,19}$/;
 const SIZE_CLASS = 'large'; // set by the size rule only
 const RULE_VERSIONS = [1, 2];
 const LIST_KEYS = ['paths', 'words'];
-const STEERING_TEXTS = ['^home/agents/[^/]*\\.md$', '(^|/)\\.claude/agents/[^/]*\\.md$', '^home/skills/.*/skill\\.md$', '^home/claude\\.md$',
-  '(^|/)(claude|agents)\\.md$', '^home/rules/[^/]*\\.md$', '^settings/[^/]*\\.json$']; // never left out, and `gate` (paths are read in lower case)
+// The steering texts are never left out (paths are read in lower case). GATE_TEXTS are also `gate`: agent files and settings.
+const GATE_TEXTS = ['^home/agents/[^/]*\\.md$', '(^|/)\\.claude/agents/[^/]*\\.md$', '^settings/[^/]*\\.json$'];
+const PLAIN_TEXTS = ['^home/skills/.*/skill\\.md$', '^home/claude\\.md$', '(^|/)(claude|agents)\\.md$', '^home/rules/[^/]*\\.md$'];
 // The setup's own gate tools and a project's CI, git hooks and Claude Code settings or hooks (they decide what runs or blocks).
 const GATE_PATHS = ['^home/hooks/', '^home/tools/(land|git-tidy|risk)/', '(^|/)\\.github/workflows/', '(^|/)\\.husky/',
   '(^|/)\\.claude/(settings[^/]*\\.json|hooks/)'];
@@ -62,7 +65,7 @@ const SCRIPT_FILE = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i; // the languages li
 export const DEFAULT_RISK_RULES = Object.freeze({
   version: 2,
   leftOut: ['\\.(test|spec)\\.[cm]?[jt]sx?$', '\\.(md|markdown|txt|rst|adoc)$'],
-  keep: STEERING_TEXTS,
+  keep: [...GATE_TEXTS, ...PLAIN_TEXTS],
   classes: {
     security: {
       words: ['auth', 'authn', 'authz', 'authenticat(e|ed|es|ion|or)', 'authoriz(e|ed|es|ation|er)', 'oauth', 'login', 'logins', 'logout', 'signin', 'sessions?', 'tokens?',
@@ -72,7 +75,7 @@ export const DEFAULT_RISK_RULES = Object.freeze({
     data: { paths: ['(^|/)(migrations?|prisma)/', '\\.sql$', 'schema\\.'] },
     money: { paths: ['payment', 'invoice', 'billing', 'refund', 'stripe', 'wallet'] },
     concurrency: { paths: ['(^|[^a-z0-9])(un)?lock(s|ed|ing|file)?([^a-z0-9]|$)', '(^|[^a-z0-9])(mutex|semaphore|queue|worker|flock)(es|s)?([^a-z0-9]|$)'] },
-    gate: { paths: [...GATE_PATHS, ...STEERING_TEXTS] },
+    gate: { paths: [...GATE_PATHS, ...GATE_TEXTS] },
   },
   large: { lines: 400, files: 15 },
 });

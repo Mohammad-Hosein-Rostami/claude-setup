@@ -55,7 +55,7 @@ Done-gate: the plan names every check with its command or `not run (why)`, the a
 |---|---|---|---|
 | docs, comments or text only, `risk: none` | none | - | lands |
 | code, `risk: none` (dependency and non-pixel UI too) | the quick look | in the next tess round on main: 3 features landed and not checked, or the job's last piece landed; nothing waits | lands at once |
-| risky: security, data, money, concurrency, gate, large | the quick look; the boss names the risk to the owner in one line, so the owner can ask for `full` | on main at once after the risky piece lands; no new piece touches its feature's files until tess returns | lands first, then tess |
+| risky: security, data, money, concurrency, gate (hooks, gate tools, CI, settings, agent files; skill, rule and CLAUDE.md text alone is `none`), large | the quick look; the boss names the risk to the owner in one line, so the owner can ask for `full` | on main at once after the risky piece lands; no new piece touches its feature's files until tess returns | lands first, then tess |
 | the owner asks in chat (`full`, review, write tests, edge cases, check X) | what was asked, on main | at once | as asked |
 | a Claude-facing feature first works (dev's `smoke:` line) | `qa: smoke`: 1-3 real Claude tries, recorded | at once | nothing waits |
 | pixel work | none: dev-pixel and pixel-qa; its logic code follows the rows above | - | - |

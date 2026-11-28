@@ -4,8 +4,8 @@ Prints one line naming the risk classes a change falls in (security, data, money
 
 Says which risk classes a change falls in, so the boss knows whether landing waits for tess: `security` (login, sessions,
 tokens, secrets, permissions, uploads), `data` (migrations, schemas, SQL), `money` (payments, billing, refunds), `concurrency`
-(locks, queues, workers), `gate` (the setup's own hooks, gate tools and steering texts, a project's CI, git hooks and Claude Code
-settings) and `large`. It runs only when someone calls it (dev before its report, tess in its `qa-plan`); no hook or setting
+(locks, queues, workers), `gate` (the setup's own hooks, gate tools, agent files and settings, a project's CI, git hooks and
+Claude Code settings) and `large`. It runs only when someone calls it (dev before its report, tess in its `qa-plan`); no hook or setting
 calls it. Node 22, git, no dependencies.
 
 ```sh
@@ -43,8 +43,10 @@ prints the same `risk: unknown (...)` line as without it.
 - `words` match one whole word of a folder or file name: `useSession.ts` and `src/auth/` are security, `tokenizer.ts`,
   `author.ts` and `guardian.ts` are not. `paths` match anywhere in the path. `checkout` and `ledger` are not money words.
 - Tests by their own name (`*.test.ts`, `*.spec.js`) and plain docs (`.md`, `.txt`) are left out: in no class and not counted
-  for `large`. The steering texts are kept (agent files, `SKILL.md`, `CLAUDE.md`, `AGENTS.md`, the rules, settings): they are
-  `gate` and count like code.
+  for `large`. The steering texts are kept (agent files, `SKILL.md`, `CLAUDE.md`, `AGENTS.md`, the rules, settings) and count
+  like code for `large`. Agent files and settings are also `gate`: an agent file's header sets its tools, model and effort.
+  Skills, rules, `CLAUDE.md` and `AGENTS.md` are in no class by their path (only by their words, so an `auth` folder is still
+  security): they wait for the normal tess round.
 - A JavaScript or TypeScript file whose changed lines are all comments or blank lines is left out. Any doubt (a deleted file, a
   git error, an unreadable file, a Vue file) keeps the class.
 - `large` is more than 400 changed lines or more than 15 changed files, both without the left-out files.

@@ -2,8 +2,8 @@
 // setup's own gates, comment-only edits, the `large` size rule, the rule file and its fallback) and the CLI around it (none, unknown,
 // usage, --json, the fixed class order, a tip against a moved base).
 // Cases kept from the removed tests/done-check-risk.test.mjs and done-check-record.test.mjs; the gate paths follow the new rule file
-// (land, git-tidy and risk replace land-lane, road and done-check; the lead files are gone; CI, husky, .claude settings and hooks,
-// CLAUDE.md and AGENTS.md are added). The replay of the 2026-11-22 ledger rows is not kept: its rows name the removed tools.
+// (land, git-tidy and risk replace land-lane, road and done-check; the lead files are gone; CI, husky, .claude settings and hooks
+// are added; skills, rules, CLAUDE.md and AGENTS.md are kept for `large` but are no `gate`). The replay of the 2026-11-22 ledger rows is not kept: its rows name the removed tools.
 // Invariants: path cases use a scope without git (nothing is read, every class is kept); repo cases use throw-away repos in the
 // temp folder; HOME is a temp folder, so nothing reads or writes the real ~/.claude.
 import test from 'node:test';
@@ -86,9 +86,9 @@ const OTHER_RISKY_PATHS = {
   concurrency: ['src/lock.ts', 'src/mutex.ts', 'src/semaphore.ts', 'src/job-queue.ts', 'src/worker.ts', 'src/sessionLock.ts'],
   gate: ['home/hooks/pre-bash-guard.mjs', 'home/hooks/lib/gated-folder.mjs', 'home\\hooks\\agent-budget.mjs', 'home/tools/land/land.mjs',
     'home/tools/git-tidy/git-tidy.mjs', 'home/tools/risk/risk.mjs', 'home/tools/risk/risk-rules.json', 'home/agents/tess.md',
-    '.claude/agents/auth-reviewer.md', 'home/skills/qa-plan/SKILL.md', 'home/CLAUDE.md', 'home/rules/core.md', 'settings/base.json',
+    '.claude/agents/auth-reviewer.md', 'settings/base.json',
     '.github/workflows/ci.yml', 'web/.github/workflows/test.yaml', '.husky/pre-commit', '.claude/settings.json', '.claude/settings.local.json',
-    '.claude/hooks/check.sh', 'CLAUDE.md', 'AGENTS.md', 'packages/app/CLAUDE.md'],
+    '.claude/hooks/check.sh'],
 };
 for (const [riskClass, paths] of Object.entries(OTHER_RISKY_PATHS)) {
   for (const path of paths) {
@@ -96,6 +96,13 @@ for (const [riskClass, paths] of Object.entries(OTHER_RISKY_PATHS)) {
       assert.ok((await classesOf([path])).includes(riskClass), `classes of ${path}: ${(await classesOf([path])).join(', ') || 'none'}`);
     });
   }
+}
+
+// Skill, rule and CLAUDE.md or AGENTS.md text is kept for `large` but has no class by its path.
+for (const path of ['home/skills/qa-plan/SKILL.md', 'home/CLAUDE.md', 'home/rules/core.md', 'CLAUDE.md', 'AGENTS.md', 'packages/app/CLAUDE.md']) {
+  test(`${path} is in no class`, async () => {
+    assert.deepEqual(await classesOf([path]), []);
+  });
 }
 
 for (const path of ['home/lead.md', 'home/tools/done-check/lib/scope.mjs', 'home/tools/road/road.mjs', 'docs/claude-notes.md']) {
@@ -128,7 +135,7 @@ test('one file can be in two classes, and a class a caller adds by name is alway
   assert.deepEqual(await classesOf(['src/utils/format.ts'], SHIPPED, ['security', 'audit']), ['audit', 'security']);
 });
 
-test('a change to the rule texts only is gate', async () => {
+test('a change to an agent file is gate', async () => {
   assert.deepEqual(await classesOf(['home/agents/dev.md', 'home/project-notes/demo-web-ui.md', 'home/rules/principles.md', 'tests/x.test.mjs']), ['gate']);
 });
 
@@ -234,7 +241,7 @@ test('more than 400 changed lines of code are large, 400 are not; of tests or do
   assert.deepEqual(await classesAfterWriting({ 'src/test/helper.ts': codeLines(401) }), ['large']);
   assert.deepEqual(await classesAfterWriting({ 'tests/big.test.mjs': codeLines(500) }), []);
   assert.deepEqual(await classesAfterWriting({ 'docs/big.md': codeLines(500) }), []);
-  assert.deepEqual(await classesAfterWriting({ 'home/rules/core.md': codeLines(401) }), ['gate', 'large']);
+  assert.deepEqual(await classesAfterWriting({ 'home/rules/core.md': codeLines(401) }), ['large']);
 });
 
 test('more than 15 code files are large, 15 are not; 16 test or docs files never are', async () => {
