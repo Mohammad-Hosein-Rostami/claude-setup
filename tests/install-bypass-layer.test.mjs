@@ -14,7 +14,7 @@ const SETTINGS = fileURLToPath(new URL('../settings', import.meta.url));
 const FILTER = fileURLToPath(new URL('../scripts/merge-settings.jq', import.meta.url));
 const skip = spawnSync('jq', ['--version']).status === 0 ? false : 'jq not installed';
 const OWNER_LAYER = { skipDangerousModePermissionPrompt: true, permissions: { defaultMode: 'bypassPermissions' } };
-const HOOKS = ['git-tidy-gate.mjs', 'disk-clean-start.mjs', 'project-merge.mjs', 'post-edit.mjs', 'notify.mjs', 'compact-note.mjs'];
+const HOOKS = ['git-tidy-gate.mjs', 'disk-clean-start.mjs', 'project-merge.mjs', 'post-edit.mjs', 'notify.mjs', 'compact-note.mjs', 'loop-note.mjs'];
 
 /** base.json, then the OS file when it exists, then `local` (when given), through the real merge. */
 function merged(os, local) {
