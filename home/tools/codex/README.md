@@ -78,8 +78,8 @@ non-empty `answer.md`; an empty answer is `failed`. `limit` is a failure whose e
 
 | Exit code | Meaning |
 | --------- | ------- |
-| 0 | `done`: the answer is in `<out>/answer.md` |
-| 1 | `not run`, `limit`, `failed` or `timeout` (or a tool error: `codex: failed (tool error): <why>`) |
+| 0 | `done`: the answer is in `<out>/answer.md`; for a write mode, `built` ([Write modes](#write-modes)) |
+| 1 | `not run`, `limit`, `failed` or `timeout`; for a write mode also `scope`, `important` or `no change` (or a tool error: `codex: failed (tool error): <why>`) |
 | 2 | usage error |
 
 The out folder is a new temporary folder per run (`codex-<mode>.XXXXXX` in the OS temp folder), so two runs never share one:
@@ -94,13 +94,40 @@ reads `answer.md` from it.
 | `diff-opinion` | read-only | `--base`, `--tip` | dev-codex | a review of dev's finished change against its brief |
 | `qa-opinion` | read-only | `--base`, `--tip` | tess-codex | a second opinion on tess's qa plan for a change |
 
-The three helpers still run their own Codex command until their agent files move to this tool. Each read-only prompt also
-asks Codex to list what it could not check or run.
+The three helpers (`lex-codex`, `dev-codex`, `tess-codex`) run Codex only through this tool. Each read-only prompt also asks
+Codex to list what it could not check or run.
 
 A template is `prompts/<mode>.md`: line 1 `sandbox: read-only` or `sandbox: workspace-write` (nothing else is accepted), an
 optional line `needs: <base tip file>` naming the options the mode cannot do without, a line `---`, then the prompt. The prompt
 may use `{{dir}}`, `{{brief}}`, `{{base}}`, `{{tip}}`, `{{files}}` (the `--file` paths, each in backticks) and
 `{{claude_home}}` (`$HOME/.claude`); a placeholder with no value is a usage error, so Codex never gets one unfilled.
+
+### Write modes
+
+A template with `sandbox: workspace-write` lets Codex edit files in `--dir` (it cannot write `.git`, so it cannot commit). Such
+a mode needs `--base` and at least one `--file`, whatever its `needs:` line says; without them `run` is a usage error. Each
+`--file` is one file path: a folder does not cover the files in it.
+
+Before Codex starts, after the `check`, `--dir` must be clean: `git status` lists nothing (untracked files included), else
+`codex: not run (dir not clean)`. The tool records HEAD. So every change `git status` lists afterwards is Codex's.
+
+When Codex ends `done`, the tool checks its edits, in this order, and the first check that fails gives the line:
+
+| Check | Line | Exit |
+| ----- | ---- | ---- |
+| HEAD is still the commit it recorded | `codex: scope (Codex moved HEAD)` | 1 |
+| `git status` lists a change | `codex: no change` | 1 |
+| every changed path (both names of a rename) is a `--file` path | `codex: scope (outside its files: <paths>)` | 1 |
+| no changed path is steering text: `CLAUDE.md`, `AGENTS.md` (also `.local`), anything in `.claude/`, `.codex/` or `.agents/`, this repo's `home/agents/`, `home/skills/`, `home/rules/` and `settings/*.json` | `codex: important (steering text: <paths>)` | 1 |
+| the risk tool on the change from `--base` to the worktree prints `risk: none` (`risk.mjs --base <base> --repo <dir>`) | `codex: important (<the risk line>)` | 1 |
+| all passed | `codex: built <n> files: <paths>` | 0 |
+
+A risk class, `large` (more than 400 lines) included, or `risk: unknown` is `important`, never `built`. Paths are shown
+without control characters, at most 300 characters. A write run that ends `limit`, `failed` or `timeout` is not checked.
+
+The tool never stages, commits or discards anything. On `built` the caller reads and commits the listed files; on exit 1 it
+discards every change `git status` lists in `--dir` (all of them are Codex's, since the dir was clean) and builds the part
+itself. `git status` does not list ignored files, so the checks do not see a file Codex writes that git ignores.
 
 ### Runs log
 
@@ -111,7 +138,7 @@ Each run that passed the option checks adds one JSON line to `~/.claude/state/co
 | ----- | ----- |
 | `t` | the ISO time the line was written |
 | `mode` | the `--mode` |
-| `outcome` | `done`, `limit`, `failed`, `timeout` or `not-run` |
+| `outcome` | `done`, `limit`, `failed`, `timeout` or `not-run`; for a write mode `built`, `scope`, `important` or `no-change` in place of `done` |
 | `seconds` | Codex's wall time (0 when it did not start) |
 | `used` | the percent of the most-used usage window at the check, or `null` when it was not read |
 | `head` | the HEAD sha of `--dir`, or `null` |
@@ -147,6 +174,7 @@ Run `codex login` to log in; a limit clears at its reset time.
 - `codex.mjs`: the command line, and the checks of the `run` options.
 - `lib/run.mjs`: one run: the fixed command, the deadline and the result line (`runCodex`, `CODEX_MODEL`, `RUN_DEADLINE_MS`).
 - `lib/templates.mjs`: the prompt templates (`loadTemplate`, `fillTemplate`, `UsageError`).
+- `lib/after-write.mjs`: the checks of a write mode (`checkWrite`, `changedPaths`, `headOf`, `WRITE_NEEDS`).
 - `lib/runs-log.mjs`: the runs log (`logRun`).
 - `prompts/<mode>.md`: one prompt template per mode.
 - `lib/check.mjs`: the three checks and the line (`readiness`, `checkLine`).
@@ -154,5 +182,5 @@ Run `codex login` to log in; a limit clears at its reset time.
 - `lib/launch.mjs`: how `codex` is started (`codex.cmd` through a shell on Windows) and its environment: no `OPENAI_API_KEY`,
   `CODEX_API_KEY`, `OPENAI_BASE_URL`, `CLAUDE*` or `ANTHROPIC_*` variables.
 
-`check` writes no file; `run` writes only its out folder and its runs-log line. Each `codex` child has a deadline that ends
-its whole process tree, and the app-server is ended as soon as it has answered.
+`check` writes no file; `run` writes only its out folder and its runs-log line (in a write mode Codex itself edits `--dir`).
+Each `codex` child has a deadline that ends its whole process tree, and the app-server is ended as soon as it has answered.

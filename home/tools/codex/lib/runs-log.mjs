@@ -2,8 +2,8 @@
 //   counted later without asking an agent.
 // Exports: MAX_LOG_BYTES (a reader's cap too, P6), logRun.
 // File: <HOME>/.claude/state/codex/runs-<YYYY-MM>.jsonl (the UTC month of the run).
-// Line: {"t": "<ISO time>", "mode": "<mode>", "outcome": "<done|limit|failed|timeout|not-run>", "seconds": <n>,
-//   "used": <percent of the most-used usage window at the check, or null>, "head": "<the dir's HEAD sha, or null>",
+// Line: {"t": "<ISO time>", "mode": "<mode>", "outcome": "<done|built|scope|important|no-change|limit|failed|timeout|not-run>",
+//   "seconds": <n>, "used": <percent of the most-used usage window at the check, or null>, "head": "<the dir's HEAD sha, or null>",
 //   "repo": "<repoKey of the dir, or null>"}.
 // Invariants: logging never changes a run's result or exit code: a line that cannot be written is one stderr line. A line is
 //   one O_APPEND write of a regular file with one link, never through a link, and the file never grows past MAX_LOG_BYTES

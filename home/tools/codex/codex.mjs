@@ -6,9 +6,10 @@
 //          [--tip <40-hex>] [--file <path>]...
 //          runs Codex once with the mode's prompt (prompts/<mode>.md, lib/run.mjs); prints `folder: <out>` when Codex
 //          started, then one line: `codex: done <out>/answer.md`, `codex: not run (<why>)`, `codex: limit (<line>)`,
-//          `codex: failed (exit <n>): <line>` or `codex: timeout (60 min)`.
-// Exports: none (a CLI). Exit codes: check 0 Codex can run now, 1 not now (or the check failed); run 0 done, 1 any other
-//   result; 2 usage error.
+//          `codex: failed (exit <n>): <line>` or `codex: timeout (60 min)`; a write mode prints `codex: built <n> files:
+//          <paths>`, `codex: scope (<why>)`, `codex: important (<why>)` or `codex: no change` in place of done.
+// Exports: none (a CLI). Exit codes: check 0 Codex can run now, 1 not now (or the check failed); run 0 done or built, 1 any
+//   other result; 2 usage error.
 // Invariants: an unexpected error is "not ready" or "failed" (exit 1), never ready or done; every `run` option is checked
 //   here, before the usage check or Codex start, so a wrong call costs nothing.
 import { isAbsolute, win32 } from 'node:path';
@@ -25,6 +26,8 @@ const USAGE = 'usage: node ~/.claude/tools/codex/codex.mjs check | run --mode <n
 const EXIT_OK = 0;
 const EXIT_NOT_OK = 1;
 const EXIT_USAGE = 2;
+// The run outcomes the caller may use: a read mode's answer, a write mode's checked edits (lib/run.mjs).
+const USABLE_OUTCOMES = new Set(['done', 'built']);
 const RUN_OPTIONS = {
   mode: { type: 'string' },
   dir: { type: 'string' },
@@ -118,7 +121,7 @@ async function run(args) {
     const result = await runCodex(request);
     if (result.folder !== null) console.log(`folder: ${result.folder}`);
     console.log(result.line);
-    return result.outcome === 'done' ? EXIT_OK : EXIT_NOT_OK;
+    return USABLE_OUTCOMES.has(result.outcome) ? EXIT_OK : EXIT_NOT_OK;
   } catch (error) {
     if (error instanceof UsageError) throw error;
     console.log(`codex: failed (tool error): ${reasonText(error)}`);

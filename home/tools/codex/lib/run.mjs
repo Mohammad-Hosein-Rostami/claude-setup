@@ -10,6 +10,8 @@
 // - Codex runs in the tool's own process group (not detached), so a stop of the caller's group (TaskStop of the Bash task)
 //   ends Codex too. On the deadline the tool ends Codex's whole tree, not only its pid (a sandboxed command it runs included).
 // - Codex's text is untrusted: only one line of it, control characters removed and capped at MAX_LINE_CHARS, reaches stdout.
+// - A write mode (a `sandbox: workspace-write` template) starts Codex only in a clean worktree, and a `done` becomes built,
+//   scope, important or no-change by the checks of after-write.mjs; the tool never stages, commits or discards.
 // Platform facts: `codex exec` 0.172.0 flags (`codex exec --help`, probed 2026-11-29): `-c` takes a TOML value, `--sandbox`
 //   names the sandbox policy, `-` reads the prompt from stdin, `-o` writes the last message. The JSON-lines
 //   events `error` {message} and `turn.failed` {error: {message}} carry a failure, the usage-limit text "You've hit your usage
@@ -20,6 +22,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { TERM_GRACE_MS, endProcessTree, listDescendants, sweepDescendants } from '../../long-run/lib/process-tree.mjs';
+import { WRITE_NEEDS, changedPaths, checkWrite, headOf } from './after-write.mjs';
 import { readiness, reasonText } from './check.mjs';
 import { codexEnv, codexLaunch } from './launch.mjs';
 import { logRun } from './runs-log.mjs';
@@ -33,7 +36,11 @@ const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
 /** How long one run may take before its tree is ended: Codex at the highest effort may take long, but never an hour. */
 export const RUN_DEADLINE_MS = 60 * MINUTE_MS;
+// After the deadline's SIGKILL a child closes at once; one that does not (stuck in the kernel, a failed taskkill) is let go
+// after this long, so the tool still prints its line and exits.
+const CLOSE_WAIT_MS = 10 * SECOND_MS;
 const MAX_LINE_CHARS = 200;
+const WRITE_SANDBOX = 'workspace-write';
 // Codex's last stderr lines are all a failure line needs; the tail bounds the read of a stderr that grew large.
 const STDERR_TAIL_BYTES = 64 * 1024;
 const USAGE_LIMIT = /usage limit/i;
@@ -94,7 +101,11 @@ async function startAndWait({ sandbox, dir, folder, env, platform }) {
   clearTimeout(timer);
   if (!first.timedOut) return first;
   await endCodexTree(child, platform);
-  await ended;
+  let graceTimer;
+  const grace = new Promise((resolve) => { graceTimer = setTimeout(() => resolve({ stuck: true }), CLOSE_WAIT_MS); });
+  const closed = await Promise.race([ended, grace]);
+  clearTimeout(graceTimer);
+  if (closed.stuck) child.unref(); // the tool exits without it; its 'close' never comes
   return first;
 }
 
@@ -162,19 +173,24 @@ const fileList = (files) => (files.length === 0 ? undefined : files.map((file) =
 
 /**
  * Runs Codex once in a mode: checks the template and its options, then readiness (check.mjs), then Codex with the filled
- * prompt, and logs the run (a refused one too).
+ * prompt, and logs the run (a refused one too). A write mode also needs a clean `dir` before Codex starts, and checks a `done`
+ * run's edits (after-write.mjs checkWrite).
  * @param {{mode: string, dir: string, brief: string, base?: string, tip?: string, files?: string[]}} request checked by
  *   codex.mjs: `dir` the absolute top of a git worktree, `brief` an absolute regular file, `base` and `tip` full shas, `files`
- *   relative paths.
+ *   relative paths. A write mode needs `base` and at least one of `files` (WRITE_NEEDS).
  * @param {{env?: object, platform?: string}} [options] stand-ins for process.env and process.platform.
  * @returns {Promise<{outcome: string, line: string, folder: string | null, seconds: number, used: number | null}>} `outcome`
- *   done | limit | failed | timeout | not-run; `line` the result line; `folder` the out folder (null when Codex was not
- *   started); `seconds` Codex's wall time; `used` the most-used usage window's percent at the check (null when unread).
- * @throws {UsageError} for a bad mode, template or a missing option the template needs; any other error is the tool's own.
+ *   done | limit | failed | timeout | not-run, and for a write mode built | scope | important | no-change in place of done;
+ *   `line` the result line; `folder` the out folder (null when Codex was not started); `seconds` Codex's wall time; `used`
+ *   the most-used usage window's percent at the check (null when unread).
+ * @throws {UsageError} for a bad mode, template or a missing option the template (or a write mode) needs; any other error,
+ *   a git failure in `dir` included, is the tool's own.
  */
 export async function runCodex({ mode, dir, brief, base, tip, files = [] }, { env = process.env, platform = process.platform } = {}) {
   const template = loadTemplate(mode);
-  checkNeeds(mode, template.needs, { base, tip, files });
+  const isWriteMode = template.sandbox === WRITE_SANDBOX;
+  const needs = isWriteMode ? [...new Set([...template.needs, ...WRITE_NEEDS])] : template.needs;
+  checkNeeds(mode, needs, { base, tip, files });
   const claudeHome = join(env.HOME || homedir(), '.claude');
   const prompt = fillTemplate(template.body, { dir, brief, base, tip, files: fileList(files), claude_home: claudeHome });
   const verdict = await readiness({ env, now: Date.now(), platform });
@@ -184,6 +200,11 @@ export async function runCodex({ mode, dir, brief, base, tip, files = [] }, { en
     return { ...result, used };
   };
   if (!verdict.ready) return finish({ outcome: 'not-run', line: `codex: not run (${verdict.why})`, folder: null, seconds: 0 });
+  // A clean start makes every change git lists afterwards Codex's: checkWrite reads them, the caller discards them.
+  if (isWriteMode && changedPaths(dir).length > 0) {
+    return finish({ outcome: 'not-run', line: 'codex: not run (dir not clean)', folder: null, seconds: 0 });
+  }
+  const headBefore = isWriteMode ? headOf(dir) : null;
   // The real temp root: on macOS os.tmpdir() is a link (/var -> /private/var), and Codex's sandbox sees real paths.
   const folder = mkdtempSync(join(realpathSync.native(tmpdir()), `codex-${mode}.`));
   writeFileSync(join(folder, OUT_FILES.prompt), prompt, { mode: 0o600 });
@@ -193,5 +214,6 @@ export async function runCodex({ mode, dir, brief, base, tip, files = [] }, { en
   const result = ended.timedOut
     ? { outcome: 'timeout', line: `codex: timeout (${RUN_DEADLINE_MS / MINUTE_MS} min)` }
     : await classify(ended, folder);
-  return finish({ ...result, folder, seconds });
+  const checked = isWriteMode && result.outcome === 'done' ? checkWrite({ dir, headBefore, base, files }) : result;
+  return finish({ ...checked, folder, seconds });
 }
