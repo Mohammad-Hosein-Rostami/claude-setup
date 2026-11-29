@@ -2,13 +2,13 @@
 //   checkout, by its own name), the side findings to tidy, the pool's folders, one line per lane, the test branches not landed,
 //   overlaps, strays, clashes, the plans that cannot be read, each job's lines (queue, features, commits, holds), the `agents`
 //   line and one `job` line per job (tick-pace.mjs), the `sync` line in the setup's own repository, the `tree` line when the last
-//   agent-tree sync failed or its record cannot be read, and last the `next:` header with its numbered `do` lines (tick-do.mjs). With two or more jobs each job's own lines (queue, features, commits, holds, its
-//   part of the base line) start with `<job>: `; a `job` line names its job itself.
+//   agent-tree sync failed or its record cannot be read, and last the `next:` header with its numbered `do` lines (tick-do.mjs).
+//   With two or more jobs each job's own lines (queue, features, commits, holds, its part of the base line) start with
+//   `<job>: `; a `job` line names its job itself.
 // Exports: tickLines(tick) -> string[], clean(text), short(sha).
 // Invariants: pure apart from reading the clock for the snapshot age and the agents' ages, and the system time zone for the
-//   `tree` line's clock time (and tick-do.mjs's). Every branch
-//   name, path and agent name goes through cells.mjs cleanText, so no control character reaches the terminal, and through
-//   shellWord too inside a printed command. The `do` lines only suggest: the boss decides (tick-do.mjs says which steps print when).
+//   `tree` line's clock time (and tick-do.mjs's). Every branch name, path and agent name goes through cells.mjs cleanText, so no
+//   control character reaches the terminal, and through shellWord too inside a printed command. The `do` lines only suggest: the boss decides (tick-do.mjs says which steps print when).
 import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { cleanText } from './cells.mjs';

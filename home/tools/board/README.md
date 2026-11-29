@@ -53,8 +53,8 @@ The lines (`lib/tick.mjs`), every branch name, path and agent name cleaned of co
 for each job the tick reads (none before the first `--plan`), `tests not landed` only when a test branch is left, `ledger` only
 when the land ledger has lines it cannot parse or cannot be read at all, `hold` only for a held feature, `sync` only in the
 setup's own repository, `tree` only when the last agent-tree sync failed or its record cannot be read; `agents` always, and
-one `job` line per job (`lib/tick-pace.mjs`). With two or more jobs, each job's `queue`, `features`, `commits` and `hold` lines and its part of the `base` line start with `<job>: ` (a `job` line names its job
-itself). The tick ends with the `next:` header and its numbered `do` lines (`lib/tick-do.mjs`):
+one `job` line per job (`lib/tick-pace.mjs`). With two or more jobs, each job's `queue`, `features`, `commits` and `hold`
+lines and its part of the `base` line start with `<job>: ` (a `job` line names its job itself). The tick ends with the `next:` header and its numbered `do` lines (`lib/tick-do.mjs`):
 
 ```text
 base <name> <sha> <clean|dirty>, <one line|not one line> (git-tidy check 0|1: <count> <kind>, ...)[, <n> landed since tess round at <sha>]
