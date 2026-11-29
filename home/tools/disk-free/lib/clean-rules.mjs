@@ -1,4 +1,4 @@
-// The six clean-up rules of disk-clean. Exports: AGE, rulesFor.
+// The six clean-up rules of disk-clean. Exports: AGE, rulesFor, TEMP_PROJECT_SLUG (agent-tree skips those project folders too).
 // Each rule is an async generator that yields { path, root, stillRemovable } for one thing to remove: `root` is the real path the rule is
 // confined to, `stillRemovable(where)` is asked again right before the removal and once more after the folder was renamed aside to
 // `.removing-<pid>-<name>` (a session may have been resumed since the scan); `where` is the path to look at. A `.removing-*` folder left by a
@@ -51,7 +51,7 @@ export const AGE = {
   figmaPullMs: 30 * MS_PER_DAY,
 };
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TEMP_PROJECT_SLUG = /^-(?:private-var-folders|private-tmp|tmp)-/;
+export const TEMP_PROJECT_SLUG = /^-(?:private-var-folders|private-tmp|tmp)-/;
 const RANDOM_SUFFIX_LENGTH = 6; // what mkdtemp appends
 // tests/temp-dir-helpers.mjs makes cs-test-<label><6 characters>, with-run-tmp.mjs makes cs-run-<6 characters>.
 const NEW_TEST_NAME = new RegExp(`^(?:cs-test-[\\w.-]*|cs-run-)[A-Za-z0-9]{${RANDOM_SUFFIX_LENGTH}}$`);
