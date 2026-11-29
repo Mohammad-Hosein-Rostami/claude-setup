@@ -1,0 +1,81 @@
+---
+name: ladder
+description: Use when the boss routes a new request, an owner-found bug or a weak result - pick the start layer (1 dev alone, 2 lex plans then dev, 3 lex redesigns), say it in one line, record it, and move the job up a layer when its check is weak.
+---
+
+The ladder sits on top of the agents: each layer is the same team doing more around the work. Start as low as the rules
+below allow; a weak result moves the job up, never down; layer 3 is the top. Scores come only from records no builder writes
+about itself (proofs, fixes after a land, moves), so a layer is trusted for what it delivered, not for what it said.
+
+## Layers
+
+| layer | who | adds | check |
+|---|---|---|---|
+| 1 fast | `dev` alone (`board start --fix`), one Sonnet builder | dev's entry check, a proof dev records before the build, dev's diff review | the proof on main after the land (it must fail before and pass after) |
+| 2 planned | `lex` (quoting the owner), then `dev` per piece | a plan: facts, cases, callers, a proof per piece, the builder's read; a short state design for locks, concurrency, security or data loss | each piece's proof after its land; fix rounds 1 and 2 by dev |
+| 3 deep | `lex` at `effort: "xhigh"` (`"max"` only when a wrong choice is costly to undo), then `dev` | a redesign of the area from every earlier finding; Opus for the deciding part and `hard:` parts | the proofs, and one tess review after the last land (`board start --tess <feature>`): a check is really needed here |
+
+Codex, and tess beyond these, run only when the owner asks, at any layer.
+
+## Pick the start layer (first match wins)
+
+First read `node ~/.claude/tools/board/board.mjs ladder --repo <repo>`, with `--files <path,...>` when the owner named files:
+whether layer 1 is open or paused, the areas closed for it, and each named file a recent run landed (`repeat:`).
+
+1. The owner names a layer: "fast" or "layer 1" -> 1; "layer 2" -> 2; "full path", "deep" or "layer 3" -> 3. It wins over
+   every rule below; say which rule it overrides.
+2. Layer 3: a redesign (3 fix rounds on one area); research or a design across areas; a new tool, agent, skill or hook;
+   setup-wide work or several features; a hard design or an unclear need.
+3. Layer 2: a choice left open (the words ask how, which, whether or why, or two reasonable builds fit); locks,
+   concurrency, security or data loss; new state, a store, a lock, a flag, a module or a command; a file every session or
+   every land runs (hooks, settings, the land tool, a project's CI, deploy or migration files); an install or a release;
+   likely more than 2 files; a `repeat:` file; a closed area; layer 1 paused.
+4. Layer 1: the words say what changes and where (one behaviour, one or two files), or the fix of a known finding with its
+   repro.
+
+Unsure between 1 and 2: take 1 when the doubt is only size (dev's entry check measures it and bounces within minutes), 2 when
+the doubt is what to build.
+
+## Say it and record it
+
+- To the owner, one line: `layer <n> (fast|planned|deep): <the rule's words>; say "full path" to change`.
+- Before the start: `node ~/.claude/tools/board/board.mjs ladder --repo <repo> --start <run> --layer <n> --why '<the rule's
+  words>'`. `<run>` is the fix id for layer 1 (then `board start --fix <run> ...`, with the owner's or tess's repro, if any,
+  in `--spec`) or the job slug you give lex for layers 2 and 3. A start can be stated again until the run lands or moves.
+
+## Move up
+
+| signal | next |
+|---|---|
+| dev's `needs: lex to plan <piece> (layer-up 2 (entry\|built): <why>)` | `--move <run> --layer 2 --stage entry\|built --why '<why>'`; a `partial (safe to land: yes)` lands first; then lex |
+| the tick's `proof-fix` line of a layer-1 piece | run its `--move` command, then lex with the proof's detail file |
+| an owner- or tess-found bug in what a layer-1 run landed (`repeat:` names the run) | `--move <run> --layer 2 --stage landed --found owner\|tess --why '<the bug>'`, then lex |
+| the same in a layer-2 or layer-3 run | `board start --fix <id> --found owner\|tess --job <run> --feature <its feature>` (rounds 1 and 2 by dev) |
+| lex's `needs: lex at xhigh to <task>`, or the tick's round-3 line of a layer-2 piece | `--move <run> --layer 3 --stage built\|landed --why '<why>'`, then lex at `effort: "xhigh"` |
+| a fail at layer 3 (the tick's round-3 line, or dev or lex stuck) | stop: ask the owner, with what each layer tried |
+
+`--move` is one-way and refused past layer 3. A moved brief starts `layer <n> from <m>: <why>`, then `Job: <run>` (lex's
+plan keeps the run as its job, with new piece ids, so the board links its pieces to the run), and names the lower layer's
+detail files: what landed stays, what was read is reused.
+
+## Scores and learning
+
+`board ladder` scores each attempt (a run at one layer) from the trust log and the land ledger: `pass` (every piece landed,
+each proof passed first try at its landed sha, no move, no fix on its files within 72 h), `unproved` (the same, but a piece
+had no proof or a vacuous one), `fail` (moved up after a build, a failed proof, or a fix found by the owner, tess, Codex or
+another on a file it landed within 72 h), `bounce` (moved up before any build: a detection miss, not a quality fail), `open`
+(not settled yet). Per layer it shows the last 10 settled attempts.
+- Narrowing is automatic: an area (a file's folder, at most 3 parts deep) closes for layer 1 when its newest 5 settled
+  attempts hold 2 layer-1 fails or 1 owner-found one; it opens again once 5 newer ones push them out. Layer 1 pauses when its
+  last 10 settled attempts hold 3 fails or 2 owner-found ones; it resumes only through the evidence review (`board ladder
+  --reopen --why '<what the review fixed>'`).
+- Widening is never automatic: the evidence review (`board trust --review`) may propose one step (2 -> 3 files, or one kind
+  of change from rule 3 to rule 4) only when layer 1's last 10 settled attempts hold at least 9 pass and no fail; lex asks
+  the owner with that evidence, and the step lands as a change to this skill.
+- Bounces score your picks: 3 of the last 10 layer-1 starts bounced means you pick too low; read their why lines first.
+
+## The owner's line at the end
+
+When a run's last land has its proof result (tess's proof report; a piece with no proof: its land), give the owner
+`node ~/.claude/tools/board/board.mjs ladder --repo <repo> --run <run>`'s one line; until the run settles it says `pass so
+far` or `unproved so far` with the hours left, and `open (<reason>)` while a proof or a land is missing.

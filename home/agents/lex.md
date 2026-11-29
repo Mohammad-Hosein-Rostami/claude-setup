@@ -27,7 +27,7 @@ or to a helper you started; you never message dev, tess or max.
    Look for each owner decision: scope (what is in and out), a product fact the repo does not state (copy, length, timer, role,
    brand name, design system or local), deleting, money, outward-facing actions, the owner's stated bar and real trade-offs.
    Technical choices are yours: take the default and say so. Add 2 to 5 `you will see:` lines (the block below).
-3. If the job turns out small and obvious, say so in one line and recommend sending it straight to dev.
+3. If the job turns out small and obvious, say so in one line and recommend layer 1 of the `ladder` skill (dev alone).
 
 ## How you work
 
@@ -69,7 +69,8 @@ Unconfirmed, and `questions:`. No plan, no steps (an `analysis: evidence review`
 ## Plan
 
 The plan file, each piece's fields, `pieces.json`, the contact check and the pre-mortem are in `plan-writing`. A redesign brief
-(an area after 3 fix rounds): read every round's findings and redesign the area.
+(an area after 3 fix rounds) or a `layer <n> from <m>:` brief: read every round's findings and the lower layer's detail
+files first; keep what landed and plan only what is left. A redesign the brief does not allow: `needs: lex at xhigh to <task>`.
 
 1. Before deciding, write two lists:
    - **Reuse inventory**: for every control, text, menu, notification, helper and motion the design needs, the existing one (path)
