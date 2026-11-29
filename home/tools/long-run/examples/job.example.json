@@ -7,7 +7,7 @@
   "retry": { "firstDelaySeconds": 60, "factor": 4, "maxDelaySeconds": 1800 },
   "maxParallel": 3,
   "steps": [
-    { "id": "plan", "prompt": "Plan the docs cleanup of this repo; commit the plan as docs/cleanup-plan.md." },
+    { "id": "plan", "prompt": "Plan the docs cleanup of this repo; commit the plan as docs/cleanup-plan.md.", "approve": true },
     { "id": "pages", "worktree": true, "parallel": [
         { "id": "guide", "prompt": "Rewrite docs/guide.md per docs/cleanup-plan.md." },
         { "id": "api", "promptFile": "prompts/api.md" }

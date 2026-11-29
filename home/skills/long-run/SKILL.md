@@ -46,7 +46,7 @@ Job file (all fields but `name`, `cwd` and `steps` are optional; `cwd` may start
 
 Ids are 1-40 lowercase letters, digits or `-`, unique across steps and items. The tool README
 (`~/.claude/tools/long-run/README.md`) has every field: `model`, `effort`, `promptFile`, `next`, `loopGuards`, `retry`,
-`stepTimeoutMinutes`, `maxParallel`.
+`stepTimeoutMinutes`, `maxParallel`, `approve` (a step waits for the owner's approval after its `done`).
 
 ## Watch the events
 
@@ -64,7 +64,9 @@ Every event of every run is one numbered line in `~/.claude/state/long-run/event
 
 Events: `run-started`, `step-started`, `step-done`, `step-failed`, `waiting-limit until <time>`, `waiting-retry until <time>`,
 `waiting-owner` (a step's question waits for the owner: report it with `LR status <run>`), `asked` (a step asked the owner a
-question while it works on: report it with `LR status <run>`), `answered` (the owner's answer is queued), `needs-owner`, `blocked`, `paused`, `taken-over`, `told` (the owner's message is queued), `tell-read` (the step's
+question while it works on: report it with `LR status <run>`), `answered` (the owner's answer is queued), `waiting-approval`
+(a step is done and waits for the owner's approval: report it with `LR status <run>`), `approved` (the owner's approval is
+queued), `needs-owner`, `blocked`, `paused`, `taken-over`, `told` (the owner's message is queued), `tell-read` (the step's
 boss read the owner's message after a tool call), `resumed`, `account-switched` (`account <old> -> <new>`),
 `run-file-unreadable` (the run's run.json is damaged or replaced: tell the owner), `run-done`, `run-stopped`, `run-abandoned`, `driver-lost` (the runner process died: offer `LR resume <run>`).
 
@@ -84,6 +86,8 @@ boss read the owner's message after a tool call), `resumed`, `account-switched` 
 | switch the run to account X | see "Switch the account" below |
 | tell step X to ... | `LR tell <run> <step> "<message>"` (long text: write it to a file, then `--message-file <f>`); add `--now` only when the owner says now or urgent |
 | the answer to step X's question is ... | `LR answer <run> <step> "<answer>"` (long answer: write it to a file, then `--message-file <f>`) |
+| approve step X | `LR approve <run> <step>` (only while `LR status <run>` shows its `approve:` line) |
+| step X needs changes: ... | `LR answer <run> <step> "..."` (a step that waits for approval starts again with the changes) |
 | let me take over step X | `LR takeover <run> <step>`; give the owner the lines it prints, verbatim, to paste in a terminal |
 | I am done with step X | `LR resume <run>` (the step is checked as usual) |
 | what happened / the summary | `LR summary <run>` |

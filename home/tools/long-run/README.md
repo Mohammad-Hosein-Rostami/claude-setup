@@ -38,7 +38,8 @@ running (pause or stop it first) or the folder is used by another live run.
 | `pause` / `stop <run> [<step>]` | end a boss cleanly; pause keeps it ready, stop fails the step (routed by `next.failed` or held); a parallel group's id acts on each of its items that is not done, one line each |
 | `takeover <run> <step>` | pause the step and print the lines that open its session in a terminal |
 | `tell <run> <step> "<message>" [--now]` | a message for a step: the boss and its running agents read it after their next tool call; `--now` ends the boss at its next tool use and continues with it (`--message-file <f>`; at most 8 KB each). A waiting or held step gets it at its next start; `status <run>` shows `tell=<n> unread` while a message waits; a parallel group's id sends it to each of its items that is not done |
-| `answer <run> <step> "<text>"` | answer the question a step or parallel item asked (`--message-file <f>`): a step that waits on it continues within 5 s (a run with no live driver is resumed); a held one resumes the run with it; a step that asked with `ask` reads it after its next tool call (one answer covers all its open questions); refused when that step or item has no open question |
+| `answer <run> <step> "<text>"` | answer the question a step or parallel item asked (`--message-file <f>`): a step that waits on it continues within 5 s (a run with no live driver is resumed); a held one resumes the run with it; a step that asked with `ask` reads it after its next tool call (one answer covers all its open questions); to a step that waits for approval it is a change request (see "Gates between steps"); refused when that step or item has no open question |
+| `approve <run> <step>` | let a step that waits for your approval after its `done` finish (`steps[].approve`): it is done within 5 s (a run with no live driver is resumed); refused with exit 1 when the step does not wait for approval (it still runs, or was approved already) |
 | `ask "<question>"` | run by a step's boss or agent, inside the step only (`LONG_RUN_ID` and `LONG_RUN_STEP` set, else exit 2): a one-line question for you (`--message-file <f>`; at most 500 bytes); it returns at once and the step works on; you get a ping and an `asked` event (never the question text), and `status <run>` shows it with the `answer` line |
 | `resume <run> [--account <name>] [--answer <t> \| --answer-file <f>] [--item <id>] [--retry \| --skip \| --abandon] [--reload-job <f>] [--force] [--foreground]` | continue a held, paused, stopped, taken-over or stale run; `--account` moves it to another stored account |
 | `resume --stale [--delay <s>]` | resume every run whose driver died (what autostart runs) |
@@ -70,7 +71,7 @@ environment only. Fable is refused anywhere in a job; the default model is `clau
   "retry": { "firstDelaySeconds": 60, "factor": 4, "maxDelaySeconds": 1800 },
   "maxParallel": 3,
   "steps": [
-    { "id": "plan", "prompt": "Plan the docs cleanup of this repo; commit the plan as docs/cleanup-plan.md." },
+    { "id": "plan", "prompt": "Plan the docs cleanup of this repo; commit the plan as docs/cleanup-plan.md.", "approve": true },
     { "id": "pages", "worktree": true, "parallel": [
         { "id": "guide", "prompt": "Rewrite docs/guide.md per docs/cleanup-plan.md." },
         { "id": "api", "promptFile": "prompts/api.md" }
@@ -102,6 +103,7 @@ environment only. Fable is refused anywhere in a job; the default model is `clau
 | `steps[].check.command` | a shell command run in the step folder after the boss says done; optional `timeoutMinutes` (default 30; a check stopped there fails, whatever its exit) | none |
 | `steps[].next` | `{ done?, blocked?, "needs-owner"?, failed? }` -> a step id or `"end"` | `done` -> the next step; the rest hold the run (`needs-owner` waits in place unless `ownerWait` is `"hold"`) |
 | `steps[].maxVisits` | 1-10: how often a step may run in one run | 3 |
+| `steps[].approve` | plain steps only (on a group it is refused): after the step is `done` and its check passed, it waits for your `approve` (see "Gates between steps") | false |
 
 The loop guards (`maxAttempts`, `maxStarts`, `maxVisits`) stop a step that loops; they are not usage budgets. The step timeout
 (240 minutes unless the job says otherwise) stops a step that is stuck. There is no budget and no wait cap: a job spends what
@@ -124,6 +126,34 @@ Each boss gets the prompt on stdin with a fixed wrapper (run id, step, the earli
 off: end your reply only when every agent and command has returned", and "ask an owner decision with `long-run ask`, go on with
 what does not depend on it, and end needs-owner only when still blocked") and must end with one line `STEP-RESULT: done`, `STEP-RESULT: blocked: <reason>` or `STEP-RESULT: needs-owner:
 <question>`. A missing line gets a follow-up asking for it (each counts as a start, so `maxStarts` ends the loop).
+
+## Gates between steps
+
+Two ways to check a step's work before the next step starts.
+
+**The approval gate** costs no tokens. Set `"approve": true` on a plain step. When the step ends `done` and its check
+passed, it does not finish: it waits for you, with no time limit, like a question.
+
+- You get a ping (`<step> waits for your approval`) and a `waiting-approval` event. `long-run status <run>` shows the step as
+  `waiting-owner` with the question `approve <step>?` and the two commands below.
+- `long-run approve <run> <step>`: the step is done within 5 s, and the run goes on (an `approved` event).
+- `long-run answer <run> <step> "<changes>"`, or a `tell`: the step continues its own session with "The owner reviewed this
+  step and asks for changes: <changes>. Make them, then end with your STEP-RESULT line." When it ends `done` again, it waits
+  for your approval again. Each change round resets the step's `maxStarts` count.
+- Pause, stop and takeover work as in any wait. After a pause, `resume` waits for your approval again.
+
+**The review-step pattern** is a job layout, not a runner feature. A review step after the build step has tess do a quick
+look at the build step's commits, and routes back to the build step when tess finds a must-fix. It costs one boss start per
+review.
+
+```json
+{ "id": "build", "prompt": "If must-fix.md exists, fix each item in it first. Then build the feature; commit." },
+{ "id": "review", "prompt": "Have tess do a quick look at the commits of the build step. Write each must-fix to must-fix.md, one per line, or remove the file when there is none. End with STEP-RESULT: done when there is no must-fix, else STEP-RESULT: blocked: <n> must-fix.",
+  "next": { "blocked": "build" } }
+```
+
+`next.blocked` sends a review with a must-fix back to the build step, and the build step runs the review again when it is
+done. Each step's `maxVisits` (default 3) ends the loop; the run then holds for you.
 
 ## State
 
@@ -198,6 +228,9 @@ When a run stops (a pause, a stop, a reboot, a crash or a killed driver) while a
 - Do a step yourself: `long-run takeover <run> <step>` pauses it and prints three lines (account, folder, `claude --resume <id>`).
   Paste them into a terminal and you are inside that session with its full history. When you quit, run `long-run resume <run>`:
   the boss checks what you did, finishes what is left and the step is judged as usual.
+- Approve a step: a step with `approve: true` waits for you after its `done` (`waiting-owner`, with a ping); `long-run
+  approve <run> <step>` lets it finish, and `long-run answer <run> <step> "<changes>"` sends it back with your changes (see
+  "Gates between steps").
 - Answer a question: when a step needs you, you get a ping at once (a parallel item too, while its siblings still work); the
   ping names the step, never the question. The step waits for you (`waiting-owner`); `long-run status <run>` shows the
   question and the `answer` line to run; `long-run answer <run> <step> "..."` continues its session within 5 s, and also
