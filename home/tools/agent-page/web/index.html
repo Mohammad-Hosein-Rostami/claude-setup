@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- The agent page: page.js fills it from /api/sessions (every 10 s) and /api/tree (every 2 s). Read-only: no form and no
+     control that changes data; no inline script or style and no outside file (the CSP forbids them). -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Agents</title>
+  <link rel="stylesheet" href="/page.css">
+  <script src="/page.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <h1>Agents</h1>
+    <p id="updated" class="muted">Waiting for the first answer</p>
+    <div class="field">
+      <label for="session">Session</label>
+      <select id="session"></select>
+    </div>
+    <fieldset id="show" class="choice">
+      <legend>Show</legend>
+      <label><input type="radio" name="show" value="live"> live only</label>
+      <label><input type="radio" name="show" value="all" checked> all</label>
+    </fieldset>
+  </header>
+  <p id="problem" class="banner" hidden></p>
+  <p id="status" class="visually-hidden" aria-live="polite"></p>
+  <main>
+    <p id="empty-store" class="empty" hidden>No sessions in the store yet. Run: node ~/.claude/tools/agent-tree/agent-tree.mjs sync --all</p>
+    <div id="views" class="views">
+      <section class="part tree-part" aria-labelledby="tree-title">
+        <h2 id="tree-title">Tree</h2>
+        <div id="tree" class="tree"><p class="muted">Loading the sessions.</p></div>
+      </section>
+      <section class="part panel" aria-labelledby="panel-title">
+        <h2 id="panel-title">Agent</h2>
+        <p id="panel-empty" class="muted">Select an agent to see its brief and history.</p>
+        <div id="panel-body" hidden>
+          <p id="panel-head" class="summary"></p>
+          <dl id="panel-facts" class="facts"></dl>
+          <h3 id="brief-title">Brief</h3>
+          <pre id="panel-brief" class="brief" tabindex="0" role="region" aria-labelledby="brief-title"></pre>
+          <h3 id="history-title">History, newest first</h3>
+          <p id="history-note" class="muted note" hidden></p>
+          <ol id="panel-history" class="events" tabindex="0" aria-labelledby="history-title"></ol>
+        </div>
+      </section>
+      <section class="part timeline-part" aria-labelledby="timeline-title">
+        <h2 id="timeline-title">Timeline, newest first</h2>
+        <fieldset id="scope" class="choice">
+          <legend>Messages of</legend>
+          <label><input type="radio" name="scope" value="all" checked> all</label>
+          <label><input type="radio" name="scope" value="node"> the selected agent</label>
+        </fieldset>
+        <p id="timeline-note" class="muted note" hidden></p>
+        <ol id="timeline" class="events" tabindex="0" aria-labelledby="timeline-title"></ol>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <ul class="foot-facts">
+      <li id="store-size"></li>
+      <li id="last-sync"></li>
+      <li id="unknown"></li>
+      <li id="unreadable" hidden></li>
+    </ul>
+    <p>temporary page: plan agent-tree L1 removes it; the history stays</p>
+  </footer>
+</body>
+</html>
