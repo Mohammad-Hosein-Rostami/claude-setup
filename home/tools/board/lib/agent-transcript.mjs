@@ -7,9 +7,9 @@
 // changedDirs, pendingDirs, shownPct, stepsSeen }; a cached cursor of another version is read again from offset 0 (one cached
 // before `stopped` and `reported` reads as none of them, so the long lead transcript is not replayed).
 // endedBy: `turn` (end_turn), `api-error`, `refusal` or `interrupt` (a user text starting `[Request interrupted by user`; it also
-// clears pending and openTasks). reported: that turn's text holds a finished report line (REPORT_LINE). openTasks (at most
-// MAX_OPEN_TASKS, oldest dropped): opened only by a structured start (`toolUseResult.backgroundTaskId`, `async_launched` `agentId`),
-// closed by its non-interim ending notice, a stop without error or a stop answered that the task is gone (STOP_GONE). stopped:
+// clears pending and openTasks); a later call or task notice (it wakes the agent) clears it. reported: a `turn` end with a finished
+// report line (REPORT_LINE) and no call since. openTasks (at most MAX_OPEN_TASKS, oldest dropped): opened only by a structured
+// start (`toolUseResult.backgroundTaskId`, `async_launched` `agentId`), closed by its non-interim ending notice, a stop without error or a stop answered that the task is gone (STOP_GONE). stopped:
 // { taskId: atMs } of the stops without error (at most MAX_STOPS, oldest dropped), only from a result to a stop call held here.
 // changedDirs: the folders (newest first, at most MAX_DIRS) of the files the agent changed (Edit, Write, MultiEdit, NotebookEdit;
 // not Bash: its cwd says nothing of where it writes, review C-1), counted only once the call's result came back without an error
@@ -45,8 +45,9 @@ const INTERRUPTED = '[Request interrupted by user'; // Matches both plain and to
 const STOP_TOOLS = new Set(['TaskStop', 'KillShell']);
 // TaskStop's error for a task already ended or gone (observed 2.1.330); `cannot stop it` (the task still runs) is no such error.
 const STOP_GONE = /^<tool_use_error>(?:Task \w+ is not running|No task found)/;
-// A finished report (home/CLAUDE.md; it counts even while the agent waits on its own work): `verdict:`, `main:`, `done <f> at <sha>:`.
-const REPORT_LINE = /^(?:verdict:|main:|done (?:\S+ at [0-9a-f]{7,40}|failed):)/m;
+// A finished report (home/CLAUDE.md; it counts even while the agent waits on its own work), by its values only, so a quoted helper
+// line (`verdict: pass`) is none: dev's `verdict:`, tess's `main:` and `done <feature> at <sha8>:` or `done failed:` (tess.md).
+const REPORT_LINE = /^(?:verdict: (?:done|partial|blocked)\b|main: (?:ok|must-fix)\b|done (?:\S+ at [0-9a-f]{7,40}|failed):)/m;
 const ENDED_STATUSES = new Set(['completed', 'failed', 'killed']);
 const NOT_PLAIN_CODES = new Set(['ENOENT', 'ELOOP', 'ENOTDIR', 'EISDIR', NOT_PLAIN_FILE]); // not a plain file: no cursor
 const REMOTE_PATH = /^[\\/]{2}/; // UNC `\\host\share`, `//host/share` and the mixed `/\host`, `\/host` (review SEC-8): never a folder of this machine
@@ -146,6 +147,8 @@ const closeTask = (cursor, id) => { cursor.openTasks = cursor.openTasks.filter((
 /** Read each notice on its own because one text can carry several. */
 function closeEndedTasks(cursor, text) {
   if (!text.includes(NOTICE_TAG)) return;
+  // Claude Code wakes the agent with the notice: its earlier turn end is over, so it never reads done before its next end
+  Object.assign(cursor, { endedMs: null, endedBy: null });
   for (const part of text.split(NOTICE_TAG).slice(1)) {
     const notice = noticeOf(NOTICE_TAG + part);
     if (notice !== null && !notice.interim && ENDED_STATUSES.has(notice.status) && notice.childId !== null) closeTask(cursor, notice.childId);
@@ -240,7 +243,9 @@ function foldAssistant(cursor, line, endMs) {
   const textChars = texts.reduce((sum, text) => sum + text.length, 0);
   if (textChars > 0) cursor.lastTextChars = textChars;
   const endedBy = calls.length === 0 ? endOf(line) : null;
-  if (endedBy !== null) Object.assign(cursor, { endedMs: endMs, endedBy, reported: endedBy === 'turn' && texts.some((text) => REPORT_LINE.test(text)) });
+  // a report stands through a woken turn that only answers (no call since it)
+  const reported = endedBy === 'turn' && (cursor.reported || texts.some((text) => REPORT_LINE.test(text)));
+  if (endedBy !== null) Object.assign(cursor, { endedMs: endMs, endedBy, reported });
 }
 
 /** Read queued notices since other attachments can quote files. */
