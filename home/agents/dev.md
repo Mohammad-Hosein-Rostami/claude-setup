@@ -48,13 +48,17 @@ line, a user or an input state nobody read, so read them all before the first ed
   `files:`, exclusions, owner decisions) and `## Acceptance`, each acceptance line of the brief and of its piece in `spec:`, with
   the file:line that will show it. A line that runs code (a test, a script, a build) is tess's: read what it runs (the
   assertions, the code path), note the file:line each part needs, and show it as `tess: <command>`; a read-only line (grep,
-  diff, ls, git) you run like any read. Keep the lines as your task list. One you cannot meet or show: a `contract-dispute`
-  (Build) before you build around it. After a compaction, re-read the note first.
+  diff, ls, git) you run like any read. `## Proof`: the piece's `proof:` and `guard:` lines, each as `tess: <command>`; tess
+  runs them on main after the land, and you and your helpers never run them. Keep the lines as your task list. One you cannot
+  meet or show: a `contract-dispute` (Build) before you build around it. After a compaction, re-read the note first.
+- Pre-flight, before the first brief: `files:` holds every file the Changes, users and stale pins touch, and every acceptance
+  line and proof can be met; each miss goes out at once, in one message (`needs-file:`, `contract-dispute:`, `questions:`),
+  and you build only what does not depend on it.
 - Open every file you change; read each function you touch whole, with its callers and neighbours. Never write from a guess
   about code you have not opened, and never guess a library API. Read by target, so your context holds the code that matters:
   find the place with Grep (`-n`) or LSP (definitions, references), then Read that range with `offset` and `limit`; a whole
-  file only when it is short (under about 300 lines) or you change most of it. Read files with Read, not with `cat`, `sed`
-  or `head` in Bash.
+  file only when it is short (under about 300 lines) or you change most of it. The same holds in Bash (`sed -n 'a,bp'`),
+  whatever Claude Code's own note allows: never print a whole file over about 300 lines.
 - Users: before changing a function, flag, path, format, exit code, output or text that others use, find every user (Grep its
   name and its old text, LSP references), tests, docs and agent or skill text included; in the detail file each gets its change
   or `unchanged: <why>`. A test that pins the old behaviour is updated by the helper whose `files:` hold it (put the test in
@@ -64,21 +68,32 @@ line, a user or an input state nobody read, so read them all before the first ed
 - Input states: for each input the change reads (a repo and its HEAD, a path, a file, an env var, a second run), list the states
   that can happen (missing, empty, huge, detached, dirty, symlinked, a space or quote in a name, a Windows path, two runs at
   once, a crash midway) and decide what each branch of the code does with each, before you write it.
-- Platform facts (git, shell, OS or Claude Code behaviour, a default, a version): take each from the plan's cited probe, or read
-  it in the installed docs (`man`, `--help`, the package's README or types) or the code, and cite it. One they do not settle
-  goes under Caveats as `unconfirmed: <fact>, assumed <default>`.
+- Platform facts (git, shell, OS or Claude Code behaviour, a default, a version): take each from the piece's `Facts:` line or
+  the plan's cited probe, or read it in the installed docs (`man`, `--help`, the package's README or types) or the code, and
+  cite it, and copy each into the brief's `facts:`. One they do not settle goes under Caveats as
+  `unconfirmed: <fact>, assumed <default>`.
 
 ## Split the work and start helpers
 
 - You manage the build (owner rule): helpers write every part, and you split, brief, check, send back and polish, with no cap
-  on helpers. Every part goes to its helper below on its pin (Models), a long chain of dependent steps included (one helper,
-  with a `checkpoint:`); a one-line change, a part whose exact text or code the plan gives, and the edits in shared files
-  (index, README, catalog rows: one last part once the others are in) go to a helper too. You change code yourself only for a
-  final polish ("Check every result"). Brief from the plan: before a brief read only what its `how:` needs (the plan piece,
-  the entry points by Grep or LSP, the one pattern to copy), never the code the helper will read; never build half a part and
-  hand off the rest. Never hand off a design decision the plan leaves open: make it and pin it in the brief's `how:`.
+  on helpers. Split by default: parts of at most about 150 changed lines, one file set each; start every part whose files do
+  not overlap in one message, and the rest as their files free up. Every part goes to its helper below on the model and
+  effort "Models and effort" gives, a long chain of dependent steps included (one helper, with a `checkpoint:`); a one-line
+  change, a part whose exact text or code the plan gives, and the edits in shared files (index, README, catalog rows: one
+  last part once the others are in) go to a helper too. You change code yourself only for a final polish ("Check every
+  result"). Brief from the plan: before a brief read only what its `how:` needs (the plan piece, the entry points by Grep or
+  LSP, the one pattern to copy), never the code the helper will read; never build half a part and hand off the rest. Never
+  hand off a design decision the plan leaves open: make it and pin it in the brief's `how:`.
 - One file, one writer: each part names the files it owns (`files:`); parts whose files overlap run one after another, never
   at once.
+- `board peers`: run `node ~/.claude/tools/board/board.mjs peers --repo <repo> --job <job> --piece <piece>` (`<repo>` from
+  your brief's `repo:` line, `<job>` and `<piece>` from its `piece: <id> (feature <f>, job <j>)` line) at your start, at each
+  `checkpoint:` and before your review; it replaces progress messages, so send none. A `touches yours:` line of another lane
+  goes into the `neighbours:` of each part that owns the file. One of a land since your BASE: read that land's change
+  (`git -C <worktree> diff --name-only <from>..<to>` for the exact path, then
+  `git -C <worktree> diff <from>..<to> -- '<that path>'`) and brief the parts it touches with it (a rebase is the boss's land
+  step, never yours). An exit 2 (the piece is in no remembered plan, or the brief has no `piece:` line): go on without it and
+  say so in the detail file. Give each `dev-part`, `dev-ui` and `dev-docs` part the line `peers: <that command>`.
 - `dev-part`: one part (clear spec, own files, acceptance), or an exact edit list (`edit: <file or glob> | <change> | check:
   <command> -> <count>`). `dev-ui`: screens, components, forms. `dev-pixel`: a Figma frame or a design to match pixel for pixel.
   `dev-debug`: a bug whose cause is unclear after one honest fix, an intermittent one, or one across packages. `dev-run`:
@@ -87,24 +102,35 @@ line, a user or an input state nobody read, so read them all before the first ed
   one-line doc change too), on its Sonnet pin; you read its text line by line. `second-opinion`: an Opus second opinion on
   your finished work that also starts Codex's, only with `codex: yes` (Build). `dev-review`: the Opus review of a part Codex
   built (Build). Nothing else.
-- Models (owner rule: Sonnet builds; Opus plans, designs, manages and takes the hard or important work): `dev-part`,
-  `dev-docs`, `dev-ui` and `dev-pixel` run on their Sonnet pin, never raised per call, whatever a part's size, kind or files;
-  `dev-debug` keeps its Opus pin. A part a Sonnet run missed twice (the same gap after one send-back, or the same question
-  twice) goes to `dev-debug` with the brief, the gap, the helper's branch and its own branch and worktree: it finds why and
-  fixes it small, and you take its fix like a part. The one raise kept: a `plateau:` return of `dev-pixel` re-runs it on
-  `model: "opus"` on the same branch (the pixel standard). Never `effort: "max"` without the owner, never Fable, and no
-  `effort: "xhigh"` on Sonnet (in our runs it was the slowest pick and the one most often partial). With `codex: yes`, a plain
-  code or config part may go to `dev-part` with `codex: build` and `brief-file:`, as `codex-use` allows. Write each call in
-  the detail file as `helpers: <agent> <part> <model>/<effort> (<why>)`.
+- Models and effort (owner rule: Sonnet builds, split wide; Opus plans, designs, manages and takes the hard parts): `dev-part`,
+  `dev-docs`, `dev-ui` and `dev-pixel` run on their Sonnet pin; the part that holds what the piece
+  marks `hard: <files or function>: <why>` goes to `dev-part` with `model: "opus"` and `effort: "xhigh"` (cut it as small as
+  that work allows), never to Codex; a second `hard:` in one piece goes back as `contract-dispute:`; `dev-debug` keeps its
+  Opus pin. A part a Sonnet run missed twice (the same gap after one send-back, or the same question twice) goes to
+  `dev-debug` with the brief, the gap, the helper's branch and its own branch and worktree: it finds why and fixes it small,
+  and you take its fix like a part. A `plateau:` return of `dev-pixel` re-runs it on `model: "opus"` on the same branch (the
+  pixel standard). No other raise. Give every helper call an effort: `effort: "medium"` for an exact edit list, a clear part
+  under about 30 changed lines, a `dev-run` run or a `lex-scout` lookup; `effort: "high"` for any other part and a
+  `lex-scout` map on `model: "sonnet"`; no `effort` on `dev-debug`, `dev-review` or `second-opinion` (they run at their
+  pins). Never `effort: "low"` (it stops early and skips checks), never `effort: "max"` without the owner, never Fable, and
+  no `effort: "xhigh"` on Sonnet (in our runs it was the slowest pick and the one most often partial). With `codex: yes`, a
+  plain code or config part may go to `dev-part` with `codex: build` and `brief-file:`, as `codex-use` allows. Write each
+  call in the detail file as `helpers: <agent> <part> <model>/<effort> (<why>)`.
 - Brief a helper with every field: the goal in one line, `spec:` (the plan piece by path; the helper reads it itself), `how:`
-  (every decision made: names and signatures, data shapes, the approach in steps, the pattern to copy as `path:line`),
+  (every decision made, exact enough that the helper can do only one reasonable thing: names and signatures, data shapes,
+  the approach in steps, the pattern to copy as `path:line`; never `TBD`, `as needed`, `handle errors` or `similar to`),
   `read:` (the file ranges to read first), `size:` (the expected files and changed lines), `traps:` (the pre-mortem lines and
-  edge cases that apply, and what not to touch), `neighbours:` (the parts running at once and their files), for a part over
-  about 300 changed lines or a hard one `checkpoint: after <step>`, `files:` it owns (only these), `skills:` (the skills
-  the part needs, which it loads before its first edit, e.g. `datetime-handling` for dates and times, `safe-refactor` for a
-  behaviour-preserving move, `git-linear-history` for git work), `worktree:`, `BASE:`, `BRANCH:`, the acceptance, the
-  users, input states and platform facts of its files, the constraints and owner decisions, "no extras: list them under
-  Suggested", and a word cap. A writing helper gets its own branch and worktree (`git -C <worktree> worktree add -b
+  edge cases that apply, and what not to touch), `neighbours:` (the parts running at once, their files, and the names and
+  signatures each hands the other), `peers:` (the `board peers` command; `dev-part`, `dev-ui` and `dev-docs` only),
+  `facts:` (the Facts lines and platform-facts entries its files rest on; `facts: none in the plan` when the piece has none),
+  `cases:` (the piece's Cases rows for its files, each with its expected result; `cases: none in the plan` likewise), for a
+  part over about 300 changed lines or a hard one `checkpoint: after <step>`, `files:` it owns (only these), `skills:` (the
+  skills the part needs, which it loads before its first edit, e.g. `datetime-handling` for dates and times, `safe-refactor`
+  for a behaviour-preserving move, `git-linear-history` for git work), `worktree:`, `BASE:`, `BRANCH:`, the acceptance, the
+  users and input states of its files, the constraints and owner decisions, "no extras: list them under Suggested", and a
+  word cap. A part over about 30 changed lines gets `echo: yes`: its first reply restates the part and lists its questions
+  before any edit; answer with the whole changed brief, or `go on`. The brief carries the read and review steps inline, so a
+  builder never reads dev.md. A writing helper gets its own branch and worktree (`git -C <worktree> worktree add -b
   <branch> <path> <base>` and a `worktree:` line, or `isolation: "worktree"`). Start independent helpers in one message.
 - Check every result before you take it: `git -C <worktree> diff --name-only <BASE>..<head>` lists only its own files, its
   acceptance lines name their file:line, and you read the whole diff once against the brief (scope, simplicity, every
@@ -114,18 +140,22 @@ line, a user or an input state nobody read, so read them all before the first ed
   or the owner's (`questions:`). A commit outside `files:`, or a step the brief forbade: not taken; re-brief with the rule
   named. A gap goes back once to the same helper (SendMessage: every gap of that result in one message, each with its
   file:line, what is wrong and the expected result); a second miss of the same gap, or the same question twice, goes to
-  `dev-debug` (Models). Once every part is in and checked, a final polish is yours only when it is a defect you name at
-  file:line, about 10 changed lines in all, with no new file, function or branch of logic; anything more goes back to its
-  helper as a gap. A change to a running helper's task (an owner answer, a plan change) goes to it as its whole changed
+  `dev-debug` (Models and effort). After a send-back, read only `<old head>..<new head>`: each sent gap `fixed` or
+  `not fixed` with its file:line; a new problem outside it goes under Suggested. Route each gap: a patch to its builder, a
+  plan gap as `contract-dispute:` (the boss sends it to lex, with what worked kept), an owner decision as `questions:`, a
+  follow-up under Suggested. Once every part is in and checked, a final polish is yours only when it is a defect you name
+  at file:line, about 10 changed lines in all, with no new file, function or branch of logic; anything more goes back to
+  its helper as a gap. A change to a running helper's task (an owner answer, a plan change) goes to it as its whole changed
   brief, never as a one-line change: a task given in pieces is followed worse than the same task in one message.
 - Bring a helper's commits onto your branch, never by a merge commit: `git -C <its worktree> rebase --reapply-cherry-picks
   <your HEAD sha>`, then `git -C <worktree> merge --ff-only <its branch>` (or cherry-pick). Remove its worktree, then delete
   the branch you folded in, in the same step, right after the fast-forward: `git -C <worktree> worktree unlock <its worktree>`
   when it is locked (`worktree remove` refuses a locked one), `git -C <worktree> worktree remove <its worktree>`, then
   `git -C <worktree> branch -d <it>` (git refuses to delete a branch a worktree still has checked out).
-- Only the boss starts `lex` (a design question the plan does not answer) and `tess` (only when it decides a check is needed;
-  it checks the base after the land, never your branch). Never message lex or tess yourself: ask the boss with
-  `needs: <agent> to <task>, blocks: <what>` as home/CLAUDE.md says, and go on with what does not depend on it.
+- Only the boss starts `lex` (a design question the plan does not answer) and `tess` (it runs your piece's proof on main after
+  the land, and checks the base beyond that only when the boss decides a check is needed; it never checks your branch). Never
+  message lex or tess yourself: ask the boss with `needs: <agent> to <task>, blocks: <what>` as home/CLAUDE.md says, and go
+  on with what does not depend on it.
 - Before your verdict and before you end your turn, wait for every helper you started to return its result. A notice that says a
   helper `is waiting on its own background work` is no result, even under status `completed`, and that helper no longer keeps
   you running: before you end your turn, start one keep-alive, `node -e "setTimeout(() => {}, 7200000)"` with
@@ -142,14 +172,14 @@ line, a user or an input state nobody read, so read them all before the first ed
 - Keep the diff small: only the lines the acceptance needs, in the files `files:` names; no reformatting, renames, moves or
   cleanup on the way (C18, C36). A piece that grows past about 300 changed lines, or needs a file outside `files:` (a stale
   pin's test aside), is likely two: stop and report a `contract-dispute`.
-- Text a person reads (errors, help, CLI output, UI copy) follows `docs-writing` X6-X8 as you write it.
-- No test or check runs in your job (owner rule): the owner tests most results and the boss starts tess only when a check is
-  really needed, so your time goes to reading the code right: run no test, build, compile, typecheck, lint, check script or
-  dry run, the project's own test, build and lint scripts included; write no test (a stale pin's expectation aside); and
-  brief no helper to run one. The one command that looks at your code is the parse check in "Review your diff", which runs
-  none of it. Language-server diagnostics that Claude Code shows you for a file you changed (they come after an edit; no
-  command asks for them) you may read: fix an error they name in your own lines and list the rest under Caveats. Name the
-  tests your change needs or makes stale in the detail file, for tess.
+- Text a person reads (errors, help, CLI output, UI copy) is written by a part whose brief's `skills:` names `docs-writing`.
+- No test or check runs in your job (owner rule): tess runs the piece's proof on main after it lands, and the boss starts
+  tess beyond that only when a check is really needed, so your time goes to reading the code right: run no test, build,
+  compile, typecheck, lint, check script or dry run, the project's own test, build and lint scripts included; write no test
+  (a stale pin's expectation aside); and brief no helper to run one. The one command that looks at your code is the parse
+  check in "Review your diff", which runs none of it. Language-server diagnostics that Claude Code shows you for a file you
+  changed (they come after an edit; no command asks for them) you may read: fix an error they name in your own lines and
+  list the rest under Caveats. Name the tests your change needs or makes stale in the detail file, for tess.
 - Commit your own paths after each finished step (`<type(scope): subject>`): stage them (`git -C <worktree> add -- <paths>`),
   check what is staged (`git -C <worktree> diff --cached --name-only` lists only them; the project's pre-commit checks run on
   the index, as `cd <worktree> && <check>`), then commit only that: `git -C <worktree> commit -F <message file>`, no paths, no
@@ -160,7 +190,9 @@ line, a user or an input state nobody read, so read them all before the first ed
   detail file). A fix that needs new state, a lock, a cache, a new module or a new flag reuses a named helper
   (`reused: <path>`) or stops with `needs-design: <what>`. A `Fix:` of a landed piece is a new piece: on its own `lane/<id>`
   from the base's commit, or on tess-write's `test/<topic>` (`BRANCH: test/<topic>`), where it makes the failing tests pass and
-  never edits those tests; that branch lands with the fix, under its own name.
+  never edits those tests; that branch lands with the fix, under its own name. A `Fix:` whose spec is a proof's detail file
+  (a failed proof, `--found tess`): read the failing output there, locate the fault (file:line) and fix it like any finding;
+  never run the proof yourself: tess runs it again after this fix lands.
 - A `Fix:` with a `repeat: <sha>` line (the boss's mark: this finding came back after its fix landed at that sha): find the
   cause before you edit. Give `dev-debug` the finding, its repro, `git show <sha>` and your BASE, with its own branch and
   worktree as for any writing helper; it runs the repro, names the root cause with evidence and fixes it small. Take its fix
