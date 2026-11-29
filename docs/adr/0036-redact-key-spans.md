@@ -39,8 +39,8 @@ imports and re-exports `redact`.
    ends. The rows: `sk-ant-`, GitHub, AWS key id and Slack (as before); `Bearer` or `Basic` and a token of 8
    or more token characters with at least one digit or `._~+/=-`; the token after `Authorization: token` (GitHub's header,
    whose token may hold `_`), added after the second opinion of this lane; the value of a header line named `...api-key`,
-   `...api_key`, `...apikey` or `...authorization` (any case, such as `x-api-key: v`), after a `Bearer`, `Basic` or `token`
-   scheme word if any, added by the fix of lane redact-m1; a JSON field (escaped up to 8 times) whose name holds
+   `...api_key`, `...apikey` or `...authorization` (any case, such as `x-api-key: v`), after a scheme word if any (`Bearer`,
+   `Basic`, `token`, `Bot`, `DPoP`, `Negotiate`, `SSWS`, `ApiKey`), added by the fix of lane redact-m1; a JSON field (escaped up to 8 times) whose name holds
    `token`, `secret`, `password`, `passwd`, `api[_-]?key` (so `x-api-key` too), `private_?key` or `authorization` and does
    not end in `source`, its value up to `"` or the line end; `NAME=value` for a capital name holding `TOKEN`, `SECRET`,
    `PASSWORD` or `KEY` (as before) and, in any case, for a name of the JSON set. The value rows run before the token rows, so

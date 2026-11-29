@@ -66,7 +66,8 @@ const VALUE_MASK = `$2$3${REDACTED}$2$3`;
 // An HTTP header line's name (`x-api-key:`, `Authorization:`), at the start of a name, so a match never starts inside one;
 // the set is narrow, so prose such as `tokens: 12k` is kept.
 const HEADER_NAME = String.raw`(?<![\w-])[\w-]{0,64}(?:api[_-]?key|authorization)`;
-const AUTH_SCHEME = '(?:bearer|basic|token)';
+// The scheme words an Authorization value may start with (RFC 9110 credentials: a scheme, a space, the secret).
+const AUTH_SCHEME = '(?:bearer|basic|token|bot|dpop|negotiate|ssws|apikey)';
 
 // The rows that mask a whole value come first, so a value is masked whole before a token row can mask only its known start
 // (`ghp_...` stops at a `_`).
