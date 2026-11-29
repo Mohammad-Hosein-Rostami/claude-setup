@@ -89,6 +89,9 @@ do <n>: resume <type> <id> (stopped: <how>; <lane>): SendMessage it to finish an
 do <n>: release lane-<n> (snapshot <sha>, <n> h, no tess on it): node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder> --expect '<lock reason>'
 do <n>: start tess proof on <piece> (landed <sha8>[, again]): node ~/.claude/tools/board/board.mjs start --repo <repo> --proof <piece>[ --job <slug>]
 do <n>: proof failed on <piece> at <sha8> (round <n>): start its fix: node ~/.claude/tools/board/board.mjs start --repo <repo> --fix <root>-f<n> --files <the piece's files, comma-joined> --spec <tess's detail path when it is at most 500 characters, else a one-line note> --found tess --proof-of <piece> --job <slug> --feature <feature>
+do <n>: proof failed on <piece> at <sha8> (layer 1): move it up to layer 2, then start lex with Job: <run> and <detail>: node ~/.claude/tools/board/board.mjs ladder --repo <repo> --move <run> --layer 2 --stage landed --found tess --why 'proof failed on <piece> at <sha8>'
+do <n>: proof of <root> failed <n> times: start lex to redesign it: node ~/.claude/tools/board/board.mjs ladder --repo <repo> --move <run> --layer 3 --stage landed --found tess --why 'proof of <root> failed <n> times'
+do <n>: proof of <root> failed <n> times at layer 3, the top: stop and ask the owner
 do <n>: proof of <root> failed <n> times: start lex to redesign it
 do <n>: proof unknown: the trust log cannot be read (<why>), so no proof line prints and no job with a proof is done; tell the owner
 do <n>: start dev on <piece> (job <slug>[, branch <branch>]): node ~/.claude/tools/board/board.mjs start --repo <repo> --piece <piece>[ --job <slug>]
@@ -195,7 +198,13 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   boss runs it: tess proves the landed sha in the background, and `board done --proof` records `pass`, `vacuous` or `fail`. A
   `fail` with no fix started for that piece at that sha gets the fix line. `<root>` is the first piece of the fix chain (`P`
   for `P`, `P-f1`, `P-f2`) and the round is 1 plus the fixes started with `--proof-of` a piece of that chain, so the ids go
-  `P-f1`, `P-f2`; from round 3 the line says to start lex to redesign it, with no command. While the trust log cannot be read,
+  `P-f1`, `P-f2`; from round 3 the line says to start lex to redesign it, with no command. That is the form for a piece with no
+  run (no ladder record). Otherwise the line follows the layer of the piece's run ([The ladder commands](#the-ladder-commands)):
+  the run is the job when the trust log has a `layer` record for it, else the piece, else the piece the fix is a proof of. At
+  layer 1, at any round, the line says to move the run up to layer 2 and then start lex, with the `ladder --move` command and
+  the fail record's detail path. At layer 2, from round 3, the redesign line has the `ladder --move` command to layer 3; at layer
+  3, from round 3, it says to stop and ask the owner, with no command. At layers 2 and 3 in rounds 1 and 2, the fix line prints
+  as above. A fail that its run moved after prints no line. While the trust log cannot be read,
   one `proof unknown` line prints instead of every proof line. These lines print only on the normal path (not while the base
   has a finding, the land ledger cannot be read or the agents are unknown) and never hold a land or a start.
   `BOARD_PROOFS=off` in the boss's environment stops the proof and fix lines and the **report** hold below.
@@ -213,7 +222,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   **report**: last, on every tick, one for each job whose pieces have all landed (a `rolling` job too, whenever they all have),
   while no tess runs on a feature whose mark has no `done` (with no tess running, such a mark means that tess died, so it holds
   nothing back), no feature has a `must-fix` waiting for its fix, and every landed piece with a proof has a result: `pass`,
-  `vacuous`, or `fail` with its fix started. A trust log that cannot be read holds every job with a landed proof piece. It names the pieces landed, the job's proofs that
+  `vacuous`, or `fail` with its fix started or its run moved up a layer after it. A trust log that cannot be read holds every job with a landed proof piece. It names the pieces landed, the job's proofs that
   passed first try and its fixes after land (what they count: [The trust command](#the-trust-command)), the features checked by tess
   and the base, with the `sync` status line when there is one. While the trust log cannot be read, the proof and fix part of the
   line reads `, proofs and fixes unknown (the trust log cannot be read)`. The boss reports the job to the owner, adds the open questions,
@@ -238,7 +247,7 @@ files, folders with why and `lockedAtMs`, `agents` (the session board's agents),
 `lands` (the plan's lands in the land ledger, each its ledger line), `queue` (each piece with its `files`,
 `after`, `waits`, `overlaps`, `isClash` and `isStartable`), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
 tess's `verdict` on a mark holding all its lands, or null, `isChecked` and `tessOn`, the sha of that mark while tess has not
-returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, vacuous, failed, pending, unproved, fixes: { all, owner, tess, codex, other, unknown } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null) and `isProofOpen` (some proof has no result yet; false with `BOARD_PROOFS=off`); `clashes`,
+returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, vacuous, failed, pending, unproved, fixes: { all, owner, tess, codex, other, unknown } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record) and `isProofOpen` (some proof has no result yet; false with `BOARD_PROOFS=off`); `clashes`,
 `planProblems`, `listProblem`, `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`, and `isProofsOn`, `trustSkipped` (trust lines that did not parse) and `trustUnreadable`: null, or why the trust log cannot be read); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
 side ones, each `{ "kind", "subject" }`; `lanes[].claimedOn` is the base a lane was claimed on (null with no record); `tests` holds the
 test branches, each `{ "branch", "commits", "folder", "piece", "agent" }` (`folder`, `piece` and `agent` null when none).
@@ -411,8 +420,10 @@ trust <job>: landed <n>/<m>; proofs first try <p>/<q> (vacuous <v>, failed <f>, 
   of `p`). `f`: the pieces with a `fail` among their results, first or later.
 - `w` and `u`: the pieces of `q` with no result yet. `w` (pending) while proofs are on, for a remembered job; `u` (unproved)
   with `BOARD_PROOFS=off` and for every forgotten job, as no proof will run for it.
-- `x`: the `fix` events of the job in the trust log. `o`, `t`, `c` and `r` count them by `found` (`owner`, `tess`, `codex`,
-  `other`); `k` counts the rest: `unknown`, no `found`, or a value that is none of the four.
+- `x`: the `fix` events of the job in the trust log, and each ladder move that has a `found` (`board ladder --move ... --found
+  <who>`) and whose run is the job's slug or the id of a piece of the job; a move with no `found` is not counted. `o`, `t`, `c`
+  and `r` count them by `found` (`owner`, `tess`, `codex`, `other`); `k` counts the rest: `unknown`, no `found` on a fix, or a
+  value that is none of the four.
 
 Two other forms:
 
@@ -479,15 +490,16 @@ When the review is not due there is no line.
    `Fix: ` taken off. The plan is the job's remembered plan; for a forgotten job, the plan at the `path` of its newest `job`
    event. When that plan or piece cannot be read, the line ends `spec unknown (its plan cannot be read)`. Then, when fixes came
    before the last review, `earlier fixes: <m> (all in <trust log path>)`.
-4. `steps:` and these lines (the fifth only when `scripts/agent-usage.mjs` of the setup repository exists, and then with its
-   absolute path):
+4. `steps:` and these lines (`<repo>` in step 4 is the repository's path; the sixth only when `scripts/agent-usage.mjs` of the setup repository exists, and
+   then with its absolute path):
 
 ```text
 1. Give each fix above its cause class: platform fact, case not stated, caller left out, edge or regression, misread brief, skill knowledge, stale test.
 2. Give each its fix on the ladder: a check in a tool, a platform-facts.md entry, a principle, agent or skill text.
 3. A finding seen twice is a candidate for the ladder; seen three times, it is overdue.
-4. Write the fixes as a plan with pieces.
-5. Read the send-backs with: node <abs path>
+4. Run node ~/.claude/tools/board/board.mjs ladder --repo <repo>: for each layer, its fails and bounces with their why lines. For layer 1, propose one widening step (the ladder skill's Scores and learning) only when its last 10 settled runs hold at least 9 pass and no fail, as an owner question with that evidence. When layer 1 is paused, find the causes and, once they are fixed, give the boss board ladder --reopen --why <text>.
+5. Write the fixes as a plan with pieces.
+6. Read the send-backs with: node <abs path>
 ```
 
 Then it appends a `review` event to the trust log, which ends the due period. When that cannot be written, stderr says

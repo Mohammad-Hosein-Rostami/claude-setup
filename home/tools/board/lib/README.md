@@ -31,10 +31,12 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `tick-pace.mjs`: the `agents` line (the agents it is given that run, by type, with names and ages) and each job's `job` line
   (pieces landed, in lanes and waiting, features checked, and the pace measured from the job's lands in the land ledger).
 - `tick-do.mjs`: the steps to run next, in order (land, resume, release, proof, start dev, test branches, sync, report), each with
-  the exact command, and the `sync` line. The `report` step of a job whose pieces have all landed carries the command that
+  the exact command. The `report` step of a job whose pieces have all landed carries the command that
   forgets the job; the proof step starts a proof run's tess, no step starts a feature's.
+- `tick-sync.mjs`: the tick's sync `do` steps and the `sync` status line.
 - `tick-proofs.mjs`: the proof side of the tick's facts: reads the trust log (it never fails the tick), each landed piece's
-  newest proof record and fix, its fix round, and whether a proof still holds its job.
+  newest proof record and fix, its fix round, its ladder run and layer, whether the run moved up after a fail, and whether a proof still holds its
+  job.
 - `sync-record.mjs`: the sync record `scripts/sync-machines.mjs` writes after each run and the tick reads, sync's repo-path
   check and its run lock.
 - `tick-tests.mjs`: the `test/*` branches not landed on main (the `tests not landed` line), with their commits, folder and plan
@@ -54,7 +56,8 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   `layer` (from `ladder`) and `ladder-open` (from `ladder --reopen`). Append only, no lock; a read skips and counts the lines it cannot parse.
   `currentLayer` gives a run's layer from its `layer` events, and `runOf` the run a fix piece belongs to.
 - `trust-view.mjs`: the `trust` command: the per-job trust lines, the trust bar, the review-due line and the `--review` brief;
-  also the `job` event and the counts the tick's report line uses.
+  also the `job` event.
+- `trust-counts.mjs`: the per-job counts that the tick's report line and the `trust` command share.
 - `start.mjs`: the `start` command: from the tick's facts (`tick --json`), claims the lane of a startable piece, or a snapshot
   and then the tess mark (`--tess`) or the `proof-start` record (`--proof`), and prints dev's or tess's brief.
 - `start-dev.mjs`: dev's brief for `start --piece` and `--fix`, with its `layer:` line when the trust log has a record.
