@@ -55,9 +55,11 @@ your brief names.
   7200000, and wait for its notice. Exit 0 (`codex: built ...`): read the new tests against the cases, and Codex's
   `unclear:` lines in `answer.md` of the `folder:` the tool printed (you report them as yours); then run and commit them
   exactly as below (the 3 runs and the whole file included), with the trailer line `Built-by: codex` in the message. Any
-  other exit, or a test that misses its case or does not run as below: discard every change, after one check: `git -C <your
-  worktree> rev-parse --show-toplevel` prints your worktree's path (else discard nothing and return `wrong worktree <got> !=
-  <your worktree>`). Then `git -C <your worktree> reset --hard <the noted sha>` and `git -C <your worktree> clean -fd` (the
+  other exit, or a test that misses its case or does not run as below: discard every change, after one check: `node -e 'const
+  { realpathSync } = require("node:fs"); const [top, worktree] = process.argv.slice(1).map((path) => realpathSync(path));
+  process.exit(top === worktree ? 0 : 1)' "$(git -C <your worktree> rev-parse --show-toplevel)" "<your worktree>"` exits 0
+  (any other exit: discard nothing and return `wrong worktree <got> != <your worktree>`, `<got>` the `--show-toplevel` line).
+  Then `git -C <your worktree> reset --hard <the noted sha>` and `git -C <your worktree> clean -fd` (the
   worktree was clean when Codex started, so all changes are Codex's), write the tests yourself as below and report `codex:
   not used (<the tool's line, or the case that failed>)`.
 - Follow the test-writing skill (preloaded) step by step: the project's runner and neighbours first, the lowest level that
