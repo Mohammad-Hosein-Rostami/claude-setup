@@ -81,9 +81,9 @@ test('tess.md: second-opinion starts once the plan is in the detail file, in the
   assert.ok(headings.findIndex((h) => h.includes('Plan')) < headings.findIndex((h) => h.includes('Helpers, in one message')));
 });
 
-test('home/CLAUDE.md: Codex is only on the owner asking in chat, and the boss adds codex: yes to the lex, dev or tess brief', () => {
+test('home/CLAUDE.md: Codex is only on the owner asking in chat, and the boss adds codex: yes to the lex, dev, tess or max brief', () => {
   const rule = flat(read('home/CLAUDE.md'));
-  assert.match(rule, /Only when the owner asks in chat:[^.]*Codex[^.]*the boss adds `codex: yes` to [^.]*lex, dev or tess brief/);
+  assert.match(rule, /Only when the owner asks in chat:[^.]*Codex[^.]*the boss adds `codex: yes` to [^.]*lex, dev, tess or max brief/);
 });
 
 // rules-1: tess-write's folder is created locked and freed with unlock before remove; tess's brief names the tick's commits line.
