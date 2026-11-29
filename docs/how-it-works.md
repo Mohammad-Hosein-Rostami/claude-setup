@@ -67,7 +67,8 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    detached at the base's commit (`board start --tess` claims it); tess records its verdict (`board done`) and releases the
    snapshot itself when it returns. A full suite (only in `full`) runs once per commit; its result is kept in
    `<git common dir>/cs-suite/<sha>.txt` and the other tess reuse it. tess answers `main: ok` or
-   `main: must-fix <n>`; the boss re-checks a must-fix on the newest main, then makes it a new piece, and tess-write's new tests land like any other piece. dev and its helpers run no tests; tess
+   `main: must-fix <n>`; the boss re-checks a must-fix on the newest main, then makes it a new piece, and
+   tess-write's new tests land like any other piece. dev and its helpers run no tests; tess
    hands the runs to `tess-run` (full suites, installs and builds run directly, a full suite once per tree), and in `full` edge cases to `tess-edge`, the simplicity review inside `tess-review`, a review to `tess-review` and
    missing tests to `tess-write`, and keeps the verdict. No check runs by itself when an agent stops.
 

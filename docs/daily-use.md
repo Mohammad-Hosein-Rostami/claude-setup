@@ -200,14 +200,14 @@ Say "use codex" (for example "build this, use codex") and the boss adds a `codex
 
 Codex sits at the fourth layer: the boss starts lex, dev, tess and max, they start Claude helpers, and only those helpers
 start a Codex agent (`lex-codex`, `dev-codex`, `tess-codex` or `max-codex`); each Codex result is checked by that helper
-and again by the main agent, except Codex's opinion on dev's diff, which tess's `second-opinion` and tess check after the
-land:
+and again by the main agent, except Codex's opinion on dev's diff, which a tess the boss starts after the land checks with
+its `second-opinion`:
 - `lex`: its `second-opinion` (Opus) gives its own opinion and runs one Codex pass under it: an independent design when
   the job has two or more credible options, else a second opinion on the written plan. lex weighs both, and stops it if
   its plan is done first.
 - `dev`: on a piece that is not important, Codex builds the plain code and config parts (at most 2 at once) under a
-  `dev-part`, which checks each one; then an Opus `dev-review` reads it before dev takes it: pass, a fix by an Opus
-  `dev-part`, or a rebuild by an Opus `dev-part`. On an important piece, or when no part went to Codex, dev's
+  `dev-part`, which checks each one; then an Opus `dev-review` reads it before dev takes it: pass, a fix by a `dev-part`,
+  or a rebuild by a `dev-part` (both on its Sonnet pin). On an important piece, or when no part went to Codex, dev's
   `second-opinion` (Opus) reads the finished diff and starts a Codex review of it that runs on after dev reports.
 - `tess`: on a feature that is not important, `tess-review` has Codex review first and checks each finding (on a Codex
   fallback it reviews by itself); Codex writes the tests only when you asked for tests, under `tess-write`. On an important
@@ -221,8 +221,8 @@ Important work gets only a read-only Codex opinion when you ask, never a Codex e
 (agent files, skills, rules, CLAUDE.md, AGENTS.md, `.claude/`, `.codex/`, settings) and `max`'s work. In this repository
 most work is steering text, so Codex gives only opinions here.
 
-No Codex opinion holds up a piece: Codex's opinion on dev's work runs detached and tess's `second-opinion` checks it in a
-later round; one not weighed by the end of the job is in the boss's final answer. dev waits only for Claude reads: the
+No Codex opinion holds up a piece: Codex's opinion on dev's work runs detached; a tess the boss starts later weighs it (its
+`second-opinion` checks it), else the boss's final answer lists it. dev waits only for Claude reads: the
 `dev-review` of a Codex-built part and its `second-opinion`'s own read.
 
 The stop line: Codex does not start at 90% of any usage window of the ChatGPT plan, because past the plan's limit ChatGPT
