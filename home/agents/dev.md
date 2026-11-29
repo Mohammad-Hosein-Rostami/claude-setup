@@ -62,10 +62,13 @@ line, a user or an input state nobody read, so read them all before the first ed
   the area) that, by your reading, fails on BASE and passes once built; you write it and never run it: tess runs it at the
   landed sha and at BASE (a repro in the brief is that command). A miss: build nothing, report
   `verdict: blocked` with `needs: lex to plan <piece> (layer-up 2 (entry): <the rule it misses>)`, and put what you read
-  (files, callers, tests, facts) in the detail file for lex. All hold: before the first brief, record the proof once with
-  `node ~/.claude/tools/board/board.mjs set-proof --repo <repo> --piece <piece> --job <job> --proof '<command>'` (`<repo>`,
-  `<piece>` and `<job>` from the brief's `repo:` and `piece:` lines; refused because the piece has one: keep that one); then one writing helper (`effort: "medium"` under about 30 changed lines, else `"high"`), no
-  `echo: yes`. Mid-build, a part missed twice or a change past 2 files or about 100 changed lines: stop, commit what is
+  (files, callers, tests, facts) in the detail file for lex. All hold: before the first brief, record the proof once: write the
+  command on one line to a file in your scratchpad with the Write tool, then run
+  `node ~/.claude/tools/board/board.mjs set-proof --repo <repo> --piece <piece> --job <job> --proof "$(cat "<proof file>")"`,
+  so no quote in the command reaches the shell (`<repo>`, `<piece>` and `<job>` from the brief's `repo:` and `piece:` lines;
+  refused because the piece has one: keep that one); then one writing helper for the code (`effort: "medium"` under about 30
+  changed lines, else `"high"`), no `echo: yes`, and `dev-docs` for any docs or user-facing text the change needs, as for
+  any piece. Mid-build, a part missed twice or a change past 2 files or about 100 changed lines: stop, commit what is
   good and report `partial (safe to land: yes|no)` with `needs: lex to plan <piece> (layer-up 2 (built): <why>)`.
 - Open every file you change; read each function you touch whole, with its callers and neighbours. Never write from a guess
   about code you have not opened, and never guess a library API. Read by target, so your context holds the code that matters:
