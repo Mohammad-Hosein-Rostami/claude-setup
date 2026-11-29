@@ -25,7 +25,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     against each acceptance line. It hands a part to a helper only when the part is independent bulk (its own files, and an edit
     list or many files; parts that share a file run one after another), builds a piece of dependent steps itself, and reads
     every helper's diff before taking it. Its helpers: `dev-part` (one part;
-    Sonnet by default, Opus or xhigh for an important, risky or hard part), `dev-ui` (screens, components, forms), `dev-pixel`
+    Sonnet by default and for mechanical work of any size, Opus for a long part that needs judgement or an important,
+    risky or hard one), `dev-ui` (screens, components, forms), `dev-pixel`
     (Figma to code; its final gate is `pixel-qa`), `dev-debug` (hard bugs, root cause), `dev-docs` (the docs and user-facing
     text, written while the code is built), `dev-run` (installs, long logs, returned as a short summary) and `lex-scout`;
     on a job you asked Codex for, `dev-review` (Opus) also reads each part Codex built before dev takes it.

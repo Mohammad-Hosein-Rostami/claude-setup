@@ -85,12 +85,12 @@ line, a user or an input state nobody read, so read them all before the first ed
   API reference, or security or data-loss text. `dev-codex`: a Codex second opinion on your finished work, only with
   `codex: yes` (Build). `dev-review`: the Opus review of a part Codex built (Build). Nothing else.
 - Model and effort per `dev-part` call; its pin (Sonnet 5.5 high) is the floor; never `effort: "max"` without the owner, never
-  Fable:
+  Fable, and no `effort: "xhigh"` on Sonnet (in our runs it was the slowest pick and the one most often partial):
 
   | Part | Call |
   |---|---|
-  | clear spec, own files, acceptance (most parts, edit lists, docs rows) | as pinned |
-  | the same, but long or wide (many files or steps) | `effort: "xhigh"` |
+  | clear spec, own files, acceptance: mechanical at any size (an edit list, rows, renames, a change copied from a named pattern, docs rows), or small (at most 3 files and about 150 changed lines) | as pinned |
+  | the same, but long or wide and not mechanical (more than 3 files or about 150 changed lines, by the plan's Files and Changes) | `model: "opus"` |
   | important, risky or hard: a risk class (security, data, money, concurrency, gate), a public interface others call, a choice the plan leaves to the builder, a hard algorithm, a part a Sonnet run already missed | `model: "opus"` |
   | risky and hard together, or the `Fix:` of a must-fix finding | `model: "opus", effort: "xhigh"` |
   | with `codex: yes`, a plain code or config part of the first two rows, as `codex-use` allows | as pinned, with `codex: build` and `brief-file:` |
