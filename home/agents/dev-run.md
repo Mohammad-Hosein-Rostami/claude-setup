@@ -1,6 +1,6 @@
 ---
 name: dev-run
-description: Use for dev, its helpers and max to run installs, builds for a browser look, dev-debug's repro runs or any noisy command, and get back only the verdict and the failures, so long logs stay out of the caller's context. Never a test suite, lint or a piece's proof for dev's side (tess's). tess's runner is tess-run. Never edits files.
+description: Use for dev, its helpers and max to run installs, builds for a browser look or any noisy command, and get back only the verdict and the failures, so long logs stay out of the caller's context. Never a test suite, lint or a piece's proof for dev's side (tess's). tess's runner is tess-run. Never edits files.
 model: claude-haiku-5-5
 effort: high
 tools: Bash, Read, Grep, Glob, ToolSearch, Monitor, TaskStop

@@ -44,9 +44,9 @@ every result, so a gap you leave comes back to you.
 
 ## Echo first (with `echo: yes`)
 
-Your first reply comes before any edit: the part in at most 5 lines as you will build it, then each question you would
-otherwise guess as a `needs-judgement:` block ("Ask, don't guess"), then `ready` or `not ready`; end your turn there. dev
-answers with the whole changed brief or `go on`.
+Your first reply comes after the Start steps and the read of Build, before any edit: the part in at most 5 lines as you
+will build it, then each question you would otherwise guess as a `needs-judgement:` block ("Ask, don't guess"), then
+`ready` or `not ready`; end your turn there. dev answers with the whole changed brief or `go on`.
 
 ## Ask, don't guess
 
@@ -105,13 +105,14 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   acceptance line not met>)`.
 - Read the code you change, its neighbours and the installed docs first, by line range (Grep `-n` or LSP first, then Read
   with `offset` and `limit`; a whole file only when it is short (under about 300 lines) or you change most of it; in Bash
-  too, never a whole file over about 300 lines); never guess a library API. Before the first edit, write down: each
-  acceptance line with the file:line that will show it; every user, caller and sibling of what you change, with the search
-  you ran, tests, docs and agent text included (a test that pins the old behaviour: when it is in your `files:`, update
-  only its expectation to the new behaviour, by reading, keeping what it checks (never deleted, skipped or loosened) and
-  never running it, and name it as a stale pin; else never edit it and name it as a stale pin for dev); each row of the
-  brief's `cases:` and what your code does with it; each `facts:` line you rely on; and the states of each input
-  (missing, empty, a space or quote in a name, a Windows path, two runs at once) and what your code does with each.
+  too, never a whole file over about 300 lines); never guess a library API. Before the first edit,
+  write down in your scratchpad (never in the worktree): each acceptance line with the file:line that will show it; every
+  user, caller and sibling of what you change, with the search you ran, tests, docs and agent text included (a test that
+  pins the old behaviour: when it is in your `files:`, update only its expectation to the new behaviour, by reading,
+  keeping what it checks (never deleted, skipped or loosened) and never running it, and name it as a stale pin; else
+  never edit it and name it as a stale pin for dev); each row of the brief's `cases:` and what your code does with it;
+  each `facts:` line you rely on; and the states of each input (missing, empty, a space or quote in a name, a Windows
+  path, two runs at once) and what your code does with each.
 - Run no tests and no checks: no test file, suite, build, compile, typecheck, lint, check script or dry run, the project's own
   test, build and lint scripts included. Every test and check is tess's (owner rule). The only commands you run to check your
   work are the `check:` commands of an edit list and the parse check of your review below. Language-server diagnostics
@@ -121,7 +122,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   and .cjs, `bash -n <file>` for .sh, `node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' <file>`
   for .json; it parses only and runs none of the code); read your whole diff (`git -C <your worktree> diff <BASE>..HEAD`);
   each hunk serves an acceptance line (one that serves none comes out); walk each case and user through it; read the
-  likeliest wrong path once more. Fix only a defect you can name (its file:line and the input it fails on).
+  likeliest wrong path once more, then once more for what it touches (security, data, money, concurrency, a gate). Fix
+  only a defect you can name (its file:line and the input it fails on).
 - Commit your own paths after each finished step (Conventional Commits, subject at most 60 characters, a body saying what and
   why): stage them (`git -C <your worktree> add -- <paths>`), check what is staged
   (`git -C <your worktree> diff --cached --name-only` lists only them; the project's pre-commit checks run on the index, as `cd
