@@ -167,7 +167,7 @@ test('ledger lines that do not parse are skipped and counted, and the valid line
   assert.equal(result.status, EXIT_SHOWN, result.stdout + result.stderr);
   const shown = lines(result);
   assert.ok(shown.includes('ledger 2 bad lines skipped'), result.stdout);
-  assert.ok(shown.some((line) => line.startsWith('features landed, not checked: feat 1/1')), 'the valid line counts the piece as landed');
+  assert.ok(shown.some((line) => line.startsWith(`job ${JOB} `) && line.includes(': 1/1 landed,')), 'the valid line counts the piece as landed');
   assert.ok(shown.includes('queue empty'), result.stdout);
 });
 
@@ -202,8 +202,8 @@ test('--mark-tess writes the job marks file as { feature: { sha, at } } and the 
   const plan = writePlan(repo);
   const sha = headOf(repo);
   writeLedger(home, repo, [landedLine(repo, `lane/${PIECE}`)]);
-  const before = lines(tick(home, ['--repo', repo, '--plan', plan])).find((line) => line.startsWith('features landed'));
-  assert.equal(before, `features landed, not checked: ${FEATURE} 1/1 -> tess due now (last piece landed)`);
+  const before = lines(tick(home, ['--repo', repo, '--plan', plan])).find((line) => line.startsWith(`job ${JOB} `));
+  assert.ok(before.includes('; 0/1 features checked;'), before);
   const started = Date.now();
   const marked = tick(home, ['--repo', repo, '--plan', plan, '--mark-tess', FEATURE, '--sha', sha]);
   assert.equal(marked.status, EXIT_SHOWN, marked.stderr);
@@ -218,8 +218,8 @@ test('--mark-tess writes the job marks file as { feature: { sha, at } } and the 
   const after = tick(home, ['--repo', repo, '--plan', plan]);
   assert.equal(after.status, EXIT_SHOWN, after.stderr);
   const shown = lines(after);
-  assert.ok(shown.some((line) => line.startsWith('features landed, not checked: none')), after.stdout);
-  assert.ok(shown[0].endsWith(`since tess round at ${sha.slice(0, SHORT_SHA)}`), shown[0]);
+  assert.ok(shown.some((line) => line.startsWith(`job ${JOB} `) && line.includes('; 1/1 features checked;')), after.stdout);
+  assert.ok(shown[0].endsWith('(git-tidy check 0)'), shown[0]);
 });
 
 test('--mark-tess with a sha that is not 40 hex characters is refused by the tick (exit 2, names --sha, no marks file); the full sha is accepted', () => {
@@ -324,17 +324,19 @@ const FIX = 'fix-1';
 const REPRO = 'test/repro-1';
 const fixPiece = (id = FIX, branch = REPRO) => ({ id, feature: FEATURE, files: [DECLARED], branch });
 
-test('a piece with a branch counts as landed from a ledger line of that branch, with its range on the commits line', () => {
+test('a piece with a branch counts as landed from a ledger line of that branch, with its range in --json lands', () => {
   const { repo } = poolRepo();
   const home = makeHome();
   writeLedger(home, repo, [landedLine(repo, REPRO)]);
-  const result = tick(home, ['--repo', repo, '--plan', writePlan(repo, { pieces: [fixPiece()] })]);
+  const plan = writePlan(repo, { pieces: [fixPiece()] });
+  const result = tick(home, ['--repo', repo, '--plan', plan]);
   assert.equal(result.status, EXIT_SHOWN, result.stdout + result.stderr);
   const shown = lines(result);
-  const sha = headOf(repo).slice(0, SHORT_SHA);
-  assert.ok(shown.some((line) => line.startsWith(`features landed, not checked: ${FEATURE} 1/1`)), result.stdout);
+  assert.ok(shown.some((line) => line.startsWith(`job ${JOB} `) && line.includes(': 1/1 landed,')), result.stdout);
   assert.ok(shown.includes('queue empty'), result.stdout);
-  assert.ok(shown.includes(`commits ${FEATURE}: ${sha}..${sha}`), result.stdout);
+  const sha = headOf(repo);
+  const json = JSON.parse(tick(home, ['--repo', repo, '--plan', plan, '--json']).stdout);
+  assert.deepEqual(json.jobs[0].features[0].lands, [{ piece: FIX, from: sha, to: sha }]);
 });
 
 test('a pool lane on a piece\'s branch takes the piece off the queue and a file outside its files is a stray', () => {

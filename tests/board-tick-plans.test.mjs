@@ -1,6 +1,6 @@
 // Tests of the plans `board.mjs tick` remembers (home/tools/board/lib/tick-jobs.mjs, tick.mjs, tick-lines.mjs, tick-plan.mjs;
 // plan-core-best cb-plans-1): two plans in one tick, a remembered plan used with no --plan, a remembered plan that cannot be read,
-// `--forget-plan`, a branch two plans name, a done job forgotten once, parallel ticks that add plans, a torn plans file, a land the
+// `--forget-plan`, a branch two plans name, a landed job's report line and its forget, parallel ticks that add plans, a torn plans file, a land the
 // plan's base already holds, and the plan fields readPlan keeps. Each test runs the CLI as a child process on a throw-away
 // repository in the OS temp folder (git-tidy-helpers.mjs), with its own temp HOME, so the plans list, the ledger and the marks go
 // to <HOME>/.claude/state/ there and never to the real ~/.claude.
@@ -22,7 +22,6 @@ const EXIT_USAGE = 2;
 const REPO_KEY_HEX = 16; // the <repo-key> of the land ledger and the board state: the first 16 hex of sha256(real git common dir)
 const LANDED_AT = '2026-01-01T00:00:00.000Z';
 const PARALLEL_TICKS = 6;
-const FEATURES_NONE = 'features landed, not checked: none -> tess due at 3 (now 0)';
 
 const makeHome = () => realpathSync(makeTempDir('board-plans-home-'));
 const rootOf = (repo) => git(repo, 'rev-list', '--max-parents=0', 'HEAD');
@@ -76,7 +75,7 @@ const nextOf = (result) => {
 };
 const forgetCommand = (repo, plan) => `node ~/.claude/tools/board/board.mjs tick --repo ${repo} --forget-plan ${plan}`;
 
-test('two plans in one tick: each job\'s queue, features and base-line part start with its job, and next claims from both', () => {
+test('two plans in one tick: each job\'s queue line starts with its job, and next claims from both', () => {
   const repo = makeRepo();
   const home = makeHome();
   const alpha = writePlan(repo, 'alpha', ['a1']);
@@ -85,10 +84,11 @@ test('two plans in one tick: each job\'s queue, features and base-line part star
   const result = tick(home, ['--repo', repo, '--plan', alpha, '--plan', beta]);
   assert.equal(result.status, EXIT_SHOWN, result.stdout + result.stderr);
   const shown = lines(result);
-  assert.ok(shown[0].endsWith('(git-tidy check 0), alpha: 0 landed and no tess round yet, beta: 0 landed and no tess round yet'), shown[0]);
-  for (const line of ['alpha: queue a1 startable', `alpha: ${FEATURES_NONE}`, 'beta: queue b1 startable', `beta: ${FEATURES_NONE}`]) {
+  assert.ok(shown[0].endsWith('(git-tidy check 0)'), shown[0]);
+  for (const line of ['alpha: queue a1 startable', 'beta: queue b1 startable']) {
     assert.ok(shown.includes(line), `${line} in:\n${result.stdout}`);
   }
+  assert.ok(!shown.some((line) => line.startsWith('alpha: features') || line.startsWith('beta: features')), result.stdout);
   assert.match(nextOf(result), /^next: 2 steps .*\ndo 1: start dev on a1 \(job alpha\): .* --piece a1 --job alpha\ndo 2: start dev on b1 \(job beta\): .* --piece b1 --job beta$/, nextOf(result));
 });
 
@@ -153,21 +153,25 @@ test('a branch two plans name is a clash line and exit 1, and neither piece is s
   assert.ok(nextOf(result).includes('start dev on a2 (job alpha)'), nextOf(result));
 });
 
-test('a job whose pieces all landed and whose features are all checked prints job done (forgotten) once and leaves the list', () => {
+test('a job whose pieces all landed gets a report do line with its forget command and stays remembered until the boss forgets it', () => {
   const repo = makeRepo();
   const home = makeHome();
   const landed = commit(repo, 'a1.txt');
   writeLands(home, repo, [['a1', rootOf(repo), landed]]);
   const alpha = writePlan(repo, 'alpha', ['a1']);
-  const due = tick(home, ['--repo', repo, '--plan', alpha]);
-  assert.ok(lines(due).includes('features landed, not checked: f 1/1 -> tess due now (last piece landed)'), due.stdout);
-  assert.ok(nextOf(due).includes(`do 1: start tess on f (job alpha; last piece landed): node ~/.claude/tools/board/board.mjs start --repo ${repo} --tess f`), nextOf(due));
+  const landedTick = tick(home, ['--repo', repo, '--plan', alpha]);
+  assert.ok(!lines(landedTick).some((line) => line.startsWith('do ') && line.includes('start tess')), landedTick.stdout);
   assert.equal(tick(home, ['--repo', repo, '--plan', alpha, '--mark-tess', 'f', '--sha', landed]).status, EXIT_SHOWN);
   assert.equal(spawnSync(process.execPath, [BOARD, 'done', '--repo', repo, '--job', 'alpha', '--tess', 'f', '--sha', landed, '--verdict', 'ok'], { encoding: 'utf8', env: envOf(home) }).status, EXIT_SHOWN);
 
   const done = tick(home, ['--repo', repo]);
   assert.equal(done.status, EXIT_SHOWN, done.stdout + done.stderr);
-  assert.ok(lines(done).includes('job alpha done (forgotten)'), done.stdout);
+  const report = `do 1: report job alpha to the owner: 1/1 pieces landed, 1/1 features checked by tess, base main with no finding; add from the reports the open questions, follow-ups and what was not run; then forget it: ${forgetCommand(repo, alpha)}`;
+  assert.equal(lines(done).at(-1), report, done.stdout);
+  assert.deepEqual(rememberedOf(home, repo), [alpha]);
+  const forgot = tick(home, ['--repo', repo, '--forget-plan', alpha]);
+  assert.equal(forgot.status, EXIT_SHOWN, forgot.stderr);
+  assert.equal(forgot.stdout, `forgot ${alpha}\n`);
   assert.deepEqual(rememberedOf(home, repo), []);
   const after = tick(home, ['--repo', repo]);
   assert.equal(after.status, EXIT_SHOWN, after.stderr);
@@ -214,7 +218,7 @@ test('a land the plan\'s base already holds is an older job\'s: the piece still 
   const alpha = writePlan(repo, 'alpha', ['a1'], { base: oldTo });
   const before = tick(home, ['--repo', repo, '--plan', alpha]);
   assert.ok(lines(before).includes('queue a1 startable'), before.stdout);
-  assert.ok(lines(before).includes(FEATURES_NONE), before.stdout);
+  assert.ok(lines(before).some((line) => line.startsWith('job alpha ') && line.includes(': 0/1 landed,')), before.stdout);
 
   const newTo = commit(repo, 'a1.txt');
   writeLands(home, repo, [['a1', root, oldTo], ['a1', oldTo, newTo]]);

@@ -1,7 +1,7 @@
 // Tests of the tess marks of `board.mjs tick` (home/tools/board/lib/tick-features.mjs, tick-plan.mjs, tick.mjs): a mark is judged by
 // ancestry of the landed commits and checks a feature only once `board.mjs done --verdict ok` is recorded on it (an old marks
-// file has no `done`), parallel `--mark-tess` calls keep every mark (a lock file beside the marks), the `commits <feature>:`
-// line, the `do` line that starts tess, and where the marks live (per repository and job; an old jobs/<job>.json is read, never
+// file has no `done`), parallel `--mark-tess` calls keep every mark (a lock file beside the marks), the --json lands of a
+// feature, no `do` line that starts tess, and where the marks live (per repository and job; an old jobs/<job>.json is read, never
 // written). Each test runs the CLI as a child process on a throw-away repository in the OS temp
 // folder (git-tidy-helpers.mjs); every child has its own temp HOME, so the ledger and the marks go to <HOME>/.claude/state/ there and
 // never to the real ~/.claude. The lands are ledger lines written by the test, each between real commits on main.
@@ -19,7 +19,6 @@ const BOARD = fileURLToPath(new URL('../home/tools/board/board.mjs', import.meta
 const EXIT_SHOWN = 0;
 const EXIT_USAGE = 2;
 const REPO_KEY_HEX = 16; // the <repo-key> of the land ledger: the first 16 hex of the sha256 of the real git common dir
-const SHORT_SHA = 8;
 const JOB = 'marksjob';
 const LANDED_AT = '2026-01-01T00:00:00.000Z';
 const FEATURES_LINE = 'features landed, not checked:';
@@ -30,7 +29,6 @@ const STALE_LOCK_AGE_S = 11; // the lock is stale after 10 s (STATE_LOCK_STALE_M
 
 const makeHome = () => realpathSync(makeTempDir('board-marks-home-'));
 const headOf = (dir) => git(dir, 'rev-parse', 'HEAD');
-const short = (sha) => sha.slice(0, SHORT_SHA);
 /** The <repo-key> of `repo` (land ledger and board state): the first 16 hex of sha256(real git common dir). */
 function repoKeyOf(repo) {
   const commonDir = realpathSync.native(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
@@ -84,14 +82,13 @@ function writeLands(home, repo, lands) {
   writeFileSync(file, `${rows.join('\n')}\n`);
 }
 
-const featuresLineOf = (result) => lines(result).find((line) => line.startsWith(FEATURES_LINE));
 const markArgs = (repo, plan, feature, sha) => ['--repo', repo, '--plan', plan, '--mark-tess', feature, '--sha', sha];
 /** Runs `board.mjs done` for the feature's mark at `sha` with verdict ok, as tess's brief does when it returns. */
 const doneOk = (home, repo, feature, sha) => spawnSync(process.execPath,
   [BOARD, 'done', '--repo', repo, '--job', JOB, '--tess', feature, '--sha', sha, '--verdict', 'ok'], { encoding: 'utf8', env: envOf(home) });
 const factsOf = (home, repo, plan) => JSON.parse(tick(home, ['--repo', repo, '--plan', plan, '--json']).stdout);
 
-test('a feature marked at its first piece\'s land is still due, and checked once marked at its last piece\'s land and done ok', () => {
+test('a feature marked at its first piece\'s land is not checked, and checked once marked at its last piece\'s land and done ok', () => {
   const repo = makeRepo();
   const home = makeHome();
   const base = headOf(repo);
@@ -102,15 +99,14 @@ test('a feature marked at its first piece\'s land is still due, and checked once
 
   const markedFirst = tick(home, markArgs(repo, plan, 'f', firstTo));
   assert.equal(markedFirst.status, EXIT_SHOWN, markedFirst.stderr);
-  const dueResult = tick(home, ['--repo', repo, '--plan', plan]);
-  assert.equal(dueResult.status, EXIT_SHOWN, dueResult.stderr);
-  assert.equal(featuresLineOf(dueResult), `${FEATURES_LINE} f 2/2 -> tess due now (last piece landed)`, dueResult.stdout);
+  const uncheckedResult = tick(home, ['--repo', repo, '--plan', plan]);
+  assert.equal(uncheckedResult.status, EXIT_SHOWN, uncheckedResult.stderr);
+  assert.ok(!lines(uncheckedResult).some((line) => line.startsWith(FEATURES_LINE)), uncheckedResult.stdout);
+  assert.equal(factsOf(home, repo, plan).jobs[0].features.find(({ id }) => id === 'f').isChecked, false);
 
   const markedLast = tick(home, markArgs(repo, plan, 'f', lastTo));
   assert.equal(markedLast.status, EXIT_SHOWN, markedLast.stderr);
   assert.equal(doneOk(home, repo, 'f', lastTo).status, EXIT_SHOWN);
-  const checkedResult = tick(home, ['--repo', repo, '--plan', plan]);
-  assert.ok(featuresLineOf(checkedResult).startsWith(`${FEATURES_LINE} none`), checkedResult.stdout);
   const feature = factsOf(home, repo, plan).jobs[0].features.find(({ id }) => id === 'f');
   assert.equal(feature.isChecked, true);
 });
@@ -131,7 +127,7 @@ test('8 --mark-tess calls started at once for 8 features keep all 8 marks and le
   }
 });
 
-test('an unchecked feature gets a commits line right after the features line, and --json gives its lands with full shas', () => {
+test('an unchecked feature gets no features or commits line, and --json gives its lands with full shas', () => {
   const repo = makeRepo();
   const home = makeHome();
   const base = headOf(repo);
@@ -141,17 +137,13 @@ test('an unchecked feature gets a commits line right after the features line, an
 
   const result = tick(home, ['--repo', repo, '--plan', plan]);
   assert.equal(result.status, EXIT_SHOWN, result.stderr);
-  const shown = lines(result);
-  const at = shown.findIndex((line) => line.startsWith(FEATURES_LINE));
-  assert.ok(at >= 0, result.stdout);
-  assert.equal(shown[at + 1], `commits f: ${short(base)}..${short(to)}`, result.stdout);
-  assert.match(shown[at + 1], /^commits f: [0-9a-f]{8}\.\.[0-9a-f]{8}$/);
+  assert.ok(!lines(result).some((line) => line.startsWith(FEATURES_LINE) || line.startsWith('commits ')), result.stdout);
 
   const feature = factsOf(home, repo, plan).jobs[0].features[0];
   assert.deepEqual(feature.lands, [{ piece: 'p1', from: base, to }]);
 });
 
-test('when tess is due and main moved past the last land, a do line starts tess on the feature, and a mark at main\'s exact sha checks it once done ok', () => {
+test('a landed feature gets no do line that starts tess, and a mark at main\'s exact sha checks it once done ok', () => {
   const repo = makeRepo();
   const home = makeHome();
   const base = headOf(repo);
@@ -162,16 +154,13 @@ test('when tess is due and main moved past the last land, a do line starts tess 
 
   const result = tick(home, ['--repo', repo, '--plan', plan]);
   assert.equal(result.status, EXIT_SHOWN, result.stderr);
-  const next = lines(result).find((line) => line.startsWith('do ') && line.includes('start tess on f '));
   assert.notEqual(mainSha, landedTo);
-  assert.ok(next?.endsWith(`node ~/.claude/tools/board/board.mjs start --repo ${repo} --tess f`), result.stdout);
+  assert.ok(!lines(result).some((line) => line.startsWith('do ') && line.includes('start tess')), result.stdout);
 
   const sha = mainSha; // board start --tess marks at the tick's sha, main's tip (start.mjs)
   const marked = tick(home, markArgs(repo, plan, 'f', sha));
   assert.equal(marked.status, EXIT_SHOWN, marked.stderr);
   assert.equal(doneOk(home, repo, 'f', sha).status, EXIT_SHOWN);
-  const after = tick(home, ['--repo', repo, '--plan', plan]);
-  assert.ok(featuresLineOf(after).startsWith(`${FEATURES_LINE} none`), after.stdout);
   assert.equal(factsOf(home, repo, plan).jobs[0].features[0].isChecked, true);
 });
 
@@ -214,12 +203,12 @@ test('a feature named after an Object.prototype key, with no piece landed, is no
   const result = tick(home, ['--repo', repo, '--plan', plan]);
   assert.equal(result.status, EXIT_SHOWN, result.stdout + result.stderr);
   assert.equal(result.stderr, '');
-  assert.equal(featuresLineOf(result), `${FEATURES_LINE} none -> tess due at 3 (now 0)`, result.stdout);
+  assert.ok(!lines(result).some((line) => line.startsWith(FEATURES_LINE)), result.stdout);
   const shown = factsOf(home, repo, plan).jobs[0].features;
   assert.deepEqual(shown, PROTOTYPE_KEY_FEATURES.map((id) => ({ id, landed: 0, pieces: 1, lands: [], verdict: null, isChecked: false, tessOn: null })));
 });
 
-test('a piece landed twice and marked at its first land only is due, with both ranges in the commits line, and checked once marked at the second and done ok', () => {
+test('a piece landed twice and marked at its first land only is not checked, with both lands in --json, and checked once marked at the second and done ok', () => {
   const repo = makeRepo();
   const home = makeHome();
   const base = headOf(repo);
@@ -230,15 +219,14 @@ test('a piece landed twice and marked at its first land only is due, with both r
   const marked = tick(home, markArgs(repo, plan, 'f', firstTo));
   assert.equal(marked.status, EXIT_SHOWN, marked.stderr);
 
-  const result = tick(home, ['--repo', repo, '--plan', plan]);
-  assert.equal(featuresLineOf(result), `${FEATURES_LINE} f 1/1 -> tess due now (last piece landed)`, result.stdout);
-  assert.ok(lines(result).includes(`commits f: ${short(base)}..${short(firstTo)} ${short(firstTo)}..${short(secondTo)}`), result.stdout);
+  const unchecked = factsOf(home, repo, plan).jobs[0].features[0];
+  assert.deepEqual(unchecked.lands, [{ piece: 'p1', from: base, to: firstTo }, { piece: 'p1', from: firstTo, to: secondTo }]);
+  assert.equal(unchecked.isChecked, false);
 
   const markedAgain = tick(home, markArgs(repo, plan, 'f', secondTo));
   assert.equal(markedAgain.status, EXIT_SHOWN, markedAgain.stderr);
   assert.equal(doneOk(home, repo, 'f', secondTo).status, EXIT_SHOWN);
-  const after = tick(home, ['--repo', repo, '--plan', plan]);
-  assert.ok(featuresLineOf(after).startsWith(`${FEATURES_LINE} none`), after.stdout);
+  assert.equal(factsOf(home, repo, plan).jobs[0].features[0].isChecked, true);
 });
 
 const oldMarksFile = (home) => join(home, '.claude', 'state', 'board', 'jobs', `${JOB}.json`);

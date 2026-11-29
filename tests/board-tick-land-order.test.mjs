@@ -1,5 +1,5 @@
 // Tests of the order of a feature's lands in `board.mjs tick` (home/tools/board/lib/tick-features.mjs): the plan promises "every land in
-// ledger order" for the `commits <feature>:` line and for `--json` features[].lands, so the first range starts at the oldest land.
+// ledger order" for `--json` features[].lands and for tess's `commits:` brief line, so the first range starts at the oldest land.
 // It is a file of its own because the tick may order the lands by the plan's pieces instead. The CLI runs as a child process on a
 // throw-away repository in the OS temp folder (git-tidy-helpers.mjs) with its own temp HOME, so the ledger goes to <HOME>/.claude/state/
 // there and never to the real ~/.claude.
@@ -16,11 +16,8 @@ import { makeTempDir } from './temp-dir-helpers.mjs';
 const BOARD = fileURLToPath(new URL('../home/tools/board/board.mjs', import.meta.url));
 const EXIT_SHOWN = 0;
 const REPO_KEY_HEX = 16; // the <repo-key> of the land ledger: the first 16 hex of the sha256 of the real git common dir
-const SHORT_SHA = 8;
 const JOB = 'orderjob';
 const LANDED_AT = '2026-01-01T00:00:00.000Z';
-
-const short = (sha) => sha.slice(0, SHORT_SHA);
 
 /** Runs `board.mjs tick <args>` with `home` as HOME and USERPROFILE; no session id is set, so no agent is on the board. */
 const tick = (home, args) =>
@@ -62,12 +59,11 @@ function interleavedLands() {
   return { repo, home, plan: writePlan(repo, ['p1', 'p2']), lands };
 }
 
-test('the commits line of a feature lists its lands in ledger order, so the first range starts at the oldest land', () => {
-  const { repo, home, plan, lands } = interleavedLands();
+test('the tick prints no commits line; the lands keep ledger order in --json (next test)', () => {
+  const { repo, home, plan } = interleavedLands();
   const result = tick(home, ['--repo', repo, '--plan', plan]);
   assert.equal(result.status, EXIT_SHOWN, result.stderr);
-  const expected = `commits f: ${lands.map(({ from, to }) => `${short(from)}..${short(to)}`).join(' ')}`;
-  assert.ok(lines(result).includes(expected), `expected "${expected}" in:\n${result.stdout}`);
+  assert.ok(!lines(result).some((line) => line.startsWith('commits ')), result.stdout);
 });
 
 test('--json features[].lands lists the lands in ledger order, whatever order the plan names the pieces', () => {
