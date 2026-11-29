@@ -22,17 +22,19 @@ Collecting (run only by the detached refresh):
 
 The boss's sync (`tick`, run by hand after every agent report and every land):
 - `tick.mjs`: the `tick` command's facts: main's state and the side findings to tidy, the pool's folders, the lanes in flight
-  (each with its piece's declared files), and for each remembered job its queue, features and whether it is done
-  (it forgets a job only on `--forget-plan`).
+  (each with its piece's declared files), and for each remembered job its queue, features, proofs and whether it is done
+  (done waits for every proof's result; it forgets a job only on `--forget-plan`).
 - `tick-lanes.mjs`: the lane side of those facts: the pool's folders with their locks, each lane's commits and files against
   the base, the declared files of its piece, the board agent on a branch and the live tess agents.
 - `tick-lines.mjs`: the tick's plain lines from those facts (the base line has no tess part), ending with the `next:` header and
   its `do` lines; it passes the `agents` line only the main agents (`lex`, `dev`, `tess` and `max` that the main session started).
 - `tick-pace.mjs`: the `agents` line (the agents it is given that run, by type, with names and ages) and each job's `job` line
   (pieces landed, in lanes and waiting, features checked, and the pace measured from the job's lands in the land ledger).
-- `tick-do.mjs`: the steps to run next, in order (land, resume, release, start dev, test branches, sync, report), each with
+- `tick-do.mjs`: the steps to run next, in order (land, resume, release, proof, start dev, test branches, sync, report), each with
   the exact command, and the `sync` line. The `report` step of a job whose pieces have all landed carries the command that
-  forgets the job; no step starts tess.
+  forgets the job; the proof step starts a proof run's tess, no step starts a feature's.
+- `tick-proofs.mjs`: the proof side of the tick's facts: reads the trust log (it never fails the tick), each landed piece's
+  newest proof record and fix, its fix round, and whether a proof still holds its job.
 - `sync-record.mjs`: the sync record `scripts/sync-machines.mjs` writes after each run and the tick reads, sync's repo-path
   check and its run lock.
 - `tick-tests.mjs`: the `test/*` branches not landed on main (the `tests not landed` line), with their commits, folder and plan
