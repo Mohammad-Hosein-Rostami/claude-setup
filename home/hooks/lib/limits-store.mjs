@@ -1,5 +1,5 @@
 // The last-seen usage limits per account: the status line render writes a sample when the status input's `rate_limits` brought
-// news; the status line's session row, notify.mjs and long-run's limit-time read them. One format, one owner (display design 4.6
+// news; the status line's session row and notify.mjs read them. One format, one owner (display design 4.6
 // rows 1 and 11; spec-p5 `r9-board` "Limit samples per account"; fixes-spec X12 for many sessions on one account).
 // Exports: limitsDir(), isAccountName(name), readLimits(account, deps) -> { account, samples } | null, latestSample(file) -> sample | null,
 // recordSample(account, rateLimits, deps) -> boolean; MAX_SAMPLES, LOG_KEEP_MS, MAX_LOG_BYTES.

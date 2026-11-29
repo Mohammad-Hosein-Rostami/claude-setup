@@ -97,7 +97,7 @@ or a command line, or committing it, is not.
   usage-limit error no other account is tried; the setup never switches accounts by itself.
 - **What every `claude` child shares** (`lib/claude-child.mjs`). The billing variables that would move a call off the
   Claude subscription are removed from the child's environment, the pattern that finds token-shaped text in a child's
-  output is defined there, and on Windows the child is started as `claude.cmd`. `claude-call.mjs` and `long-run` both use it.
+  output is defined there, and on Windows the child is started as `claude.cmd`. `claude-call.mjs` uses it.
 
 ## Limits per account
 

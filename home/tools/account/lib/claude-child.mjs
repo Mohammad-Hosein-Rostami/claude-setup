@@ -1,5 +1,5 @@
 // Purpose: what every `claude` child of the setup shares: the environment it may get and how it is started on each platform.
-// Used by the account tool's Haiku call (claude-call.mjs) and by the long-run runner (home/tools/long-run/lib/claude-run.mjs).
+// Used by the account tool's Haiku call (claude-call.mjs), codex's launch and the e2e harness.
 // Exports: BILLING_ENV, TOKEN_SHAPED, childEnv, claudeLaunch.
 // Invariants: a child env never holds a variable that moves the call off the Claude subscription (BILLING_ENV), whatever the
 // caller adds; on win32 the npm install is `claude.cmd`, which Node can start only through a shell, so every argument is quoted
