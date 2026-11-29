@@ -7,6 +7,8 @@
   owner's word) and 0037 (for proof runs only: Decision 4, the tick now prints a `proof` line that leads the boss to start a
   proof tess; Confirmation 3, a `board start --proof` tess now also runs; its consequence "no automatic check runs after a
   land"; and, for lex plans only, its Codex line, "Codex runs only when the owner asks").
+- Superseded in part by [0039](0039-proofs-after-the-land.md) (2026-11-29): items 1 and 6 and the consequences that rest
+  on them; proofs run on main after the land, and Codex stays only-on-ask.
 
 ## Context
 

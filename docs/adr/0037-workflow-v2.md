@@ -6,6 +6,12 @@
   0014 (the tick's holds; its interim-helper half stands), 0022 (the quick look after each land; stale pins updated by dev
   itself), 0023 (the fixes job's tess batching by risk), 0025 decisions 5 and 10 (important work by risk and
   `after-redesign`), 0030 (the restructure checks after every land; Sonnet `xhigh` stays out).
+- Superseded in part by [0038](0038-setup-v3.md) and [0039](0039-proofs-after-the-land.md) (2026-11-29): Decision 4 and
+  Confirmation 3 for proof runs (the tick prints a proof line after each land), and its consequence "no automatic check
+  runs after a land" for proofs.
+- Superseded in part by [0040](0040-split-wide-sonnet-first.md) (2026-11-29): Decision 2's Opus list (tess, tess-review
+  and lex-web run on Sonnet; lex-scout on Sonnet for maps) and "never raised per call" (a part the plan marks `hard:` runs
+  dev-part on Opus).
 
 ## Context
 
