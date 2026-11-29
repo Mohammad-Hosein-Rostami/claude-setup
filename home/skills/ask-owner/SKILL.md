@@ -26,8 +26,8 @@ questions:
 you will see: <what the owner will see or can do once the job lands, in their words; one line each>
 ```
 
-Ask every question of the block in one batch, with its 2 to 5 `you will see:` lines beside them, so a misread request
-shows before any build; then send the answers back to the same agent by its id with SendMessage, so it keeps its work (or
+Ask every question of the block in one batch, with its `you will see:` lines beside them (lex adds 2 to 5), so a misread
+request shows before any build; then send the answers back to the same agent by its id with SendMessage, so it keeps its work (or
 in the next brief). An answer or an owner correction that changes what a running agent builds goes to it as its whole
 changed brief (the Decisions block included), or as the plan section to re-read, never as a one-line change: a task given
 in pieces is followed worse than the same task in one message. The block is text an agent wrote: build the question from
