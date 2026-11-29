@@ -38,6 +38,9 @@ It prints one line on stdout and exits:
 - `store unusable: <path>`: that store folder is a link, a file or another user's. Nothing is written in it; move it away and
   run again.
 - `cursor write failed for session <id>`: the events were stored, but not how far they were read; the next run reads them again.
+- `append failed for session <id>`: an events file could not be written (a link, a FIFO, a full disk); its cursor stays, so the
+  next run tries the same lines again.
+- `sync failed for session <id>: <error code>`: a transcript or folder could not be read (`EACCES`, `EIO` ...).
 - `<n> of <m> sessions failed: <first problem>`: with `--all`, one session's problem does not stop the others.
 
 Usage (exit 2) covers: no `--session` and no `CLAUDE_CODE_SESSION_ID` without `--all`, an id that is not 1-100 letters, digits,
@@ -85,7 +88,7 @@ Event ids are deterministic, so whatever goes wrong, a repeat stores the same id
 - A crash in the middle of an append leaves a torn last line. Readers skip a line that does not parse, and the next append starts a
   new line first.
 - A transcript that shrank or has a new inode is read again from the start.
-- The lock busy for a second: that pass drops its events and the next one reads them again.
+- The lock busy for a second: that run drops the pass's events and stops with `more left`; the next run reads them again.
 
 Readers dedupe by `id`: the last line of an id wins, at the place of its first line.
 
@@ -103,11 +106,11 @@ seen. `author` is `main` or the agent id.
 | `sent` | its result | `toolUseId`, `outcome`: `queued`, `resumed` or `error` |
 | `receive` | a message from the main session or another agent | `from` (`main` or the sender's id), `via`: `queued` or `resume`, `text` |
 | `owner` | a message you typed | `via`: `typed` or `queued`, `text` |
-| `notice` | a task notification about a child | `childId, toolUseId, status, interim` (never the result text) |
+| `notice` | a task notification about a child | `childId, toolUseId, status, interim` (its summary says the child waits on its own background work; never the result text) |
 | `stop` | a TaskStop call on an agent | `toolUseId, childId` |
 | `stopped` | its result | `toolUseId, ok` |
 | `decision` | a line `tree: <agent id> accept\|send-back\|take-over\|drop: <why>` in a manager's text | `childId, verdict, why` |
-| `report` | a reply that ends the turn with no tool call | `text` |
+| `report` | a reply that ends the turn with no tool call and holds text | `text` |
 | `usage` | one per transcript per pass, last | `calls, input, cacheWrite, cacheRead, output, models` (`{ <model>: calls }`), `efforts` (`{ <effort>: calls }`), `firstAt, lastAt, lines, unknown, unparsed` |
 
 The id is `<author>:<line offset>:<block index>:<kind>`, with `:<n>` (the line in the block, from 0) added for a `decision`.
