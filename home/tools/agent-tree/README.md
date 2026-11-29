@@ -274,10 +274,10 @@ The id is `<author>:<line offset>:<block index>:<kind>`, with `:<n>` (the line i
   4. an AWS key id: `AKIA` or `ASIA` and 16 capitals or digits;
   5. a Slack token: `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-` or `xoxs-` and 10 or more letters, digits or `-`;
   6. the token after `Bearer` or `Basic` (any case) when it has 8 or more characters and at least one digit or symbol, so
-     "the bearer of bad news" stays;
-  7. the value of a JSON field whose name holds `token`, `secret`, `password`, `passwd`, `api_key`, `apikey`, `private_key`,
-     `privatekey` or `authorization` (any case, also in JSON quoted again), up to its closing quote or the line end; a name
-     ending in `source`, such as `apiKeySource`, stays;
+     "the bearer of bad news" stays; also the token of 8 or more characters after `Authorization: token` (GitHub's form);
+  7. the value of a JSON field whose name holds `token`, `secret`, `password`, `passwd`, `api_key`, `api-key` (so
+     `x-api-key` too), `apikey`, `private_key`, `privatekey` or `authorization` (any case, also in JSON quoted again), up to
+     its closing quote or the line end; a name ending in `source`, such as `apiKeySource`, stays;
   8. the value in `NAME=value` when the name is in capitals and holds `TOKEN`, `SECRET`, `PASSWORD` or `KEY`, or holds a name
      of rule 7 in any case (the name stays; `sortKey=x` stays whole).
 - Redacting twice gives the same text as redacting once.

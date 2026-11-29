@@ -52,9 +52,10 @@ function maskKeyBlocks(text) {
   return masked + text.slice(from);
 }
 
-// A secret's field or variable name, any case; `...source` names (such as `apiKeySource`) say where a key came from, not hold one.
-const SECRET_NAME = '[A-Za-z0-9_-]{0,64}(?:token|secret|password|passwd|api_?key|private_?key|authorization)[A-Za-z0-9_-]{0,64}'
-  + '(?<!source)';
+// A secret's field or variable name, any case (`x-api-key` through the free prefix); `...source` names (such as `apiKeySource`)
+// say where a key came from, not hold one.
+const SECRET_NAME = '[A-Za-z0-9_-]{0,64}(?:token|secret|password|passwd|api[_-]?key|private_?key|authorization)'
+  + '[A-Za-z0-9_-]{0,64}(?<!source)';
 // The value of `NAME=value`: quoted up to its quote on the same line, else up to a space or quote.
 const ASSIGNED_VALUE = String.raw`("[^"\n]*"|'[^'\n]*'|[^\s"']+)`;
 
@@ -63,6 +64,8 @@ const ASSIGNED_VALUE = String.raw`("[^"\n]*"|'[^'\n]*'|[^\s"']+)`;
 export const SECRET_SHAPES = [
   // A token of 8 or more characters with at least one digit or symbol, so prose such as "bearer of bad news" is kept.
   [/\b(Bearer|Basic)\s+(?!<redacted>)(?=[A-Za-z0-9._~+/=-]{0,512}[0-9._~+/=-])[A-Za-z0-9._~+/=-]{8,}/gi, `$1 ${REDACTED}`],
+  // GitHub's `Authorization: token <t>` header; its token may hold `_` (`ghp_...`), unlike a bearer token.
+  [/\b(Authorization:\s{0,8}token)\s+(?!<redacted>)[\w.~+/=-]{8,}/gi, `$1 ${REDACTED}`],
   // A JSON field, also inside JSON quoted again (up to 8 backslashes before each quote); its value up to a quote or line end.
   [new RegExp(String.raw`(\\{0,8}"${SECRET_NAME}\\{0,8}"\s*:\s*\\{0,8}")(?!<redacted>)[^"\n]*`, 'gi'), `$1${REDACTED}`],
   [new RegExp(String.raw`\b([A-Z0-9_]{0,64}(?:TOKEN|SECRET|PASSWORD|KEY)[A-Z0-9_]{0,64})=(?!<redacted>)${ASSIGNED_VALUE}`, 'g'),

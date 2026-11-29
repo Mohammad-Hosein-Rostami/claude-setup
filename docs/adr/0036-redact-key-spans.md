@@ -35,11 +35,13 @@ imports and re-exports `redact`.
    block, and once END is missing it is never searched again.
 2. A table, one replace per row, with bounded quantifiers, and each value guarded by `(?!<redacted>)` so that
    `redact(redact(x)) === redact(x)`: `sk-ant-`, GitHub, AWS key id and Slack (as before); `Bearer` or `Basic` and a token of 8
-   or more token characters with at least one digit or `._~+/=-`; a JSON field (escaped up to 8 times) whose name holds
-   `token`, `secret`, `password`, `passwd`, `api_?key`, `private_?key` or `authorization` and does not end in `source`, its value
-   up to `"` or the line end; `NAME=value` for a capital name holding `TOKEN`, `SECRET`, `PASSWORD` or `KEY` (as before) and,
-   in any case, for a name of the JSON set. The value rows run before the token rows: a token row masks only a token's known
-   start (`ghp_...` stops at a `_`), and a value row after it would skip the value at its `<redacted>` and keep the tail.
+   or more token characters with at least one digit or `._~+/=-`; the token after `Authorization: token` (GitHub's header,
+   whose token may hold `_`), added after the second opinion of this lane; a JSON field (escaped up to 8 times) whose name holds
+   `token`, `secret`, `password`, `passwd`, `api[_-]?key` (so `x-api-key` too), `private_?key` or `authorization` and does
+   not end in `source`, its value up to `"` or the line end; `NAME=value` for a capital name holding `TOKEN`, `SECRET`,
+   `PASSWORD` or `KEY` (as before) and, in any case, for a name of the JSON set. The value rows run before the token rows: a
+   token row masks only a token's known start (`ghp_...` stops at a `_`), and a value row after it would skip the value at its
+   `<redacted>` and keep the tail.
 3. The module is pure and on its own so that the e2e harness can import `SECRET_SHAPES` later (a follow-up; its tests pin its
    own list today).
 4. Defaults: over-masking beats a leak (unconfirmed). `-----BEGIN PRIVATE KEY----- note: keep me!` is masked to the end.
@@ -52,7 +54,8 @@ imports and re-exports `redact`.
   or more characters with a digit or a `._~+/=-` symbol is masked (`Basic home/tools/land`); a `tokens=5` pair is masked. A
   bearer token of letters only is kept: the cost of keeping prose such as "bearer responsibility".
 - Bad, leaks left (best effort, the README says so): a secret in no shape on the list; a JSON password holding `\"` (masked
-  only up to it); YAML `password: x` (not added: prose such as `tokens: 12k` would be masked).
+  only up to it); YAML `password: x` and a header line such as `x-api-key: x` (not added: prose such as `tokens: 12k` would
+  be masked).
 - Speed: on the probe-checked sketch, 256K-character hostile inputs (10k BEGINs with no END, 256K backslashes, 50k `token`,
   `Bearer` and 256K letters, 4.5k BEGIN and END pairs) each take 0.8-5.5 ms. Every quantifier a row can repeat on is bounded
   (`{0,64}`, `{0,512}`, `{0,8}`) or a single class run.
