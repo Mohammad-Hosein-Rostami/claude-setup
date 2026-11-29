@@ -229,10 +229,11 @@ const clean = (text) => cleanText(text, TREE_LOOK);
 /** @returns {string} one line of the text tree: the state, type, short id, model/effort, description, tokens and age */
 function lineOf(node, nowMs) {
   const { input, cacheWrite, output } = node.tokens; // cache reads re-count the same context on every call: left out
+  const age = node.lastAt === null ? '?' : durationText((nowMs - msOf(node.lastAt)) / MS_PER_MIN); // null: no record (no main.jsonl)
   const parts = [
     node.quietMin === null ? node.state : `quiet ${node.quietMin} min`, clean(node.type), node.id.slice(0, 8),
     `${clean(node.model ?? '?')}/${clean(node.effort ?? '?')}`, `"${clean(node.description)}"`,
-    `${Math.round((input + cacheWrite + output) / TOKENS_PER_K)}k`, durationText((nowMs - msOf(node.lastAt)) / MS_PER_MIN),
+    `${Math.round((input + cacheWrite + output) / TOKENS_PER_K)}k`, age,
   ];
   return `${'  '.repeat(node.depth)}${parts.join(' ')}${node.parentUnknown ? ' (parent unknown)' : ''}`;
 }

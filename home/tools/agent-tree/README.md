@@ -78,7 +78,7 @@ The fields: `<state> <type> <id8> <model>/<effort> "<description>" <tokens>k <ag
   neither is known.
 - `<tokens>` is input, cache writes and output, summed over its calls, in thousands. Cache reads are left out: every call reads
   the same context again, so their sum says little.
-- `<age>` is the time since the agent's last record (`40 min`, `2 h 05`, `14 h`).
+- `<age>` is the time since the agent's last record (`40 min`, `2 h 05`, `14 h`), or `?` when it has none.
 - ` (parent unknown)` ends the line of an agent whose parent's file is not in the store; it shows under the boss.
 
 Every agent is printed, also in a session with a thousand of them. Text from the transcripts has its control characters replaced
@@ -149,8 +149,9 @@ Each agent's file holds only what that agent's own transcript says. The tree joi
 
 1. An agent's own facts (its type, brief, messages, reports, token use) come only from its own file.
 2. What its parent did to it (the start, a message to it, a task notice about it, a stop, a decision) comes only from its
-   parent's file. The parent is the `parentAgentId` of the agent's start record; else the boss when the agent is at the first
-   level; else the agent whose start call has the same tool-use id.
+   parent's file. The parent is the `parentAgentId` of the agent's `self` event, when that agent has a file; else the boss when
+   the agent is at the first level; else the agent whose start call has the same tool-use id. With none of these, the agent
+   shows under the boss as `parent unknown`, and no parent events are read for it.
 3. A line in any other file that names the agent stays that writer's own message (a `side` item in the timeline). It never
    changes the agent's state.
 
