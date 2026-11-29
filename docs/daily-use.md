@@ -18,10 +18,10 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     only when a wrong choice is costly to undo) clarifies, researches, compares, designs and plans, writes the acceptance
     lines and splits the plan into small pieces (`<plan>.pieces.json`: each piece's feature, files and order). It works
     only for the boss and asks you its questions at the start of a job. Work on locks, concurrency, security or data loss gets
-    a short state design from it first, even when the build looks clear. Its helpers do the wide reading, on Opus where the
-    result feeds a decision ([ADR 0035](adr/0035-lex-helpers-on-opus.md)): `lex-scout` (lookups on Haiku; maps of an area,
-    impact lists and measurements on Opus, since a plan rests on them) and `lex-web` (web research with sources, on Opus).
-    lex reads the code a design rests on itself.
+    a short state design from it first, even when the build looks clear. It splits its research into helpers started at
+    once, each with its own effort ([ADR 0040](adr/0040-split-wide-sonnet-first.md)): `lex-scout` (lookups on Haiku;
+    reading, maps, impact lists and measurements on Sonnet) and `lex-web` (web research with sources, on Sonnet); a part
+    whose result picks the design runs on Opus. lex reads the code a design rests on itself.
   - `dev` takes one small piece in the lane the boss claimed for it and runs no tests: before it edits, it reads every
     acceptance line, every user of what it changes and each input's states, and before it reports, it reviews its own diff
     against each acceptance line. It manages and builds nothing itself but a final polish: helpers write every part, each on
