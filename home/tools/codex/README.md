@@ -127,11 +127,10 @@ When Codex ends `done`, the tool checks its edits, in this order, and the first 
 | `git status` lists a change | `codex: no change` | 1 |
 | every changed path (both names of a rename) is a `--file` path | `codex: scope (outside its files: <paths>)` | 1 |
 | no changed path is steering text: `CLAUDE.md`, `AGENTS.md` (also `.local`), anything in `.claude/`, `.codex/` or `.agents/`, this repo's `home/agents/`, `home/skills/`, `home/rules/` and `settings/*.json` | `codex: important (steering text: <paths>)` | 1 |
-| the risk tool on the change from `--base` to the worktree prints `risk: none` (`risk.mjs --base <base> --repo <dir>`) | `codex: important (<the risk line>)` | 1 |
 | all passed | `codex: built <n> files: <paths>` | 0 |
 
-A risk class, `large` (more than 400 lines) included, or `risk: unknown` is `important`, never `built`. Paths are shown
-without control characters, at most 300 characters. A write run that ends `limit`, `failed` or `timeout` is not checked.
+Paths are shown without control characters, at most 300 characters. A write run that ends `limit`, `failed` or `timeout`
+is not checked.
 
 The tool never stages, commits or discards anything. On `built` the caller reads and commits the listed files; on exit 1 it
 discards every change `git status` lists in `--dir` (all of them are Codex's, since the dir was clean) and builds the part

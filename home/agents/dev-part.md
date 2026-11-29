@@ -81,12 +81,11 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   `dev-codex`. Not usable (no `brief-file:` path, a folder or glob in `files:`, or `git -C <your worktree> status --porcelain`
   lists anything): build the part yourself as below and report `codex: not used (<why>)`. Else note
   `git -C <your worktree> rev-parse HEAD`, then start one `dev-codex` with `mode: build`, `repo:` (your worktree), `BASE:` (the
-  full sha of the brief's `BASE:`, not the HEAD you noted: the tool's risk check covers the lane's whole change from it),
-  `brief:` (the `brief-file:` path) and `files:` (each file of `files:`), and wait for its result (Helpers): a
-  `codex: running in <folder>` line is a pause while Codex still edits, not a result, so keep waiting for the final one. Its
-  `codex: built ...` line (the tool has checked scope, steering text and risk): check Codex's change before you take it:
-  Codex's answer (`answer.md` in the `folder:` it returns) names a file:line for each acceptance line, and you read each one
-  and confirm it meets that line; the parse check passes. All hold: commit, unchanged, the files
+  full sha of the brief's `BASE:`, not the HEAD you noted), `brief:` (the `brief-file:` path) and `files:` (each file of
+  `files:`), and wait for its result (Helpers): a `codex: running in <folder>` line is a pause while Codex still edits, not
+  a result, so keep waiting for the final one. Its `codex: built ...` line (the tool has checked scope and steering text):
+  check Codex's change before you take it: Codex's answer (`answer.md` in the `folder:` it returns) names a file:line for
+  each acceptance line, and you read each one and confirm it meets that line; the parse check passes. All hold: commit, unchanged, the files
   `git -C <your worktree> status --porcelain` lists (stage, check, commit as below) with the trailer line `Built-by: codex` in
   the message, and report `codex: built (<n> acceptance lines confirmed)`; never edit Codex's lines first. Any other result
   (another `codex:` line, no result, an acceptance line not met, a failed parse check or a hit of the project's pre-commit

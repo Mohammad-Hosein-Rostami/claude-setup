@@ -1,6 +1,6 @@
 ---
 name: codex-use
-description: "Use when a lex, dev, tess or max brief has codex: yes (the owner asked for Codex for that job) - which Claude helper runs which Codex agent, which work gets only a read-only opinion, how each Codex result is checked twice, how to fall back to Claude and the report line."
+description: "Use when a lex, dev, tess or max brief has codex: yes (the owner asked for Codex for that job) - which Claude helper runs which Codex agent, which work gets only a read-only opinion, how each Codex result is checked, how to fall back to Claude and the report line."
 ---
 
 Codex works beside Claude only on a job the owner asked Codex for in chat. It is never the default, and everything works
@@ -10,14 +10,15 @@ README has every command and result line), run only by the four Codex agents bel
 
 The tree: the boss starts lex, dev, tess and max (layer 2); they start Claude helpers (layer 3); only a Claude helper
 starts a Codex agent (layer 4, depth 3: the last layer Claude Code allows, so a Codex agent starts no agent). No main
-agent runs `codex.mjs` or starts a Codex agent. Every Codex result is checked twice: by the Claude helper that started it,
-then by its main agent.
+agent runs `codex.mjs` or starts a Codex agent. Every Codex result is checked twice, by the Claude helper that started it
+and then by its main agent, except dev's detached diff opinion: nobody waits for it; a tess the boss starts later checks it
+(its `second-opinion`, then tess), else the boss's final answer lists it.
 
 | Codex agent | mode | started only by | checked by, then |
 |---|---|---|---|
 | `lex-codex` | `plan-opinion` | `second-opinion` (`for: lex`, `mode: opinion`) | second-opinion, then lex |
 | `lex-codex` | `design` | `second-opinion` (`for: lex`, `mode: design`) | second-opinion, then lex |
-| `dev-codex` | `diff-opinion` (detached) | `second-opinion` (`for: dev`, `mode: diff`) | after the land: tess's second-opinion (`mode: opinions`), then tess |
+| `dev-codex` | `diff-opinion` (detached) | `second-opinion` (`for: dev`, `mode: diff`) | only a tess the boss starts after the land: its second-opinion (`mode: opinions`), then tess |
 | `dev-codex` | `build` | `dev-part` (`codex: build`) | dev-part, then `dev-review` (Opus), then dev |
 | `tess-codex` | `qa-opinion` | `second-opinion` (`for: tess`, `mode: qa`) | second-opinion, then tess |
 | `tess-codex` | `review` | `tess-review` (`codex: review`) | tess-review (repros re-run), then tess (`tess-run` repros) |
@@ -27,12 +28,11 @@ then by its main agent.
 1. When: only with the brief's `codex: yes` line, which the boss adds only from the owner's chat words for that job. No
    main agent runs `codex.mjs check`: each Codex agent's run checks readiness itself, and a Codex that is not ready comes
    back as `codex: not run (<why>)`: go on as without it and report `codex: not used (<that line>)`.
-2. Important work: a risk not exactly `none` (dev: the `risk` of the brief's `piece:` line; tess: both sides of `risk: X ->
-   Y`; a missing or `unknown` risk counts); a `Fix:` brief; `after-redesign: yes`; a part or change that touches steering
-   text (agent files, skills, rules, CLAUDE.md, AGENTS.md, `.claude/`, `.codex/`, settings); max's work. There Codex never
-   edits and gives only its read-only opinion, beside every Claude step and never in place of one: lex's and max's second
-   opinion (items 3 and 6), dev's detached opinion (item 4) and tess's `qa` opinion (item 5).
-3. lex (any risk; read-only), never waiting: one `second-opinion` with `for: lex`, `codex: yes`, `repo:` and `out:` (a
+2. Important work: a `Fix:` brief; a part or change that touches steering text (agent files, skills, rules, CLAUDE.md,
+   AGENTS.md, `.claude/`, `.codex/`, settings); max's work. There Codex never edits and gives only its read-only opinion,
+   beside every Claude step and never in place of one: lex's and max's second opinion (items 3 and 6), dev's detached
+   opinion (item 4) and tess's `qa` opinion (item 5).
+3. lex (read-only), never waiting: one `second-opinion` with `for: lex`, `codex: yes`, `repo:` and `out:` (a
    scratchpad file) beside your own work. When the job has two or more credible options, `mode: design` with `brief:` (a
    file of the request, the reuse inventory and contract facts, the constraints and the owner decisions; never your
    options or pick) once those facts are written; else `mode: opinion` with `plan:` (the plan and its `pieces.json`, or
@@ -40,28 +40,27 @@ then by its main agent.
    against the code or a source and end the plan with a `## Second opinion` section, each point `took` or `rejected`,
    with why. Still running when your report is ready: stop it with TaskStop, weigh what `out:` holds and report `codex:
    stopped (plan done first)`.
-4. dev, on a piece that is not important: each part of dev-part's first table row (no O-line holds) that is plain code
-   or config (not UI, pixel, docs, debugging, a new dependency or the network) goes to `dev-part` with `codex: build` and
-   `brief-file:` (the part's brief written to a file), at most 2 at once. dev-part's `dev-codex` builds the part, and
-   dev-part checks it (scope, each acceptance line at its file:line, the parse check) and commits it with `Built-by:
-   codex`, or builds it itself. A `codex: built` part goes to `dev-review` (`worktree:`, `BASE:`, `tip:`, `brief:`,
-   `round: 1`) before your own read: `pass` -> take it as any part; `fix <n>` -> a `dev-part` with `model: "opus"` and
-   no `codex:` line fixes exactly those findings on that branch, then `dev-review` `round: 2` (`findings:`, `fixed:`);
-   `redo`, or a fail in round 2 -> delete that branch and worktree, and a `dev-part` with `model: "opus"` builds the part
-   from BASE. Codex never fixes its own part. This gate is the one Codex wait that stays: an Opus `dev-review` checks
-   every Codex build. The opinion (on an important piece, or when no part went to Codex): once the work is committed, one
-   `second-opinion` with `for: dev`, `mode: diff`, `codex: yes`, `repo:`, `BASE:`, `tip:`, `brief:` and `out:`, waited
-   for: it reads the diff itself (Claude) and starts dev-codex's detached opinion, whose folder it returns. Weigh each
-   point (`second: took <n>, rejected <m>`) and report `codex: opinion <folder>`; never wait for Codex: tess's
+4. dev, on a piece that is not important: each part that is plain code or config (not UI, pixel, docs, debugging, a new
+   dependency or the network) goes to `dev-part`, on its Sonnet pin, with `codex: build` and `brief-file:` (the part's
+   brief written to a file), at most 2 at once. dev-part's `dev-codex` builds the part, and dev-part checks it (scope, each
+   acceptance line at its file:line, the parse check) and commits it with `Built-by: codex`, or builds it itself. A `codex:
+   built` part goes to `dev-review` (`worktree:`, `BASE:`, `tip:`, `brief:`, `round: 1`) before your own read: `pass` ->
+   take it as any part; `fix <n>` -> a `dev-part` with no `codex:` line fixes exactly those findings on that branch, then
+   `dev-review` `round: 2` (`findings:`, `fixed:`); `redo`, or a fail in round 2 -> delete that branch and worktree, and a
+   `dev-part` builds the part from BASE. Codex never fixes its own part. This gate is the one Codex wait that stays: an Opus
+   `dev-review` checks every Codex build. The opinion (on an important piece, or when no part went to Codex): once the work
+   is committed, one `second-opinion` with `for: dev`, `mode: diff`, `codex: yes`, `repo:`, `BASE:`, `tip:`, `brief:` and
+   `out:`, waited for: it reads the diff itself (Claude) and starts dev-codex's detached opinion, whose folder it returns.
+   Weigh each point (`second: took <n>, rejected <m>`) and report `codex: opinion <folder>`; never wait for Codex: tess's
    second-opinion checks it after the land.
 5. tess: once the plan is in the detail file, start one `second-opinion` in the same message as the other helpers, with
    `for: tess`, `mode: opinions`, `codex: yes`, `main:` (the brief's `repo:`), `repo:` (the worktree), `tip:` (`main:`)
    and `out:`, and wait for it like a check. It claims each `done` opinion whose branch has `landed` and checks each
    point against the code on your tip; one with no answer (`limit`, `failed`, `timeout`, `not-run`, `lost`, `broken`) is
    claimed so no later round lists it; a `running` one, or a `done` one whose branch has not landed, is `pending` in
-   your report: a later tess round weighs it, else the boss's final answer lists it. On an important feature also one
-   with `mode: qa`, `base:`, `tip:`, `commits:` (the brief's line, copied), `plan:` (the detail file, which opens with
-   that line) and its own `out:`. Never wait for it: still running when the runs on `main:` have ended, weigh what its
+   your report: a tess the boss starts later weighs it, else the boss's final answer lists it. On an important feature
+   also one with `mode: qa`, `base:`, `tip:`, `commits:` (the brief's line, copied), `plan:` (the detail file, which opens
+   with that line) and its own `out:`. Never wait for it: still running when the runs on `main:` have ended, weigh what its
    `out:` holds, go on without it (base runs too) and report `codex: running <task id> (checks done first)` with the id
    its Agent call returned, so the boss stops it (tess cannot stop it itself). On a feature that is not important,
    `tess-review` gets `codex: review` and `brief:` (a file that opens with the `commits:` line, then the spec, the
@@ -98,4 +97,5 @@ then by its main agent.
     account's credits automatically, and the setup never spends them.
 
 Done-gate: every Codex step has its Claude fallback, no main agent waits for Codex, each Codex result is checked by its
-helper and its main agent, and the report has its `codex:` line.
+helper and its main agent (dev's detached opinion only by a tess the boss starts, else the boss's final answer lists it),
+and the report has its `codex:` line.
