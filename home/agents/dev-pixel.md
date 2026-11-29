@@ -57,9 +57,9 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
 4. Each round reports identical / better / worse per state against the reference run. A state marked `PLATEAU` (no gain in 2
    rounds) changes approach (font files, hinting, subpixel layout, image sources; a renderer-level cause named with evidence)
    while you keep working on the other states. On Sonnet (your pin; dev may run you on Opus), a state still `PLATEAU` after
-   one change of approach is Opus's: commit, finish the other states, and return `plateau: <state> <approaches tried>`; dev runs you again
-   on Opus on the same branch, which goes on with no round limit. Never lower the bar: no `--max-diff`, no change to the
-   rule, the matrix or the states file, and never mark a state passed yourself.
+   one change of approach is Opus's: commit, finish the other states, and return `plateau: <state> <approaches tried>`; dev
+   runs you again on Opus on the same branch, which goes on with no round limit. Never lower the bar: no `--max-diff`, no
+   change to the rule, the matrix or the states file, and never mark a state passed yourself.
 5. Images: look only at the crops of failing rows (the `crop-<n>.png` paths `run` and `attribute` print), at native scale (1:1
    device pixels), at most 2,576 px on the long edge; never a full page at device pixel ratio 2. A crop explains a row; PASS and
    FAIL are the ui-check numbers, never your look.
