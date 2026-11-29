@@ -18,8 +18,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     only when a wrong choice is costly to undo) clarifies, researches, compares, designs and plans, writes the acceptance
     lines and splits the plan into small pieces (`<plan>.pieces.json`: each piece's feature, files, order and risk). It works
     only for the boss and asks you its questions at the start of a job. Work on locks, concurrency, security or data loss gets
-    a short state design from it first, even when the build looks clear. Its helpers take the simple parts: `lex-scout` (code
-    and doc lookups, maps of an area) and `lex-web` (web research with sources).
+    a short state design from it first, even when the build looks clear. Its helpers do the reading: `lex-scout` (code and
+    doc lookups, maps of an area, impact lists and measurements, on Sonnet when the result feeds a decision) and `lex-web`
+    (web research with sources).
   - `dev` builds one small piece in the lane the boss claimed for it and runs no tests: before it edits, it reads every
     acceptance line, every user of what it changes and each input's states, and before it reports, it reviews its own diff
     against each acceptance line. It manages: helpers build the parts on Sonnet, and it briefs them from the plan, reads
