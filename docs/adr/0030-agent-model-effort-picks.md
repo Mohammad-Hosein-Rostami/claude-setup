@@ -8,8 +8,8 @@
 
 ## Context
 
-Four picks come from a review of every agent's model and effort against 2.9 days of runs (all subagent spend $2852 at API
-list prices); the fifth, the restructure checks, comes from a clash with 0022.
+F1-F3 come from a review of every agent's model and effort against 2.9 days of runs (all subagent spend $2852 at API list
+prices); R10 comes from the agent-science research; the restructure checks come from a clash with 0022.
 
 - F1, dev-part's "long or wide" row sent long parts to Sonnet at `xhigh`. Runs: Sonnet high 4 (mean $0.23, 0.9 min, 4 done);
   Sonnet xhigh 2 ($4.84 and $10.70, 24.6 and 58.5 min, 1 done, 1 partial); Opus high 18 (mean $2.60, 8.7 min, 13 done, 1
@@ -20,10 +20,10 @@ list prices); the fifth, the restructure checks, comes from a clash with 0022.
   days, 0.6-0.7 % of subagent spend. dev itself ran every Fix at `high`, with no raise (M-c).
 - F3 (M-a): tess's rule "a docs- or text-only review gets `model: "sonnet"`" set tess-review below its Opus pin, against the
   global rule "never a lower one". It ran 4 times, none since.
-- R10: dev reaches for lint in 41 % of runs. Diagnostics arrive passively (`textDocument/publishDiagnostics`, a `diagnostics`
-  attachment). Measured over all transcripts at hand, 0 of 6178 subagent transcripts carry one; 3 main sessions do. Today they
-  reach the boss, not dev.
-- Restructure checks: the `repo-restructure` skill has `dev-run` run install, typecheck, lint, tests and a build as a baseline
+- R10: 41 % of dev runs since 2026-11-27 still ran a lint, build, vet or test command that dev.md forbids. Diagnostics
+  arrive passively (`textDocument/publishDiagnostics`, a `diagnostics` attachment). Measured over all transcripts at hand,
+  0 of 6178 subagent transcripts carry one; 3 main sessions do. Today they reach the boss, not dev.
+- Restructure checks: the `repo-restructure` skill had `dev-run` run install, typecheck, lint, tests and a build as a baseline
   and after every batch. dev's rule (0022) forbids every check.
 
 ## Options
@@ -53,7 +53,7 @@ list prices); the fifth, the restructure checks, comes from a clash with 0022.
 ## Consequences
 
 - F1: a long judgement part costs less and finishes more often; mechanical work keeps its price. The line is a judgement.
-- F2: a repeat Fix costs about 2.5x more; a first Fix is unchanged.
+- F2: a repeat Fix costs about 2.5x a first one, plus one `dev-debug` pass; a first Fix is unchanged.
 - R10: nothing to read today, since agents get no diagnostics; the rule is ready for when they do.
 - Restructure: one tess run per batch land. If the boss starts it without `--qa checks`, tess's quick look still runs the
   project's typecheck.
