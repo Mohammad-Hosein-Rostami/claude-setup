@@ -22,32 +22,33 @@ Collecting (run only by the detached refresh):
 
 The boss's sync (`tick`, run by hand after every agent report and every land):
 - `tick.mjs`: the `tick` command's facts: main's state and the side findings to tidy, the pool's folders, the lanes in flight
-  (each with its piece's declared files), and for each remembered job its queue and features due for tess.
+  (each with its piece's declared files), and for each remembered job its queue, features and whether it is done
+  (it forgets a job only on `--forget-plan`).
 - `tick-lanes.mjs`: the lane side of those facts: the pool's folders with their locks, each lane's commits and files against
   the base, the declared files of its piece, the board agent on a branch and the live tess agents.
-- `tick-lines.mjs`: the tick's plain lines from those facts, ending with the `next:` header and its `do` lines.
-- `tick-pace.mjs`: the `agents` line (the session's agents that run, by type, with names and ages) and each job's `job` line
+- `tick-lines.mjs`: the tick's plain lines from those facts (the base line has no tess part), ending with the `next:` header and
+  its `do` lines; it passes the `agents` line only the main agents (`lex`, `dev`, `tess` and `max` that the main session started).
+- `tick-pace.mjs`: the `agents` line (the agents it is given that run, by type, with names and ages) and each job's `job` line
   (pieces landed, in lanes and waiting, features checked, and the pace measured from the job's lands in the land ledger).
-- `tick-do.mjs`: the steps to run next, in order (land, resume, release, start dev, start tess, test branches, sync), each with
-  the exact command, and the `sync` line.
+- `tick-do.mjs`: the steps to run next, in order (land, resume, release, start dev, test branches, sync, report), each with
+  the exact command, and the `sync` line. The `report` step of a job whose pieces have all landed carries the command that
+  forgets the job; no step starts tess.
 - `sync-record.mjs`: the sync record `scripts/sync-machines.mjs` writes after each run and the tick reads, sync's repo-path
   check and its run lock.
 - `tick-tests.mjs`: the `test/*` branches not landed on main (the `tests not landed` line), with their commits, folder and plan
   piece.
-- `tick-features.mjs`: the plan's side of the tick: waiting pieces, each feature's lands, which features tess has checked (a mark
-  whose sha holds every land, with tess's `done` verdict `ok` on it), whether a round is due, and the
-  features and `commits <feature>:` lines.
+- `tick-features.mjs`: the plan's side of the tick: waiting pieces, each feature's lands, and which features tess has checked (a
+  mark whose sha holds every land, with tess's `done` verdict `ok` on it). It prints no line.
 - `tick-queue.mjs`: which waiting pieces of every job can start now and what holds each other one back (after, waits, clash,
   overlaps; startable pieces never share a file), the overlaps among lanes and pieces, the strays, and the `queue` line.
-- `tick-jobs.mjs`: the plans the repository's ticks remember (added by `--plan`, removed by `--forget-plan` or when a job is
-  done; one writer at a time, by a lock file), the ledger lands that belong to a plan (after its base), and the branches two
-  plans both name.
+- `tick-jobs.mjs`: the plans the repository's ticks remember (added by `--plan`, removed only by `--forget-plan`; one writer at
+  a time, by a lock file), the ledger lands that belong to a plan (after its base), and the branches two plans both name.
 - `tick-plan.mjs`: reads and checks a plan's pieces.json.
 - `tick-marks.mjs`: reads and writes the job's tess marks, kept per repository (one writer at a time, by a lock file).
 - `start.mjs`: the `start` command: from the tick's facts (`tick --json`), claims the lane of a startable piece, or a snapshot
   and then the tess mark, and prints dev's or tess's brief.
-- `start-tess.mjs`: the tess side of `start --tess`: whether the feature is due, whether this is the first `full` tess at
-  the base's tip, and tess's brief.
+- `start-tess.mjs`: the tess side of `start --tess`: whether a feature can get tess now (it has a land and no tess is on it),
+  whether this is the first `full` tess at the base's tip, and tess's brief.
 - `start-fix.mjs`: the plan side of `start --fix`: adds an off-plan fix as a piece, to the repository's rolling `fixes` plan or
   to a feature of a remembered plan (one writer at a time, by a lock file; checked by the plan reader before it replaces the plan).
 
