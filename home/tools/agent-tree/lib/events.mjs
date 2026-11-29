@@ -35,8 +35,11 @@ const META_FIELDS = ['agentType', 'spawnDepth', 'parentAgentId', 'toolUseId', 'm
 const START_FIELDS = ['model', 'effort', 'isolation'];
 const USAGE_TOKENS = { input: 'input_tokens', cacheWrite: 'cache_creation_input_tokens', cacheRead: 'cache_read_input_tokens',
   output: 'output_tokens' };
+// A key body may sit in JSON text (a pasted service-account file), its line breaks and `/` written as `\n`, `\r`, `\/` (or with
+// more backslashes, quoted again); a body without an END line is masked up to its first other character, such as a closing quote.
 const SECRET_SHAPES = [
-  [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[A-Za-z0-9+/=\s]*(?:-----END [A-Z ]{0,40}PRIVATE KEY-----)?/g, '<redacted>'],
+  [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----(?:[A-Za-z0-9+/=\s]|\\+[nr/])*(?:-----END [A-Z ]{0,40}PRIVATE KEY-----)?/g,
+    '<redacted>'],
   [/sk-ant-[A-Za-z0-9_-]*/g, '<redacted>'],
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, '<redacted>'],
   [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, '<redacted>'],
