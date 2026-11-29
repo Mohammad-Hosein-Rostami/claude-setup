@@ -8,9 +8,10 @@
 // before `stopped` and `reported` reads as none of them, so the long lead transcript is not replayed).
 // endedBy: `turn` (end_turn), `api-error`, `refusal` or `interrupt` (a user text starting `[Request interrupted by user`; it also
 // clears pending and openTasks); a later call or task notice (it wakes the agent) clears it. reported: a `turn` end with a finished
-// report line (REPORT_LINE) and no call since. openTasks (agent-tasks.mjs; at most MAX_OPEN_TASKS, oldest dropped): opened only by a structured
-// start (`toolUseResult.backgroundTaskId`, `async_launched` `agentId`), closed by its non-interim ending notice, a stop without error or a stop answered that the task is gone (STOP_GONE). stopped:
-// { taskId: atMs } of the stops without error (at most MAX_STOPS, oldest dropped), only from a result to a stop call held here.
+// report line (REPORT_LINE) and no call since. openTasks (agent-tasks.mjs; at most MAX_OPEN_TASKS, oldest dropped): opened only
+// by a structured start (`toolUseResult.backgroundTaskId`, `async_launched` `agentId`), closed by its non-interim ending notice,
+// a stop without error or a stop answered that the task is gone (STOP_GONE). stopped: { taskId: atMs } of the stops without
+// error (at most MAX_STOPS, oldest dropped), only from a result to a stop call held here.
 // changedDirs: the folders (newest first, at most MAX_DIRS) of the files the agent changed (Edit, Write, MultiEdit, NotebookEdit;
 // not Bash: its cwd says nothing of where it writes, review C-1), counted only once the call's result came back without an error
 // (a denied or failed call names nothing); pendingDirs holds them until then. They only MATCH an agent to a worktree of a repository

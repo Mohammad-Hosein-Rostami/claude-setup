@@ -8,6 +8,7 @@ Collecting (run only by the detached refresh):
 - `refresh.mjs`: writes the board file of a session, one refresh at a time, at most every live or idle interval.
 - `agents.mjs`: lists the subagents of a session, each with its type, task, folder and what it does now.
 - `agent-transcript.mjs`: reads one subagent transcript incrementally from a stored byte offset (calls, last call, ended or not).
+- `agent-tasks.mjs`: the open background tasks and confirmed stops of a transcript cursor (agent-transcript.mjs).
 - `repos.mjs`: finds the repositories the session's work is in, for the git rows: the session folder's, then those of the folders
   the session used (edits, launch worktrees, cwds), newest use first.
 - `trusted-repos.mjs`: places a folder in its repository by the file system alone and lists the worktrees the repository records.
