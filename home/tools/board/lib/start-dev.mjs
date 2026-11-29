@@ -1,9 +1,10 @@
 // Purpose: dev's brief for `board start --piece` and `--fix` (start.mjs startPiece, briefAgain), moved out of start.mjs so it stays
-//   under 300 lines.
+//   under 300 lines. The brief gets a `layer:` line when the trust log has a ladder record for the job or the piece (ladder.mjs layerLines).
 // Exports: devBrief(repo, { plan, piece, folder, base }) -> string[].
 // Invariants: reads only. Every name and path goes through clean, and every path also through shellWord. A fix piece's
 //   `Fix: <spec>` line comes first, so dev.md's Fix mode applies. The dependency points from start.mjs to this module.
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
+import { layerLines } from './ladder.mjs';
 import { FIX_PREFIX } from './start-fix.mjs';
 import { NO_SPEC } from './start-tess.mjs';
 import { pieceBranch } from './tick-features.mjs';
@@ -37,6 +38,7 @@ export function devBrief(repo, { plan, piece, folder, base }) {
     `BASE: ${base}`,
     `repo: ${shellWord(clean(repo.dir))}`,
     `piece: ${piece.id} (feature ${feature.id}, job ${plan.job})`,
+    ...layerLines(repo.dir, { job: plan.job, piece: piece.id }),
     `spec: ${pieceSpec(plan, feature, piece)}`,
     `files: ${piece.files.map((file) => shellWord(clean(file))).join(', ')}`,
     ...DEV_RULES,
