@@ -1,13 +1,14 @@
 // Tells an agent that ran the same Bash command 5 times in a row to stop polling or retrying it; never blocks.
-// PostToolUse(Bash) and PostToolUseFailure(Bash), registered with `async: true` in settings/base.json: Claude Code runs it beside
-// the session and turns its `hookSpecificOutput.additionalContext` into a note for the model on the next turn (Claude Code
-// 2.1.330, plan lean-pass, Contract facts). A Bash call that fails, as a non-zero exit does, fires PostToolUseFailure instead of
-// PostToolUse (hooks reference, "PostToolUseFailure input": its `error` starts `Exit code N`), so both count, in one run per
-// command.
+// PostToolUse(Bash) and PostToolUseFailure(Bash), run synchronously (no `async` in settings/base.json): Claude Code adds its
+// `hookSpecificOutput.additionalContext` next to that call's result, in the conversation of the agent that made the call, a
+// subagent included (hooks reference, "Add context for Claude"). An async hook's note reached only the main session (Claude Code
+// 2.1.330: async replies are collected only on a turn with no agent id; tess cn-12 smoke). A Bash call that fails, as a
+// non-zero exit does, fires PostToolUseFailure instead of PostToolUse (hooks reference, "PostToolUseFailure input": its
+// `error` starts `Exit code N`), so both count, in one run per command.
 // Each agent of a session counts on its own: the key is the session id, plus `-<agent_id>` inside a subagent.
 // Exports: none (a hook script).
-// Invariants: never blocks a tool call: the exit code is always 0 and the output is one JSON line (multi-line JSON from an async
-//   hook was once ignored, changelog). No model call, no network. State: ~/.claude/state/loop-note/<key>.json through
+// Invariants: never blocks a tool call: the exit code is always 0 and the output is one JSON line; each Bash call waits for it
+//   (about 30 ms, at most the 5 s timeout). No model call, no network. State: ~/.claude/state/loop-note/<key>.json through
 //   lib/session-store.mjs (no link or FIFO followed, files older than 7 days swept), read and written inside withSessionLock
 //   (lib/session-lock.mjs; at most 1 s wait, then nothing is stored or said). It keeps only sha256 hashes of the last 5 commands
 //   and the hash already noted, never a command's text. One note per run of repeats: a 6th identical call says nothing, a

@@ -53,8 +53,9 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    does not count down while that terminal window is focused, so to let it run, switch to another window or app.
 6. After each edit, `post-edit.mjs` runs the project's formatter. Before each compaction, `compact-note.mjs` tells the summary
    what to keep (the goal, your constraints and language, decisions, files, the last failure, the next step); it never blocks.
-   When an agent runs the same Bash command 5 times in a row, `loop-note.mjs` (async) tells it to stop polling or retrying
-   and to wait on the notice, use Monitor, change the approach or report; it never blocks a call.
+   When an agent runs the same Bash command 5 times in a row, `loop-note.mjs` tells it, next to that call's result (in a
+   subagent too), to stop polling or retrying and to wait on the notice, use Monitor, change the approach or report; it never
+   blocks a call.
 7. Tests, type check, lint and reviews run on main, one feature at a time, by the table "Which tess work a change gets" in the
    `qa-plan` skill (`home/CLAUDE.md`, "Quality checks", sums it up): dev's report names the change's risk
    (`node ~/.claude/tools/risk/risk.mjs`). By default tess does a quick look: the tests the change touched, a type or syntax

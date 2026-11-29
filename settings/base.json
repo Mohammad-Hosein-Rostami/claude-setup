@@ -68,8 +68,7 @@
           {
             "type": "command",
             "command": "node \"{{CLAUDE_HOME}}/hooks/loop-note.mjs\"",
-            "timeout": 5,
-            "async": true
+            "timeout": 5
           }
         ]
       }
@@ -81,8 +80,7 @@
           {
             "type": "command",
             "command": "node \"{{CLAUDE_HOME}}/hooks/loop-note.mjs\"",
-            "timeout": 5,
-            "async": true
+            "timeout": 5
           }
         ]
       }
