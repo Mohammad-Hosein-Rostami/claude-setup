@@ -18,9 +18,10 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     only when a wrong choice is costly to undo) clarifies, researches, compares, designs and plans, writes the acceptance
     lines and splits the plan into small pieces (`<plan>.pieces.json`: each piece's feature, files, order and risk). It works
     only for the boss and asks you its questions at the start of a job. Work on locks, concurrency, security or data loss gets
-    a short state design from it first, even when the build looks clear. Its helpers do the reading: `lex-scout` (code and
-    doc lookups, maps of an area, impact lists and measurements, on Sonnet when the result feeds a decision) and `lex-web`
-    (web research with sources).
+    a short state design from it first, even when the build looks clear. Its helpers do the wide reading, on Opus where the
+    result feeds a decision ([ADR 0035](adr/0035-lex-helpers-on-opus.md)): `lex-scout` (lookups on Haiku; maps of an area,
+    impact lists and measurements on Opus, since a plan rests on them) and `lex-web` (web research with sources, on Opus).
+    lex reads the code a design rests on itself.
   - `dev` builds one small piece in the lane the boss claimed for it and runs no tests: before it edits, it reads every
     acceptance line, every user of what it changes and each input's states, and before it reports, it reviews its own diff
     against each acceptance line. It manages: helpers build the parts on Sonnet, and it briefs them from the plan, reads
@@ -32,8 +33,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     parts that share a file run one after another), `dev-ui` (screens, components, forms), `dev-pixel` (Figma to code; every
     pixel check and its final gate `pixel-qa` are unchanged, and a state Sonnet cannot get past goes to Opus), `dev-debug`
     (hard bugs, root cause), `dev-docs` (the docs and user-facing text, written while the code is built), `dev-run`
-    (installs, long logs, returned as a short summary) and `lex-scout`; on a job you asked Codex for, `dev-review` (Opus)
-    also reads each part Codex built before dev takes it.
+    (installs, long logs, returned as a short summary) and `lex-scout`; on a job you asked Codex for, `second-opinion` (Opus)
+    also reads dev's finished diff, and `dev-review` (Opus) reads each part Codex built before dev takes it.
   - `tess` runs the quality checks in the background, only on main and one feature at a time, by the table "Which tess work a
     change gets" in the `qa-plan` skill (`home/CLAUDE.md`, "Quality checks", sums it up). By default tess does only a quick
     look: the tests the change touched, a type or syntax check, and one read of the diff against the brief and its
@@ -48,8 +49,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     (the runs, the full suite once per tree), `tess-edge` (edge cases), `tess-review` (reviews the code against lex's spec,
     and in `full` also reads it for needless complexity) and `tess-write`
     (writes the missing tests in its own worktree, one per area; tess then proves each one can fail). On a job you asked
-    Codex for, `tess-codex` gives Codex's review of a feature that is not important, in place of tess's own read or
-    `tess-review`.
+    Codex for, `tess-review` has Codex review a feature that is not important first and checks each finding, and
+    `second-opinion` (Opus) checks the Codex opinions on landed pieces.
   - `max` (the ship agent; Opus, high) starts rarely: when you call it, or after a job's last land when lex's plan names a
     `ship:` target or you asked for a release, deploy or showcase. It prepares everything (release notes, deploy and rollback
     plans, the exact commands) and never pushes, publishes, deploys or writes to production on its own; it runs one of those
@@ -72,7 +73,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        prints the description and the brief; the boss starts the agent with both, whole. No agent makes its own folder.
      - `resume`: an agent that ended with work left; the boss sends it what it needs by SendMessage. A notice that an agent
        only waits on its own background work is no report: no tick and no words (helper results for it that reached the
-       boss go to it by SendMessage).
+       boss go to it by SendMessage). A waiting notice whose result holds a finished report (a `verdict:`, `main:` or
+       `done ... :` line) is that report, and the boss takes it like any other.
      - `release`: a tess snapshot still locked after an hour with no tess on it.
      - `land <test branch>`: a passing `test/<topic>` branch from tess's `land: test/<topic>` line, landed like a dev report.
      - `sync`: the machine sync; `land` starts it by itself after each land in this repository, so the do line comes only
@@ -101,8 +103,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   - `lex`: the first line `analysis: <question>` or `plan: <request>`; then `repo:`, `out: <abs plan path>`, `open plans:` (the
     pieces.json paths of the tick's `job` lines), your words quoted, and `codex: yes` only when you asked for Codex.
   - `max`: exactly the fields of its Brief (`home/agents/max.md`): `mode:`, `repo:`, `target:`, `base:`, `spec:`, `tess:`
-    (the latest verdict and its sha), `worktree:`, `BASE:`, `BRANCH: ship/<topic>`, and `owner-command:` only from your own
-    words in chat. Its folder is a pool claim of `ship/<topic>`
+    (the latest verdict and its sha), `worktree:`, `BASE:`, `BRANCH: ship/<topic>`, `codex: yes` only when you asked for
+    Codex, and `owner-command:` only from your own words in chat. Its folder is a pool claim of `ship/<topic>`
     (`node ~/.claude/tools/git-tidy/git-tidy.mjs lane claim --repo <main checkout> --branch ship/<topic>`).
 - After 3 rounds of fix and review on one area, the boss stops patching and sends the area to `lex` for a redesign; on the
   redesigned tasks only a regression that a fix caused counts as a must-fix.
@@ -193,17 +195,26 @@ History stays one straight line: no merge commits, no branch merged into another
 No session uses Codex unless you ask for it in chat for that job: it is never the default, and everything works without it,
 so a machine or a teammate with no Codex runs the same job on Claude alone.
 
-Say "use codex" (for example "build this, use codex") and the boss adds a `codex: yes` line to that job's `lex`, `dev` and
-`tess` briefs. The `codex-use` skill then says what each of them does, and Codex runs only through
-`home/tools/codex/codex.mjs` ([README](../home/tools/codex/README.md)):
-- `lex`: one Codex pass beside its own work: an independent design when the job has two or more credible options, else a
-  second opinion on the written plan. lex weighs it, and stops it if its plan is done first.
-- `dev`: on a piece that is not important, Codex builds the plain code and config parts (at most 2 at once), and an Opus
-  `dev-review` reads each one before dev takes it: pass, a fix by an Opus `dev-part`, or a rebuild by an Opus `dev-part`.
-  Otherwise `dev-codex` starts a Codex review of the finished work that runs on after dev reports.
-- `tess`: on a feature that is not important, Codex reviews first, in place of tess's own read or `tess-review`, which stay
-  the fallback; Codex writes the tests only when you asked for tests (`tess-write`). On an important feature Codex gives a
-  second opinion on tess's check plan. tess also weighs the finished Codex reviews of landed pieces.
+Say "use codex" (for example "build this, use codex") and the boss adds a `codex: yes` line to that job's `lex`, `dev`,
+`tess` and `max` briefs. The `codex-use` skill then says what each of them does, and Codex runs only through
+`home/tools/codex/codex.mjs` ([README](../home/tools/codex/README.md)).
+
+Codex sits at the fourth layer: the boss starts lex, dev, tess and max, they start Claude helpers, and only those helpers
+start a Codex agent (`lex-codex`, `dev-codex`, `tess-codex` or `max-codex`); each Codex result is checked by that helper
+and again by the main agent:
+- `lex`: its `second-opinion` (Opus) gives its own opinion and runs one Codex pass under it: an independent design when
+  the job has two or more credible options, else a second opinion on the written plan. lex weighs both, and stops it if
+  its plan is done first.
+- `dev`: on a piece that is not important, Codex builds the plain code and config parts (at most 2 at once) under a
+  `dev-part`, which checks each one; then an Opus `dev-review` reads it before dev takes it: pass, a fix by an Opus
+  `dev-part`, or a rebuild by an Opus `dev-part`. Otherwise dev's `second-opinion` (Opus) reads the finished diff and starts
+  a Codex review of it that runs on after dev reports.
+- `tess`: on a feature that is not important, `tess-review` has Codex review first and checks each finding (on a Codex
+  fallback it reviews by itself); Codex writes the tests only when you asked for tests, under `tess-write`. On an important
+  feature tess's `second-opinion` gives a second opinion on tess's check plan, with Codex's under it. tess's
+  `second-opinion` also checks the finished Codex reviews of landed pieces, and tess weighs them.
+- `max`: its work is important, so Codex only gives a read-only opinion: max's `second-opinion` reads its release
+  readiness review, with Codex's opinion under it, and max weighs both.
 - Test runs, typechecks, builds, repros and checks stay on Claude (`tess-run` on Haiku, edge probes on `tess-edge`).
 
 Important work gets only a read-only Codex opinion when you ask, never a Codex edit: a risk other than `none` (a missing
@@ -211,8 +222,9 @@ risk counts), a `Fix:`, a redesigned area, any change to steering text (agent fi
 `.claude/`, `.codex/`, settings) and `max`'s work. In this repository most work is steering text, so Codex gives only
 opinions here.
 
-No Codex opinion holds up a piece: dev reports at once, and tess weighs the opinion in a later round; one not weighed by
-the end of the job is in the boss's final answer. Only the `dev-review` of a Codex-built part is waited for.
+No Codex opinion holds up a piece: Codex's opinion on dev's work runs detached and tess's `second-opinion` checks it in a
+later round; one not weighed by the end of the job is in the boss's final answer. dev waits only for Claude reads: the
+`dev-review` of a Codex-built part and its `second-opinion`'s own read.
 
 The stop line: Codex does not start at 90% of any usage window of the ChatGPT plan, because past the plan's limit ChatGPT
 spends the account's credits automatically and there is no switch to turn that off. With Codex missing, not logged in with
