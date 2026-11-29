@@ -1,13 +1,14 @@
 // Purpose: the steps `board tick` ends with (plan-core-best cb-do-1): a `next:` header and numbered `do` lines, each one exact step
-//   in the order to run it (land, resume, release, start dev, start tess, test branches, sync, report), worked out from the tick's facts
+//   in the order to run it (land, resume, release, start dev, test branches, sync, report), worked out from the tick's facts
 //   (tick.mjs tickFacts), so the boss runs printed steps and writes no claim, release or sync command by hand. Also the `sync`
 //   status line, so all of the sync's words live here.
 // Exports: doSteps(tick) -> { header, steps: { kind, text, command }[] }, syncLine(tick) -> string | null, isSnapshot(slot).
 // Invariants: pure apart from reading the clock (a snapshot lock's age, the clock time a sync began to fail). Only suggests: the
 //   boss runs each line and keeps every judgement (a land only on its report's verdict). Every name printed goes through
 //   clean-text.mjs cleanText, and every word of a command through shellWord. While the base has a finding of its own, or the land
-//   ledger cannot be read (it hides every land), only resume, release and sync lines print; a report line prints
-//   only for a job this tick forgot as done, last. While the tick could not read the session's agents (`agentsProblem`) only
+//   ledger cannot be read (it hides every land), only resume, release and sync lines print. A report line prints for every job
+//   whose pieces have all landed (tick.mjs jobOf isDone), last, every tick, with the command that forgets the job; never while the
+//   base has a finding or the ledger cannot be read. While the tick could not read the session's agents (`agentsProblem`) only
 //   sync lines print (no land, resume, release, start or test-branch line: each depends on which agents run) and the `next:`
 //   header ends `; agents unknown: land nothing until a tick reads them`. A snapshot is offered
 //   for release only when its lock is at least an hour old, every live tess names its own folder (`lane-<n>`) and none names
@@ -35,6 +36,7 @@ const SNAPSHOT_WHY = `${SNAPSHOT_LABEL} `; // lane-slots.mjs: a snapshot claim's
 const LAND = 'node ~/.claude/tools/land/land.mjs';
 const RELEASE = 'node ~/.claude/tools/git-tidy/git-tidy.mjs lane release';
 const START = 'node ~/.claude/tools/board/board.mjs start';
+const TICK = 'node ~/.claude/tools/board/board.mjs tick';
 const CHECK = 'node ~/.claude/tools/git-tidy/git-tidy.mjs check';
 // home/CLAUDE.md and plan section 18 N7: what the boss lands; the line names it, so the rule is in front of the boss at the land
 const LAND_IF = 'if its report says done, or partial with safe to land: yes (re-queue its open lines as a piece); a partial with safe to land: no, '
@@ -112,16 +114,6 @@ function startDevSteps(tick) {
     const branch = piece.branch === null ? '' : `, branch ${clean(piece.branch)}`;
     return step('start-dev', `start dev on ${piece.id} (job ${job.job}${branch})`, `${START} --repo ${word(tick.repo)} --piece ${piece.id}${jobFlag(tick, job)}`);
   });
-}
-
-/** One start line per feature listed for tess in a job with tess due, while fewer than MAX_TESS tess run. */
-function startTessSteps(tick) {
-  const due = tick.jobs.filter((job) => job.tess.reason !== null).flatMap((job) => job.tess.features.map((feature) => ({ job, feature })));
-  return due.slice(0, Math.max(0, MAX_TESS - tick.tessRunning)).map(({ job, feature }) => step(
-    'start-tess',
-    `start tess on ${feature.id} (job ${job.job}; ${clean(job.tess.reason)})`,
-    `${START} --repo ${word(tick.repo)} --tess ${feature.id}${jobFlag(tick, job)}`,
-  ));
 }
 
 /**
@@ -205,17 +197,19 @@ export function syncLine({ sync }) {
 }
 
 /**
- * One report line per job this tick forgot as done (tick.mjs forgetDoneJobs): the boxes checked before the owner report, and
- * what the boss adds from the agents' reports. No command: the boss writes the report.
+ * One report line per done job (tick.mjs jobOf isDone), every tick until the boss runs its forget command: the boxes checked before
+ * the owner report, and what the boss adds from the agents' reports.
  */
 function reportSteps(tick) {
   const sync = syncLine(tick);
   const syncPart = sync === null ? '' : `, ${sync}`;
-  return tick.forgotten.filter(({ problem }) => problem === null).map(({ job, pieces, features }) => step(
-    'report',
-    `report job ${clean(job)} to the owner: ${pieces}/${pieces} pieces landed, ${features}/${features} features checked ok, `
-      + `base ${clean(tick.main.branch)} with no finding${syncPart}; add from the reports the open questions, follow-ups and what was not run`,
-  ));
+  return tick.jobs.filter((job) => job.isDone).map((job) => {
+    const pieces = job.features.reduce((sum, feature) => sum + feature.pieces, 0);
+    const checked = job.features.filter((feature) => feature.isChecked).length;
+    const text = `report job ${clean(job.job)} to the owner: ${pieces}/${pieces} pieces landed, ${checked}/${job.features.length} features checked by tess, `
+      + `base ${clean(tick.main.branch)} with no finding${syncPart}; add from the reports the open questions, follow-ups and what was not run; then forget it`;
+    return step('report', text, `${TICK} --repo ${word(tick.repo)} --forget-plan ${word(job.path)}`);
+  });
 }
 
 /** The `next:` header: what holds the steps back, or how many there are; `nothing to do now` only with none. */
@@ -231,9 +225,9 @@ function headerOf(tick, count) {
 /**
  * The steps to run now, in the order to run them.
  * @param {object} tick tick.mjs tickFacts's result
- * @returns {{ header: string, steps: { kind: 'land'|'resume'|'release'|'start-dev'|'start-tess'|'test-branch'|'sync'|'sync-failed'
+ * @returns {{ header: string, steps: { kind: 'land'|'resume'|'release'|'start-dev'|'test-branch'|'sync'|'sync-failed'
  *   |'report', text: string, command: string|null }[] }} the `next:` line and each step: what it is and why, and the command to
- *   run as printed (null for a step with no command: resume, report)
+ *   run as printed (null for a step with no command: resume)
  */
 export function doSteps(tick) {
   const nowMs = Date.now();
@@ -241,7 +235,7 @@ export function doSteps(tick) {
   const isStopped = tick.main.findings.length > 0 || tick.ledgerUnreadable !== null;
   const steps = isAgentsUnknown ? syncSteps(tick) : isStopped
     ? [...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...syncSteps(tick)]
-    : [...landSteps(tick), ...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...startDevSteps(tick), ...startTessSteps(tick), ...testSteps(tick), ...syncSteps(tick),
+    : [...landSteps(tick), ...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...startDevSteps(tick), ...testSteps(tick), ...syncSteps(tick),
       ...reportSteps(tick)];
   return { header: headerOf(tick, steps.length) + (isAgentsUnknown ? AGENTS_UNKNOWN_TAIL : ''), steps };
 }

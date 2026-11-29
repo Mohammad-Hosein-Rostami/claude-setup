@@ -1,6 +1,6 @@
-// Purpose: the tess side of `board start --tess` (start.mjs startTess): whether a feature is due, whether this is the first
+// Purpose: the tess side of `board start --tess` (start.mjs startTess): whether a feature can get tess now, whether this is the first
 //   full tess at the base's tip, and tess's brief.
-// Exports: QUICK, NO_SPEC, releaseCommand(repo, folder), notDueWhy(entry, feature, { marks, qa, isRolling }),
+// Exports: QUICK, NO_SPEC, releaseCommand(repo, folder), notDueWhy(feature, isTessRunning),
 //   isFirstFull(repo, tick, qa), tessBrief(repo, { plan, feature, state, claimed, markedAt, qa, suite }) -> lines.
 // Invariants: reads only (readMarks). Prints validated names directly. Free text and paths go through clean, and paths also
 //   go through shellWord. The dependency points from start.mjs to this module.
@@ -15,17 +15,11 @@ export const NO_SPEC = 'none in the plan';
 /** The shell command to release the snapshot at `folder` in `repo`'s pool, for the brief and for a failed mark. */
 export const releaseCommand = (repo, folder) => `node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo ${shellWord(clean(repo.dir))} --folder ${shellWord(clean(folder))}`;
 
-/** Why a feature gets no tess now, or null: it has no land; with the quick look, it is not listed for tess (checked, fixing, under tess, not due yet). */
-export function notDueWhy(entry, feature, { marks, qa, isRolling }) {
+/** Why a feature gets no tess now, or null: it has no land, or a tess is on it while a tess runs. */
+export function notDueWhy(feature, isTessRunning) {
   if (feature.landed === 0) return `${feature.id} has no land yet: tess checks landed work`;
-  if (qa !== QUICK || entry.tess.features.some((each) => each.id === feature.id)) return null;
-  // a verdict comes only from a mark holding every land (tick-features.mjs), so the feature has a mark here
-  if (feature.isChecked) return `${feature.id} is checked at ${short(marks[feature.id].sha)}`;
-  // tick-features.mjs drops a must-fix once a commit on the feature's files lands after it, a plan piece or not
-  if (feature.verdict !== null) return `${feature.id} waits for its fix (${clean(feature.verdict)} at ${short(marks[feature.id].sha)}): it is due again once a commit on its files lands on the base`;
-  if (feature.tessOn !== null) return `tess is on ${feature.id} at ${short(feature.tessOn)}`;
-  if (isRolling) return `${feature.id} is not due yet (fixes get tess three at a time)`;
-  return `${feature.id} is not due yet (${feature.landed}/${feature.pieces} pieces landed): tess comes once it has fully landed`;
+  if (isTessRunning && feature.tessOn !== null) return `tess is on ${feature.id} at ${short(feature.tessOn)}`;
+  return null;
 }
 
 /** Whether this is the first `full` tess at the base's tip: only that one runs the full suite (tess.md `suite: yes`). */

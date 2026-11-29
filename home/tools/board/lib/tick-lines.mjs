@@ -1,11 +1,10 @@
 // Purpose: the plain lines `board tick` prints from its facts (tick.mjs tickFacts): the base (the branch checked out in the main
 //   checkout, by its own name), the side findings to tidy, the pool's folders, one line per lane, the test branches not landed,
-//   overlaps, strays, clashes, the plans that cannot be read, each job's lines (queue, features, commits), the `agents`
-//   line and one `job` line per job (tick-pace.mjs), the `sync` line in the setup's own repository, the `tree` line when the last
-//   agent-tree sync failed or its record cannot be read, and last the `next:` header with its numbered `do` lines (tick-do.mjs).
-//   With two or more jobs each job's own lines (queue, features, commits, its part of the base line) start with
-//   `<job>: `; a `job` line names its job itself.
-// Exports: tickLines(tick) -> string[], clean(text), short(sha).
+//   overlaps, strays, clashes, the plans that cannot be read, each job's queue line, the `agents` line (main agents only) and one
+//   `job` line per job (tick-pace.mjs), the `sync` line in the setup's own repository, the `tree` line when the last agent-tree sync
+//   failed or its record cannot be read, and last the `next:` header with its numbered `do` lines (tick-do.mjs). With two or more
+//   jobs each job's queue line starts with `<job>: `; a `job` line names its job itself. The base line has no tess part.
+// Exports: tickLines(tick) -> string[], clean(text), short(sha), isMainAgent(agent).
 // Invariants: pure apart from reading the clock for the snapshot age and the agents' ages, and the system time zone for the
 //   `tree` line's clock time (and tick-do.mjs's). Every branch name, path and agent name goes through clean-text.mjs cleanText,
 //   so no control character reaches the terminal, and through shellWord too inside a printed command. The `do` lines only suggest: the boss decides (tick-do.mjs says which steps print when).
@@ -14,7 +13,6 @@ import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { cleanText } from './clean-text.mjs';
 import { clockText, systemTimeZone } from './local-clock.mjs';
 import { doSteps, isSnapshot, syncLine } from './tick-do.mjs';
-import { commitsLines, featuresLine } from './tick-features.mjs';
 import { agentsLine, jobLine } from './tick-pace.mjs';
 import { queueLine } from './tick-queue.mjs';
 
@@ -42,6 +40,14 @@ const kindsOf = (findings) => [...new Set(findings.map(({ kind }) => kind))];
 /** `<job>: ` before a job's own text when the tick shows two or more jobs, else nothing (one job reads as before). */
 const jobPrefix = (tick, job) => (tick.jobs.length > 1 ? `${job.job}: ` : '');
 const TICK_COMMAND = 'node ~/.claude/tools/board/board.mjs tick';
+// the main agents the boss starts (home/CLAUDE.md); a helper or a Codex agent never counts, so the agents line and the count of
+// running agents say what the boss waits on
+const MAIN_AGENTS = new Set(['lex', 'dev', 'tess', 'max']);
+/**
+ * Whether `agent` is a main agent: started by the main session (agents.mjs `main`; a board from before the field counts by type
+ * alone, as tick-lanes.mjs liveTessOf).
+ */
+export const isMainAgent = (agent) => agent.main !== false && MAIN_AGENTS.has(agent.type);
 
 /**
  * `running` (`running, waiting on <n> background task(s)` while it waits on its own background tasks), `done`, or `quiet N min`, as
@@ -53,17 +59,13 @@ function agentStateText(agent) {
   return agent.endedBy === TURN_END ? 'done' : `stopped (${clean(agent.endedBy ?? 'unknown')})`;
 }
 
-/** A job's tess part of the base line: its pieces landed since its newest tess mark. */
-const tessSince = (job) => `${job.landedSince} landed ${job.lastTessSha === null ? 'and no tess round yet' : `since tess round at ${short(job.lastTessSha)}`}`;
-
 function mainLine(tick) {
   const { main } = tick;
   const kinds = kindsOf(main.findings).map((kind) => `${main.findings.filter((finding) => finding.kind === kind).length} ${kind}`);
   const isDirty = main.findings.some(({ kind }) => kind === 'dirty-base');
   const isOneLine = !main.findings.some(({ kind }) => kind === 'merge-commit');
   const check = kinds.length === 0 ? 'git-tidy check 0' : `git-tidy check 1: ${kinds.join(', ')}`;
-  const tess = tick.jobs.map((job) => `, ${jobPrefix(tick, job)}${tessSince(job)}`).join('');
-  return `base ${clean(main.branch)} ${short(main.sha)} ${isDirty ? 'dirty' : 'clean'}, ${isOneLine ? 'one line' : 'not one line'} (${check})${tess}`;
+  return `base ${clean(main.branch)} ${short(main.sha)} ${isDirty ? 'dirty' : 'clean'}, ${isOneLine ? 'one line' : 'not one line'} (${check})`;
 }
 
 /**
@@ -122,8 +124,8 @@ function testsLine(tests) {
   return tests.length === 0 ? null : `tests not landed: ${firstOf(tests.map(testText), SHOWN_TESTS)}`;
 }
 
-/** One job's lines: its queue, its features line and its commits lines. */
-const jobLines = (tick, job) => [queueLine(job.queue), featuresLine(job), ...commitsLines(job)].map((line) => `${jobPrefix(tick, job)}${line}`);
+/** One job's line: its queue. */
+const jobQueueLine = (tick, job) => `${jobPrefix(tick, job)}${queueLine(job.queue)}`;
 
 /** `clash <branch>: piece <a> of <job1>, piece <b> of <job2>`: two plans name one branch. */
 const clashLine = ({ branch, owners }) => `clash ${clean(branch)}: ${owners.map(({ job, piece }) => `piece ${piece} of ${job}`).join(', ')}`;
@@ -132,9 +134,6 @@ const clashLine = ({ branch, owners }) => `clash ${clean(branch)}: ${owners.map(
 function planProblemLine({ repo }, { path, problem }) {
   return `${clean(problem)} (forget it: ${TICK_COMMAND} --repo ${shellWord(clean(repo))} --forget-plan ${shellWord(clean(path))})`;
 }
-
-/** A done job's line: forgotten by this tick, or why it could not be. */
-const forgottenLine = ({ job, problem }) => `job ${job} done (${problem === null ? 'forgotten' : `not forgotten: ${clean(problem)}`})`;
 
 /**
  * `tree: last sync failed at <HH:MM> (<problem>)` (the local clock time of the failed run) or `tree: sync record unreadable`, from
@@ -171,11 +170,10 @@ export function tickLines(tick) {
     ...tick.clashes.map(clashLine),
     ...tick.planProblems.map((problem) => planProblemLine(tick, problem)),
     ...(tick.listProblem === null ? [] : [`plans list: ${clean(tick.listProblem)}`]),
-    ...tick.jobs.flatMap((job) => jobLines(tick, job)),
-    ...tick.forgotten.map(forgottenLine),
+    ...tick.jobs.map((job) => jobQueueLine(tick, job)),
     ...(tick.ledgerSkipped > 0 ? [`ledger ${plural(tick.ledgerSkipped, 'bad line')} skipped`] : []),
     ...(tick.ledgerUnreadable === null ? [] : [`ledger unreadable (${clean(tick.ledgerUnreadable)}): no piece counts as landed`]),
-    agentsLine(tick.agents, Date.now(), tick.agentsProblem),
+    agentsLine(tick.agents.filter(isMainAgent), Date.now(), tick.agentsProblem),
     ...tick.jobs.map(jobLine),
     ...[syncLine(tick)].filter((line) => line !== null),
     ...[treeLine(tick)].filter((line) => line !== null),

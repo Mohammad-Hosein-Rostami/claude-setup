@@ -1,11 +1,11 @@
 // Purpose: the jobs `board tick` keeps per repository (plan-core-best, cb-plans-1): every pieces.json the boss passed with
-//   `--plan` is remembered, so a later tick reads them all without one, and a job leaves the list when it is done or forgotten.
+//   `--plan` is remembered, so a later tick reads them all without one, and a job leaves the list only when --forget-plan forgets it.
 //   Also the per-job facts across plans: the ledger lands that belong to a plan, and the branches two plans both name.
 // Exports: repoStateDir(repoDir, env), withStateLock(lock, busy, work), jobsFile(repoDir, env), readJobs(repoDir, env),
 //   rememberPlans(repoDir, planPaths, env), forgetPlan(repoDir, planPath, env), landsOfPlan(repo, plan, entries), clashesOf(plans).
 // File: <HOME>/.claude/state/board/repos/<repo-key>.json = { "plans": ["<abs pieces.json>", ...] }, <repo-key> the land ledger's
 //   (land/ledger.mjs repoKey), so every worktree of one repository shares one list and another repository never sees it. The job's
-//   own state (tess marks, tick-plan.mjs) lives in the folder <HOME>/.claude/state/board/repos/<repo-key>/.
+//   own state (tess marks, tick-marks.mjs) lives in the folder <HOME>/.claude/state/board/repos/<repo-key>/.
 // Invariants: a change of the list is a read, a change and a write under `<repo-key>.lock` beside it (O_EXCL,
 //   disk-free/lib/lock-file.mjs), so two ticks that add plans at once keep both; the write is a temp file and a rename
 //   (session-store.mjs, 0600, no link followed, never swept), so a crash leaves the old list. A list that cannot be read is a

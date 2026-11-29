@@ -13,7 +13,7 @@
 //   A piece whose branch a pool lane holds gets no second claim: its brief prints again when no live agent is on it, its
 //   `BASE:` the commit the lane's branch is on (its fork point), not the base's tip now. `--tess` claims the
 //   snapshot first, then writes the mark, so a crash between leaves a spare snapshot (released by its printed command), never a
-//   mark with no folder. Two `--tess` starts of one feature at once may both claim and mark (TODO(F3): the due check is not under
+//   mark with no folder. Two `--tess` starts of one feature at once may both claim and mark (TODO(F3): the refusal check is not under
 //   the marks lock). While the tick reads the agents as unknown (`agentsProblem`), a claimed piece's brief again and `--tess` are
 //   refused (`start refused: agents unknown (<why>); run it again`). Every name and path printed goes through cleanText, and every path through
 //   shellWord. Exit 0 started or brief again, 1 refused (`start refused: <why>` on stderr; a fix start refused after its add says
@@ -29,7 +29,7 @@ import { NO_SPEC, QUICK, isFirstFull, notDueWhy, releaseCommand, tessBrief } fro
 import { pieceBranch } from './tick-features.mjs';
 import { devDescription } from './tick-lanes.mjs';
 import { clean, short } from './tick-lines.mjs';
-import { readMarks, writeMark } from './tick-marks.mjs';
+import { writeMark } from './tick-marks.mjs';
 import { readPlan } from './tick-plan.mjs';
 import { queueLine } from './tick-queue.mjs';
 
@@ -210,7 +210,7 @@ export function startTess({ repo, tick, featureId, job, qa }) {
   const unknown = agentsUnknown(tick);
   if (unknown !== null) return unknown;
   const state = entry.features.find((each) => each.id === feature.id);
-  const why = notDueWhy(entry, state, { marks: readMarks(repo, entry.job), qa, isRolling: plan.rolling });
+  const why = notDueWhy(state, tick.tessRunning > 0);
   if (why !== null) return refused(why);
   const suite = isFirstFull(repo, tick, qa); // read before this tess's own mark is written
   // at the tick's sha, so the snapshot, the mark and the `commits:` ranges are of one commit
