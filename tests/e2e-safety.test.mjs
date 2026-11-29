@@ -106,9 +106,8 @@ test('childEnv: the runner login token is passed on by its one name; other CLAUD
   withRunnerEnv({ [LOGIN_ENV]: LOGIN_VALUE, CLAUDE_GUARD_ASK: 'allow', CLAUDE_CODE_SESSION_ID: 'boss-session' }, () => {
     const env = childEnv(SPEC);
     assert.equal(env[LOGIN_ENV], LOGIN_VALUE);
-    // the harness's own switches (the wait ceiling, cleanEnv's notes switch) and the login are the only CLAUDE_* names
-    assert.deepEqual(Object.keys(env).filter((name) => name.startsWith('CLAUDE')).sort(),
-      [LOGIN_ENV, 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS', 'CLAUDE_LONG_RUN_DESKTOP_NOTES'].sort());
+    // the harness's own switch (the wait ceiling) and the login are the only CLAUDE_* names
+    assert.deepEqual(Object.keys(env).filter((name) => name.startsWith('CLAUDE')).sort(), [LOGIN_ENV, 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS'].sort());
     assert.equal(env.CLAUDE_GUARD_ASK, undefined);
     assert.throws(() => childEnv({ ...SPEC, extra: { [LOGIN_ENV]: 'from-a-scenario' } }), /may not set CLAUDE_CODE_OAUTH_TOKEN/);
   });

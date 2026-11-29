@@ -58,14 +58,14 @@ test('the layers line skips an OS file that is missing and names the machine\'s 
   assert.equal(settingsLayersLine(context(dir), own), "settings layers: the machine's own settings.json + settings/base.json");
 });
 
-test('long-run is a tool with dependencies: --dry-run lists `npm ci --prefix <repo>/home/tools/long-run` on darwin, linux and win32', async () => {
+test('env-names is a tool with dependencies: --dry-run lists `npm ci --prefix <repo>/home/tools/env-names` on darwin, linux and win32', async () => {
   const { TOOLS_WITH_DEPS } = await import('../scripts/install.mjs');
   const { installToolDeps } = await import('../scripts/install/tools.mjs');
-  assert.ok(TOOLS_WITH_DEPS.includes('long-run'));
-  const root = makeTempDir('install-long-run-');
-  const tool = join(root, 'home', 'tools', 'long-run');
+  assert.ok(TOOLS_WITH_DEPS.includes('env-names'));
+  const root = makeTempDir('install-env-names-');
+  const tool = join(root, 'home', 'tools', 'env-names');
   mkdirSync(tool, { recursive: true });
-  writeFileSync(join(tool, 'package-lock.json'), readFileSync(join(REPO, 'home', 'tools', 'long-run', 'package-lock.json')));
+  writeFileSync(join(tool, 'package-lock.json'), readFileSync(join(REPO, 'home', 'tools', 'env-names', 'package-lock.json')));
   const platform = Object.getOwnPropertyDescriptor(process, 'platform');
   const log = console.log;
   for (const name of ['darwin', 'linux', 'win32']) {
@@ -73,7 +73,7 @@ test('long-run is a tool with dependencies: --dry-run lists `npm ci --prefix <re
     Object.defineProperty(process, 'platform', { ...platform, value: name });
     console.log = (line) => printed.push(String(line));
     try {
-      installToolDeps({ root, dryRun: true, done: [] }, ['long-run']);
+      installToolDeps({ root, dryRun: true, done: [] }, ['env-names']);
     } finally {
       console.log = log;
       Object.defineProperty(process, 'platform', platform);
