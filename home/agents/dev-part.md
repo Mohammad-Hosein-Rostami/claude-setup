@@ -94,9 +94,9 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   each acceptance line, and you read each one and confirm it meets that line; the parse check passes. All hold: commit,
   unchanged, the files `git -C <your worktree> status --porcelain` lists (commit steps 1-5 below) with the trailer line
   `Built-by: codex` in the message, and report `codex: built (<n> acceptance lines confirmed)`; never edit Codex's lines first.
-  Any other result (another `codex:` line, no result, an acceptance line not met, a failed parse check or a hit in commit step 2, 3 or 4):
-  discard every change, after one check that git's top folder is your worktree, compared by real
-  path so a symlink (/tmp is /private/tmp on macOS) or a trailing slash still matches: `node -e 'const { realpathSync } =
+  Any other result (another `codex:` line, no result, an acceptance line not met, a failed parse check or a hit in commit
+  step 2, 3 or 4): discard every change, after one check that git's top folder is your worktree, compared by real path so a
+  symlink (/tmp is /private/tmp on macOS) or a trailing slash still matches: `node -e 'const { realpathSync } =
   require("node:fs"); const [top, worktree] = process.argv.slice(1).map((path) => realpathSync(path)); process.exit(top ===
   worktree ? 0 : 1)' "$(git -C <your worktree> rev-parse --show-toplevel)" "<your worktree>"` exits 0 (any other exit: discard
   nothing and return `wrong worktree <got> != <your worktree>`, `<got>` the `--show-toplevel` line). Then
@@ -161,7 +161,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
 
 The verdict (done only when every acceptance line is shown by file:line; else partial, `partial (checkpoint: <step>)` or
 blocked), `commit checks:` (for each commit, in step order: the staged paths, gitleaks' result line, and share-check's
-`--staged` and `--commit-msg` result lines), `branch:`, `head:` (full sha), the files you changed, `acceptance: <shown>/<total>`, `stale pins:` (each `<file:line> <old> -> <new>`, or none),
+`--staged` and `--commit-msg` result lines), `branch:`, `head:` (full sha), the files you changed,
+`acceptance: <shown>/<total>`, `stale pins:` (each `<file:line> <old> -> <new>`, or none),
 `surprises:` (what the code or platform did that the brief did not say, with file:line or the command, or none), each
 `check:` command and the parse check with its result, `model:` (the model you ran on), `codex:` (`built (<n> acceptance lines
 confirmed)` or `not used (<why>)`, only with a `codex: build` line), `Suggested:` (or none), **Not run** and
