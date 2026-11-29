@@ -37,7 +37,7 @@ function changedPaths(folder) {
 export function agentOn(agents, branch) {
   const own = agents.filter((agent) => agent.branch === branch);
   const agent = own.find((entry) => entry.state !== 'done') ?? own[0];
-  return agent === undefined ? null : { id: agent.id, type: agent.type, state: agent.state, quietMin: agent.quietMin };
+  return agent === undefined ? null : { id: agent.id, type: agent.type, state: agent.state, quietMin: agent.quietMin, waiting: agent.waiting ?? 0 };
 }
 
 /**

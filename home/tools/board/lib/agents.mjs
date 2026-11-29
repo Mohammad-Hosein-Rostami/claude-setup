@@ -5,9 +5,11 @@
 // isolated: whether worktree is meta.worktreePath; cwd }) only match it to a trusted worktree by path prefix (repos.mjs placeAgents).
 // Sources (Claude Code internal, observed 2.1.329; every parser fails soft): <session>/subagents/agent-<id>.jsonl and .meta.json
 // (a `subagents/workflows/` folder left by an old session is not read). Whether an agent writes: hooks/lib/writer-agents.mjs.
-// Rules: an agent is done when its transcript's last answer ended the turn with no call after it. Done agents stay DONE_KEEP_MS (counted
-// as "done last 10 min"), running ones until their transcript has been silent LIVE_MS. `quiet N min` from QUIET_MS of silence with no
-// call waiting for its result.
+// Rules: an agent is done when its turn ended (end_turn, an API error, a refusal or an interrupt: agent-transcript.mjs `endedBy`) with
+// no call after it and no background task it started still open. Done agents stay DONE_KEEP_MS (counted as "done last 10 min"), running
+// ones until their transcript has been silent LIVE_MS. An agent whose turn ended with a task open is `run` with `waiting` (the open
+// tasks' count) and stays until its transcript has been silent WAIT_KEEP_MS. `quiet N min` from QUIET_MS of silence with no call
+// waiting for its result and no open task.
 // An entry's `name` is the shown label (the description cut to MAX_LABEL_CHARS).
 // Invariants: never throws; reads only plain files, capped; every name kept is stripped of control characters and cut.
 import { lstatSync, readdirSync } from 'node:fs';
@@ -19,6 +21,7 @@ import { readPart } from './read-part.mjs';
 const MS_PER_MIN = 60_000;
 const LIVE_MS = 30 * MS_PER_MIN;
 const DONE_KEEP_MS = 10 * MS_PER_MIN;
+const WAIT_KEEP_MS = 2 * 60 * MS_PER_MIN; // an agent waiting on its own background task: the longest keep-alive (2 h)
 const QUIET_MS = 3 * MS_PER_MIN;
 const MAX_AGENTS = 40;
 const META_BYTES = 4096;
@@ -54,17 +57,18 @@ function transcriptsIn(folder, cursors, nowMs) {
 /** One agent's board entry from its cursor and meta. */
 function agentEntry({ id, cursor, meta, env, nowMs }) {
   const type = clean(meta.agentType ?? '?', MAX_NAME_CHARS);
-  const done = cursor.endedMs !== null && !cursor.pending;
+  const waiting = cursor.openTasks?.length ?? 0; // a cursor from an older board cache has no openTasks
+  const done = cursor.endedMs !== null && !cursor.pending && waiting === 0;
   const doneMs = done ? (cursor.endedMs ?? cursor.lastMs ?? cursor.mtimeMs) : null;
   const writer = cursor.edits > 0 || isWritingAgent(meta.agentType, env);
   const silentMs = nowMs - cursor.mtimeMs;
-  const state = done ? 'done' : silentMs >= QUIET_MS && !cursor.pending ? 'quiet' : 'run';
+  const state = done ? 'done' : silentMs >= QUIET_MS && !cursor.pending && waiting === 0 ? 'quiet' : 'run';
   return {
     entry: {
       id, name: clean(meta.description, MAX_LABEL_CHARS) || type, type,
       places: { worktree: typeof meta.worktreePath === 'string' ? meta.worktreePath : null,
         isolated: typeof meta.worktreePath === 'string', changed: cursor.changedDirs ?? [], cwd: cursor.cwd },
-      state, writer, doing: cursor.lastTool?.text ?? null, calls: cursor.calls,
+      state, waiting, writer, doing: cursor.lastTool?.text ?? null, calls: cursor.calls,
       tokens: Number.isFinite(cursor.tokens) && cursor.tokens > 0 ? cursor.tokens : null,
       quietMin: state === 'quiet' ? minutes(silentMs) : 0, pendingMin: cursor.pending && cursor.lastTool ? minutes(nowMs - cursor.lastTool.atMs) : 0,
       doneMs, startMs: cursor.startMs,
@@ -73,7 +77,7 @@ function agentEntry({ id, cursor, meta, env, nowMs }) {
   };
 }
 
-const kept = (entry, nowMs, mtimeMs) => (entry.state === 'done' ? nowMs - entry.doneMs < DONE_KEEP_MS : nowMs - mtimeMs < LIVE_MS);
+const kept = (entry, nowMs, mtimeMs) => (entry.state === 'done' ? nowMs - entry.doneMs < DONE_KEEP_MS : nowMs - mtimeMs < (entry.waiting > 0 ? WAIT_KEEP_MS : LIVE_MS));
 
 /**
  * @param {{ sessionFolder: string, cursors: Record<string, object>, env: object, nowMs: number }} source the session's folder

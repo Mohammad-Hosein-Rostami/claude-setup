@@ -42,9 +42,9 @@ const kindsOf = (findings) => [...new Set(findings.map(({ kind }) => kind))];
 const jobPrefix = (tick, job) => (tick.jobs.length > 1 ? `${job.job}: ` : '');
 const TICK_COMMAND = 'node ~/.claude/tools/board/board.mjs tick';
 
-/** `running`, `done`, or `quiet N min`, as `board show` prints an agent's state. */
+/** `running` (`running, waiting on <n> background task(s)` while it waits on its own background tasks), `done`, or `quiet N min`, as `board show` prints an agent's state. */
 function agentStateText(agent) {
-  if (agent.state === 'run') return 'running';
+  if (agent.state === 'run') return agent.waiting > 0 ? `running, waiting on ${plural(agent.waiting, 'background task')}` : 'running';
   if (agent.state === 'quiet') return `quiet ${agent.quietMin} min`;
   return 'done';
 }
