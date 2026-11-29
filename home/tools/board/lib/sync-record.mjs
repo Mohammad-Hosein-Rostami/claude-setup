@@ -141,7 +141,7 @@ const capped = (problem) => problem.slice(0, MAX_PROBLEM_CHARS);
 
 /**
  * The problem sync writes for a machine at another sha than the tip after its install; isMovedPastTip matches it whole, so the
- * writer (sync-machines.mjs syncMachine) and this reader share one text.
+ * writer (scripts/sync/machines.mjs syncMachine) and this reader share one text.
  * @param {string} machine the machine's name
  * @param {string} sha the sha the machine is at (sync passes 'an unreadable sha' when it read none)
  * @param {string} tip the base tip the run synced to
@@ -151,7 +151,7 @@ export const pastTipProblem = (machine, sha, tip) => `${machine}: at ${sha} afte
 
 /**
  * Whether a land moved the base on during the run and the machine's install ended at that newer commit: sync reads the tip at its
- * start, so its check after the install (sync-machines.mjs syncMachine) finds the machine at a sha past it. That machine is
+ * start, so its check after the install (scripts/sync/machines.mjs syncMachine) finds the machine at a sha past it. That machine is
  * ahead, not broken, so it is no failure: the land queued one more sync after this one (land/sync-after.mjs), which checks the
  * machines at the new tip. A machine at any other sha (not past the tip, or one this checkout lacks) stays a failure.
  * @param {object} row sync's row ({ machine, synced, sha, problem })

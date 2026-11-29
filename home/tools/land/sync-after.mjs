@@ -39,7 +39,7 @@ const PRIVATE_FILE = 0o600;
 // child still alive counts as started
 const START_WAIT_MS = 3000;
 const START_STEP_MS = 100;
-// A sync's longest steps have alarms of some 16 minutes together (sync-machines.mjs: a remote read, the transfer, the remote
+// A sync's longest steps have alarms of some 16 minutes together (scripts/sync/machines.mjs: a remote read, the transfer, the remote
 // install); a sync still running after an hour hangs, and the waiter leaves the newer sha to the tick's `do: sync` line.
 const MS_PER_MINUTE = 60 * 1000;
 const QUEUE_WAIT_MS = 60 * MS_PER_MINUTE;
