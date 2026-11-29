@@ -232,7 +232,7 @@ export async function runCodex({ mode, dir, brief, base, tip, files = [] }, { en
   const result = ended.timedOut
     ? { outcome: 'timeout', line: `codex: timeout (${RUN_DEADLINE_MS / MINUTE_MS} min)` }
     : await classify(ended, folder);
-  const checked = isWriteMode && result.outcome === 'done' ? checkWrite({ dir, headBefore, base, files }) : result;
+  const checked = isWriteMode && result.outcome === 'done' ? checkWrite({ dir, headBefore, files }) : result;
   return finish({ ...checked, folder, seconds });
 }
 
