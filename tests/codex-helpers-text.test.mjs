@@ -86,7 +86,7 @@ test('home/CLAUDE.md: Codex is only on the owner asking in chat, and the boss ad
   assert.match(rule, /Only when the owner asks in chat:[^.]*Codex[^.]*the boss adds `codex: yes` to [^.]*lex, dev, tess or max brief/);
 });
 
-// rules-1: tess-write's folder is created locked and freed with unlock before remove; tess's brief names the tick's commits line.
+// rules-1: tess-write's folder is created locked and freed with unlock before remove; tess's brief holds one range per land.
 test('tess.md: a tess-write folder is created with --lock and unlocked before it is removed', () => {
   const text = read('home/agents/tess.md');
   const start = text.indexOf('- `tess-write`');
@@ -105,8 +105,8 @@ test('tess.md: worktree remove is written on exactly one line', () => {
   assert.equal(lines.length, 1, lines.join('\n'));
 });
 
-test('tess.md and the qa-plan skill both name the tick\'s `commits <feature>:` line', () => {
+test('tess.md and the qa-plan skill both say the brief\'s commits: holds one range per land', () => {
   for (const path of ['home/agents/tess.md', 'home/skills/qa-plan/SKILL.md']) {
-    assert.match(read(path), /commits <feature>:/, path);
+    assert.match(read(path), /one `<from>\.\.<to>` range per land/, path);
   }
 });

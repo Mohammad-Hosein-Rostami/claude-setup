@@ -1,6 +1,6 @@
 // Tests for the three quality skills tess and its helpers preload (home/skills/qa-plan, test-writing, review-checklist): each
 // exists with its own name, stays short enough to preload on every launch, ends with a done-gate, and keeps the lines its agents
-// rely on (the risk command, `not run`, fail-first, the forbidden test edits, and the review classes moved out of tess-review.md).
+// rely on (no risk command, `not run`, fail-first, the forbidden test edits, and the review classes moved out of tess-review.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -32,11 +32,11 @@ test('test-writing asks for a failing repro before a fix, forbids .only, skip an
   assert.match(text, /Windows/);
 });
 
-test('qa-plan runs the risk command and reports a check it cannot run as not run', () => {
+test('qa-plan has no risk command, reports a check it cannot run as not run, and leaves tess to the boss', () => {
   const text = skill('qa-plan');
-  assert.match(text, /node ~\/\.claude\/tools\/risk\/risk\.mjs --base <base> --tip <tip>/);
+  assert.doesNotMatch(text, /tools\/risk/);
   assert.match(text, /`not run \(no command\)`/);
-  assert.match(text, /`risk: unknown` counts as risky/);
+  assert.match(text, /tess is manual: the boss starts it/);
 });
 
 test('review-checklist holds the review classes once, moved from tess-review', () => {
