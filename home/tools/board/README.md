@@ -51,26 +51,25 @@ printed once), or by `--forget-plan <abs>` (`forgot <path>`, or `<path> was not 
 
 The lines (`lib/tick.mjs`), every branch name, path and agent name cleaned of control characters; `queue` and `features` print
 for each job the tick reads (none before the first `--plan`), `tests not landed` only when a test branch is left, `ledger` only
-when the land ledger has lines it cannot parse or cannot be read at all, `hold` only for a held feature, `sync` only in the
+when the land ledger has lines it cannot parse or cannot be read at all, `sync` only in the
 setup's own repository, `tree` only when the last agent-tree sync failed or its record cannot be read; `agents` always, and
-one `job` line per job (`lib/tick-pace.mjs`). With two or more jobs, each job's `queue`, `features`, `commits` and `hold`
+one `job` line per job (`lib/tick-pace.mjs`). With two or more jobs, each job's `queue`, `features` and `commits`
 lines and its part of the `base` line start with `<job>: ` (a `job` line names its job itself). The tick ends with the `next:` header and its numbered `do` lines (`lib/tick-do.mjs`):
 
 ```text
 base <name> <sha> <clean|dirty>, <one line|not one line> (git-tidy check 0|1: <count> <kind>, ...)[, <n> landed since tess round at <sha>]
 tidy <n> <kind> (<subject>[, +<n> more]), ... -> node ~/.claude/tools/git-tidy/git-tidy.mjs prune <repo>
 folders <n> <state>, ...[ (oldest <n> h)]
-lane <branch> <type> <agent id> <running|running, waiting on <n> background task(s)|done|stopped (<how>)|quiet N min>|no agent +<n> commits <clean|~<n> changed|changes ?> [claimed on <base>: lands only there|held by <feature>, ...|ready to land|ready to land (behind <name>; land rebases it)|behind <name>] [folder <state>]
+lane <branch> <type> <agent id> <running|running, waiting on <n> background task(s)|done|stopped (<how>)|quiet N min>|no agent +<n> commits <clean|~<n> changed|changes ?> [claimed on <base>: lands only there|ready to land|ready to land (behind <name>; land rebases it)|behind <name>] [folder <state>]
 tests not landed: <branch> +<n>[ (piece <piece>)][ (<type> <running|running, waiting on <n> background task(s)|done|stopped (<how>)|quiet N min>)], <branch> no commit (in <folder>), ..., +<n> more
 overlap <lane or piece> x <lane or piece>: <file>, <file>, <file>, +<n> more
 stray <lane>: <files> (not in its files)
 clash <branch>: piece <a> of <job1>, piece <b> of <job2>
 plan <path>: <problem> (forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>)
 plans list: <file> <problem>; delete it to start the list again
-[<job>: ]queue <piece> startable | <piece> clash; after <piece>, ...; waits <branch>, ...; overlaps <lane or piece>, ...; held by <feature>, ... | ...
-[<job>: ]features landed, not checked: <feature> <landed>/<pieces> (risk <risk>[ -> <classes>][, tess on it|, must-fix]), ... -> tess due at 3 (now <n>)|tess due now (<why>)
+[<job>: ]queue <piece> startable | <piece> clash; after <piece>, ...; waits <branch>, ...; overlaps <lane or piece>, ... | ...
+[<job>: ]features landed, not checked: <feature> <landed>/<pieces>[ (tess on it)| (must-fix)], ... -> tess due at 3 (now <n>)|tess due now (<why>)
 [<job>: ]commits <feature>: <from>..<to> ...
-[<job>: ]hold <feature> until tess returns (tess not started|landed since its tess mark|tess on it at <sha>): <file>, <file>, <file>, +<n> more
 job <slug> done (forgotten|not forgotten: <why>)
 ledger <n> bad lines skipped
 ledger unreadable (<why>): no piece counts as landed
@@ -81,7 +80,7 @@ tree: last sync failed at <HH:MM> (<problem>)|sync record unreadable
 next: <n> steps (dev <n>/3, tess <n>/3; these replace every earlier do line)
 next: nothing to do now; <n> agents running (dev <n>/3, tess <n>/3)
 next: fix <name> first (node ~/.claude/tools/git-tidy/git-tidy.mjs check <repo>), start no new piece; dev <n>/3, tess <n>/3[; <n> steps, these replace every earlier do line]
-next: the land ledger cannot be read, so every hold is hidden: land nothing and start no new piece until it reads; dev <n>/3, tess <n>/3[; <n> steps, ...]
+next: the land ledger cannot be read, so every land is hidden: land nothing and start no new piece until it reads; dev <n>/3, tess <n>/3[; <n> steps, ...]
 next: <any variant above>; agents unknown: land nothing until a tick reads them
 do <n>: land <lane> (<type> <id> done|no agent, +<n> commits) if its report says done, or partial with safe to land: yes (re-queue its open lines as a piece); a partial with safe to land: no, or a blocked one once answered, goes back to it (SendMessage: its open lines as its whole remaining task): node ~/.claude/tools/land/land.mjs <lane> --repo <repo>
 do <n>: land <lane> last (...; in an overlap or a stray: put the repository's whole test command for <suite>) if its report says done, ...: node ~/.claude/tools/land/land.mjs <lane> --repo <repo> --test '<suite>'
@@ -119,8 +118,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   done (or none is on the board), the lane has commits and its folder is clean; `(behind <name>; land rebases it)` when the base has moved since it started.
   `behind <name>`: the base moved and the lane is not ready yet. `claimed on <base>: lands only there`: `lane claim` recorded
   another base for it (`branch.<lane>.cs-lane-base`) than the one checked out now; it is never ready here (land refuses it),
-  so `next:` never lands it. `held by <feature>`: a **hold** is on one of its files; it is not ready either. A lane with no
-  record counts as on the base. A lane outside the pool is not shown.
+  so `next:` never lands it. A lane with no record counts as on the base. A lane outside the pool is not shown.
 - **tests not landed**: every `test/*` branch (tess-write's) not landed on the base, at most 5, then `+<n> more`: its commits
   beyond the base, the plan piece whose `branch` it is and the board agent on it; one with no commit of its own shows the folder
   that holds it (a tess-write folder outside the pool). Left out: a branch a pool lane holds (it is on its `lane` line), a
@@ -139,27 +137,18 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   (`~/.claude/tools/land/ledger.mjs`) holds a land of its branch (its `branch`, else `lane/<piece id>`) made after the plan's
   `base`: a land whose commit the base already holds belongs to an older job that used the same branch name. A piece is
   `startable` when nothing holds it back; else it shows each thing that does, joined by `; `: `clash`, `after <piece>` (not
-  landed yet), `waits <branch>` (no land of that branch in the ledger yet), `overlaps <lane or piece>`, `held by <feature>`.
-- **features**: the features fully landed and not checked, and every risky one with a landed piece that is not checked: the tick
-  holds its files (see **hold**). A feature is risky when its `risk` is not `none`, or when the risk tool
-  (`~/.claude/tools/risk/risk.mjs --base <from> --tip <to>`, on each land while tess has not returned on it) finds a class on
-  one of its lands, shown as `risk none -> <classes>` (`unknown` when the tool fails: risky too). A feature is checked when its tess mark's sha holds every
-  land of its pieces and tess recorded `done` with verdict `ok` on that mark ([The done command](#the-done-command)); a mark
-  with no `done` (tess still running, or one that died) checks nothing: while a tess agent runs such a feature is listed with
-  `, tess on it` and is not due again; with no tess running that tess died, and the feature is due again. A feature whose verdict on such
-  a mark is `must-fix` is listed with `, must-fix` and is not due again until its fix lands: a piece of it after the mark, or
-  any commit on the base since the mark's sha that touches the feature's files (its landed pieces' declared files and every
-  file its lands changed), so a fix made on a branch that is no plan piece is re-checked too.
-  tess (its quick look; `full` only when the owner asks) is due when a risky feature is listed without `must-fix`, when 3
-  features are fully landed and not checked, or when the plan's last piece has landed (never in a `rolling` plan, whose pieces
-  are added over time: there a risky fix or 3 landed fixes make tess due).
-- **hold**: a risky feature with a land holds its files until tess returns: the declared `files` of its landed pieces and
-  every file its lands changed (`git diff-tree` of each ledger range, so a stray landed with `land --test` is held too). It is
-  `tess not started` (no mark), `landed since its tess mark` (a land the mark does not hold) or `tess on it at <sha>` (the
-  mark holds every land and tess has not recorded `done`). It ends when tess records `done` on a mark that holds every land,
-  with either verdict: a `must-fix` frees the files for the fix, whose land (a plan piece or any commit on those files) holds them again. Holds count across every
-  job the tick reads: a piece on a held file shows `held by <feature>` and is not startable, a lane on one is not ready. A hold
-  is no finding (the exit is unchanged); a land whose files git cannot list is exit 2.
+  landed yet), `waits <branch>` (no land of that branch in the ledger yet), `overlaps <lane or piece>`.
+- **features**: the features fully landed and not checked, then those tess is on, then those waiting for their fix. A feature
+  is checked when its tess mark's sha holds every land of its pieces and tess recorded `done` with verdict `ok` on that mark
+  ([The done command](#the-done-command)); a mark with no `done` (tess still running, or one that died) checks nothing: while a
+  tess agent runs such a feature is listed with ` (tess on it)` and is not due again; with no tess running that tess died, and
+  the feature is due again. A feature whose verdict on such a mark is `must-fix` is listed with ` (must-fix)` and is not due
+  again until its fix lands: a piece of it after the mark, or any commit on the base since the mark's sha that touches the
+  feature's files (its landed pieces' declared files and every file its lands changed), so a fix made on a branch that is no
+  plan piece is re-checked too; a land whose files git cannot list is exit 2.
+  tess (its quick look; `full` only when the owner asks) is due when 3 features are fully landed and not checked, or when the
+  plan's last piece has landed (never in a `rolling` plan, whose pieces are added over time: there 3 landed fixes make tess
+  due).
 - **agents**: the session's agents that run (quiet ones included; done ones are not counted), by type in the board's order,
   each type with its count and its agents' names (the description they were started with), each with the minutes since it
   started (left out when the board does not know its start), or `quiet N min` while it is quiet; at most 6 names in all, then
@@ -202,13 +191,13 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   says ok or there is none yet. No finding (the exit is unchanged).
 - **next** and **do**: only suggestions: the boss runs each `do` line in order, as printed, and keeps every judgement; the
   lines of a new tick replace every earlier one (a land prints the next tick). The order is land, resume, release, start dev,
-  start tess, test branches, sync, report. `dev <n>/3` counts the lanes not on `test/*`. **land**: each ready lane not on `test/*`
-  (never a held one), one in an overlap or a stray last, with the repository's suite as `--test` (copied as printed,
+  start tess, test branches, sync, report. `dev <n>/3` counts the lanes not on `test/*`. **land**: each ready lane not on `test/*`,
+  one in an overlap or a stray last, with the repository's suite as `--test` (copied as printed,
   `'<suite>'` fails and nothing lands). **resume**: a lane whose agent stopped (whatever its commits: it lands only after a report), or is done but left changes or no commit. **release**: a
   snapshot whose lock is at least 1 h old, while every live main tess of this session names its own folder (`lane-<n>`, as
   `board start --tess` names it) and none names this one: a live tess whose name names no folder holds every release back. The
   release passes the lock reason as `--expect`, so a folder claimed again since the tick is never freed. **start dev**: the
-  startable pieces of every job in plan order (none share a file, none is held or in a clash) while fewer than 3 dev lanes are
+  startable pieces of every job in plan order (none share a file, none is in a clash) while fewer than 3 dev lanes are
   in flight; `--job` when the tick reads two or more jobs. **start tess**: each feature listed for tess in a job with tess due,
   while fewer than 3 main tess run (helpers are not counted); `board start --tess` claims the snapshot and writes the mark. **test branches**: a ready pool
   lane on `test/*` (it never gets a plain land line), then each `test/*` branch with commits and no plan piece or live agent,
@@ -216,7 +205,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   at the base's tip; `sync failed` instead while the last runs failed. No sync `do` line while the last run was at the base's tip
   and every machine it left behind was out of ssh's reach (its problem starts with `unreachable:`): the `sync` status line
   says `unreachable` and to wake it, since a sync again would only fail on it again. While the base has a finding of its own the header says
-  `fix <name> first`, and while the land ledger cannot be read (it hides every land, so every hold) it says to land nothing
+  `fix <name> first`, and while the land ledger cannot be read (it hides every land) it says to land nothing
   and start no new piece: then only resume, release and sync lines print. While the agents are unknown (see **agents**) only the
   sync lines print, and the header ends `; agents unknown: land nothing until a tick reads them`. A `tidy` finding never holds a step back.
   **report**: one per job this tick forgot as done (its `job <slug> done (forgotten)` line), last, with the `sync` status line
@@ -233,12 +222,11 @@ feature with none; a new mark of a feature replaces its old one, `done` included
 under a lock file; delete the file to forget them. An older
 `~/.claude/state/board/jobs/<job>.json` is read while the new file is not there yet, and never written: the next mark copies its
 marks into the new file. `--json` prints every fact as one JSON object (lanes with their
-files and `held`, folders with why and `lockedAtMs`, `agents` (the session board's agents), `agentsProblem` (null, or why the agents are unknown), `jobs`: each with `job`, `path`,
+files, folders with why and `lockedAtMs`, `agents` (the session board's agents), `agentsProblem` (null, or why the agents are unknown), `jobs`: each with `job`, `path`,
 `lands` (the plan's lands in the land ledger, each its ledger line), `queue` (each piece with its `files`,
-`after`, `waits`, `overlaps`, `held`, `isClash` and `isStartable`), `features` (each with tess's `verdict` on a mark holding all
-its lands, or null, `isChecked`, `riskFound` and `tessOn`, the sha of that mark while tess has not returned on it), `tess`
-status (`features` listed, `underTess` tess is on, `fixing` waiting for a fix), `holds` (each `{ "feature", "why", "sha",
-"files" }`), `isDone`; `clashes`,
+`after`, `waits`, `overlaps`, `isClash` and `isStartable`), `features` (each with tess's `verdict` on a mark holding all
+its lands, or null, `isChecked` and `tessOn`, the sha of that mark while tess has not returned on it), `tess`
+status (`features` listed, `underTess` tess is on, `fixing` waiting for a fix), `isDone`; `clashes`,
 `planProblems`, `listProblem`, `forgotten`, `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
 side ones, each `{ "kind", "subject" }`; `lanes[].claimedOn` is the base a lane was claimed on (null with no record); `tests` holds the
 test branches, each `{ "branch", "commits", "folder", "piece", "agent" }` (`folder`, `piece` and `agent` null when none).
@@ -254,18 +242,18 @@ digits, `-` and `_` (at most 64, starting with a letter or digit); `base` is the
 commit of the repository); `files` is a non-empty list of repository-relative paths; `after`, `branch` and `waits` are optional,
 and so are the texts a brief takes: a feature's `spec`, `qa` and `acceptance`, a piece's `acceptance` (strings), and the plan's
 `rolling` (`true` or `false`, anything else is a bad plan; false when absent). `rolling` is written only by `board start --fix`: its
-pieces are added over time, so the last landed piece does not make tess due; a risky fix or 3 landed fixes do:
+pieces are added over time, so the last landed piece does not make tess due; 3 landed fixes do:
 
 ```json
 { "job": "<slug>", "repo": "<abs>", "base": "<40-hex>",
-  "features": [{ "id": "login", "risk": "none | security,data,...", "spec": "<plan path>#<section>", "qa": "quick look", "acceptance": "<text>" }],
+  "features": [{ "id": "login", "spec": "<plan path>#<section>", "qa": "quick look", "acceptance": "<text>" }],
   "pieces": [{ "id": "login-1", "feature": "login", "files": ["<repo-relative path>"], "after": ["<piece id>"], "branch": "test/<topic>",
     "waits": ["<branch of another job>"], "acceptance": "<text>" }] }
 ```
 
-The tick knows these fields: `job`, `repo`, `base`, `rolling`; a feature's `id`, `risk`, `qa`, `spec` and `acceptance`; a piece's `id`,
+The tick knows these fields: `job`, `repo`, `base`, `rolling`; a feature's `id`, `qa`, `spec` and `acceptance`; a piece's `id`,
 `feature`, `files`, `after`, `branch`, `waits` and `acceptance`. It ignores any other field (`test` included), so a plan may
-carry notes for lex or dev.
+carry notes for lex or dev. An old plan's feature `risk` is read and ignored.
 
 A piece's branch is its `branch`, else `lane/<piece id>`. A `Fix:` piece names tess-write's repro branch (`test/<topic>`), so
 it lands under that name and the tick counts it. A `branch` must be a name `lane claim --branch` takes and no base branch, and
@@ -315,7 +303,7 @@ node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --fix <id>
 ```
 
 It first runs `tick --json` (`lib/start.mjs`), so it judges a piece or feature by the facts the tick prints: the remembered
-plans, the queue, the holds, the lanes and their agents. The piece or feature is looked up in every remembered plan; an id two
+plans, the queue, the lanes and their agents. The piece or feature is looked up in every remembered plan; an id two
 plans share needs `--job`. Neither takes `--base`: the base is the branch checked out in the main checkout. The claim is
 `git-tidy lane claim`'s own (claim, then the deps prep), under its pool lock, so two starts of one piece make one claim.
 
@@ -328,7 +316,7 @@ worktree: <abs lane folder>
 BRANCH: lane/<id>
 BASE: <40-hex>
 repo: <abs main checkout>
-piece: <id> (feature <feature>, risk <risk>, job <slug>)
+piece: <id> (feature <feature>, job <slug>)
 spec: <feature spec>#<id>|none in the plan
 files: <file>, <file>, ...
 tests: none (owner rule): write and run no tests; where your change alters text a test pins, update only that expectation, by reading, and name it as a stale pin
@@ -339,11 +327,11 @@ report: starts with `verdict:` (dev.md, Report)
 fix piece (one whose `acceptance` starts `Fix: `, as `--fix` writes it) gets that line first, right after the header, so dev
 works in its Fix mode. It refuses (exit 1, `start refused: <why>`) a
 piece that has landed, any piece while the base has a finding of its own or the land ledger cannot be read, and a piece the
-queue does not call `startable`, with its queue state as the reason (`<id> after <piece>`, `held by <feature>`, `overlaps
-<lane>`, `clash`, `waits <branch>`): a held piece is never started. A piece whose branch a pool lane already holds gets no
-second claim: with no live agent on it and no hold on its files it prints `already claimed in lane-<n>; brief again:` and the
+queue does not call `startable`, with its queue state as the reason (`<id> after <piece>`, `overlaps
+<lane>`, `clash`, `waits <branch>`). A piece whose branch a pool lane already holds gets no
+second claim: with no live agent on it it prints `already claimed in lane-<n>; brief again:` and the
 brief (exit 0, `BASE:` the commit the lane's branch is on: its fork point from the base, the claim's sha until dev rebases,
-never the base's tip now); a live agent is `<type> <id7> is on it (lane-<n>)`, a hold `held by <feature>`
+never the base's tip now); a live agent is `<type> <id7> is on it (lane-<n>)`
 (exit 1). While the tick prints `agents unknown (<why>)` (see "The tick command", **agents**), the brief-again case and `--tess`
 are refused (exit 1, `start refused: agents unknown (<why>); run it again`), since each depends on which agents run; a start of
 an unclaimed piece is unchanged.
@@ -363,7 +351,6 @@ commits: <from8>..<to8> ...
 suite: yes|no
 spec: <feature spec>|none in the plan
 acceptance: <feature acceptance>|<piece>: <piece acceptance>; the spec's lines of pieces <piece>, ...|none in the plan
-risk: <risk>[ -> <classes the risk tool found>]
 job: <slug>
 done: node ~/.claude/tools/board/board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> --at <ISO> --verdict <ok|must-fix>
 release: node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <abs> --folder <abs snapshot folder>
@@ -378,13 +365,13 @@ and the mark are not under one lock.
 `repro`, `e2e`; several with spaces or commas), only on the owner's ask. `suite: yes` only for the first `full` tess at that
 sha (no mark at it has `full`), so one full suite runs per sha. A feature with no land is refused; with the quick look, so is
 one the tick does not list for tess: `<feature> is checked at <sha8>`, `waits for its fix` (no commit on its files has landed
-since the must-fix), `tess is on <feature>`, or `not due yet` (in the fixes job: `not due yet (fixes get tess three at a time,
-or at once when risky)`). A mark that cannot be written after the claim is refused with the command that releases the spare snapshot.
+since the must-fix), `tess is on <feature>`, or `not due yet` (in the fixes job: `not due yet (fixes get tess three at a time)`). A mark that cannot be written after the
+claim is refused with the command that releases the spare snapshot.
 
-`--fix` is for an off-plan fix: it adds the fix to a plan as a piece, so the tick's queue, holds and tess rounds count it like
+`--fix` is for an off-plan fix: it adds the fix to a plan as a piece, so the tick's queue and its tess marks count it like
 any piece, then starts it as `--piece` does. Without `--job`, the piece goes into the repository's own fixes plan,
 `~/.claude/state/board/repos/<repo-key>/fixes.pieces.json` (job `fixes`, `rolling: true`, made and remembered on first use),
-with a feature of its own (risk `none`: the risk tool still names a risky land, and tess then comes at once); with `--job
+with a feature of its own; with `--job
 <slug> --feature <feature>` it becomes a piece of that feature in the job's remembered plan (the fix of a must-fix, so one tess
 checks the feature again). The piece is `{ "id", "feature", "files", "branch"?, "acceptance": "Fix: <spec>" }`, and the brief
 starts `Fix: <spec>`. `--files` is a comma-separated list of repository-relative paths (`\` read as `/`); `--branch` names
@@ -397,7 +384,7 @@ The same `--fix` again (same id, files, branch and spec) writes nothing and star
 holds `..`, NUL or a line break; a spec that is empty, over 500 characters or more than one line; an id the plan already has
 as a feature or piece with other files, branch or spec; a `lane/<id>` that exists, or a branch that has landed before; and,
 without `--job`, a remembered plan of lex's whose job is `fixes`. A bad id or branch name is usage (exit 2). When the start is
-refused after the fix was added (the piece overlaps a lane, is held, the base has a finding), its first line ends `the fix is
+refused after the fix was added (the piece overlaps a lane, the base has a finding), its first line ends `the fix is
 queued as piece <id> of job <job>: start it with node ~/.claude/tools/board/board.mjs start --repo <repo> --piece <id> --job
 <job> once the tick says startable`; the tick shows it in the queue meanwhile. A lex re-plan that rewrites its pieces.json
 drops a piece `--fix` appended to it (`docs/adr/0023-off-plan-fix-start.md`).
