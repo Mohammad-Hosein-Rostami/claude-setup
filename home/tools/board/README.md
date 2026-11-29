@@ -290,7 +290,7 @@ The boss runs `start` for a piece the tick names or a feature it picks for tess,
 ```sh
 node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --piece <id> [--job <slug>] [--session <id>]
 node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]
-node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--session <id>]
+node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other] [--session <id>]
 ```
 
 It first runs `tick --json` (`lib/start.mjs`), so it judges a piece or feature by the facts the tick prints: the remembered
@@ -380,11 +380,45 @@ queued as piece <id> of job <job>: start it with node ~/.claude/tools/board/boar
 <job> once the tick says startable`; the tick shows it in the queue meanwhile. A lex re-plan that rewrites its pieces.json
 drops a piece `--fix` appended to it (`docs/adr/0023-off-plan-fix-start.md`).
 
+`--found owner|tess|codex|other` says who found the defect the fix is for; without it the record says `unknown`. Another value is
+usage (exit 2): `--found takes owner, tess, codex, other, got "<value>"`, refused before anything is written. `--found` goes only
+with `--fix`; with `--piece` or `--tess` it is usage too. When `--fix` adds a new piece to a plan, it first appends a `fix` event
+to [the trust log](#the-trust-log).
+
 Every name and path is cleaned of control characters; the folder, repository and file paths and every word of a printed command
 are shell-quoted when they hold a space or a quote. Exit 0
 started or brief again; 1 refused, or the claim failed (`start refused: lane claim exit <n>: <line>`, the claim's exit codes,
-or its `lane not ready` lines); 2 usage: a bad flag, an unknown id, an id in two plans with no `--job`, no remembered plan
-(tick once with `--plan`), or a tick that failed.
+or its `lane not ready` lines); 2 usage: a bad flag, a `--found` value that is not one of the four or that goes with no `--fix`, an unknown id, an id in two
+plans with no `--job`, no remembered plan (tick once with `--plan`), or a tick that failed.
+
+## The trust log
+
+The trust log of a repository is `~/.claude/state/board/repos/<repo-key>/trust.jsonl`, in the same folder as the tess marks and
+the fixes plan. It holds one JSON line per event (`lib/trust-log.mjs`):
+
+```json
+{ "v": 1, "at": "<ISO time>", "kind": "<kind>" }
+```
+
+`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There is one kind
+today, `fix`:
+
+```json
+{ "v": 1, "at": "<ISO time>", "kind": "fix", "job": "<job>", "feature": "<feature>", "piece": "<id>", "found": "owner|tess|codex|other|unknown" }
+```
+
+`start --fix` writes it when it adds a new fix piece to a plan, before the piece starts; `found` is the `--found` value, or
+`unknown` without one. The same `--fix` again adds nothing to the plan and writes no second record, so a fix counts once. A start
+killed between adding the piece and writing the record leaves that fix unrecorded, and so are the fixes started before the log
+existed.
+
+The file is append-only and has no lock: each event is one line written in one append (`O_APPEND`), so two writers never mix
+their lines. It is owner-only (file `0600`, folder `0700`, made when missing), opened without following a link and never
+through a second hard link, and at most 32 MiB; the reader has the same cap. A record that cannot be written never stops
+the start: stderr gets `trust record not written for fix <id> (job <job>); the start goes on`.
+
+The reader (`readTrust`) returns the records in file order and counts as `unreadable` every line that does not parse or lacks `v`,
+`at` or `kind`, so a torn or edited line is never read as a record. A missing file has no records.
 
 ## The status line rows
 
