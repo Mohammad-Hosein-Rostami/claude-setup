@@ -1,9 +1,12 @@
 # 0038: Proofs before the land, plans a Sonnet builder cannot misread, and a trust score
 
-- Status: accepted. Date: 2026-11-29. Owner decision of 2026-11-29 (plan setup-v3, Decision 1: proofs); Decisions 2-9 of
-  that plan are defaults it took, each reversible by a piece.
-  Supersedes in part: 0022 (dev and lex still run no tests, but each piece's proof now runs before the land) and 0037 (its
-  consequence that no check runs a piece before the owner: a proof run by tess now runs before each land).
+- Status: accepted. Date: 2026-11-29. Owner decision of 2026-11-29 (plan setup-v3, Decision 1: proofs, as item 1 below
+  states them). The rest of that plan's Decision is its default, each part reversible by a piece.
+  Supersedes in part: 0022 (dev and lex still run no tests, but each piece's proof now runs before the land), 0025
+  (decisions 1 and 16, for lex plans only: a Codex opinion by default and waited for; a default the plan took, pending the
+  owner's word) and 0037 (for proof runs only: Decision 4, the tick now prints a `proof` line that leads the boss to start a
+  proof tess; Confirmation 3, a `board start --proof` tess now also runs; its consequence "no automatic check runs after a
+  land"; and, for lex plans only, its Codex line, "Codex runs only when the owner asks").
 
 ## Context
 
@@ -23,7 +26,8 @@
   opinion. Chosen.
 - B. A receipt store that the land checks. It loses: the land gate already binds the tested sha (Codex X2).
 - C. A tess quick look after each land. It loses: it is long and automatic, against the owner's rule that tess runs by hand.
-- D. The advisor tool. It loses: it is session-wide with no per-agent field, and its +25% cost is within noise.
+- D. The advisor tool. It loses: it is session-wide with no per-agent field, and its measured gain was within noise at
+  25% more cost.
 - E. A fixed eval set. It loses: no benchmark runs here, and it costs too much.
 
 ## Decision
@@ -31,10 +35,10 @@
 Option A.
 
 1. Proofs: each piece names 1-2 commands, never the whole suite. tess runs them on the lane before the land, under 2 min
-   each; dev, dev-run and lex never run them. A proof is bound to the lane tip sha; when main moved, the land line carries
-   the same commands as `--test`, so the landed sha is the tested one. `BOARD_PROOFS=off` in the boss's environment brings
-   back today's land lines; lands of pieces with proofs then count as `unproved`. A vacuous proof (it passes at the base
-   too) lets the land go and is counted apart.
+   each; dev, dev-run and lex never run them; they are counted in the trust score. A proof is bound to the lane tip sha;
+   when main moved, the land line carries the same commands as `--test`, so the landed sha is the tested one (default).
+   `BOARD_PROOFS=off` in the boss's environment brings back today's land lines; lands of pieces with proofs then count as
+   `unproved` (default). A vacuous proof (it passes at the base too) lets the land go and is counted apart (default).
 2. Plans carry Facts, Cases and Proof fields per piece, and a platform-facts list the builders read.
 3. The builder's read: a Sonnet reader checks each plan as a builder would, before it is handed over.
 4. Brief echo: before a big builder part, the builder repeats its brief back.
@@ -42,7 +46,7 @@ Option A.
    unproved <u>); fixes after land <x> (owner <o>, tess <t>, codex <c>, other <r>, unknown <k>)`. An evidence review is due
    after 5 finished jobs, or after any fix the owner found since the last review.
 6. Codex gives a plan opinion on every lex plan by default, waited for at most 20 min. Other Codex runs only when the owner
-   asks.
+   asks. This is a default the plan took, pending the owner's word.
 
 ## Consequences
 
@@ -50,13 +54,15 @@ Option A.
 - Good: the causes behind 17 of the 36 defects (platform facts, unstated cases) are written down before the build.
 - Good: raw counts show whether the setup improves, without one blended number to game.
 - Bad: one short tess run per piece, about 2-5 min more.
-- Bad: proof commands are plan text that runs. The plan reader refuses a proof that is not one printable line of at most
-  300 characters; tess reads each command before it runs and refuses network, secret and outside-folder access; it runs with
-  a scratch home and a 120 s timeout. The land gate runs the same command in the lane folder, as `--test` does today.
+- Bad: proof commands are plan text that runs. The board's plan check (`tick-plan.mjs`) refuses a proof that is not one
+  printable line of at most 300 characters; tess reads each command before it runs and refuses network, secret and
+  outside-folder access; it runs with a scratch home and a 120 s timeout. The land gate runs the same command in the lane
+  folder, as `--test` does today.
 - Bad: send-backs are not in the per-job score (no cheap record); the evidence review reads them from transcripts.
 - Bad: a Codex plan opinion can hold a plan for up to 20 min.
-- 0022 stands except for the proof: dev and lex still run no tests. 0037 stands except that a piece with a proof is now
-  checked before the owner sees it.
+- 0022 stands except for the proof: dev and lex still run no tests. 0037 stands except, for proof runs only, its Decision 4,
+  its Confirmation 3 and its consequence "no automatic check runs after a land", and, for lex plans only, its Codex line;
+  0025 stands except its decisions 1 and 16 for lex plans.
 
 ## Confirmation
 
