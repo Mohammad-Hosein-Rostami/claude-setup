@@ -1,19 +1,29 @@
-// Purpose: `long-run view`: a small web server on 127.0.0.1 that serves one page (web/), the runs as JSON (runsData()) and a
-//   step's last readable log lines (`/api/log`), and starts the default browser at it.
+// Purpose: `long-run view`: a small web server on 127.0.0.1 that serves one page (web/), the runs as JSON (runsData()), a
+//   step's last readable log lines (`/api/log`) and the owner's control actions (`POST /api/control`: answer, tell, approve,
+//   pause, stop, resume, through the same functions as the CLI), and starts the default browser at it with a per-launch key.
 // Exports: VIEW_PORT_DEFAULT, LOG_TAIL_MAX, startViewServer, openBrowser, viewCommand.
-// Invariants: binds 127.0.0.1 only; answers GET and HEAD only (405 else); a Host header other than 127.0.0.1:<port> or
-//   localhost:<port> gets 403, so a DNS-rebinding page cannot read the runs; the three page files are read once at start from a
-//   fixed name map, so no URL path reaches the file system; `/api/log` reaches a log only through a run id that openRun accepts,
-//   a step or item of that run's job (findUnit) and the log name its journal records; no CORS header and a strict CSP on every
-//   answer; it writes nothing and never touches a run's driver, lock or checkpoint database (runsData and the log read only).
+// Invariants: binds 127.0.0.1 only; answers GET and HEAD, and POST on `/api/control` only (405 else); a Host header other than
+//   127.0.0.1:<port> or localhost:<port> gets 403, so a DNS-rebinding page cannot read the runs; the three page files are read
+//   once at start from a fixed name map, so no URL path reaches the file system; `/api/log` reaches a log only through a run id
+//   that openRun accepts, a step or item of that run's job (findUnit) and the log name its journal records; no CORS header and
+//   a strict CSP on every answer; GET and HEAD read only (runsData and the log) and never touch a run's driver, lock or
+//   checkpoint database. A control action runs only after every check, in this order: a launch key is set (403, controls off),
+//   `Origin` is this server (403), media type application/json (415), `X-Long-Run-Key` equals the key by timingSafeEqual (403),
+//   a body of at most BODY_MAX_BYTES (413) within BODY_READ_MS (408), JSON of CONTROL_REQUEST (400); only `now` becomes a flag,
+//   so a request never names a file or runs a driver in this process (a resume starts a detached driver, as from the CLI).
 import { spawn } from 'node:child_process';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { NotFound, Refusal, UsageError, openRun } from './cli-common.mjs';
-import { findUnit } from './job.mjs';
+import { answerCommand, approveCommand, pauseOrStop, tellCommand } from './cli-control.mjs';
+import { resumeCommand } from './cli-run.mjs';
+import { JobError, findUnit } from './job.mjs';
 import { clean } from './live.mjs';
-import { readJournal, readRunJob } from './run-store.mjs';
+import { AccountRefusal } from './run-account.mjs';
+import { RunBusy, readJournal, readRunJob } from './run-store.mjs';
 import { readableLines } from './watch.mjs';
 import { runsData } from './web-data.mjs';
 
@@ -36,6 +46,24 @@ const LOG_TAIL_SHOWN = 40;
 const JSON_TYPE = 'application/json; charset=utf-8';
 const TEXT_TYPE = 'text/plain; charset=utf-8';
 const READ_METHODS = new Set(['GET', 'HEAD']);
+const CONTROL_PATH = '/api/control';
+// A control request is a few short fields: 16 KB holds a tell of TELL_MAX_BYTES (8 KB) with JSON escapes to spare.
+const BODY_MAX_BYTES = 16 * 1024;
+const BODY_READ_MS = 10 * 1000;
+// The header that carries the launch key; a custom header also forces a CORS preflight, which gets no CORS answer here.
+const KEY_HEADER = 'x-long-run-key';
+const KEY_BYTES = 32;
+// Each action and the CLI function it runs, with the CLI context controlAnswer builds from the request.
+const CONTROL_ACTIONS = {
+  answer: answerCommand,
+  tell: ({ now, ...context }) => tellCommand({ ...context, flags: { now } }),
+  approve: approveCommand,
+  pause: (context) => pauseOrStop('pause', context),
+  stop: (context) => pauseOrStop('stop', context),
+  resume: resumeCommand,
+};
+const CONTROL_REQUEST = z.strictObject({ action: z.enum(Object.keys(CONTROL_ACTIONS)), run: z.string().min(1), step: z.string().min(1).optional(), text: z.string().optional(), now: z.boolean().optional() });
+const CONTROL_SHAPE = `a control request is JSON {action, run, step?, text?, now?} with action one of ${Object.keys(CONTROL_ACTIONS).join(', ')}`;
 const SECURITY_HEADERS = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -99,12 +127,98 @@ function sendJson(response, route) {
   }
 }
 
-/** One answer: the Host check first, then the method, then the fixed routes. */
-function answer({ request, response, port, pages, root, now }) {
+/** Whether `given` (the request's key header, maybe absent) is the launch key, compared in constant time. */
+function keyMatches(given, key) {
+  const givenBytes = Buffer.from(given ?? '');
+  const keyBytes = Buffer.from(key);
+  return givenBytes.length === keyBytes.length && timingSafeEqual(givenBytes, keyBytes);
+}
+
+/** Why a control request is refused before its body is read, as `{ status, body }`, or null when it may go on. */
+function headerRefusal(request, { key, port }) {
+  const refuse = (status, error) => ({ status, body: { error } });
+  if (!key) return refuse(403, 'controls are off: start the page with long-run view');
+  if (request.headers.origin !== `http://${LOOPBACK}:${port}` && request.headers.origin !== `http://localhost:${port}`) return refuse(403, 'forbidden origin');
+  const mediaType = (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  if (mediaType !== 'application/json') return refuse(415, 'a control request is sent as application/json');
+  if (!keyMatches(request.headers[KEY_HEADER], key)) return refuse(403, 'wrong or missing key: open the page from long-run view');
+  return null;
+}
+
+/**
+ * The body of a control request, at most BODY_MAX_BYTES (a larger Content-Length is not read) within BODY_READ_MS; never rejects.
+ * @returns {Promise<{text: string} | {status: number, error: string}>} the body as text, or the answer that refuses it.
+ */
+function readBody(request) {
+  const tooLarge = { status: 413, error: `a control request is at most ${BODY_MAX_BYTES} bytes` };
+  if (Number(request.headers['content-length']) > BODY_MAX_BYTES) return Promise.resolve(tooLarge);
+  return new Promise((resolve) => {
+    const chunks = [];
+    let size = 0;
+    const settle = (result) => {
+      clearTimeout(timer);
+      request.off('data', onData); // later chunks are dropped: the answer closes the connection (sendControl)
+      resolve(result);
+    };
+    const onData = (chunk) => {
+      size += chunk.length;
+      if (size > BODY_MAX_BYTES) settle(tooLarge);
+      else chunks.push(chunk);
+    };
+    const timer = setTimeout(() => settle({ status: 408, error: `the request body did not arrive within ${BODY_READ_MS / 1000} s` }), BODY_READ_MS);
+    request.on('data', onData);
+    request.on('end', () => settle({ text: Buffer.concat(chunks).toString('utf8') }));
+    request.on('error', () => settle({ status: 400, error: 'the request body broke off' }));
+  });
+}
+
+/** The checked control request in `text`, or null for text that is not JSON of CONTROL_REQUEST. */
+function parseControl(text) {
+  try {
+    const parsed = CONTROL_REQUEST.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null; // not JSON: the caller answers 400
+  }
+}
+
+// The HTTP status of each CLI error kind a control action throws; anything else is 500 (statusOf).
+const ERROR_STATUSES = [[UsageError, 400], [NotFound, 404], [RunBusy, 409], [Refusal, 409], [AccountRefusal, 409], [JobError, 409]];
+const statusOf = (error) => ERROR_STATUSES.find(([kind]) => error instanceof kind)?.[1] ?? 500;
+
+/**
+ * The answer of `POST /api/control`: the checks, then the action's CLI function with the lines it writes collected.
+ * @returns {Promise<{status: number, body: object}>} 200 `{ ok: true, lines }`, or a check's refusal as `{ error }`.
+ * @throws whatever the CLI function throws (sendControl maps it with statusOf).
+ */
+async function controlAnswer(request, { key, port, root, env }) {
+  const refusal = headerRefusal(request, { key, port });
+  if (refusal) return refusal;
+  const read = await readBody(request);
+  if (read.error) return { status: read.status, body: { error: read.error } };
+  const control = parseControl(read.text);
+  if (!control) return { status: 400, body: { error: CONTROL_SHAPE } };
+  const { action, run, step, text, now } = control;
+  const lines = [];
+  await CONTROL_ACTIONS[action]({ runId: run, stepId: step, positional: text === undefined ? [] : [text], now, flags: {}, env, root, write: (line) => lines.push(clean(line)) });
+  return { status: 200, body: { ok: true, lines } };
+}
+
+/** Sends the answer of `POST /api/control`, closing the connection so an unread body (a refusal, a cut-off read) is not drained. */
+function sendControl(request, response, options) {
+  response.setHeader('Connection', 'close');
+  return controlAnswer(request, options)
+    .catch((error) => ({ status: statusOf(error), body: { error: clean(error.message) } }))
+    .then(({ status, body }) => send(response, status, JSON_TYPE, JSON.stringify(body)));
+}
+
+/** One answer: the Host check first, then the control route, then the method, then the fixed read routes. */
+function answer({ request, response, port, pages, root, now, key, env }) {
   const host = request.headers.host;
   if (host !== `${LOOPBACK}:${port}` && host !== `localhost:${port}`) return send(response, 403, TEXT_TYPE, 'forbidden host\n');
-  if (!READ_METHODS.has(request.method)) return send(response, 405, TEXT_TYPE, 'only GET and HEAD\n');
   const path = request.url.split('?')[0];
+  if (request.method === 'POST' && path === CONTROL_PATH) return sendControl(request, response, { key, port, root, env });
+  if (!READ_METHODS.has(request.method)) return send(response, 405, TEXT_TYPE, 'only GET and HEAD\n');
   if (path === RUNS_PATH) return sendJson(response, () => ({ status: 200, body: runsData(root, { now: now() }) }));
   if (path === LOG_PATH) return sendJson(response, () => logAnswer(root, new URL(request.url, `http://${host}`).searchParams));
   const page = pages.get(path); // a Map: a path like `__proto__` finds nothing
@@ -119,14 +233,16 @@ function readPages() {
 
 /**
  * Starts the view server on 127.0.0.1.
- * @param {{root: string, port?: number, now?: () => Date}} options `root`: the state folder; `port`: 0 picks a free one.
+ * @param {{root: string, port?: number, now?: () => Date, key?: string | null, env?: object}} options `root`: the state
+ *   folder; `port`: 0 picks a free one; `key`: the launch key of `POST /api/control` (null: controls off, every POST 403);
+ *   `env`: the environment of a control action (a resume's driver gets it).
  * @returns {Promise<{url: string, close: () => Promise<void>}>} `url`: `http://127.0.0.1:<port>/`; `close` ends open
  *   connections too (a browser keeps one open between polls).
  * @throws {Refusal} when the port is in use; any other listen error as it is.
  */
-export function startViewServer({ root, port = VIEW_PORT_DEFAULT, now = () => new Date() }) {
+export function startViewServer({ root, port = VIEW_PORT_DEFAULT, now = () => new Date(), key = null, env = process.env }) {
   const pages = readPages();
-  const server = createServer((request, response) => answer({ request, response, port: server.address().port, pages, root, now }));
+  const server = createServer((request, response) => answer({ request, response, port: server.address().port, pages, root, now, key, env }));
   return new Promise((resolve, reject) => {
     server.once('error', (error) => {
       if (error.code !== 'EADDRINUSE') return reject(error);
@@ -164,16 +280,19 @@ function portOf(value) {
 
 /**
  * `long-run view [<run>] [--port N] [--no-open]`: serves the screen until `signal` aborts (Ctrl-C), then closes the server.
- * @param {{positional: string[], flags: object, root: string, write: (line: string) => void, signal: AbortSignal}} context
+ * Each launch makes a new key for the page's controls and prints the URL that carries it (`?k=`), for `--no-open` too.
+ * @param {{positional: string[], flags: object, env: object, root: string, write: (line: string) => void, signal: AbortSignal}} context
  * @returns {Promise<void>} after the server closed.
  * @throws {UsageError} for a bad --port; {NotFound} for an unknown run; {Refusal} for a port in use.
  */
-export async function viewCommand({ positional, flags, root, write, signal }) {
+export async function viewCommand({ positional, flags, env, root, write, signal }) {
   const port = portOf(flags.port);
   const runId = positional[0] ? openRun(root, positional[0]).runId : null;
-  const { url, close } = await startViewServer({ root, port });
-  write(`long-run view at ${url} (Ctrl-C ends the view only; the runs go on)`);
-  if (!flags['no-open']) openBrowser(runId ? `${url}#${runId}` : url);
+  const key = randomBytes(KEY_BYTES).toString('base64url'); // base64url: no `+`, `/` or `=` to escape in a URL
+  const { url, close } = await startViewServer({ root, port, key, env });
+  const keyedUrl = `${url}?k=${key}`;
+  write(`long-run view at ${keyedUrl} (Ctrl-C ends the view only; the runs go on)`);
+  if (!flags['no-open']) openBrowser(runId ? `${keyedUrl}#${runId}` : keyedUrl);
   if (!signal.aborted) await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }); });
   await close();
 }
