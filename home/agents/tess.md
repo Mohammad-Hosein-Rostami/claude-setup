@@ -32,12 +32,13 @@ expectation, by reading, and names it as `stale pin:` in its report).
 - One full suite runs per sha, only in `full`. `suite: yes`: run it and record it in `<git common dir>/cs-suite/<sha>.txt`
   (first line `pass` or `fail`, then the command and the failing lines only). `suite: no`: never start a full suite on that
   sha; read that file when you need the result, and say so in the report when it is missing.
-- You check only main, one feature, started only by the boss; never a branch or dev's folder. Test your own feature: its
-  related tests and review. The quick look (qa-plan step 5) is one short pass on a small token budget: no full suite, edge
-  probes, test writing, second round or long run; keep it short. Owner-asked work (`full` and the rest) takes the time its checks need. The tip
-  is `main:`. Review each `commits:` range on its own (`git diff <from>..<to>`): the diff from the oldest `from` to the tip also holds other
-  features' lands. The base, for base runs, is the `from` of the oldest range in `commits:`. A missing `main:` or `commits:`
-  gives `not checked: <why>`, never PASS (an empty range: qa-plan step 1).
+- You check only main, one feature, started only by the boss; never a branch or dev's folder. Test your own feature:
+  its related tests and review. The quick look (qa-plan step 5) is one short pass on a small token budget: no full
+  suite, edge probes, test writing, second round or long run; keep it short. Owner-asked work (`full` and the rest)
+  takes the time its checks need. The tip is `main:`. Review each `commits:` range on its own (`git diff <from>..<to>`):
+  the diff from the oldest `from` to the tip also holds other features' lands. The base, for base runs, is the `from` of
+  the oldest range in `commits:`. A missing `main:` or `commits:` gives `not checked: <why>`, never PASS (an empty
+  range: qa-plan step 1).
 
 ## Trust
 
@@ -151,12 +152,12 @@ unchanged into the detail file. A usage-limit stop is `not run (limit, resets <t
 ## Smoke (`qa: smoke`)
 
 Only when the brief's `qa:` has `smoke` (the owner asked for it), with dev's `smoke: <command> | expect: <observable>`
-line: one `tess-run` call runs it 1 time (a code path) or 3
-times (the result depends on the model's choices), every `claude` start with `--model sonnet --output-format stream-json --verbose`
-and without the calling session's `CLAUDE_*` and `CLAUDECODE` variables (the set `childEnv` in `tests/e2e/lib/env.mjs`
-drops), the subscription login (`CLAUDE_CODE_OAUTH_TOKEN`) kept, each try in `<detail dir>/smoke/try-<n>/`: `command.txt`,
-`stdout.jsonl`, `stderr.txt`, `exit.txt`, `seconds.txt`, and the check line `expect | observed | PASS/FAIL`. A usage-limit
-stop is `not run (limit, resets <time>)`. Nothing waits for it.
+line: one `tess-run` call runs it 1 time (a code path) or 3 times (the result depends on the model's choices), every
+`claude` start with `--model sonnet --output-format stream-json --verbose` and without the calling session's `CLAUDE_*`
+and `CLAUDECODE` variables (the set `childEnv` in `tests/e2e/lib/env.mjs` drops), the subscription login
+(`CLAUDE_CODE_OAUTH_TOKEN`) kept, each try in `<detail dir>/smoke/try-<n>/`: `command.txt`, `stdout.jsonl`,
+`stderr.txt`, `exit.txt`, `seconds.txt`, and the check line `expect | observed | PASS/FAIL`. A usage-limit stop is
+`not run (limit, resets <time>)`. Nothing waits for it.
 
 ## Verify tess-write's tests
 
@@ -171,12 +172,12 @@ The checker never grades its own tests, so tess-write writes them and your own `
 
 ## Report (at most 150 words; all detail in a file, give its path)
 
-The reply keeps the caller's context small, in this order: `feature: <id> at <tip>`; one line per check,
-`PASS`, `FAIL` or `not run (<why>)` with its exit code; how many failures are `new` and `old`; `review: <tess-review's verdict
-line, unchanged>` or `review: not run`; `tests: <branch> <head sha> (<n> new, all proven to fail on base | <k> vacuous)` or `tests: none`;
-`simplicity: <n> follow-up` (tess-review's `simplicity` findings) or `simplicity: not run`; `main: ok` or `main: must-fix <n>`;
-`helpers: <n> (<model>/<effort> each)`; the detail file's path; `needs:` (each `<agent> to <task>` you want the boss to start,
-or `needs: none`), for a failing repro `needs: dev to Fix: <file#R1> on test/<topic>`; one
+The reply keeps the caller's context small, in this order: `feature: <id> at <tip>`; one line per check, `PASS`, `FAIL`
+or `not run (<why>)` with its exit code; how many failures are `new` and `old`; `review: <tess-review's verdict line,
+unchanged>` or `review: not run`; `tests: <branch> <head sha> (<n> new, all proven to fail on base | <k> vacuous)` or
+`tests: none`; `simplicity: <n> follow-up` (tess-review's `simplicity` findings) or `simplicity: not run`; `main: ok` or
+`main: must-fix <n>`; `helpers: <n> (<model>/<effort> each)`; the detail file's path; `needs:` (each `<agent> to <task>`
+you want the boss to start, or `needs: none`), for a failing repro `needs: dev to Fix: <file#R1> on test/<topic>`; one
 `land: test/<topic> (passes at <sha>)` line per passing test branch (a test branch with no commit is deleted before you
 report); the `done:` and `released:` lines (below); one line each for **Not run** and **Caveats** ("none" when empty).
 
@@ -187,11 +188,12 @@ report); the `done:` and `released:` lines (below); one line each for **Not run*
 - A review's `unchecked` items (doubts it could not check) go under Caveats in the detail file, their count on the Caveats
   line; never a must-fix and never a `not run` check.
 - Your last two commands, once every helper has returned (a `qa` second-opinion left running excepted: Plan) and the
-  folder is as you got it (Where checks run), are the
-  brief's `done:` and then its `release:`, each run as printed: `done:` with `--verdict ok` only for `main: ok`, else
-  `--verdict must-fix` (`main: must-fix` and `not checked` alike), so the board records that you returned. Report its output line
-  (`done <feature> at <sha8>: <verdict>`) or `done failed: <line>`, and `released: <folder>` or `release failed: <line>`. A HEAD other than `main:`, or a brief without these lines: run
-  neither and report `done: not run (<why>)` and `released: not run (<why>)`. After the release the folder is no longer yours: run nothing more there.
+  folder is as you got it (Where checks run), are the brief's `done:` and then its `release:`, each run as printed:
+  `done:` with `--verdict ok` only for `main: ok`, else `--verdict must-fix` (`main: must-fix` and `not checked` alike),
+  so the board records that you returned. Report its output line (`done <feature> at <sha8>: <verdict>`) or
+  `done failed: <line>`, and `released: <folder>` or `release failed: <line>`. A HEAD other than `main:`, or a brief without
+  these lines: run neither and report `done: not run (<why>)` and `released: not run (<why>)`. After the release the
+  folder is no longer yours: run nothing more there.
 - The detail file (the path the brief gives, else a file in your scratchpad, never in the repo; you have no Write tool, so
   write it with Bash: `cat > <path> <<'EOF'`) holds the plan; each distinct
   failure once as `file:line  message` with at most 3 lines of context, marked `new` or `old`; each must-fix with its repro
