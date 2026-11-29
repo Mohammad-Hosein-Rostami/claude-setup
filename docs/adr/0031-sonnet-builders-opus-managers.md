@@ -1,9 +1,11 @@
 # 0031: Sonnet builds, the Opus leads manage and build what is risky or undecided
 
-- Status: accepted. Date: 2026-11-29. Owner decisions of 2026-11-29 (plan agent-roles, Decisions 1-6).
-  Supersedes 0030 F1 (the long-or-wide line) and the owner's 2026-11-22 rule that code writers stay on Opus. Narrows 0002: dev
-  may no longer write any part itself; it builds glue, shared-file edits, trivial pieces and Opus parts when cheaper.
-  Amended 2026-11-29 (owner): an O1 part whose exact new text is given goes to Sonnet (Decision, "O1 exact text").
+- Status: superseded by [0037](0037-workflow-v2.md) (2026-11-29): main agents build nothing but a polish, every builder
+  stays on its Sonnet pin, no O1-O4. It read: accepted. Date: 2026-11-29. Owner decisions of 2026-11-29 (plan
+  agent-roles, Decisions 1-6). Supersedes 0030 F1 (the long-or-wide line) and the owner's 2026-11-22 rule that code
+  writers stay on Opus. Narrows 0002: dev may no longer write any part itself; it builds glue, shared-file edits,
+  trivial pieces and Opus parts when cheaper. Amended 2026-11-29 (owner): an O1 part whose exact new text is given goes
+  to Sonnet (Decision, "O1 exact text").
 
 ## Context
 

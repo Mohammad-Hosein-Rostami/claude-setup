@@ -2,6 +2,8 @@
 
 - Status: accepted. Date: 2026-11-25 (the owner's decision: option C, GitButler not used). Supersedes in part 0002 (tess's
   `landing:` verdict on dev's tip: tess now checks only on main, per feature).
+- Superseded in part by [0037](0037-workflow-v2.md) (2026-11-29): item 5: tess runs only when the boss starts it, and no
+  piece waits for tess
 
 ## Context
 

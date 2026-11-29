@@ -2,6 +2,8 @@
 
 - Status: accepted. Date: 2026-11-29 (plan lean-pass, piece lp-fx2; the rolling batch is a default taken for the owner,
   UNCONFIRMED). Builds on 0010 (round loop, pool lanes) and 0019 (the boss runs the `do` lines); 0010 and 0017 stay as written.
+- Superseded in part by [0037](0037-workflow-v2.md) (2026-11-29): the fixes job's tess batching: no tess round, and a
+  fix's feature has no risk
 
 ## Context
 

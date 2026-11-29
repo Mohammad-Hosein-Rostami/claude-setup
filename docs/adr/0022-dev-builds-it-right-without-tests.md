@@ -2,6 +2,8 @@
 
 - Status: accepted. Date: 2026-11-27 (owner). Builds on 0002 (team split); keeps the 2026-11-24 owner rule "dev and its
   helpers run no tests".
+- Superseded in part by [0037](0037-workflow-v2.md) (2026-11-29): tess's quick look after each land: tess runs only when
+  the boss starts it; the helper whose files hold a stale pin updates it
 
 ## Context
 
