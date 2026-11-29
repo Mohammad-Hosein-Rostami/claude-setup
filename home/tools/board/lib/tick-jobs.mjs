@@ -1,5 +1,5 @@
 // Purpose: the jobs `board tick` keeps per repository (plan-core-best, cb-plans-1): every pieces.json the boss passed with
-//   `--plan` is remembered, so a later tick reads them all without one, and a job leaves the list only when --forget-plan forgets it.
+//   `--plan` is remembered, so a later tick reads them all without one, and a job leaves the list only when `--forget-plan` forgets it.
 //   Also the per-job facts across plans: the ledger lands that belong to a plan, and the branches two plans both name.
 // Exports: repoStateDir(repoDir, env), withStateLock(lock, busy, work), jobsFile(repoDir, env), readJobs(repoDir, env),
 //   rememberPlans(repoDir, planPaths, env), forgetPlan(repoDir, planPath, env), landsOfPlan(repo, plan, entries), clashesOf(plans).
