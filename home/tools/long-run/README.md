@@ -33,7 +33,7 @@ running (pause or stop it first) or the folder is used by another live run.
 | `status [<run>] [--json]` | all runs, one line each; one run: a line per step and per running, paused or taken-over session |
 | `watch <run> [<step>]` | follow the live log as readable lines; Ctrl-C ends only the watching |
 | `live [--once] [--all]` | every run that is not done or abandoned (`--all`: those too), newest first: its state, account and steps, a limit or retry wait with its time, the short session id; redrawn every 2 s until Ctrl-C (which ends only the view); `--once` prints one frame |
-| `view [<run>] [--port N] [--no-open]` | a browser screen of the runs (`<run>`: that run only): each job as boxes with each step's state, starts, attempts, times and waits, each step's question, asks and unread messages, the routes between them, and the last 15 events; click a step for its live output (its last 40 log lines); refreshed every 2 s; on 127.0.0.1 only (default port 4790), read-only; Ctrl-C ends only the view |
+| `view [<run>] [--port N] [--no-open]` | a browser screen of the runs (`<run>`: that run only): each job as boxes with each step's state, starts, attempts, times and waits, each step's question, asks and unread messages, the routes between them, and the last 15 events; click a step for its live output (its last 40 log lines); refreshed every 2 s; on 127.0.0.1 only (default port 4790), controls behind a per-launch key (the URL it prints and opens carries it); Ctrl-C ends only the view |
 | `log <run> [<step>] [--tail N] [--raw]` | the last N readable lines (default 20, 0 = all); `--raw` the stream lines |
 | `pause` / `stop <run> [<step>]` | end a boss cleanly; pause keeps it ready, stop fails the step (routed by `next.failed` or held); a parallel group's id acts on each of its items that is not done, one line each |
 | `takeover <run> <step>` | pause the step and print the lines that open its session in a terminal |
@@ -327,9 +327,16 @@ for a Node in use, C replaces only `lib/graph.mjs`.
   step's own agents can write control files too (full access), which the hook does not tell apart; the same holds for the
   questions of `long-run ask` (one line each, at most 500 bytes), and the wrapper tells the boss that only you answer. See
   `docs/adr/0027-long-run-message-hook.md`.
-- `view` binds 127.0.0.1 only, refuses a Host header other than `127.0.0.1:<port>` or `localhost:<port>`, answers GET and
-  HEAD only and writes nothing. The page shows question texts, step reasons and a step's log lines (cleaned), on this machine
-  only.
+- `view` binds 127.0.0.1 only and refuses a Host header other than `127.0.0.1:<port>` or `localhost:<port>`, so a
+  DNS-rebinding page gets nothing. It answers GET and HEAD, which only read, and `POST /api/control`, which answers, tells,
+  approves, pauses, stops or resumes a run through the same code as the CLI (a resume spends usage). A POST runs only when
+  every check passes, in this order: the view has a launch key (else 403, controls off); `Origin` is this server (403); the
+  body is `application/json` (415); the `X-Long-Run-Key` header equals the key, compared in constant time (403); the body is
+  at most 16 KB (413) and arrives within 10 s (408); it is JSON with a known action (400). A web page elsewhere cannot send
+  that header or that body type without a CORS preflight, which gets no answer here. The key (32 random bytes) is new at each
+  launch and lives only in the view process, the URL it prints and the page's tab; `ps` shows it while `open` starts the
+  browser, which is accepted on a one-user machine. The page shows question texts, step reasons and a step's log lines
+  (cleaned), on this machine only. See `docs/adr/0028-long-run-view-controls.md`.
 - Two writers on one transcript: `resume` after a takeover refuses while the session looks open (its transcript changed in the
   last 60 s, or a running process has the session id in its command line) unless `--force`.
 

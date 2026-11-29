@@ -1,6 +1,8 @@
 # 0015: long-run gets a browser screen of its own, not LangGraph Studio
 
 - Status: accepted. Date: 2026-11-27.
+- Superseded in part by 0028: the page may answer, tell, approve, pause, stop and resume. Driver 4 now reads "bound to
+  127.0.0.1, read-only unless a request carries the per-launch key".
 
 ## Context
 
