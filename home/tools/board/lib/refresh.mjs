@@ -1,15 +1,16 @@
 // The board file of a session: which agents work on what and the git state of every worktree, for the
 // status line (spec-p5 `r9-board`, spec-tui "Data and speed"). A detached refresh
-// writes it, one at a time, at most every LIVE_EVERY_MS while an agent is live and every IDLE_EVERY_MS when idle; a refresh
-// over BUDGET_MS keeps the old data and marks the board stale (the agent cursors and git cache it read are kept all the same).
+// writes it, one at a time, at most every LIVE_EVERY_MS while an agent is live and every IDLE_EVERY_MS when idle. A regular
+// refresh over BUDGET_MS keeps the old data and marks the board stale (the agent cursors and git cache it read are kept all the same).
 // Exports: boardDir(env), readBoard(session, env), collectBoard(source, deps) -> { board,
-// cache }, refreshBoard(source, deps) -> boolean, claimBoardRefresh(session, deps) -> boolean, startBoardRefresh(session, deps) ->
-// boolean, findTranscript(session, projectsDir).
-// File: ~/.claude/state/board/<session>.json = { session, at, stale, refreshStartedAt,
+// cache }, refreshBoard(source, deps) -> boolean, tickBoard(session, deps) -> { board, problem }, claimBoardRefresh(session, deps) ->
+// boolean, startBoardRefresh(session, deps) -> boolean, findTranscript(session, projectsDir).
+// File: ~/.claude/state/board/<session>.json = { session, at, stale, behind, refreshStartedAt,
 // agents: [agents.mjs entries plus repo (its repository's name), wt, branch, unplaced (repos.mjs placeAgents)], repo: git-state.mjs repo plus { name }
 // (repos.mjs) and { tip, landed } (repo-stats.mjs) | null, repos: the other used repositories (same shape without the stats), git: { branch, ahead, behind, changed } | null }
-// (<= MAX_BOARD_BYTES: done agents go first, then the oldest, until it fits). Cache (cache-file.mjs, <session>.json): { cursors, git,
-// stats, lead, used }. The repositories (repos.mjs, owner decisions RC15 and RC19): the session folder's, then those holding a
+// (<= MAX_BOARD_BYTES: done agents go first, then the oldest, until it fits). `behind` counts transcripts the last read left before
+// their end (agents.mjs), or is null when the scan failed. Cache (cache-file.mjs, <session>.json): { cursors, git, stats, lead, used }.
+// The repositories (repos.mjs, owner decisions RC15 and RC19): the session folder's, then those holding a
 // folder this session used, newest use first: `used` = [{ dir, atMs }] (at most MAX_USED_DIRS) of the agents' edited folders,
 // isolation worktrees and cwds (live or done) and the lead's Edit/Write folders (`lead`: an agent-transcript.mjs cursor on the main
 // transcript that starts at its end, so only new bytes are read); each with the worktrees the repository records
@@ -17,6 +18,8 @@
 // matched to those worktrees by path prefix (repos.mjs placeAgents). One refresh at a time per session: an O_EXCL lock file
 // (disk-free/lib/lock-file.mjs, review L1), broken once it is LOCK_STALE_MS old (review SEC-2: a hung refresh must not be
 // joined by a new one every IN_FLIGHT_MS).
+// `tickBoard` forces a catch-up refresh for `board tick` and land's tick. It retries every LOCK_TRY_MS for LOCK_WAIT_MS while
+// another refresh holds the lock and keeps the result over BUDGET_MS.
 // Invariants: agent transcripts are an internal format: every parser fails soft, so an unreadable part never throws; written
 // through session-store.mjs (no links, 0600, temp file and rename); git runs only in git-state.mjs, with fixed flags and its own
 // timeouts; `git-tidy check` never runs here; nothing here throws.
@@ -83,7 +86,8 @@ function leadCursor(cached, transcriptPath) {
     if (typeof transcriptPath !== 'string') return null;
     const info = lstatSync(transcriptPath, { throwIfNoEntry: false });
     if (!info?.isFile()) return null;
-    const fresh = cached === null || typeof cached !== 'object' || cached.ino !== info.ino || !(info.size >= cached.offset);
+    const fresh = cached === null || typeof cached !== 'object' || cached.ino !== info.ino || !(info.size >= cached.offset)
+      || cached.version !== emptyCursor(info.ino).version;
     return advanceCursor(fresh ? { ...emptyCursor(info.ino), offset: info.size } : cached, transcriptPath);
   } catch {
     return null; // an unreadable transcript: no lead folders this time
@@ -116,14 +120,14 @@ function usedDirsOf(cachedUsed, uses) {
 /**
  * The board of a session now and the cache it read through (no write).
  * @param {{ session: string, transcriptPath: string | null, cwd: string }} source the session, its transcript and its folder
- * @param {{ env?: object, nowMs?: number, cache?: object | null }} [deps] tests pass env and nowMs
+ * @param {{ env?: object, nowMs?: number, cache?: object | null, catchUp?: boolean }} [deps] catchUp reads transcripts to their end
  * @returns {{ board: object, cache: { cursors: object, git: object, stats: object, lead: object | null, used: object[] } }}
  *   the board and the cache to store
  */
-export function collectBoard({ session, transcriptPath, cwd }, { env = process.env, nowMs = Date.now(), cache = null } = {}) {
+export function collectBoard({ session, transcriptPath, cwd }, { env = process.env, nowMs = Date.now(), cache = null, catchUp = false } = {}) {
   const sessionFolder = typeof transcriptPath === 'string' ? join(dirname(transcriptPath), basename(transcriptPath, '.jsonl')) : null;
-  const found = sessionFolder === null ? { agents: [], cursors: {} }
-    : sessionAgents({ sessionFolder, cursors: cache?.cursors ?? {}, env, nowMs });
+  const found = sessionFolder === null ? { agents: [], cursors: {}, behind: 0 }
+    : sessionAgents({ sessionFolder, cursors: cache?.cursors ?? {}, env, nowMs, catchUp });
   const lead = leadCursor(cache?.lead ?? null, transcriptPath);
   const used = usedDirsOf(cache?.used, usesNow({ agents: found.agents, lead, oldLead: cache?.lead ?? null, nowMs }));
   const liveDirs = found.agents.filter((agent) => agent.state !== 'done')
@@ -136,7 +140,7 @@ export function collectBoard({ session, transcriptPath, cwd }, { env = process.e
   const stats = repoStats({ common: git.common, base: primary?.base ?? null, cache: cache?.stats ?? null, nowMs, startMs: gitStartMs });
   const repo = primary === null ? null : { ...primary, tip: stats.stats?.tip ?? null, landed: stats.stats?.landed ?? null };
   const board = {
-    session, at: nowMs, stale: null, refreshStartedAt: null, agents: placed.agents, repo,
+    session, at: nowMs, stale: null, behind: found.behind, refreshStartedAt: null, agents: placed.agents, repo,
     repos: others, git: git.git,
   };
   return { board: fitted(board), cache: { cursors: found.cursors, git: git.cache, stats: stats.cache, lead, used } };
@@ -170,15 +174,19 @@ export function claimBoardRefresh(session, { env = process.env, nowMs = Date.now
   }
 }
 
-const LOCK_STALE_MS = 20_000; // a refresh runs under 5 s; one this old was killed or is stuck (review F3)
+const LOCK_STALE_MS = 20_000; // a refresh this old was killed or is stuck (review F3)
+const LOCK_WAIT_MS = 5_000; // the tick waits this long for another refresh to let the lock go
+const LOCK_TRY_MS = 200;
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); // the tick is synchronous
 
 /**
- * One refresh of the session's board, when due: claims it, builds it, writes it; over BUDGET_MS the old data stays, marked stale.
+ * Refreshes the session's board under its lock when due. A regular refresh over BUDGET_MS keeps the old board and marks it stale.
  * @param {{ session: string, transcriptPath: string | null, cwd: string }} source see collectBoard
- * @param {{ env?: object, now?: () => number, force?: boolean }} [deps] force skips the interval (not the claim)
+ * @param {{ env?: object, now?: () => number, force?: boolean, catchUp?: boolean }} [deps] force skips the interval. With
+ *   catchUp the tick reads transcripts to their end and keeps the result over BUDGET_MS.
  * @returns {boolean} true when a board was written
  */
-export function refreshBoard(source, { env = process.env, now = Date.now, force = false } = {}) {
+export function refreshBoard(source, { env = process.env, now = Date.now, force = false, catchUp = false } = {}) {
   try {
     if (!isSessionId(source.session)) return false;
     const dir = boardDir(env);
@@ -189,7 +197,7 @@ export function refreshBoard(source, { env = process.env, now = Date.now, force 
     const lock = join(dir, `${source.session}.lock`);
     if (!takeLock(lock, startMs, LOCK_STALE_MS)) return false; // another refresh holds it (O_EXCL, disk-free/lib/lock-file.mjs)
     try {
-      return refreshLocked(source, { env, now, dir, old, startMs });
+      return refreshLocked(source, { env, now, dir, old, startMs, catchUp });
     } finally {
       releaseLock(lock);
     }
@@ -199,14 +207,42 @@ export function refreshBoard(source, { env = process.env, now = Date.now, force 
 }
 
 /** The refresh itself, under the lock. */
-function refreshLocked(source, { env, now, dir, old, startMs }) {
+function refreshLocked(source, { env, now, dir, old, startMs, catchUp }) {
   if (old !== null) writeSessionFile(dir, source.session, JSON.stringify({ ...old, refreshStartedAt: startMs }));
-  const { board: fresh, cache } = collectBoard(source, { env, nowMs: startMs, cache: readCacheFile(source.session, env, MAX_CACHE_BYTES) });
+  const { board: fresh, cache } = collectBoard(source, {
+    env, nowMs: startMs, cache: readCacheFile(source.session, env, MAX_CACHE_BYTES), catchUp,
+  });
   const tookMs = now() - startMs;
   writeCacheFile(source.session, cache, env, MAX_CACHE_BYTES); // kept also when over budget: the next refresh reads only new bytes
-  const board = tookMs > BUDGET_MS && old !== null && old.at > 0 ? { ...old, stale: { sinceMs: old.at, tookMs }, refreshStartedAt: null } : fresh;
+  const board = !catchUp && tookMs > BUDGET_MS && old !== null && old.at > 0
+    ? { ...old, stale: { sinceMs: old.at, tookMs }, refreshStartedAt: null }
+    : fresh;
   const text = JSON.stringify(board);
   return text.length <= MAX_BOARD_BYTES && writeSessionFile(dir, source.session, text);
+}
+
+/**
+ * Refreshes the session's board for a tick, waiting for the lock and catching up so the tick sees current agent activity.
+ * @param {string | undefined} session the session id
+ * @param {{ env?: object, now?: () => number }} [deps] HOME for the board and a clock for the lock wait and refresh
+ * @returns {{ board: object | null, problem: string | null }} the board and why the agents are unknown, or a null problem
+ *   when known. Both are null without a session id.
+ */
+export function tickBoard(session, { env = process.env, now = Date.now } = {}) {
+  if (!isSessionId(session)) return { board: null, problem: null };
+  const source = { session, transcriptPath: findTranscript(session), cwd: process.cwd() };
+  const waitEndMs = now() + LOCK_WAIT_MS;
+  let isWritten = refreshBoard(source, { env, now, force: true, catchUp: true });
+  while (!isWritten && now() < waitEndMs) {
+    sleepSync(LOCK_TRY_MS);
+    isWritten = refreshBoard(source, { env, now, force: true, catchUp: true });
+  }
+  const board = readBoard(session, env);
+  if (!isWritten) return { board, problem: `the board refresh did not run within ${LOCK_WAIT_MS / 1000} s` };
+  if (board === null) return { board, problem: 'no board file was written' };
+  if (board.behind === null) return { board, problem: 'the agent transcripts could not be read' };
+  if (board.behind > 0) return { board, problem: `${board.behind} transcripts not read to their end` };
+  return { board, problem: null };
 }
 
 /** @returns {string | null} the session's transcript under projectsDir (`<project>/<session>.jsonl`, a plain file), or null */
