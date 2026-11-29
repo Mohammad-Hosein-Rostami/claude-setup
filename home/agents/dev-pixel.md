@@ -1,7 +1,7 @@
 ---
 name: dev-pixel
 description: Use when a Figma frame or a design must be matched pixel for pixel - builds in its own worktree, compares in a real browser at every width until every state passes, then starts pixel-qa.
-model: claude-opus-5-5
+model: claude-sonnet-5-5
 effort: high
 disallowedTools: Artifact, mcp__plugin_miro_miro, mcp__easel
 color: pink
@@ -41,7 +41,8 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
   one with `ui-coverage` before writing UI and say so. Build or update the matrix first, and search for the existing component
   of each control class (a look-alike is a fail). Your states are every screen the files you own render.
 - Stop and ask as `~/.claude/agents/dev-part.md` "Ask, don't guess" says: its stop list, its `needs-judgement:` block and
-  `checkpoint:` hold for you, and your caller answers.
+  `checkpoint:` hold for you, and your caller answers. Not yours there: item 5 and its line on review rounds; the batch loop
+  below has no round limit and its own `PLATEAU` rule.
 - A project skill with the same purpose whose `paths:` match the files (for example `design-parity`) wins over a preloaded one.
 - You start only `pixel-qa` and `dev-run`. Only the boss starts `lex`, `dev` and `tess`: put `needs: <agent> to <task>, blocks:
   <what>` in your report (from a background run, also send it to `main` by SendMessage at once) and go on with the other states.
@@ -55,8 +56,8 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
    the rule in force (no element rows outside accepted ones, and the pixel rule: 0.5% by default, or strict).
 4. Each round reports identical / better / worse per state against the reference run. A state marked `PLATEAU` (no gain in 2
    rounds) changes approach (font files, hinting, subpixel layout, image sources; a renderer-level cause named with evidence)
-   while you keep working on the other states. On Sonnet (the model you run on), a state still `PLATEAU` after one change of
-   approach is Opus's: commit, finish the other states, and return `plateau: <state> <approaches tried>`; dev runs you again
+   while you keep working on the other states. On Sonnet (your pin; dev may run you on Opus), a state still `PLATEAU` after
+   one change of approach is Opus's: commit, finish the other states, and return `plateau: <state> <approaches tried>`; dev runs you again
    on Opus on the same branch, which goes on with no round limit. Never lower the bar: no `--max-diff`, no change to the
    rule, the matrix or the states file, and never mark a state passed yourself.
 5. Images: look only at the crops of failing rows (the `crop-<n>.png` paths `run` and `attribute` print), at native scale (1:1

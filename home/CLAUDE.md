@@ -58,7 +58,7 @@ the brief come first; these lines hold for everyone.
 
 ## Owner standards
 - Accuracy first: speed only from smarter work, never from weaker checks than the owner set. Pixel-perfect work: no sacrifice of
-  its checks, models or effort.
+  its checks or effort; dev's table picks its model.
 - Complete work: a fix or build is the whole job; search through everything, forget nothing. Remove only with a reason:
   good things stay; double-check every removal.
 - Simple and readable: the exact result in the simplest code a person can read (`clean-code`); simple never cuts the result.

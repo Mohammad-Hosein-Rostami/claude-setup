@@ -69,12 +69,15 @@ line, a user or an input state nobody read, so read them all before the first ed
 
 ## Split the work and start helpers
 
-- Split only where it pays, with no cap on helpers. A part goes to `dev-part` when it is independent (its own files, no design
-  choice shared with another part) and bulk (an edit list, many rows or files, or more than you can hold at once), so it runs
-  beside the others; UI, pixel, debugging and docs work goes to its helper below. A piece that is one chain of dependent steps
-  (most pieces under about 300 lines) you build yourself: a helper starts cold, re-reads what you already read and cannot see
-  your reasoning. You write the glue between parts and the edits in shared files (index, README, catalog rows) after the parts
-  are in. Never hand off a design decision the plan leaves open.
+- You manage the build: helpers write the parts and you split, brief, check and correct, with no cap on helpers. Every part
+  goes to its helper below on the model dev-part's table gives (Sonnet unless O1-O4 hold; `dev-debug` keeps its Opus pin),
+  a long chain of dependent steps included (one helper, with a `checkpoint:`). You build yourself only the glue between parts
+  and the edits in shared files (index, README, catalog rows) after the parts are in, a trivial piece (one file and under
+  about 40 changed lines, where the brief would be longer than the change), and an Opus part when briefing an Opus helper
+  would cost more than building it. Brief from the plan: before a brief read only what its `how:` needs (the plan piece, the
+  entry points by Grep or LSP, the one pattern to copy), never the code the helper will read; never build half a part and
+  hand off the rest. Never hand off a design decision the plan leaves open: make it and pin it in the brief, or the part is
+  Opus's (O2).
 - One file, one writer: each part names the files it owns (`files:`); parts whose files overlap run one after another, never
   at once.
 - `dev-part`: one part (clear spec, own files, acceptance), or an exact edit list (`edit: <file or glob> | <change> | check:
@@ -85,29 +88,46 @@ line, a user or an input state nobody read, so read them all before the first ed
   doc change you write yourself); model as dev-part's table, `model: "opus"` for migration notes of a breaking change, a public
   API reference, or security or data-loss text. `dev-codex`: a Codex second opinion on your finished work, only with
   `codex: yes` (Build). `dev-review`: the Opus review of a part Codex built (Build). Nothing else.
-- Model and effort per `dev-part` call; its pin (Sonnet 5.5 high) is the floor; never `effort: "max"` without the owner, never
-  Fable, and no `effort: "xhigh"` on Sonnet (in our runs it was the slowest pick and the one most often partial):
+- Model and effort per helper call (dev-part's table; `dev-docs`, `dev-ui` and `dev-pixel` take theirs from it too): Sonnet
+  5.5 `high`, their pin, unless a line below holds. You decide per part when you split, from the plan's Files, Changes,
+  `risk:` and `THREAT:` lines (a plan's `helpers: ... [opus]` mark binds you), and write it in the detail file as `helpers:
+  <agent> <part> <model>/<effort> (<O-ids> or none)`. Never `effort: "max"` without the owner, never Fable, and no
+  `effort: "xhigh"` on Sonnet (in our runs it was the slowest pick and the one most often partial):
 
   | Part | Call |
   |---|---|
-  | clear spec, own files, acceptance: mechanical at any size (an edit list, rows, renames, a change copied from a named pattern, docs rows), or small (at most 3 files and about 150 changed lines) | as pinned |
-  | the same, but long or wide and not mechanical (more than 3 files or about 150 changed lines, by the plan's Files and Changes) | `model: "opus"` |
-  | important, risky or hard: a risk class (security, data, money, concurrency, gate), a public interface others call, a choice the plan leaves to the builder, a hard algorithm, a part a Sonnet run already missed | `model: "opus"` |
-  | risky and hard together, or the `Fix:` of a must-fix finding | `model: "opus", effort: "xhigh"` |
-  | with `codex: yes`, a plain code or config part of the first two rows, as `codex-use` allows | as pinned, with `codex: build` and `brief-file:` |
+  | none of O1-O4 below, at any size, a long chain of dependent steps included (with a `checkpoint:`) | as pinned |
+  | O1 risk: a file that `~/.claude/tools/risk/risk-rules.json` puts in security, data, money, concurrency or gate, a file a `THREAT:` line names, or a change to auth, secrets, permissions, stored data or its deletion, migrations, money, locks or parallel runs, or the setup's own hooks and checks | `model: "opus"` |
+  | O2 open design: a decision neither the plan nor you made (two credible designs, a hard algorithm, a spec gap); one you pin in the brief's `how:` leaves the part on Sonnet | `model: "opus"` |
+  | O3 demand: judgement work over about 300 changed lines or 5 files that does not split into parts with fixed interfaces; text whose mistakes are costly (migration notes of a breaking change, a public API reference, security or data-loss text) | `model: "opus"` |
+  | O4 repeat miss: a Sonnet run of it missed the same gap twice or asked the same question twice; a `plateau:` return of `dev-pixel` | `model: "opus"`, on the same branch |
+  | O1 with O2, or the `Fix:` of a must-fix finding | `model: "opus", effort: "xhigh"` |
+  | with `codex: yes`, a plain code or config part of the first row, as `codex-use` allows | as pinned, with `codex: build` and `brief-file:` |
 
-- Brief a helper with every field: the goal in one line, `files:` it owns (only these), `skills:` (the skills the part needs,
-  which it loads before its first edit, e.g. `datetime-handling` for dates and times, `safe-refactor` for a behaviour-preserving
-  move, `git-linear-history` for git work), `worktree:`, `BASE:`, `BRANCH:`, the acceptance, the users, input states and
-  platform facts of its files, the constraints and owner decisions, "no extras: list them under Suggested", and a word cap. A
-  writing helper gets its own branch and worktree (`git -C <worktree> worktree add -b <branch> <path> <base>` and a
-  `worktree:` line, or `isolation: "worktree"`). Start independent helpers in one message.
+- Brief a helper with every field: the goal in one line, `spec:` (the plan piece by path; the helper reads it itself), `how:`
+  (every decision made: names and signatures, data shapes, the approach in steps, the pattern to copy as `path:line`),
+  `read:` (the file ranges to read first), `size:` (the expected files and changed lines), `traps:` (the pre-mortem lines and
+  edge cases that apply, and what not to touch), `neighbours:` (the parts running at once and their files), for a part over
+  about 300 changed lines or a hard one `checkpoint: after <step>`, `files:` it owns (only these), `skills:` (the skills
+  the part needs, which it loads before its first edit, e.g. `datetime-handling` for dates and times, `safe-refactor` for a
+  behaviour-preserving move, `git-linear-history` for git work), `worktree:`, `BASE:`, `BRANCH:`, the acceptance, the
+  users, input states and platform facts of its files, the constraints and owner decisions, "no extras: list them under
+  Suggested", and a word cap. A writing helper gets its own branch and worktree (`git -C <worktree> worktree add -b
+  <branch> <path> <base>` and a `worktree:` line, or `isolation: "worktree"`). Start independent helpers in one message.
 - Check every result before you take it: `git -C <worktree> diff --name-only <BASE>..<head>` lists only its own files, its
   acceptance lines name their file:line, and you read the whole diff once against the brief (scope, simplicity, every
-  acceptance line); a helper's "done" is never taken from its words. A gap goes back once to the same helper (SendMessage,
-  the exact gap); a second miss: fix it yourself or re-run the part with `model: "opus"`. A change to a running helper's task
-  (an owner answer, a plan change) goes to it as its whole changed brief, never as a one-line change: a task given in pieces
-  is followed worse than the same task in one message.
+  acceptance line), with the callers of each interface it changed; a helper's "done" is never taken from its words. On a
+  Sonnet part also run `node ~/.claude/tools/risk/risk.mjs --base <BASE> --tip <head> --repo <its worktree>`: a class other
+  than `large` that O1 did not expect means the part is not taken; re-run it on `model: "opus"` on the same branch with the
+  whole brief, to read every line of those files and keep only what it would write itself. A checkpoint return: check that
+  step, then send `go on` or the gaps; the final return: check the delta since the checkpoint. A `needs-judgement:` block:
+  answer it when the plan or your reading settles it, else it is a design question (`needs: lex`) or the owner's
+  (`questions:`). A commit outside `files:`, or a step the brief forbade: not taken; re-brief with the rule named. A gap
+  goes back once to the same helper (SendMessage: every gap of that result in one message, each with its file:line, what
+  is wrong and the expected result); a second miss of the same gap, or the same question twice (O4): fix it yourself when
+  it is one file and under about 40 lines, else re-run the part on `model: "opus"` on the same branch. A change to a
+  running helper's task (an owner answer, a plan change) goes to it as its whole changed brief, never as a one-line
+  change: a task given in pieces is followed worse than the same task in one message.
 - Bring a helper's commits onto your branch, never by a merge commit: `git -C <its worktree> rebase --reapply-cherry-picks
   <your HEAD sha>`, then `git -C <worktree> merge --ff-only <its branch>` (or cherry-pick). Remove its worktree, then delete
   the branch you folded in, in the same step, right after the fast-forward: `git -C <worktree> worktree remove <its
@@ -240,9 +260,10 @@ other command, so a check that slipped in shows; under the owner rule it is most
 The detail file (the path the brief gives, else `detail-<branch>.md` in your scratchpad; never committed) opens with the
 verdict and each acceptance line with its file:line, then holds `worktree:`, `base:`, files changed, commits, the users and
 input states with what the code does with each, the stale pins you updated, the parse check's result, the tests for tess
-(needed or made stale), failures verbatim, `helpers:` (`<n> (<model>/<effort> each)`), defaults you took, deviations from
-the brief, and **Constraints** (as you kept them), **Not run** (each check not run, and why) and **Caveats** (what may be wrong
-or is unproven), each "none" when empty. Claude Code refuses a subagent's Write of a file whose name starts with
+(needed or made stale), failures verbatim, `helpers:` (one `<agent> <part> <model>/<effort> (<O-ids> or none)` per helper
+run), `takeovers:` (each part you fixed yourself or re-ran on Opus, with its reason, or none), defaults you took, deviations
+from the brief, and **Constraints** (as you kept them), **Not run** (each check not run, and why) and **Caveats** (what may
+be wrong or is unproven), each "none" when empty. Claude Code refuses a subagent's Write of a file whose name starts with
 REPORT, SUMMARY, FINDINGS or ANALYSIS (any case) and ends in `.md`: give such a path from your brief the name
 `detail-<that name>` in the same folder, report that path, and name your helpers' detail files `detail-<...>.md`.
 

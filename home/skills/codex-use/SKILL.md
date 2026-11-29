@@ -22,9 +22,9 @@ README has every command and result line), started by the helpers below; never `
    pre-mortem, with `plan:` (the plan and its `pieces.json`, or the analysis file) and `request:` (one line). Weigh it when it
    returns (the plan's `## Codex` section, each point `took` or `rejected`, with why). Still running when your report is
    ready: stop it with TaskStop and report `codex: stopped (plan done first)`.
-4. dev, on a piece that is not important: each part of dev-part's first two table rows that is plain code or config (not
-   UI, pixel, docs, debugging, a new dependency or the network) goes to `dev-part` with `codex: build` and `brief-file:`
-   (the part's brief written to a file), at most 2 at once. A `codex: built` part goes to `dev-review` (`worktree:`,
+4. dev, on a piece that is not important: each part of dev-part's first table row (no O-line holds) that is plain code
+   or config (not UI, pixel, docs, debugging, a new dependency or the network) goes to `dev-part` with `codex: build` and
+   `brief-file:` (the part's brief written to a file), at most 2 at once. A `codex: built` part goes to `dev-review` (`worktree:`,
    `BASE:`, `tip:`, `brief:`, `round: 1`) before your own read: `pass` -> take it as any part; `fix <n>` -> a `dev-part`
    with `model: "opus"` and no `codex:` line fixes exactly those findings on that branch, then `dev-review` `round: 2`
    (`findings:`, `fixed:`); `redo`, or a fail in round 2 -> delete that branch and worktree, and a `dev-part` with

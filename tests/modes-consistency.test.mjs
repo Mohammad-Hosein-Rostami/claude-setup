@@ -50,10 +50,10 @@ test('home/CLAUDE.md and docs/daily-use.md name no estimate, status row, done-ch
   }
 });
 
-// The UI skills are preloaded by the dev-ui and dev-pixel agent files (lex-dev-tess plan); the global text keeps the pixel bar and
-// the compare loop is dev-pixel's own job (it left home/CLAUDE.md at the size trim).
+// The UI skills are preloaded by the dev-ui and dev-pixel agent files (lex-dev-tess plan); the global text keeps the pixel bar
+// (its model may be Sonnet, ADR 0031) and the compare loop is dev-pixel's own job (it left home/CLAUDE.md at the size trim).
 test('home/CLAUDE.md keeps the pixel-perfect bar and dev-pixel keeps the compare loop as part of its job', () => {
-  assert.match(read('home/CLAUDE.md'), /Pixel-perfect work: no sacrifice of\s+its checks, models or effort/);
+  assert.match(read('home/CLAUDE.md'), /Pixel-perfect work: no sacrifice of\s+its checks or effort/);
   assert.match(read('home/agents/dev-pixel.md'), /The compare loop is your job/);
 });
 

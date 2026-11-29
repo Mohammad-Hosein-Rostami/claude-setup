@@ -34,11 +34,12 @@ const PLAN = {
   'lex-scout': { model: HAIKU, effort: 'high', skills: [] },
   'lex-web': { model: SONNET, effort: 'high', skills: ['tech-research'] },
   dev: { model: OPUS, effort: 'high', skills: ['clean-code'] },
+  // owner, 2026-11-29: the UI builders run on Sonnet; dev raises them per call (ADR 0031)
   'dev-ui': {
-    model: OPUS, effort: 'high',
+    model: SONNET, effort: 'high',
     skills: ['responsive-ui', 'accessibility-build', 'forms-validation', 'async-ui-states', 'ui-quality-pass', 'frontend-performance', 'frontend-security'],
   },
-  'dev-pixel': { model: OPUS, effort: 'high', skills: ['figma-pixel-perfect', 'responsive-ui', 'accessibility-build', 'ui-quality-pass', 'ui-coverage'] },
+  'dev-pixel': { model: SONNET, effort: 'high', skills: ['figma-pixel-perfect', 'responsive-ui', 'accessibility-build', 'ui-quality-pass', 'ui-coverage'] },
   'pixel-qa': { model: SONNET, effort: 'high', skills: ['figma-pixel-perfect'] },
   'dev-debug': { model: OPUS, effort: 'xhigh', skills: ['root-cause-debug'] },
   'dev-run': { model: HAIKU, effort: 'high', skills: [] },

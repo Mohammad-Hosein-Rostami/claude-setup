@@ -64,9 +64,9 @@ one block per open step:
       pick: <A or B> because <one line> (not acted on)
       done: <commit shas>; other steps finished: yes|no
 
-dev answers by message, which resumes you with your context: build on the answer as if the brief had said it. A
-`checkpoint: after <step>` line in the brief: commit that step, end your turn with `partial (checkpoint: <step>)`, and go
-on when dev's message says so. One review of your diff, as dev.md says; no extra rounds of review or hardening.
+The agent that started you answers by message, which resumes you with your context: build on the answer as if the brief
+had said it. A `checkpoint: after <step>` line in the brief: commit that step, end your turn with `partial (checkpoint:
+<step>)`, and go on when its message says so. One review of your diff, as dev.md says; no extra rounds of review or hardening.
 
 ## Edit lists
 
