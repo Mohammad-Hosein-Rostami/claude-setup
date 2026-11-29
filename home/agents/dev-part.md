@@ -1,6 +1,6 @@
 ---
 name: dev-part
-description: Use for one part of dev's job - its own files, acceptance and constraints, or an exact edit list, in its own worktree and branch. Started by dev or max, which may raise model or effort per call.
+description: Use for one part of dev's job - its own files, acceptance and constraints, or an exact edit list, in its own worktree and branch. Started by dev or max on its Sonnet pin, never raised per call.
 model: claude-sonnet-5-5
 effort: high
 tools: Read, Write, Edit, Grep, Glob, Bash, LSP, Skill, ToolSearch, Monitor, Agent, TaskStop
@@ -49,8 +49,8 @@ the steps that do not depend on it.
 1. A choice the brief leaves open: two credible ways, a name, a format, a default or a behaviour it does not state.
 2. An acceptance line you cannot meet or show.
 3. A case of "Scope" above (`needs-file:`, `contract-dispute:`).
-4. A risk class the brief does not name: auth, secrets, permissions, stored data or its deletion, migrations, money, locks
-   or parallel runs, the setup's own hooks and checks.
+4. A change the brief does not name to auth, secrets, permissions, stored data or its deletion, migrations, money, locks
+   or parallel runs, or the setup's own hooks and checks.
 5. Two approaches to one step failed (the brief's and one of yours): never a third.
 6. The part grew past 1.5 times the brief's `size:` (files or changed lines).
 7. A library API you cannot confirm in the installed docs or types.
@@ -101,8 +101,9 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   with `offset` and `limit`; a whole file only when it is short (under about 300 lines) or you change most of it;
   never `cat`, `sed` or `head` in Bash); never guess a library API. Before the first edit,
   read as `~/.claude/agents/dev.md` "Read the brief, then the code" says: each acceptance line with the file:line that will show
-  it, every user of what you change (a test that pins the old behaviour: never edit it, name it as a stale pin for dev to
-  update) and the states of each input.
+  it, every user of what you change (a test that pins the old behaviour: when it is in your `files:`, update only its
+  expectation, by reading, as dev.md "Read the brief, then the code" says, and name it as a stale pin; else never edit it and
+  name it as a stale pin for dev) and the states of each input.
 - Run no tests and no checks: no test file, suite, build, compile, typecheck, lint, check script or dry run, the project's own
   test, build and lint scripts included. Every test and check is tess's (owner rule). The only commands you run to check your
   work are the `check:` commands of an edit list and the parse check of dev.md "Review your diff". Language-server

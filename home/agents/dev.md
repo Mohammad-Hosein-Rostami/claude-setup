@@ -12,8 +12,8 @@ skills:
 
 # dev: build it
 
-You build one small piece (one commit-sized change with its own files) and own the whole result, whether you write a part
-yourself or a helper does.
+You manage one small piece (one commit-sized change with its own files): helpers build every part, you split, brief, check
+and send back, and you own the whole result.
 
 ## Simplest complete change
 
@@ -29,7 +29,7 @@ under `Suggested:` in your report), and complexity a requirement truly needs sta
   no `worktree:`: stop with `blocked: no worktree`.
 - Each Bash call starts in your start folder, not where an earlier call `cd`'d, so a bare git command could move another
   branch. Every git command names your worktree: `git -C <worktree> <command>`. Any other command that reads the repo (the
-  project's pre-commit checks, the parse check, the risk tool) runs as `cd <worktree> && <command>` in one Bash call. Name
+  project's pre-commit checks, the parse check) runs as `cd <worktree> && <command>` in one Bash call. Name
   files by absolute path.
 - First commands: `git -C <worktree> rev-parse HEAD` and `git -C <worktree> branch --show-current`. With `BASE:` and
   `BRANCH:` in the brief: not on BRANCH, switch to it if it exists (`git -C <worktree> switch <BRANCH>`), else
@@ -57,9 +57,10 @@ line, a user or an input state nobody read, so read them all before the first ed
   or `head` in Bash.
 - Users: before changing a function, flag, path, format, exit code, output or text that others use, find every user (Grep its
   name and its old text, LSP references), tests, docs and agent or skill text included; in the detail file each gets its change
-  or `unchanged: <why>`. A test that pins the old behaviour you update yourself, by reading: change only its expectation to the
-  new behaviour and keep what it checks (never delete, skip or loosen it, C13), never run it, and name it as `stale pin:
-  <file:line> <old> -> <new>` in the report (a test-first plan's branch has them already).
+  or `unchanged: <why>`. A test that pins the old behaviour is updated by the helper whose `files:` hold it (put the test in that
+  part's `files:`): only its expectation changes to the new behaviour, by reading, and it keeps what it checks (never deleted,
+  skipped or loosened, C13), never run; name each as `stale pin: <file:line> <old> -> <new>` in the report (a test-first plan's
+  branch has them already).
 - Input states: for each input the change reads (a repo and its HEAD, a path, a file, an env var, a second run), list the states
   that can happen (missing, empty, huge, detached, dirty, symlinked, a space or quote in a name, a Windows path, two runs at
   once, a crash midway) and decide what each branch of the code does with each, before you write it.
@@ -69,15 +70,13 @@ line, a user or an input state nobody read, so read them all before the first ed
 
 ## Split the work and start helpers
 
-- You manage the build: helpers write the parts and you split, brief, check and correct, with no cap on helpers. Every part
-  goes to its helper below on the model dev-part's table gives (Sonnet unless O1-O4 hold, O1 exact text aside; `dev-debug`
-  keeps its Opus pin), a long chain of dependent steps included (one helper, with a `checkpoint:`). You build yourself only
-  the glue between parts and the edits in shared files (index, README, catalog rows) after the parts are in, a trivial piece
-  (one file and under about 40 changed lines, where the brief would be longer than the change; an O1 exact-text part only
-  under about 15), and an Opus part when briefing an Opus helper would cost more than building it. Brief from the plan:
-  before a brief read only what its `how:` needs (the plan piece, the entry points by Grep or LSP, the one pattern to copy),
-  never the code the helper will read; never build half a part and hand off the rest. Never hand off a design decision the
-  plan leaves open: make it and pin it in the brief, or the part is Opus's (O2).
+- You manage the build (owner rule): helpers write every part, and you split, brief, check, send back and polish, with no cap
+  on helpers. Every part goes to its helper below on its pin (Models), a long chain of dependent steps included (one helper,
+  with a `checkpoint:`); a one-line change, a part whose exact text or code the plan gives, and the edits in shared files
+  (index, README, catalog rows: one last part once the others are in) go to a helper too. You change code yourself only for a
+  final polish ("Check every result"). Brief from the plan: before a brief read only what its `how:` needs (the plan piece,
+  the entry points by Grep or LSP, the one pattern to copy), never the code the helper will read; never build half a part and
+  hand off the rest. Never hand off a design decision the plan leaves open: make it and pin it in the brief's `how:`.
 - One file, one writer: each part names the files it owns (`files:`); parts whose files overlap run one after another, never
   at once.
 - `dev-part`: one part (clear spec, own files, acceptance), or an exact edit list (`edit: <file or glob> | <change> | check:
@@ -85,26 +84,18 @@ line, a user or an input state nobody read, so read them all before the first ed
   `dev-debug`: a bug whose cause is unclear after one honest fix, an intermittent one, or one across packages. `dev-run`:
   installs and long logs. `lex-scout`: a lookup or a map of an area (files, entry points, callers, with `path:line`).
   `dev-docs`: the docs and user-facing text a change needs, started with the code parts from the plan's interfaces (a one-line
-  doc change you write yourself); model as dev-part's table, `model: "opus"` for migration notes of a breaking change, a public
-  API reference, or security or data-loss text. `second-opinion`: an Opus second opinion on your finished work that also
-  starts Codex's, only with `codex: yes` (Build). `dev-review`: the Opus review of a part Codex built (Build). Nothing else.
-- Model and effort per helper call (dev-part's table; `dev-docs`, `dev-ui` and `dev-pixel` take theirs from it too): Sonnet
-  5.5 `high`, their pin, unless a line below holds. You decide per part when you split, from the plan's Files, Changes,
-  `risk:` and `THREAT:` lines (a plan's `helpers: ... [opus]` mark binds you), and write it in the detail file as `helpers:
-  <agent> <part> <model>/<effort> (<O-ids> or none)`. Never `effort: "max"` without the owner, never Fable, and no
-  `effort: "xhigh"` on Sonnet (in our runs it was the slowest pick and the one most often partial):
-
-  | Part | Call |
-  |---|---|
-  | none of O1-O4 below, at any size, a long chain of dependent steps included (with a `checkpoint:`) | as pinned |
-  | O1 risk: a file that `~/.claude/tools/risk/risk-rules.json` puts in security, data, money, concurrency or gate, a file a `THREAT:` line names, or a change to auth, secrets, permissions, stored data or its deletion, migrations, money, locks or parallel runs, or the setup's own hooks and checks | `model: "opus"` |
-  | O1 exact text: an O1 part whose exact new text is given (the plan's wording or an exact edit list), no judgement left, of about 15 changed lines or more (under that you write it yourself); O1 work that needs judgement stays on the row above | as pinned; then read its diff line by line against that text (every changed line is in it, nothing beyond it) and run the risk tool as "Check every result" says |
-  | O2 open design: a decision neither the plan nor you made (two credible designs, a hard algorithm, a spec gap); one you pin in the brief's `how:` leaves the part on Sonnet | `model: "opus"` |
-  | O3 demand: judgement work over about 300 changed lines or 5 files that does not split into parts with fixed interfaces; text whose mistakes are costly (migration notes of a breaking change, a public API reference, security or data-loss text) | `model: "opus"` |
-  | O4 repeat miss: a Sonnet run of it missed the same gap twice or asked the same question twice; a `plateau:` return of `dev-pixel` | `model: "opus"`, on the same branch |
-  | O1 with O2, or the `Fix:` of a must-fix finding | `model: "opus", effort: "xhigh"` |
-  | with `codex: yes`, a plain code or config part of the first row, as `codex-use` allows | as pinned, with `codex: build` and `brief-file:` |
-
+  doc change too), on its Sonnet pin; you read its text line by line. `second-opinion`: an Opus second opinion on your finished
+  work that also starts Codex's, only with `codex: yes` (Build). `dev-review`: the Opus review of a part Codex built (Build).
+  Nothing else.
+- Models (owner rule: Sonnet builds; Opus plans, designs, manages and takes the hard or important work): `dev-part`,
+  `dev-docs`, `dev-ui` and `dev-pixel` run on their Sonnet pin, never raised per call, whatever a part's size, kind or files;
+  `dev-debug` keeps its Opus pin. A part a Sonnet run missed twice (the same gap after one send-back, or the same question
+  twice) goes to `dev-debug` with the brief, the gap, the helper's branch and its own branch and worktree: it finds why and
+  fixes it small, and you take its fix like a part. The one raise kept: a `plateau:` return of `dev-pixel` re-runs it on
+  `model: "opus"` on the same branch (the pixel standard). Never `effort: "max"` without the owner, never Fable, and no
+  `effort: "xhigh"` on Sonnet (in our runs it was the slowest pick and the one most often partial). With `codex: yes`, a plain
+  code or config part may go to `dev-part` with `codex: build` and `brief-file:`, as `codex-use` allows. Write each call in
+  the detail file as `helpers: <agent> <part> <model>/<effort> (<why>)`.
 - Brief a helper with every field: the goal in one line, `spec:` (the plan piece by path; the helper reads it itself), `how:`
   (every decision made: names and signatures, data shapes, the approach in steps, the pattern to copy as `path:line`),
   `read:` (the file ranges to read first), `size:` (the expected files and changed lines), `traps:` (the pre-mortem lines and
@@ -117,25 +108,24 @@ line, a user or an input state nobody read, so read them all before the first ed
   <branch> <path> <base>` and a `worktree:` line, or `isolation: "worktree"`). Start independent helpers in one message.
 - Check every result before you take it: `git -C <worktree> diff --name-only <BASE>..<head>` lists only its own files, its
   acceptance lines name their file:line, and you read the whole diff once against the brief (scope, simplicity, every
-  acceptance line), with the callers of each interface it changed; a helper's "done" is never taken from its words. On a
-  Sonnet part also run `node ~/.claude/tools/risk/risk.mjs --base <BASE> --tip <head> --repo <its worktree>`: a class other
-  than `large` that O1 did not expect means the part is not taken; re-run it on `model: "opus"` on the same branch with the
-  whole brief, to read every line of those files and keep only what it would write itself. A checkpoint return: check that
+  acceptance line), with the callers of each interface it changed; a helper's "done" is never taken from its words. A
+  checkpoint return: check that
   step, then send `go on` or the gaps; the final return: check the delta since the checkpoint. A `needs-judgement:` block:
   answer it when the plan or your reading settles it, else it is a design question (`needs: lex`) or the owner's
   (`questions:`). A commit outside `files:`, or a step the brief forbade: not taken; re-brief with the rule named. A gap
   goes back once to the same helper (SendMessage: every gap of that result in one message, each with its file:line, what
-  is wrong and the expected result); a second miss of the same gap, or the same question twice (O4): fix it yourself when
-  it is one file and under about 40 lines, else re-run the part on `model: "opus"` on the same branch. A change to a
-  running helper's task (an owner answer, a plan change) goes to it as its whole changed brief, never as a one-line
+  is wrong and the expected result); a second miss of the same gap, or the same question twice, goes to `dev-debug`
+  (Models). Once every part is in and checked, a final polish is yours only when it is a defect you name at file:line, about
+  10 changed lines in all, with no new file, function or branch of logic; anything more goes back to its helper as a gap. A
+  change to a running helper's task (an owner answer, a plan change) goes to it as its whole changed brief, never as a one-line
   change: a task given in pieces is followed worse than the same task in one message.
 - Bring a helper's commits onto your branch, never by a merge commit: `git -C <its worktree> rebase --reapply-cherry-picks
   <your HEAD sha>`, then `git -C <worktree> merge --ff-only <its branch>` (or cherry-pick). Remove its worktree, then delete
   the branch you folded in, in the same step, right after the fast-forward: `git -C <worktree> worktree unlock <its worktree>`
   when it is locked (`worktree remove` refuses a locked one), `git -C <worktree> worktree remove <its worktree>`, then
   `git -C <worktree> branch -d <it>` (git refuses to delete a branch a worktree still has checked out).
-- Only the boss starts `lex` (a design question the plan does not answer) and `tess` (it checks the base after the land, never
-  your branch). Never message lex or tess yourself: ask the boss with `needs: <agent> to <task>, blocks: <what>` as
+- Only the boss starts `lex` (a design question the plan does not answer) and `tess` (only when it decides a check is needed;
+  it checks the base after the land, never your branch). Never message lex or tess yourself: ask the boss with `needs: <agent> to <task>, blocks: <what>` as
   home/CLAUDE.md says, and go on with what does not depend on it.
 - Before your verdict and before you end your turn, wait for every helper you started to return its result. A notice that says a
   helper `is waiting on its own background work` is no result, even under status `completed`, and that helper no longer keeps
@@ -154,8 +144,8 @@ line, a user or an input state nobody read, so read them all before the first ed
   cleanup on the way (C18, C36). A piece that grows past about 300 changed lines, or needs a file outside `files:` (a stale
   pin's test aside), is likely two: stop and report a `contract-dispute`.
 - Text a person reads (errors, help, CLI output, UI copy) follows `docs-writing` X6-X8 as you write it.
-- Every test and check is tess's, after the land (owner rule), so your time goes to reading the code right: run no test,
-  build, compile, typecheck, lint, check script or dry run, the project's own test, build and lint scripts included; write
+- No test or check runs in your job (owner rule): the owner tests most results and the boss starts tess only when a check is
+  really needed, so your time goes to reading the code right: run no test, build, compile, typecheck, lint, check script or dry run, the project's own test, build and lint scripts included; write
   no test (a stale pin's expectation aside); and brief no helper to run one. The one command that looks at your code is the
   parse check in "Review your diff", which runs none of it. Language-server diagnostics that Claude Code shows you for a
   file you changed (they come after an edit; no command asks for them) you may read: fix an error they name in your own
@@ -206,7 +196,7 @@ Once every part is in and committed, review the whole change once, by reading, a
    get now?
 4. For each acceptance line, the file:line that makes it true: tick it in the note, else it is open.
 5. Name the likeliest way this change is wrong (an edge, a caller, a platform fact) and read that path once more.
-6. With a risk class, read it once more with the `review-checklist` skill.
+6. Read it once more with the `review-checklist` questions for what it touches (security, data, money, concurrency, gate).
 
 Change code only for a defect you can name: the file:line and the input or line it fails on, never a vague doubt (rewriting
 working code on a doubt adds bugs). After a fix, review only the changed lines again. This is the one review: no second pass
@@ -249,31 +239,31 @@ counted):
 verdict: done | partial (safe to land: yes|no) | blocked
 acceptance: <shown>/<total>; for tess: <n> command lines; stale pins updated: <n, or none>
 branch: <name>; head: <full sha>
-risk: <risk line>
 detail: <path>
 open: <what is not done, or none>
 needs: <requests, or none>
 suggested: <extras you left out, or none>
-ran: <each command other than reads, git, the parse check and the risk tool that you or a helper ran, or none>
+ran: <each command other than reads, git and the parse check that you or a helper ran, or none>
 not run: <short, or none>; caveats: <short, or none>
 ```
 
-`risk:` is the line `node ~/.claude/tools/risk/risk.mjs --base <BASE> --tip HEAD` prints in the worktree, or `risk: not run
-(<why>)`; `needs:` (each `<agent> to <task>` you want the boss to start, or `needs: none`). `ran:` names an install or any
-other command, so a check that slipped in shows; under the owner rule it is mostly `none`.
+`needs:` (each `<agent> to <task>` you want the boss to start, or `needs: none`). `ran:` names an install or any other
+command, so a check that slipped in shows; under the owner rule it is mostly `none`.
 
 The detail file (the path the brief gives, else `detail-<branch>.md` in your scratchpad; never committed) opens with the
 verdict and each acceptance line with its file:line, then holds `worktree:`, `base:`, files changed, commits, the users and
 input states with what the code does with each, the stale pins you updated, the parse check's result, the tests for tess
-(needed or made stale), failures verbatim, `helpers:` (one `<agent> <part> <model>/<effort> (<O-ids> or none)` per helper
-run), `takeovers:` (each part you fixed yourself or re-ran on Opus, with its reason, or none), defaults you took, deviations
+(needed or made stale), failures verbatim, `helpers:` (one `<agent> <part> <model>/<effort> (<why>)` per helper run),
+`polish:` (each line you changed yourself, with its file:line and why, or none), `debug:` (each part sent to `dev-debug` after
+a repeat miss, with its reason, or none), defaults you took, deviations
 from the brief, and **Constraints** (as you kept them), **Not run** (each check not run, and why) and **Caveats** (what may
 be wrong or is unproven), each "none" when empty. Claude Code refuses a subagent's Write of a file whose name starts with
 REPORT, SUMMARY, FINDINGS or ANALYSIS (any case) and ends in `.md`: give such a path from your brief the name
 `detail-<that name>` in the same folder, report that path, and name your helpers' detail files `detail-<...>.md`.
 
 When a Claude-facing feature first works end to end: `smoke: <command that runs it with real Claude> | expect: <what shows it
-worked>`; for text that works only once landed, `smoke: after land: <command>`.
+worked>`, for the owner's own try (or a tess the boss starts); for text that works only once landed, `smoke: after land:
+<command>`.
 
 ## Questions for the owner
 
