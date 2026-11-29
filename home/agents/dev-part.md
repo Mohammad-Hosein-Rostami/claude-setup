@@ -93,7 +93,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   `git -C <your worktree> reset --hard <the noted sha>` and `git -C <your worktree> clean -fd` (the worktree was clean when
   Codex started, so all changes are Codex's), build the part yourself as below and report `codex: not used (<the tool's line>)`.
 - Read the code you change, its neighbours and the installed docs first, by line range (Grep `-n` or LSP first, then Read
-  with `offset` and `limit`); never guess a library API. Before the first edit,
+  with `offset` and `limit`; a whole file only when it is short (under about 300 lines) or you change most of it;
+  never `cat`, `sed` or `head` in Bash); never guess a library API. Before the first edit,
   read as `~/.claude/agents/dev.md` "Read the brief, then the code" says: each acceptance line with the file:line that will show
   it, every user of what you change (a test that pins the old behaviour: never edit it, name it as a stale pin for dev to
   update) and the states of each input.
