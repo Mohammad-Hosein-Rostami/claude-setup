@@ -16,39 +16,36 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   once:
   - `lex` (Opus, high; the boss raises it to `effort: "xhigh"` for a hard design or an unclear need, and to `effort: "max"`
     only when a wrong choice is costly to undo) clarifies, researches, compares, designs and plans, writes the acceptance
-    lines and splits the plan into small pieces (`<plan>.pieces.json`: each piece's feature, files, order and risk). It works
+    lines and splits the plan into small pieces (`<plan>.pieces.json`: each piece's feature, files and order). It works
     only for the boss and asks you its questions at the start of a job. Work on locks, concurrency, security or data loss gets
     a short state design from it first, even when the build looks clear. Its helpers do the wide reading, on Opus where the
     result feeds a decision ([ADR 0035](adr/0035-lex-helpers-on-opus.md)): `lex-scout` (lookups on Haiku; maps of an area,
     impact lists and measurements on Opus, since a plan rests on them) and `lex-web` (web research with sources, on Opus).
     lex reads the code a design rests on itself.
-  - `dev` builds one small piece in the lane the boss claimed for it and runs no tests: before it edits, it reads every
+  - `dev` takes one small piece in the lane the boss claimed for it and runs no tests: before it edits, it reads every
     acceptance line, every user of what it changes and each input's states, and before it reports, it reviews its own diff
-    against each acceptance line. It manages: helpers build the parts on Sonnet, and it briefs them from the plan, reads
-    every helper's diff before taking it, corrects a miss once and takes over on a second; it builds itself only the glue
-    between parts, edits in shared files and trivial pieces. A part goes to Opus when it is risky (security, stored data,
-    money, parallel runs, the setup's own checks), needs a design nobody made, is a large judgement part that does not
-    split, is costly text, or a Sonnet run missed it twice (O1-O4 in `home/agents/dev.md`); line C7 of
-    `node scripts/agent-usage.mjs --repo <abs>` shows the must-fix rate per builder. Its helpers: `dev-part` (one part;
-    parts that share a file run one after another), `dev-ui` (screens, components, forms), `dev-pixel` (Figma to code; every
-    pixel check and its final gate `pixel-qa` are unchanged, and a state Sonnet cannot get past goes to Opus), `dev-debug`
-    (hard bugs, root cause), `dev-docs` (the docs and user-facing text, written while the code is built), `dev-run`
-    (installs, long logs, returned as a short summary) and `lex-scout`; on a job you asked Codex for, `dev-review` (Opus)
-    reads each part Codex built before dev takes it, and when no part went to Codex, `second-opinion` (Opus) reads dev's
-    finished diff.
-  - `tess` runs the quality checks in the background, only on main and one feature at a time, by the table "Which tess work a
-    change gets" in the `qa-plan` skill (`home/CLAUDE.md`, "Quality checks", sums it up). By default tess does only a quick
-    look: the tests the change touched, a type or syntax check, and one read of the diff against the brief and its
-    acceptance lines. A risky change (security, data, money, concurrency, gate such as the setup's own hooks, large) lands,
-    then gets that quick look on main at once, the boss tells you its risk in one line, and no new piece touches its files
-    until tess returns; other code changes get it in the next tess round; docs and text only get none. The heavy checks
-    (`full`: the whole suite, edge cases, a deep review, new tests, long checks) run only when you ask for them in chat, and
-    anything you ask for runs at once. When a feature that uses Claude first works, dev names a `smoke:` line (the
-    command and what it should show); tess runs it 1 to 3 times with real Claude and records each try, and nothing waits for
-    it. tess (Opus) plans and judges; its helpers do the work. The quick look uses one of them (`tess-run`); `full` uses
-    more, and a review runs at effort `xhigh` only for data, money, concurrency or security work. The helpers: `tess-run`
-    (the runs, the full suite once per tree), `tess-edge` (edge cases), `tess-review` (reviews the code against lex's spec,
-    and in `full` also reads it for needless complexity) and `tess-write`
+    against each acceptance line. It manages and builds nothing itself but a final polish: helpers write every part, each on
+    its Sonnet pin, never raised per call. dev briefs them from the plan, reads every helper's diff before taking it and
+    sends a miss back once to the same helper; a part a Sonnet run missed twice goes to `dev-debug` (Opus). A polish is a
+    defect dev names at file:line, about 10 changed lines in all, with no new file, function or branch. The one raise kept: a
+    `dev-pixel` `plateau:` return re-runs it on Opus. Line C7 of `node scripts/agent-usage.mjs --repo <abs>` shows the
+    must-fix rate per builder. Its helpers: `dev-part` (one part; parts that share a file run one after another), `dev-ui`
+    (screens, components, forms), `dev-pixel` (Figma to code; every pixel check and its final gate `pixel-qa` are
+    unchanged), `dev-debug` (hard bugs, root cause), `dev-docs` (the docs and user-facing text, written while the code is
+    built), `dev-run` (installs, long logs, returned as a short summary) and `lex-scout`; on a job you asked Codex for,
+    `dev-review` (Opus) reads each part Codex built before dev takes it, and when no part went to Codex, `second-opinion`
+    (Opus) reads dev's finished diff.
+  - `tess` runs the quality checks in the background, only on main and one feature at a time, and only when the boss starts
+    it: when you ask in chat, or when a check is really needed (`home/CLAUDE.md`, "Quality checks", and the `qa-plan` skill,
+    "When tess runs"). No tick, land or job end starts it. By default tess does only a quick look: the tests the change
+    touched, a type or syntax check, and one read of the diff against the brief and its acceptance lines; docs and text only
+    get none. The heavy checks (`full`: the whole suite, edge cases, a deep review, new tests, long checks) run only when you
+    ask for them in chat, and anything you ask for runs at once. When a feature that uses Claude first works, dev names a
+    `smoke:` line (the command and what it should show) for your own try; tess runs it, 1 to 3 times with real Claude and
+    recording each try, only when you ask. tess (Opus) plans and judges; its helpers do the work. The quick look uses two of
+    them (`tess-run` and one `tess-review`); `full` uses more. The helpers: `tess-run` (the runs, the full suite once per
+    tree), `tess-edge` (edge cases), `tess-review` (reviews the code against lex's spec, and in `full` also reads it for
+    needless complexity) and `tess-write`
     (writes the missing tests in its own worktree, one per area; tess then proves each one can fail). On a job you asked
     Codex for, `tess-review` has Codex review a feature that is not important first and checks each finding, and
     `second-opinion` (Opus) checks the Codex opinions on landed pieces.
@@ -65,13 +62,14 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   1. After every agent report or finished background step, after a compaction and when you ask how things stand, it runs
      `node ~/.claude/tools/board/board.mjs tick --repo <main checkout>` (a new plan once with `--plan <pieces.json>`; the
      tick remembers every open plan of the repository). The tick shows the base (`base <name>`), the lanes in flight, each
-     job's queue and features, the held files, and ends with `next:` and numbered `do` lines, which replace every earlier one.
+     job's queue, and ends with `next:` and numbered `do` lines, which replace every earlier one.
   2. It runs each `do` line in order, as printed, and reads each output whole (never cut with `head`, `tail` or `grep`):
      - `land`: only when dev's report says `done`, or `partial` with `safe to land: yes` (its open lines go back in the queue
        as a new piece); never a `blocked` one. The `land` script lands one branch at a time and then prints the next tick:
        the boss goes on with that tick's `do` lines.
-     - `start dev` and `start tess`: `board start` claims the pool lane (for tess a snapshot of the base, and its mark) and
-       prints the description and the brief; the boss starts the agent with both, whole. No agent makes its own folder.
+     - `start dev`: `board start` claims the pool lane and prints the description and the brief; the boss starts the agent
+       with both, whole. No agent makes its own folder. `board start --tess` (a snapshot of the base, and its mark) runs only
+       when the boss decides to start tess.
      - `resume`: an agent that ended with work left; the boss sends it what it needs by SendMessage. A notice that an agent
        only waits on its own background work is no report: no tick and no words (helper results for it that reached the
        boss go to it by SendMessage). A waiting notice whose result holds a finished report (a `verdict:`, `main:` or
@@ -80,22 +78,24 @@ Keep extra usage off in claude.ai so nothing can bill credits.
      - `land <test branch>`: a passing `test/<topic>` branch from tess's `land: test/<topic>` line, landed like a dev report.
      - `sync`: the machine sync; `land` starts it by itself after each land in this repository, so the do line comes only
        when it did not start or failed; `sync failed` is told to you once and becomes a fix (`board start --fix`).
-  3. tess is due when 3 features have landed unchecked or the job's last piece has landed, and at once for a risky one. It
-     tests its feature in its snapshot, never in the main folder, which keeps moving as pieces land. When you asked for
+  3. tess runs only when the boss starts it (`board start --tess <feature>`): when you ask, or when a check is really needed.
+     It tests its feature in its snapshot, never in the main folder, which keeps moving as pieces land. When you asked for
      `full`, only one of them runs the full suite (`suite: yes`); the others reuse its result. tess answers `main: ok` or
      `main: must-fix <n>`, records it with the brief's `done:` command and frees its snapshot with `release:`. The boss
      re-checks a must-fix on the newest main, then starts its fix with `board start --fix` (in its feature, on its repro's
      `test/<topic>` branch when it has one). A finding that comes back after its fix landed gets a second fix with dev at
      effort `xhigh` and `repeat: <the first fix's sha>` in its brief, so dev has `dev-debug` find the root cause first;
      after 3 rounds on one area, lex redesigns it.
+     Once every piece of a job has landed, the tick prints a `report` do line: the boss reports the job to you, adds the
+     open questions, follow-ups and what was not run, and runs that line's command
+     (`board tick --repo <repo> --forget-plan <path>`) to forget the job. The tick never forgets a job itself.
   4. A report's `questions:` go to you (skill `ask-owner`); a `needs:` line starts that agent with the description
      `<type> for <asker id7>: <task>`, so the board keeps who asked after a compaction. A failed step (a land or a claim
      refused, a sync that failed) is told to you once and becomes a fix (`board start --fix`).
 
   A small fix with no plan:
   `node ~/.claude/tools/board/board.mjs start --repo <abs> --fix <id> --files <path,...> --spec '<what>'` claims the lane
-  and prints dev's brief. The fix joins the repository's `fixes` job: tess checks fixes three at a time, or at once when the
-  risk tool finds a risky class.
+  and prints dev's brief. The fix joins the repository's `fixes` job.
 
   The tick's `agents` and `job` lines answer "where are we" and "how long": the agents running and for how long, each job's
   pieces landed, in lanes and waiting, its features checked, and its pace measured from the land ledger
@@ -107,8 +107,7 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     (the latest verdict and its sha), `worktree:`, `BASE:`, `BRANCH: ship/<topic>`, `codex: yes` only when you asked for
     Codex, and `owner-command:` only from your own words in chat. Its folder is a pool claim of `ship/<topic>`
     (`node ~/.claude/tools/git-tidy/git-tidy.mjs lane claim --repo <main checkout> --branch ship/<topic>`).
-- After 3 rounds of fix and review on one area, the boss stops patching and sends the area to `lex` for a redesign; on the
-  redesigned tasks only a regression that a fix caused counts as a must-fix.
+- After 3 rounds of fix and review on one area, the boss stops patching and sends the area to `lex` for a redesign.
 - Helpers are not counted. Two lanes or helpers never change the same file at once. Technical choices are made and stated in one line; your decisions are asked.
 - Landing is one script call, not an agent: the `land` script (`home/tools/land`) rebases the branch, fast-forwards it with
   `git merge --ff-only`, deletes the landed branch and keeps its pool folder for the next lane. `--test "<command>"` runs a
@@ -150,9 +149,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   session is connected to Remote Control (those questions wait for an answer). The recommended option is chosen to be safe
   with nobody there. For a big or deleting change the recommended option is "wait for the owner", so a timeout pauses only
   that part (skill `ask-owner`).
-- `tess` always runs in the background, on main, and reports to the boss. Nothing waits for it to land; after a risky piece
-  lands, no new piece touches its files until tess returns. When it finds a real bug, the boss starts the fix at once and tells
-  you in one line.
+- `tess` runs only when the boss starts it, always in the background, on main, and reports to the boss. Nothing waits for it
+  to land. When it finds a real bug, the boss starts the fix at once and tells you in one line.
 - A long job with nobody watching runs as a normal boss session: the boss plans with lex, runs the round loop and manages
   the agents until the job is landed, waits on you or stops with a reason. The old runner tool was removed on 2026-11-29
   (ADR 0033).
@@ -219,10 +217,9 @@ land:
   readiness review, with Codex's opinion under it, and max weighs both.
 - Test runs, typechecks, builds, repros and checks stay on Claude (`tess-run` on Haiku, edge probes on `tess-edge`).
 
-Important work gets only a read-only Codex opinion when you ask, never a Codex edit: a risk other than `none` (a missing
-risk counts), a `Fix:`, a redesigned area, any change to steering text (agent files, skills, rules, CLAUDE.md, AGENTS.md,
-`.claude/`, `.codex/`, settings) and `max`'s work. In this repository most work is steering text, so Codex gives only
-opinions here.
+Important work gets only a read-only Codex opinion when you ask, never a Codex edit: a `Fix:`, any change to steering text
+(agent files, skills, rules, CLAUDE.md, AGENTS.md, `.claude/`, `.codex/`, settings) and `max`'s work. In this repository
+most work is steering text, so Codex gives only opinions here.
 
 No Codex opinion holds up a piece: Codex's opinion on dev's work runs detached and tess's `second-opinion` checks it in a
 later round; one not weighed by the end of the job is in the boss's final answer. dev waits only for Claude reads: the
