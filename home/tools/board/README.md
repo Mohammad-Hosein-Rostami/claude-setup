@@ -408,12 +408,13 @@ today, `fix`:
 ```
 
 `start --fix` writes it when it adds a new fix piece to a plan, before the piece starts; `found` is the `--found` value, or
-`unknown` without one. The same `--fix` again adds nothing to the plan and writes no second record, so a fix counts once. A start
+`unknown` without one. The same `--fix` again, while the plan still holds its piece, adds nothing to the plan and writes no second record (after a
+lex re-plan drops the piece, it is added and recorded again). A start
 killed between adding the piece and writing the record leaves that fix unrecorded; fixes started before the log existed have
 no record either.
 
 The file is append-only and has no lock: each event is one line written in one append (`O_APPEND`), so two writers never mix
-their lines. It is owner-only (file `0600`, folder `0700`, made when missing), opened without following a link and never
+their lines; a last line with no newline (a torn write) gets one before the next event, so it never swallows it. It is owner-only (file `0600`, folder `0700`, made when missing), opened without following a link and never
 through a second hard link, and at most 32 MiB; the reader has the same cap. A record that cannot be written never stops
 the start: stderr gets `trust record not written for fix <id> (job <job>); the start goes on`.
 
