@@ -168,8 +168,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
 
 ## Restructuring a repository
 Say what to remove or merge ("remove Nx", "merge the apps into one project") and the `repo-restructure` skill loads.
-- The agent writes lists of what to delete, keep and propose (it asks before deleting anything you did not name), and
-  records a baseline (install, typecheck, lint, tests, build) before the first change.
+- lex writes lists of what to delete, keep and propose (it asks before deleting anything you did not name); dev only
+  builds, and tess records a baseline at the base (install, typecheck, lint, build; the tests in the last check) and
+  re-runs the checks on main after every land.
 - Each step is a small commit you can revert alone; files git does not track are never touched without your yes.
 - Env files are compared by variable name only, and a final sweep greps hidden folders for leftovers of the old layout.
 - You can run the two checks yourself: `node ~/.claude/tools/refs/refs.mjs check .` (paths that point nowhere) and

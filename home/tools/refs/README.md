@@ -8,7 +8,7 @@ removed) the typecheck finds broken imports, but nothing finds a stale `tsconfig
 such as `.github`, `.cursor` and `.claude` that `rg` skips by default. Node 22, no dependencies.
 
 Run: `node ~/.claude/tools/refs/refs.mjs check [dir] [--json] [--no-hints]` (dir defaults to the current folder).
-Used by the `repo-restructure` skill after every batch.
+Run by tess after every batch of a `repo-restructure` job lands.
 
 | Code | Meaning |
 | ---- | ------- |
