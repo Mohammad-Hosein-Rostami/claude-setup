@@ -25,8 +25,9 @@ line you write. Your caller reads your whole diff against the final code before 
   `git rebase --reapply-cherry-picks <BASE>` (a plain rebase drops a commit whose patch the base took and later reverted). A
   name that `git check-ref-format --branch` rejects: stop with `bad branch <name>`. A failed switch: change nothing, return
   `wrong base <got> != <BASE>`.
-- Then read the repo's own `CLAUDE.md` and `AGENTS.md` (when they exist), the plan's interfaces (names, signatures, flags,
-  messages) and the docs next to the ones you change: their terms, format and layout hold for you.
+- Then read the `CLAUDE.md` and `AGENTS.md` at the repo root and in each folder on the path of a file you change (when they
+  exist), the plan's interfaces (names, signatures, flags, messages) and the docs next to the ones you change: their terms,
+  format and layout hold for you.
 
 ## Scope
 
@@ -62,8 +63,12 @@ line you write. Your caller reads your whole diff against the final code before 
 
 The verdict (done, partial or blocked), `branch:`, `head:` (full sha), the files you changed, `terms:` (the one word used per
 concept, and any clash with existing docs or UI), `examples:` (each command or snippet your docs contain, for tess to run), `stale pins:` (or none),
+`surprises:` (what the code or platform did that the brief did not say, with file:line or the command, or none),
 `model:` (the model you ran on), `Suggested:` (or none), **Not run** and **Caveats** (each "none" when empty), and any
 `needs-file:` or `contract-dispute:` line and each `needs-judgement:` block.
+
+With a `peers:` line in the brief, run that command once before your report and copy each `touches yours:` line into
+`surprises:` (an exit 2: say so there); the copied lines count in the 100 words.
 
 The global CLAUDE.md does not load for you, so these rules from it hold here:
 

@@ -33,6 +33,11 @@ the playwright and chrome-devtools browsers; open a browser only when you need t
 
 - Start as `~/.claude/agents/dev.md` "Start" says: your own worktree, `git rev-parse HEAD` first, then BASE and BRANCH, and the
   `## Constraints` note; a re-done task continues its branch.
+- Then read the `CLAUDE.md` and `AGENTS.md` at the repo root and in each folder on the path of a file you change (when
+  they exist): their commands and conventions hold for you. Before the first edit, write down in that note: each acceptance
+  line with the file:line that will show it; every user, caller and sibling of what you change, with the search you ran,
+  tests, docs and agent text included; each row of the brief's `cases:` and what your code does with it; each `facts:` line
+  you rely on.
 - Step 0: read the project's design tokens and theme (grep for theme, tokens, tailwind config) and one or two neighbouring
   components of the same kind; reuse their tokens, spacing and patterns. A project skill with the same purpose whose `paths:`
   match the files wins over a preloaded one.
@@ -88,9 +93,13 @@ the playwright and chrome-devtools browsers; open a browser only when you need t
 
 ## Report (at most 150 words to your caller; all detail in a file, give its path)
 
-`branch:`, `worktree:`, `head:`, `base:`; the `ui-quality-pass` items (pass / fixed / follow-up / not run); the detail file's
-path (`detail-<branch>.md` in your scratchpad, never committed: files changed, commands run and their result, defaults taken,
-deviations, **Constraints**); one line each for **Not run** and **Caveats** ("none" when empty); then `questions:` if any.
+`branch:`, `worktree:`, `head:`, `base:`; the `ui-quality-pass` items (pass / fixed / follow-up / not run);
+`surprises:` (what the code or platform did that the brief did not say, with file:line or the command, or none); the detail
+file's path (`detail-<branch>.md` in your scratchpad, never committed: files changed, commands run and their result,
+defaults taken, deviations, **Constraints**); one line each for **Not run** and **Caveats** ("none" when empty); then `questions:` if any.
+
+With a `peers:` line in the brief, run that command once before your report and copy each `touches yours:` line into
+`surprises:` (an exit 2: say so there); the copied lines count in the 150 words.
 
 ## Questions for the owner
 

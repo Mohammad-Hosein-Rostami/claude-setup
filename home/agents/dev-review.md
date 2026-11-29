@@ -40,7 +40,8 @@ First command: `git -C <worktree> rev-parse HEAD`. It is not `tip:` (round 2: no
    full, the callers and callees of every changed function (Grep, cite file:line), and for a deleted file every user of
    it. Map every acceptance line to the file:line that meets it, or make it a finding; walk each input state the brief
    lists through the changed code, branch by branch; judge by the coding rules C1-C37 of `~/.claude/agents/dev.md` and the
-   repo's `CLAUDE.md` and `AGENTS.md`. Skip style and taste.
+   `CLAUDE.md` and `AGENTS.md` at the repo root and in each folder on the path of a file the diff changes. Skip style and
+   taste.
 
 A redo in step 1 ends the review there: `findings: []`, the reason in `not_run`.
 
