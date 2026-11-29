@@ -15,7 +15,8 @@
 // in flight with their agents and files, the newest lands, the open proofs and, with `--piece`, what touches that piece's files
 // (lib/peers.mjs); it writes nothing of its own. `trust` prints the evidence view of the proofs and fixes of the remembered and
 // forgotten jobs, and with `--review` an evidence review brief (lib/trust-view.mjs).
-// `ladder` records a run's layer in the trust log (`--start`, `--move`; lib/ladder.mjs). `set-proof` records a layer-1 fix's
+// `ladder` records a run's layer in the trust log (`--start`, `--move`; lib/ladder.mjs), prints the ladder view (with `--files`
+// or `--run`) and, with `--reopen`, ends a layer-1 pause. `set-proof` records a layer-1 fix's
 // proof on its fix piece before the build (lib/start-fix.mjs).
 // Usage: node board.mjs refresh --session <id> [--force]
 //        node board.mjs show [--session <id>] [--refresh] [--json]   (session default CLAUDE_CODE_SESSION_ID)
@@ -28,13 +29,15 @@
 //        node board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]   (session default CLAUDE_CODE_SESSION_ID)
 //        node board.mjs trust --repo <abs> [--job <slug>] [--review]
 //        node board.mjs ladder --repo <abs> --start <run> --layer <1|2|3> --why <text>   |   --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|codex|other] --why <text>
+//        node board.mjs ladder --repo <abs> [--files <path,...> | --run <id>]
+//        node board.mjs ladder --repo <abs> --reopen --why <text>
 //        node board.mjs set-proof --repo <abs> --piece <id> [--job <slug>] --proof <command> [--guard <command>]
 // Exit: refresh 0 after a refresh (written or not: a refresh never fails loudly); show 0 shown, 1 no board file for the session
 // (it prints the refresh command to run); tick 0 shown, 1 findings, 2 usage or a bad plan (lib/tick.mjs); done 0 recorded, 1 the
 // feature's mark is at another sha or `--at`, 2 usage (no mark and no remembered plan, a feature not in it, a sha not on the base)
 // or marks that cannot be read or written, done --proof 0 recorded, 2 usage (nothing written) or the record not written;
 // start 0 started or brief again, 1 refused, 2 usage (lib/start.mjs); peers 0 shown, 2 usage (lib/peers.mjs); trust 0 shown, 2 usage (lib/trust-view.mjs);
-// ladder 0 recorded, 1 refused, 2 usage (lib/ladder.mjs); set-proof 0 recorded, 1 refused, 2 usage (lib/start-fix.mjs); 2 usage.
+// ladder 0 recorded or shown, 1 refused, 2 usage (lib/ladder.mjs); set-proof 0 recorded, 1 refused, 2 usage (lib/start-fix.mjs); 2 usage.
 import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -52,6 +55,8 @@ const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.m
   + '       board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]\n'
   + '       board.mjs trust --repo <abs> [--job <slug>] [--review]\n'
   + '       board.mjs ladder --repo <abs> --start <run> --layer <1|2|3> --why <text> | --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|codex|other] --why <text>\n'
+  + '       board.mjs ladder --repo <abs> [--files <path,...> | --run <id>]\n'
+  + '       board.mjs ladder --repo <abs> --reopen --why <text>\n'
   + '       board.mjs set-proof --repo <abs> --piece <id> [--job <slug>] --proof <command> [--guard <command>]';
 const SCRIPT = fileURLToPath(import.meta.url);
 const SHORT_SHA = 8;
