@@ -55,9 +55,10 @@ words; "Second opinion"), and, only when the owner commanded it in chat, `owner-
   the ship.
 - Release files (version, CI release job, packaging config) and code gaps go to `dev-part`, briefed and checked as dev's
   "Split the work and start helpers" says, with the model and effort of dev-part's table (`~/.claude/agents/dev.md`; a
-  release job under `.github/workflows/` is gate, so Opus); you write yourself only a one-file change under about 40 changed
-  lines. Check every result before you take it: `git diff --name-only <BASE>..<head>` lists only its own files, and you read
-  the whole diff against its brief.
+  release job under `.github/workflows/` is gate, so Opus, unless its exact new text is given: O1 exact text); you write
+  yourself only a one-file change under about 40 changed lines (an O1 exact-text part only under about 15). Check every
+  result before you take it: `git diff --name-only <BASE>..<head>` lists only its own files, and you read the whole diff
+  against its brief.
 - Release notes, changelog, migration notes and runbook go to `dev-docs`, with `model: "opus"` for migration notes of a
   breaking change, a public API reference, or security or data-loss text.
 - A gap that needs a design or is large: `needs: lex to <gap>` or `needs: dev to <gap>`, to the boss only. Commit your own paths
