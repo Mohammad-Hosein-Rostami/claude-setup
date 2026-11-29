@@ -3,7 +3,8 @@
 // Exports: STATE, msOf(at), readSessionEvents(sessionDir), buildTree(sessionDir, { nowMs, session }).
 // Invariants: reads the store only through store.mjs readEvents (a null there is "unreadable", never "no events", P3); no clock
 // and no env (nowMs is passed in); a node's own facts come from its own file only, and parent facts (its start, a send to it, a
-// notice, stop or decision about it) only from its parent's file; every index is built once, so 1000+ nodes cost one pass each.
+// notice, stop or decision about it) only from its parent's file; every index is built once, so 1000+ nodes cost one pass each;
+// a store file is not in time order, so every before, after, oldest and newest compares msOf(at), never the line order.
 import { readdirSync } from 'node:fs';
 import { readEvents } from './store.mjs';
 
@@ -118,6 +119,12 @@ function newestAt(events) {
   let newest = null;
   for (const { at } of events) if (typeof at === 'string' && (newest === null || msOf(at) >= msOf(newest))) newest = at;
   return newest;
+}
+
+function oldestAt(events) {
+  let oldest = null;
+  for (const { at } of events) if (typeof at === 'string' && (oldest === null || msOf(at) < msOf(oldest))) oldest = at;
+  return oldest;
 }
 
 const matchOf = (pattern, text) => pattern.exec(text)?.[1] ?? null;
@@ -288,7 +295,7 @@ function nodeOf(author, ctx, nowMs) {
   return {
     id: author, type: self.agentType ?? start?.childType ?? UNKNOWN, description: start?.description ?? self.description ?? '',
     depth: 0, parentId, parentUnknown, children: [], ...stats, brief, facts: factsOf(brief),
-    startedAt: start?.at ?? self.at ?? ctx.files.get(author)[0]?.at ?? null,
+    startedAt: start?.at ?? self.at ?? oldestAt(ctx.files.get(author)),
     state, quietMin: quietMinOf(state, own, stats.lastAt, nowMs), decision, movedFrom: null, history: historyOf(items),
   };
 }
@@ -335,12 +342,30 @@ function setMovedFrom(nodes) {
 }
 
 const item = (event, kind, from, to) => ({ at: event.at ?? null, kind, from, to, text: previewOf(event) });
-const isChildOf = (author, childId, ctx) => ctx.nodes.get(childId)?.parentId === author;
-const upOf = (author, ctx) => (author === MAIN ? OWNER : ctx.nodes.get(author).parentId);
+// A node whose parent is unknown sits under main only as a fallback: it is nobody's child and has no known parent here.
+const isChildOf = (author, childId, ctx) => {
+  const child = ctx.nodes.get(childId);
+  return child !== undefined && !child.parentUnknown && child.parentId === author;
+};
+const upOf = (author, ctx) => {
+  if (author === MAIN) return OWNER;
+  const node = ctx.nodes.get(author);
+  return node.parentUnknown ? null : node.parentId;
+};
+
+/** @returns {object | null} the newest event at or before `ms` (store files are not in time order; a tie keeps the later line) */
+function newestUpTo(events, ms) {
+  let newest = null;
+  for (const event of events) if (msOf(event.at) <= ms && (newest === null || msOf(event.at) >= msOf(newest.at))) newest = event;
+  return newest;
+}
 
 function sendItem(author, event, ctx) {
-  if (!isChildOf(author, event.to, ctx)) return item(event, event.to === upOf(author, ctx) ? 'up' : 'side', author, event.to);
-  const last = ctx.own.get(event.to).findLast((own) => msOf(own.at) <= msOf(event.at));
+  if (!isChildOf(author, event.to, ctx)) {
+    const up = upOf(author, ctx);
+    return item(event, up !== null && event.to === up ? 'up' : 'side', author, event.to);
+  }
+  const last = newestUpTo(ctx.own.get(event.to), msOf(event.at));
   return item(event, last?.kind === 'report' ? 'back' : 'down', author, event.to);
 }
 
@@ -356,11 +381,11 @@ const ITEM_BUILDERS = new Map([
   ['receive', (author, event, ctx) => (event.from === MAIN || ctx.files.has(event.from) ? null : item(event, 'side', event.from, author))],
 ]);
 
-/** @returns {object[]} the timeline items of one author's events, each with the owner message or notice that caused it */
+/** @returns {object[]} the timeline items of one author's events in time order, each with the owner message or notice that caused it */
 function itemsOf(author, events, ctx) {
   const items = [];
   let cause = null;
-  for (const event of events) {
+  for (const event of [...events].sort(byTime)) {
     const built = ITEM_BUILDERS.get(event.kind)?.(author, event, ctx) ?? null;
     if (built === null) continue;
     const isCause = event.kind === 'owner' || event.kind === 'notice';
