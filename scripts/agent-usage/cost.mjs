@@ -14,8 +14,10 @@ import { landLedgerPath, readLandEntries } from '../../home/tools/land/ledger.mj
 import { BUILDERS_LABEL, builderFacts } from './builders.mjs';
 import { BOSS_REPORTERS, MINUTE_MS, REPORT_MUST_FIX, REPORT_OK, median, sum, tokens } from './shared.mjs';
 
-// C4: the descriptions `board start` gives the agents it starts (home/tools/board/lib/start.mjs)
-const BOARD_DEV_START = /^dev [\w-]+$/;
+// C4: the descriptions `board start` gives the agents it starts (home/tools/board/lib/). A dev's is `dev <job> <piece id>`
+//   (tick-lanes.mjs devDescription), `dev <piece id>` in transcripts from before cn-3; group 1 is the piece id (C6). A tess's
+//   is `tess <slot> <feature>` (start-tess.mjs tessBrief).
+const BOARD_DEV_START = /^dev (?:[\w-]+ )?([\w-]+)$/;
 const BOARD_TESS_START = /^tess lane-\d+ [\w-]+$/;
 const MARKS_FILE = /^marks-(.+)\.json$/; // C5: one job's tess marks in the repository's board state folder
 const UNKNOWN_PARENT = '<unknown>'; // C3: a helper whose caller's transcript was not read (older than --since)
@@ -116,15 +118,21 @@ function readLands(repo, sinceMs, env, tally) {
 
 const medianMinutes = (values) => (values.length === 0 ? 'none' : `${Math.round(median(values))} min`);
 
-/** C6: the lands, the median gap between two in a row, and the median time from a piece's first `dev <id>` start to its land. */
+/** The piece id in a dev description `board start` gave (BOARD_DEV_START), or null. */
+const startedPiece = (description) => BOARD_DEV_START.exec(description)?.[1] ?? null;
+
+/**
+ * C6: the lands, the median gap between two in a row, and the median time from a piece's first `board start` dev start to its
+ * land. The ledger names no job, so a piece id two jobs share matches the devs of both.
+ */
 function landFacts(lands, tops) {
   const landMs = lands.map((entry) => Date.parse(entry.at));
   const gaps = landMs.slice(1).map((at, index) => (at - landMs[index]) / MINUTE_MS);
   const devStarts = tops.filter((top) => top.type === 'dev' && top.run.firstMs !== null);
   const startToLand = lands.flatMap((entry, index) => {
     if (!entry.branch.startsWith(LANE_PREFIX)) return [];
-    const piece = `dev ${entry.branch.slice(LANE_PREFIX.length)}`;
-    const starts = devStarts.filter((top) => top.description === piece && top.run.firstMs < landMs[index])
+    const piece = entry.branch.slice(LANE_PREFIX.length);
+    const starts = devStarts.filter((top) => startedPiece(top.description) === piece && top.run.firstMs < landMs[index])
       .map((top) => top.run.firstMs);
     return starts.length === 0 ? [] : [(landMs[index] - Math.min(...starts)) / MINUTE_MS];
   });
