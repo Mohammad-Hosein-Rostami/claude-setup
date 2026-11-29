@@ -1,6 +1,7 @@
 // Purpose: `board start` (plan-core-best cb-start-1): claims the pool lane of a startable plan piece, or a snapshot for tess, and
 //   prints the brief to send whole, so the boss never writes a claim, a tess mark or a brief by hand. `--fix` first adds an
 //   off-plan fix to a plan as a piece (start-fix.mjs addFix), then starts that piece; a fix piece's brief starts `Fix: <spec>`.
+//   start-tess.mjs builds the brief for tess.
 // Exports: START_USAGE, runStart(args, session) -> exit code, startPiece({ repo, tick, pieceId, job }) and startTess({ repo, tick,
 //   featureId, job, qa }) -> { lines, exit }.
 // Facts: the tick's own: `board tick --json` runs as a child process, so the queue, the holds, the lanes and their agents are the
@@ -24,6 +25,7 @@ import { claimPrepared, laneExit } from '../../git-tidy/lib/lane-cli.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { FIX_PREFIX, FixRefusal, addFix } from './start-fix.mjs';
+import { NO_SPEC, QUICK, isFirstFull, notDueWhy, releaseCommand, tessBrief } from './start-tess.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { devDescription } from './tick-lanes.mjs';
 import { clean, short } from './tick-lines.mjs';
@@ -44,11 +46,8 @@ const TICK_TIMEOUT_MS = 10 * 60 * 1000; // a tick takes seconds; the risk tool m
 const TICK_MAX_BYTES = 64 * 1024 * 1024;
 // tess's qa levels (tess.md Brief, qa-plan's smoke row); quick is the quick look, the default
 const QA_LEVELS = new Set(['quick', 'smoke', 'checks', 'full', 'review', 'tests', 'edge', 'deps', 'ui', 'repro', 'e2e']);
-const QUICK = 'quick';
-const FULL = 'full';
 const DONE = 'done'; // an agent state of the board: every other state (run, quiet) is a live agent
 const AGENT_ID_CHARS = 7;
-const NO_SPEC = 'none in the plan';
 // the owner's no-test rule and dev.md's report, so a dev started from this brief needs no other words
 const DEV_RULES = Object.freeze([
   'tests: none (owner rule): write and run no tests; where your change alters text a test pins, update only that expectation, by reading, and name it as a stale pin',
@@ -59,7 +58,6 @@ const firstLine = (text) => clean(text.split('\n')[0]);
 const refused = (why) => ({ lines: [`start refused: ${why}`], exit: EXIT.refused });
 /** The refusal while the tick could not read the session's agents (tick.mjs agentsProblem), or null. */
 const agentsUnknown = (tick) => (tick.agentsProblem === null ? null : refused(`agents unknown (${clean(tick.agentsProblem)}); run it again`));
-const releaseCommand = (repo, folder) => `node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo ${shellWord(clean(repo.dir))} --folder ${shellWord(clean(folder))}`;
 
 /** `--qa`'s words (spaces or commas between them) as one space-joined level; `quick` when it is not given. */
 function qaLevel(value) {
@@ -198,63 +196,6 @@ export function startPiece({ repo, tick, pieceId, job }) {
   if (claim.error !== undefined || claim.notReady !== null) return claimRefusal(claim);
   const { claimed } = claim;
   return { lines: [`started ${clean(branch)} in ${claimed.slot} at ${short(claimed.base)} (job ${entry.job})`, ...devBrief(repo, { plan, piece, folder: claimed.folder, base: claimed.base })], exit: EXIT.started };
-}
-
-/** Why a feature gets no tess now, or null: it has no land; with the quick look, it is not listed for tess (checked, fixing, under tess, not due yet). */
-function notDueWhy(entry, feature, { marks, qa, isRolling }) {
-  if (feature.landed === 0) return `${feature.id} has no land yet: tess checks landed work`;
-  if (qa !== QUICK || entry.tess.features.some((each) => each.id === feature.id)) return null;
-  // a verdict comes only from a mark holding every land (tick-features.mjs), so the feature has a mark here
-  if (feature.isChecked) return `${feature.id} is checked at ${short(marks[feature.id].sha)}`;
-  // tick-features.mjs drops a must-fix once a commit on the feature's files lands after it, a plan piece or not
-  if (feature.verdict !== null) return `${feature.id} waits for its fix (${clean(feature.verdict)} at ${short(marks[feature.id].sha)}): it is due again once a commit on its files lands on the base`;
-  if (feature.tessOn !== null) return `tess is on ${feature.id} at ${short(feature.tessOn)}`;
-  if (isRolling) return `${feature.id} is not due yet (fixes get tess three at a time, or at once when risky)`;
-  return `${feature.id} is not due yet (${feature.landed}/${feature.pieces} pieces landed, risk none): tess comes once it has fully landed`;
-}
-
-/** Whether this is the first `full` tess at the base's tip: only that one runs the full suite (tess.md `suite: yes`). */
-function isFirstFull(repo, tick, qa) {
-  if (!qa.split(' ').includes(FULL)) return false;
-  const marks = tick.jobs.flatMap((entry) => Object.values(readMarks(repo, entry.job)));
-  return !marks.some((mark) => mark.sha === tick.main.sha && (mark.qa ?? '').split(' ').includes(FULL));
-}
-
-/**
- * The `acceptance:` of tess's brief: the feature's own `acceptance` when the plan gives one, else each landed piece's own
- * `acceptance`, and the spec's lines of the landed pieces that give none (only when the feature has a spec).
- */
-function tessAcceptance(plan, feature, state) {
-  if (feature.acceptance !== undefined) return clean(feature.acceptance);
-  const landedIds = new Set(state.lands.map(({ piece }) => piece));
-  const landed = plan.pieces.filter((piece) => landedIds.has(piece.id));
-  const own = landed.filter((piece) => piece.acceptance !== undefined).map((piece) => `${piece.id}: ${clean(piece.acceptance)}`);
-  const fromSpec = landed.filter((piece) => piece.acceptance === undefined).map((piece) => piece.id);
-  const specPart = fromSpec.length > 0 && feature.spec !== undefined ? [`the spec's lines of pieces ${fromSpec.join(', ')}`] : [];
-  const parts = [...own, ...specPart];
-  return parts.length === 0 ? NO_SPEC : parts.join('; ');
-}
-
-/** tess's brief: tess.md's fields, the job, and the `done:` and `release:` commands tess runs last. */
-function tessBrief(repo, { plan, feature, state, claimed, qa, suite }) {
-  const { job } = plan;
-  const repoWord = shellWord(clean(repo.dir));
-  return [
-    `start tess with description "tess ${claimed.slot} ${feature.id}" and this brief, whole:`,
-    `qa: ${qa}`,
-    `repo: ${repoWord}`,
-    `main: ${claimed.base}`,
-    `worktree: ${shellWord(clean(claimed.folder))}`,
-    `feature: ${feature.id}`,
-    `commits: ${state.lands.map(({ from, to }) => `${short(from)}..${short(to)}`).join(' ')}`,
-    `suite: ${suite ? 'yes' : 'no'}`,
-    `spec: ${feature.spec === undefined ? NO_SPEC : clean(feature.spec)}`,
-    `acceptance: ${tessAcceptance(plan, feature, state)}`,
-    `risk: ${clean(feature.risk)}${state.riskFound === null ? '' : ` -> ${clean(state.riskFound)}`}`,
-    `job: ${job}`,
-    `done: node ~/.claude/tools/board/board.mjs done --repo ${repoWord} --job ${job} --tess ${feature.id} --sha ${claimed.base} --verdict <ok|must-fix>`,
-    `release: ${releaseCommand(repo, claimed.folder)}`,
-  ];
 }
 
 /**

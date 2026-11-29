@@ -18,7 +18,7 @@ import { clean } from './tick-lines.mjs';
 const MISSING_FOLDER = 'missing'; // lane-slots.mjs: the folder is gone, so git cannot run in it
 const STATUS_CODE_CHARS = 3; // `XY ` before each path in `git status --porcelain -z`
 const RENAMED = /^(?:[RC]|.[RC])/; // a rename or copy (staged or in the folder): -z puts its old path in the next field
-const LANE_NAME = /\blane-(\d+)\b/gi; // a pool folder in an agent's name, as a whole word (`tess lane-5 <feature>`: start.mjs)
+const LANE_NAME = /\blane-(\d+)\b/gi; // a pool folder in an agent's name, as a whole word (`tess lane-5 <feature>`: start-tess.mjs)
 const DONE = 'done'; // a board agent's state when its turn ended (agents.mjs)
 const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn: the only end after which a lane lands
 

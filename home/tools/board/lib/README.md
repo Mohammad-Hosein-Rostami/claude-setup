@@ -46,6 +46,8 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   writer at a time, by a lock file).
 - `start.mjs`: the `start` command: from the tick's facts (`tick --json`), claims the lane of a startable piece, or a snapshot
   and then the tess mark, and prints dev's or tess's brief.
+- `start-tess.mjs`: the tess side of `start --tess`: whether the feature is due, whether this is the first `full` tess at
+  the base's tip, and tess's brief.
 - `start-fix.mjs`: the plan side of `start --fix`: adds an off-plan fix as a piece, to the repository's rolling `fixes` plan or
   to a feature of a remembered plan (one writer at a time, by a lock file; checked by the plan reader before it replaces the plan).
 

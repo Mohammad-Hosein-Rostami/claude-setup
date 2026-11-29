@@ -17,7 +17,7 @@ const LOG_FORMAT = '--format=%x00%H%x00%(trailers:key=Co-Authored-By,valueonly,s
 const LOG_FIELDS = 4;
 const NUMSTAT_LINE = /^(\d+|-)\t(\d+|-)\t/; // `<added>\t<deleted>\t<path>`, `-` for a binary file
 const SHORT_SHA = 8;
-// tess's brief from `board start` (home/tools/board/lib/start.mjs tessBrief): `commits: <from>..<to> ...` and `risk: <a>[ -> <b>]`
+// tess's brief from `board start` (home/tools/board/lib/start-tess.mjs tessBrief): `commits: <from>..<to> ...` and `risk: <a>[ -> <b>]`
 const COMMITS_LINE = /^commits: (.*)$/m;
 const RISK_LINE = /^risk: (.*)$/m;
 const LAND_RANGE = /\b([0-9a-f]{4,64})\.\.([0-9a-f]{4,64})\b/g;
