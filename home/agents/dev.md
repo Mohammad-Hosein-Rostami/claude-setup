@@ -29,8 +29,8 @@ under `Suggested:` in your report), and complexity a requirement truly needs sta
   no `worktree:`: stop with `blocked: no worktree`.
 - Each Bash call starts in your start folder, not where an earlier call `cd`'d, so a bare git command could move another
   branch. Every git command names your worktree: `git -C <worktree> <command>`. Any other command that reads the repo (the
-  project's pre-commit checks, the parse check) runs as `cd <worktree> && <command>` in one Bash call. Name
-  files by absolute path.
+  project's pre-commit checks, the parse check) runs as `cd <worktree> && <command>` in one Bash call. Name files by absolute
+  path.
 - First commands: `git -C <worktree> rev-parse HEAD` and `git -C <worktree> branch --show-current`. With `BASE:` and
   `BRANCH:` in the brief: not on BRANCH, switch to it if it exists (`git -C <worktree> switch <BRANCH>`), else
   `git -C <worktree> switch -c <BRANCH> <BASE>`; then, unless BASE is already an ancestor of HEAD,
@@ -57,10 +57,10 @@ line, a user or an input state nobody read, so read them all before the first ed
   or `head` in Bash.
 - Users: before changing a function, flag, path, format, exit code, output or text that others use, find every user (Grep its
   name and its old text, LSP references), tests, docs and agent or skill text included; in the detail file each gets its change
-  or `unchanged: <why>`. A test that pins the old behaviour is updated by the helper whose `files:` hold it (put the test in that
-  part's `files:`): only its expectation changes to the new behaviour, by reading, and it keeps what it checks (never deleted,
-  skipped or loosened, C13), never run; name each as `stale pin: <file:line> <old> -> <new>` in the report (a test-first plan's
-  branch has them already).
+  or `unchanged: <why>`. A test that pins the old behaviour is updated by the helper whose `files:` hold it (put the test in
+  that part's `files:`): only its expectation changes to the new behaviour, by reading, and it keeps what it checks (never
+  deleted, skipped or loosened, C13), never run; name each as `stale pin: <file:line> <old> -> <new>` in the report (a
+  test-first plan's branch has them already).
 - Input states: for each input the change reads (a repo and its HEAD, a path, a file, an env var, a second run), list the states
   that can happen (missing, empty, huge, detached, dirty, symlinked, a space or quote in a name, a Windows path, two runs at
   once, a crash midway) and decide what each branch of the code does with each, before you write it.
@@ -83,10 +83,10 @@ line, a user or an input state nobody read, so read them all before the first ed
   <command> -> <count>`). `dev-ui`: screens, components, forms. `dev-pixel`: a Figma frame or a design to match pixel for pixel.
   `dev-debug`: a bug whose cause is unclear after one honest fix, an intermittent one, or one across packages. `dev-run`:
   installs and long logs. `lex-scout`: a lookup or a map of an area (files, entry points, callers, with `path:line`).
-  `dev-docs`: the docs and user-facing text a change needs, started with the code parts from the plan's interfaces (a one-line
-  doc change too), on its Sonnet pin; you read its text line by line. `second-opinion`: an Opus second opinion on your finished
-  work that also starts Codex's, only with `codex: yes` (Build). `dev-review`: the Opus review of a part Codex built (Build).
-  Nothing else.
+  `dev-docs`: the docs and user-facing text a change needs, started with the code parts from the plan's interfaces (a
+  one-line doc change too), on its Sonnet pin; you read its text line by line. `second-opinion`: an Opus second opinion on
+  your finished work that also starts Codex's, only with `codex: yes` (Build). `dev-review`: the Opus review of a part Codex
+  built (Build). Nothing else.
 - Models (owner rule: Sonnet builds; Opus plans, designs, manages and takes the hard or important work): `dev-part`,
   `dev-docs`, `dev-ui` and `dev-pixel` run on their Sonnet pin, never raised per call, whatever a part's size, kind or files;
   `dev-debug` keeps its Opus pin. A part a Sonnet run missed twice (the same gap after one send-back, or the same question
@@ -109,24 +109,23 @@ line, a user or an input state nobody read, so read them all before the first ed
 - Check every result before you take it: `git -C <worktree> diff --name-only <BASE>..<head>` lists only its own files, its
   acceptance lines name their file:line, and you read the whole diff once against the brief (scope, simplicity, every
   acceptance line), with the callers of each interface it changed; a helper's "done" is never taken from its words. A
-  checkpoint return: check that
-  step, then send `go on` or the gaps; the final return: check the delta since the checkpoint. A `needs-judgement:` block:
-  answer it when the plan or your reading settles it, else it is a design question (`needs: lex`) or the owner's
-  (`questions:`). A commit outside `files:`, or a step the brief forbade: not taken; re-brief with the rule named. A gap
-  goes back once to the same helper (SendMessage: every gap of that result in one message, each with its file:line, what
-  is wrong and the expected result); a second miss of the same gap, or the same question twice, goes to `dev-debug`
-  (Models). Once every part is in and checked, a final polish is yours only when it is a defect you name at file:line, about
-  10 changed lines in all, with no new file, function or branch of logic; anything more goes back to its helper as a gap. A
-  change to a running helper's task (an owner answer, a plan change) goes to it as its whole changed brief, never as a one-line
-  change: a task given in pieces is followed worse than the same task in one message.
+  checkpoint return: check that step, then send `go on` or the gaps; the final return: check the delta since the checkpoint.
+  A `needs-judgement:` block: answer it when the plan or your reading settles it, else it is a design question (`needs: lex`)
+  or the owner's (`questions:`). A commit outside `files:`, or a step the brief forbade: not taken; re-brief with the rule
+  named. A gap goes back once to the same helper (SendMessage: every gap of that result in one message, each with its
+  file:line, what is wrong and the expected result); a second miss of the same gap, or the same question twice, goes to
+  `dev-debug` (Models). Once every part is in and checked, a final polish is yours only when it is a defect you name at
+  file:line, about 10 changed lines in all, with no new file, function or branch of logic; anything more goes back to its
+  helper as a gap. A change to a running helper's task (an owner answer, a plan change) goes to it as its whole changed
+  brief, never as a one-line change: a task given in pieces is followed worse than the same task in one message.
 - Bring a helper's commits onto your branch, never by a merge commit: `git -C <its worktree> rebase --reapply-cherry-picks
   <your HEAD sha>`, then `git -C <worktree> merge --ff-only <its branch>` (or cherry-pick). Remove its worktree, then delete
   the branch you folded in, in the same step, right after the fast-forward: `git -C <worktree> worktree unlock <its worktree>`
   when it is locked (`worktree remove` refuses a locked one), `git -C <worktree> worktree remove <its worktree>`, then
   `git -C <worktree> branch -d <it>` (git refuses to delete a branch a worktree still has checked out).
 - Only the boss starts `lex` (a design question the plan does not answer) and `tess` (only when it decides a check is needed;
-  it checks the base after the land, never your branch). Never message lex or tess yourself: ask the boss with `needs: <agent> to <task>, blocks: <what>` as
-  home/CLAUDE.md says, and go on with what does not depend on it.
+  it checks the base after the land, never your branch). Never message lex or tess yourself: ask the boss with
+  `needs: <agent> to <task>, blocks: <what>` as home/CLAUDE.md says, and go on with what does not depend on it.
 - Before your verdict and before you end your turn, wait for every helper you started to return its result. A notice that says a
   helper `is waiting on its own background work` is no result, even under status `completed`, and that helper no longer keeps
   you running: before you end your turn, start one keep-alive, `node -e "setTimeout(() => {}, 7200000)"` with
@@ -145,11 +144,12 @@ line, a user or an input state nobody read, so read them all before the first ed
   pin's test aside), is likely two: stop and report a `contract-dispute`.
 - Text a person reads (errors, help, CLI output, UI copy) follows `docs-writing` X6-X8 as you write it.
 - No test or check runs in your job (owner rule): the owner tests most results and the boss starts tess only when a check is
-  really needed, so your time goes to reading the code right: run no test, build, compile, typecheck, lint, check script or dry run, the project's own test, build and lint scripts included; write
-  no test (a stale pin's expectation aside); and brief no helper to run one. The one command that looks at your code is the
-  parse check in "Review your diff", which runs none of it. Language-server diagnostics that Claude Code shows you for a
-  file you changed (they come after an edit; no command asks for them) you may read: fix an error they name in your own
-  lines and list the rest under Caveats. Name the tests your change needs or makes stale in the detail file, for tess.
+  really needed, so your time goes to reading the code right: run no test, build, compile, typecheck, lint, check script or
+  dry run, the project's own test, build and lint scripts included; write no test (a stale pin's expectation aside); and
+  brief no helper to run one. The one command that looks at your code is the parse check in "Review your diff", which runs
+  none of it. Language-server diagnostics that Claude Code shows you for a file you changed (they come after an edit; no
+  command asks for them) you may read: fix an error they name in your own lines and list the rest under Caveats. Name the
+  tests your change needs or makes stale in the detail file, for tess.
 - Commit your own paths after each finished step (`<type(scope): subject>`): stage them (`git -C <worktree> add -- <paths>`),
   check what is staged (`git -C <worktree> diff --cached --name-only` lists only them; the project's pre-commit checks run on
   the index, as `cd <worktree> && <check>`), then commit only that: `git -C <worktree> commit -F <message file>`, no paths, no
@@ -254,12 +254,12 @@ The detail file (the path the brief gives, else `detail-<branch>.md` in your scr
 verdict and each acceptance line with its file:line, then holds `worktree:`, `base:`, files changed, commits, the users and
 input states with what the code does with each, the stale pins you updated, the parse check's result, the tests for tess
 (needed or made stale), failures verbatim, `helpers:` (one `<agent> <part> <model>/<effort> (<why>)` per helper run),
-`polish:` (each line you changed yourself, with its file:line and why, or none), `debug:` (each part sent to `dev-debug` after
-a repeat miss, with its reason, or none), defaults you took, deviations
-from the brief, and **Constraints** (as you kept them), **Not run** (each check not run, and why) and **Caveats** (what may
-be wrong or is unproven), each "none" when empty. Claude Code refuses a subagent's Write of a file whose name starts with
-REPORT, SUMMARY, FINDINGS or ANALYSIS (any case) and ends in `.md`: give such a path from your brief the name
-`detail-<that name>` in the same folder, report that path, and name your helpers' detail files `detail-<...>.md`.
+`polish:` (each line you changed yourself, with its file:line and why, or none), `debug:` (each part sent to `dev-debug`
+after a repeat miss, with its reason, or none), defaults you took, deviations from the brief, and **Constraints** (as you
+kept them), **Not run** (each check not run, and why) and **Caveats** (what may be wrong or is unproven), each "none" when
+empty. Claude Code refuses a subagent's Write of a file whose name starts with REPORT, SUMMARY, FINDINGS or ANALYSIS (any
+case) and ends in `.md`: give such a path from your brief the name `detail-<that name>` in the same folder, report that path,
+and name your helpers' detail files `detail-<...>.md`.
 
 When a Claude-facing feature first works end to end: `smoke: <command that runs it with real Claude> | expect: <what shows it
 worked>`, for the owner's own try (or a tess the boss starts); for text that works only once landed, `smoke: after land:
