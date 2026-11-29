@@ -16,8 +16,8 @@
 //   never `..`, no NUL or line break) and its spec one line of at most MAX_SPEC_CHARS. An id the plan already has is refused,
 //   unless it is the same fix again: then nothing is written and the start runs again (a start refused or killed after the
 //   write). A new fix's branch has no land yet, and its own `lane/<id>` no ref either. Refusals throw FixRefusal (exit 1), a bad
-//   id or branch a UsageError (exit 2). `set-proof` records proof once, on a fix piece with neither proof nor guard and before
-//   its branch lands.
+//   id or branch a UsageError (exit 2). `set-proof` records proof once, on a fix piece with neither proof nor guard (an empty
+//   list is none) and before its branch lands; each refusal names the next step.
 import { lstatSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { UsageError, gitFlag } from '../../git-tidy/lib/git.mjs';
@@ -222,7 +222,7 @@ function planWithPiece(repo, pieceId, job, env) {
       matches.push({ planPath, job: plan.job });
     }
   }
-  if (matches.length === 0) throw new FixRefusal(`no piece ${pieceId} in the remembered plans`);
+  if (matches.length === 0) throw new FixRefusal(`no piece ${pieceId} in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`);
   if (matches.length > 1) throw new FixRefusal(`${pieceId} is in jobs ${matches.map((match) => match.job).join(' and ')}: add --job <slug>`);
   return matches[0];
 }
@@ -244,12 +244,12 @@ export function setProof({ repo, pieceId, job, proof, guard, env = process.env }
       removeDeadTemps(planPath);
       const plan = currentPlan(repo, null, { planPath, isOwn: false });
       const piece = plan.checked.pieces.find((each) => each.id === pieceId);
-      if (piece === undefined) throw new FixRefusal(`no piece ${pieceId} in the remembered plans`);
-      if (!piece.acceptance?.startsWith(FIX_PREFIX)) throw new FixRefusal(`${pieceId} is a planned piece: its proofs are lex's`);
-      if (piece.proof !== undefined || piece.guard !== undefined) throw new FixRefusal(`${pieceId} has a proof already: keep it`);
+      if (piece === undefined) throw new FixRefusal(`no piece ${pieceId} in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`);
+      if (!piece.acceptance?.startsWith(FIX_PREFIX)) throw new FixRefusal(`${pieceId} is a planned piece: its proofs are lex's; ask lex to change them in the plan`);
+      if ((piece.proof?.length ?? 0) + (piece.guard?.length ?? 0) > 0) throw new FixRefusal(`${pieceId} has a proof already: keep it`);
       const branch = pieceBranch(piece);
       if (readLandEntries(repo.dir, env).entries.some((entry) => entry.branch === branch)) {
-        throw new FixRefusal(`${pieceId} has landed: a proof is recorded before the build`);
+        throw new FixRefusal(`${pieceId} has landed: a proof is recorded before the build; start a new fix with board start --fix and set its proof before its build`);
       }
       const rawPiece = plan.raw.pieces.find((each) => each.id === pieceId);
       rawPiece.proof = [proof];
