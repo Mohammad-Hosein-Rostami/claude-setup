@@ -1,0 +1,44 @@
+// Purpose: dev's brief for `board start --piece` and `--fix` (start.mjs startPiece, briefAgain), moved out of start.mjs so it stays
+//   under 300 lines.
+// Exports: devBrief(repo, { plan, piece, folder, base }) -> string[].
+// Invariants: reads only. Every name and path goes through clean, and every path also through shellWord. A fix piece's
+//   `Fix: <spec>` line comes first, so dev.md's Fix mode applies. The dependency points from start.mjs to this module.
+import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
+import { FIX_PREFIX } from './start-fix.mjs';
+import { NO_SPEC } from './start-tess.mjs';
+import { pieceBranch } from './tick-features.mjs';
+import { devDescription } from './tick-lanes.mjs';
+import { clean } from './tick-lines.mjs';
+
+// the owner's no-test rule and dev.md's report, so a dev started from this brief needs no other words
+const DEV_RULES = Object.freeze([
+  'tests: none (owner rule): write and run no tests; where your change alters text a test pins, update only that expectation, by reading, and name it as a stale pin',
+  'report: starts with `verdict:` (dev.md, Report)',
+]);
+
+/** A piece's spec: its feature's `spec`, with `#<piece id>` added when the spec names no section (a rolling plan's is a fix's own line). */
+function pieceSpec(plan, feature, piece) {
+  if (feature.spec === undefined) return NO_SPEC;
+  return clean(plan.rolling || feature.spec.includes('#') ? feature.spec : `${feature.spec}#${piece.id}`);
+}
+
+/**
+ * dev's brief: dev.md's own fields (`worktree:`, `BRANCH:`, `BASE:`, `spec:`), the piece's facts and the rules it works under; a
+ * fix piece's `Fix: <spec>` first (start-fix.mjs), so dev.md's Fix mode applies however the piece is started.
+ */
+export function devBrief(repo, { plan, piece, folder, base }) {
+  const feature = plan.features.find((entry) => entry.id === piece.feature);
+  const fix = piece.acceptance?.startsWith(FIX_PREFIX) ? [clean(piece.acceptance)] : [];
+  return [
+    `start dev with description "${devDescription(plan.job, piece.id)}" and this brief, whole:`, // the tick finds the lane's dev by it
+    ...fix,
+    `worktree: ${shellWord(clean(folder))}`,
+    `BRANCH: ${clean(pieceBranch(piece))}`,
+    `BASE: ${base}`,
+    `repo: ${shellWord(clean(repo.dir))}`,
+    `piece: ${piece.id} (feature ${feature.id}, job ${plan.job})`,
+    `spec: ${pieceSpec(plan, feature, piece)}`,
+    `files: ${piece.files.map((file) => shellWord(clean(file))).join(', ')}`,
+    ...DEV_RULES,
+  ];
+}

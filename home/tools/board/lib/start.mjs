@@ -4,7 +4,7 @@
 //   A new fix piece also gets a `fix` event in the trust log (trust-log.mjs), with `--found` (owner, tess, codex or other; unknown
 //   when not given), and with `--proof-of <piece>` the piece it proves and that piece's landed sha: the new fix piece gets that
 //   piece's `proof` and `guard`. `--proof` claims a snapshot at the sha a piece landed at and gives tess's brief for its proof run.
-//   start-tess.mjs builds the brief for tess, start-proof.mjs the brief for a proof run.
+//   start-tess.mjs builds the brief for tess, start-proof.mjs the brief for a proof run, start-dev.mjs dev's brief.
 // Exports: START_USAGE, runStart(args, session) -> exit code, startPiece({ repo, tick, pieceId, job }), startTess({ repo, tick,
 //   featureId, job, qa }) and startProof({ repo, tick, pieceId, job }) -> { lines, exit }.
 // Facts: the tick's own: `board tick --json` runs as a child process, so the queue, the lanes and their agents are the
@@ -30,11 +30,11 @@ import { UsageError, gitText } from '../../git-tidy/lib/git.mjs';
 import { claimPrepared, laneExit } from '../../git-tidy/lib/lane-cli.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
-import { FIX_PREFIX, FixRefusal, addFix } from './start-fix.mjs';
+import { devBrief } from './start-dev.mjs';
+import { FixRefusal, addFix } from './start-fix.mjs';
 import { proofBrief, proofDetail, proofRunningWhy } from './start-proof.mjs';
-import { NO_SPEC, QUICK, isFirstFull, notDueWhy, releaseCommand, tessBrief } from './start-tess.mjs';
+import { QUICK, isFirstFull, notDueWhy, releaseCommand, tessBrief } from './start-tess.mjs';
 import { pieceBranch } from './tick-features.mjs';
-import { devDescription } from './tick-lanes.mjs';
 import { clean, short } from './tick-lines.mjs';
 import { writeMark } from './tick-marks.mjs';
 import { isName, readPlan } from './tick-plan.mjs';
@@ -58,11 +58,6 @@ const TICK_MAX_BYTES = 64 * 1024 * 1024;
 const QA_LEVELS = new Set(['quick', 'smoke', 'checks', 'full', 'review', 'tests', 'edge', 'deps', 'ui', 'repro', 'e2e']);
 const DONE = 'done'; // an agent state of the board: every other state (run, quiet) is a live agent
 const AGENT_ID_CHARS = 7;
-// the owner's no-test rule and dev.md's report, so a dev started from this brief needs no other words
-const DEV_RULES = Object.freeze([
-  'tests: none (owner rule): write and run no tests; where your change alters text a test pins, update only that expectation, by reading, and name it as a stale pin',
-  'report: starts with `verdict:` (dev.md, Report)',
-]);
 
 const firstLine = (text) => clean(text.split('\n')[0]);
 const refused = (why) => ({ lines: [`start refused: ${why}`], exit: EXIT.refused });
@@ -129,33 +124,6 @@ function jobWith(repo, tick, { id, job, kind }) {
   if (found.length > 1) throw new UsageError(`${kind} ${clean(id)} is in jobs ${found.map(({ entry }) => entry.job).join(' and ')}: add --job <slug>`);
   const [{ entry, plan }] = found;
   return { entry, plan, item: listOf(plan).find((item) => item.id === id) };
-}
-
-/** A piece's spec: its feature's `spec`, with `#<piece id>` added when the spec names no section (a rolling plan's is a fix's own line). */
-function pieceSpec(plan, feature, piece) {
-  if (feature.spec === undefined) return NO_SPEC;
-  return clean(plan.rolling || feature.spec.includes('#') ? feature.spec : `${feature.spec}#${piece.id}`);
-}
-
-/**
- * dev's brief: dev.md's own fields (`worktree:`, `BRANCH:`, `BASE:`, `spec:`), the piece's facts and the rules it works under; a
- * fix piece's `Fix: <spec>` first (start-fix.mjs), so dev.md's Fix mode applies however the piece is started.
- */
-function devBrief(repo, { plan, piece, folder, base }) {
-  const feature = plan.features.find((entry) => entry.id === piece.feature);
-  const fix = piece.acceptance?.startsWith(FIX_PREFIX) ? [clean(piece.acceptance)] : [];
-  return [
-    `start dev with description "${devDescription(plan.job, piece.id)}" and this brief, whole:`, // the tick finds the lane's dev by it
-    ...fix,
-    `worktree: ${shellWord(clean(folder))}`,
-    `BRANCH: ${clean(pieceBranch(piece))}`,
-    `BASE: ${base}`,
-    `repo: ${shellWord(clean(repo.dir))}`,
-    `piece: ${piece.id} (feature ${feature.id}, job ${plan.job})`,
-    `spec: ${pieceSpec(plan, feature, piece)}`,
-    `files: ${piece.files.map((file) => shellWord(clean(file))).join(', ')}`,
-    ...DEV_RULES,
-  ];
 }
 
 /** A claim that failed: claimPrepared's exit code and first line, or its `lane not ready` lines (an install failed). */
