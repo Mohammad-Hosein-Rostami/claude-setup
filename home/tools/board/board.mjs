@@ -259,6 +259,7 @@ function main(args, session) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const args = process.argv.slice(2);
+  // the session is resolved here, not in main, so main's dispatch stays within the complexity cap of 10
   const session = flagValue(args, '--session') ?? process.env.CLAUDE_CODE_SESSION_ID;
   process.exitCode = await main(args, session);
 }

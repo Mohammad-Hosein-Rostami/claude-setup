@@ -546,7 +546,7 @@ an unclaimed piece is unchanged.
 
 The brief has one more line, `layer: <n> (<fast|planned|deep>): <why>`, right after the `piece:` line, when [the trust
 log](#the-trust-log) has a `layer` record for the piece's job, else for the piece id. It shows the current layer and the why of
-its last move. With no record, or a trust log that cannot be read, there is no line and dev works as without the ladder.
+the record that set it (the start, or the newest move up). With no record, or a trust log that cannot be read, there is no line and dev works as without the ladder.
 
 `--tess` claims a snapshot at the tick's base sha, then marks the feature for tess at that sha (the `qa` level is kept in the
 mark), and prints tess's brief:
