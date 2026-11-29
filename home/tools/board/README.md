@@ -86,7 +86,7 @@ do <n>: resume <type> <id> (done; <lane> ~<n> changed|+0 commits): SendMessage i
 do <n>: resume <type> <id> (stopped: <how>; <lane>): SendMessage it to finish and report
 do <n>: release lane-<n> (snapshot <sha>, <n> h, no tess on it): node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder> --expect '<lock reason>'
 do <n>: start tess proof on <piece> (landed <sha8>[, again]): node ~/.claude/tools/board/board.mjs start --repo <repo> --proof <piece>[ --job <slug>]
-do <n>: proof failed on <piece> at <sha8> (round <n>): start its fix: node ~/.claude/tools/board/board.mjs start --repo <repo> --fix <root>-f<n> --files <the piece's files, comma-joined> --spec <tess's detail path, else a one-line note> --found tess --proof-of <piece> --job <slug> --feature <feature>
+do <n>: proof failed on <piece> at <sha8> (round <n>): start its fix: node ~/.claude/tools/board/board.mjs start --repo <repo> --fix <root>-f<n> --files <the piece's files, comma-joined> --spec <tess's detail path when it is at most 500 characters, else a one-line note> --found tess --proof-of <piece> --job <slug> --feature <feature>
 do <n>: proof of <root> failed <n> times: start lex to redesign it
 do <n>: proof unknown: the trust log cannot be read (<why>), so no proof line prints and no job with a proof is done; tell the owner
 do <n>: start dev on <piece> (job <slug>[, branch <branch>]): node ~/.claude/tools/board/board.mjs start --repo <repo> --piece <piece>[ --job <slug>]
