@@ -161,14 +161,16 @@ function parseLine(line) {
  * `usage`), at the place of its first line.
  * @param {string} sessionDir the session's store folder
  * @param {string} author `main` or an agent id
- * @returns {object[]} the events in file order; [] when the author is bad or the file is missing or unusable
+ * @returns {object[] | null} the events in file order; [] when the file is missing; null when the author is bad or the file is
+ *   unusable or unreadable, so a caller never reads a broken store as "no events" (P3)
  */
 export function readEvents(sessionDir, author) {
-  if (!AUTHOR.test(author)) return [];
+  if (!AUTHOR.test(author)) return null;
   const path = join(sessionDir, `${author}.jsonl`);
   try {
     const file = lstatOrNull(path);
-    if (file === null || !isPrivateFile(file)) return [];
+    if (file === null) return [];
+    if (!isPrivateFile(file)) return null;
     const text = readPlainFileWith(path, (fd, size) => {
       const buffer = Buffer.alloc(size);
       return buffer.toString('utf8', 0, readSync(fd, buffer, 0, size, 0));
@@ -177,6 +179,6 @@ export function readEvents(sessionDir, author) {
     for (const event of text.split('\n').map(parseLine)) if (event !== null) byId.set(event.id, event);
     return [...byId.values()];
   } catch {
-    return []; // unreadable: as if nothing were stored
+    return null; // unreadable (a link, a FIFO, EACCES): not the same as nothing stored
   }
 }
