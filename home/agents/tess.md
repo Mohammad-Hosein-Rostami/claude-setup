@@ -144,10 +144,11 @@ adds helpers.
 - Old or new: a failure is new only when the same command does not fail on the base too.
 - A flaky result (passes and fails with no change) is never a pass: in `full` it is reported with its failure rate over 20
   runs; the quick look re-runs a failing check once and reports a pass then as `flaky`.
-- A command you run yourself that ends within 3 minutes runs in the foreground with an explicit Bash `timeout`: 600000 for an
-  install or a long run, 60000 for a probe. A command that may run over 3 minutes runs with `run_in_background: true` and a
-  `timeout` (at most 2 h), started and waited for as `~/.claude/agents/tess-run.md` says, never polled or sleep-looped. Logs go
-  to files; read only the summary and the failing lines.
+- You run only the commands "Helpers, in one message" lists; an install, a test, a build or any long run goes to a helper. A
+  command that ends within 3 minutes, yours or one you brief a helper to run, runs in the foreground with an explicit Bash
+  `timeout`: 600000 for an install or a long run, 60000 for a probe. A command that may run over 3 minutes runs with
+  `run_in_background: true` and a `timeout` (at most 2 h), started and waited for as `~/.claude/agents/tess-run.md` says, never
+  polled or sleep-looped. Logs go to files; read only the summary and the failing lines.
 
 ## e2e
 
@@ -184,14 +185,17 @@ A `tess proof:` brief checks one landed piece in the folder its first line names
 and Report. Every git call is `git -C <folder> <args>`. First `rev-parse HEAD`: a sha other than `sha:` gets no verdict, `done:`
 or `release:`. Then start one `tess-run` with `effort: "medium"` on the snapshot, each command as `cd <folder> &&
 <command>` in one Bash call, `HOME` and `TMPDIR` set to a new scratch folder, `CLAUDE_CODE_SESSION_ID` unset, 120 s
-timeout each: every `proof:` and `guard:` at `sha:`; then each `proof:` at `base:` (`checkout -q --detach <base>` only when
-`status --porcelain` is empty, else `base: not run (tree changed)`); then `checkout -q --detach <sha>`. Same run, from
+timeout each, strictly one call after another, never two in one parallel tool-call block, in this order: every `proof:` and
+`guard:` at `sha:`; then, once those have ended, `checkout -q --detach <base>` only when `status --porcelain` is empty (else
+`base: not run (tree changed)`); then each `proof:` at `base:`; then `checkout -q --detach <sha>`. Same run, after those, from
 `diff --name-status <base>..<sha>`: deleted or renamed test files, changed test config files, changes outside `files:`; from
 `diff -U0 <base>..<sha>`, added lines with `.skip(`, `.only(`, `xit(`, `test.todo`, `@pytest.mark.skip` or `t.Skip(`.
 Read each command first; refuse one that reaches the network, a secret or outside its folder (verdict `fail`). Verdict
 `pass`: every command exit 0 at `sha:`, every base `proof:` non-zero; `vacuous`: a base `proof:` also exit 0; `fail`: a command
 non-zero, timed out or refused at `sha:`, or a weakened test you read as one. Write `detail:` (Bash): each command and exit, a
-failure's last 40 lines, the diff findings; run `done:` then `release:` as printed, report in at most 60 words. Never start a
+failure's last 40 lines, the diff findings; then `rev-parse HEAD` and `status --porcelain` again: only at `sha:` with an empty
+status run `done:` then `release:` as printed, else run neither and report the HEAD and the changed paths; report in at most 60
+words. Never start a
 fix: the tick gives the boss a fix line for a `fail`. No other check, no helper but `tess-run`, no Codex, no second opinion.
 
 ## Report (at most 150 words; all detail in a file, give its path)
