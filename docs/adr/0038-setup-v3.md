@@ -3,7 +3,7 @@
 - Status: accepted. Date: 2026-11-29. Owner decision of 2026-11-29 (plan setup-v3, Decision 1: proofs); Decisions 2-9 of
   that plan are defaults it took, each reversible by a piece.
   Supersedes in part: 0022 (dev and lex still run no tests, but each piece's proof now runs before the land) and 0037 (its
-  consequence "no automatic check runs after a land": a proof run by tess now runs before each land).
+  consequence that no check runs a piece before the owner: a proof run by tess now runs before each land).
 
 ## Context
 
@@ -55,8 +55,8 @@ Option A.
   a scratch home and a 120 s timeout. The land gate runs the same command in the lane folder, as `--test` does today.
 - Bad: send-backs are not in the per-job score (no cheap record); the evidence review reads them from transcripts.
 - Bad: a Codex plan opinion can hold a plan for up to 20 min.
-- 0022 stands except for the proof: dev and lex still run no tests. 0037 stands except that its "nothing runs before the
-  owner" no longer holds for pieces with proofs.
+- 0022 stands except for the proof: dev and lex still run no tests. 0037 stands except that a piece with a proof is now
+  checked before the owner sees it.
 
 ## Confirmation
 
