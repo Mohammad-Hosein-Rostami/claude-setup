@@ -30,7 +30,7 @@ const META_BYTES = 4096;
 const MAX_NAME_CHARS = 24;
 const MAX_LABEL_CHARS = 60; // the description whole enough for the render to cut it at a word (cells.mjs cutWords), not mid-word here
 const MAX_CATCH_UP_BYTES = 64 * 1024 * 1024; // past the first read per transcript. Subagent transcripts reach 13 MB.
-const CATCH_UP_DEADLINE_MS = 10_000; // half the refresh lock's 20 s stale age, leaving time to finish the refresh
+const CATCH_UP_DEADLINE_MS = 10_000; // half refresh.mjs LOCK_STALE_MS (20 s), so no other refresh breaks the lock meanwhile
 const TRANSCRIPT = /^agent-([A-Za-z0-9]{1,40})\.jsonl$/;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
 
