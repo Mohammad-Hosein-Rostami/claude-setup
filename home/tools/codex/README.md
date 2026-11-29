@@ -97,9 +97,11 @@ reads `answer.md` from it.
 | `qa-opinion` | read-only | `--base`, `--tip` | tess-codex | a second opinion on tess's qa plan for a change |
 | `design` | read-only | | lex-codex | an independent design (at most 3 options and a pick) before lex picks one |
 | `build` | workspace-write | `--base`, `--file` | dev-part | one part of dev's change, edited in the part's worktree ([Write modes](#write-modes)) |
+| `review` | read-only | | tess-codex | a review of a change against its spec, as JSON findings (tess's Codex-first review) |
+| `write` | workspace-write | `--base`, `--file` | tess-write | tests for the cases of tess's brief, in tess-write's worktree ([Write modes](#write-modes)) |
 
-The three helpers (`lex-codex`, `dev-codex`, `tess-codex`) and dev-part run Codex only through this tool. Each read-only
-prompt also asks Codex to list what it could not check or run.
+The three helpers (`lex-codex`, `dev-codex`, `tess-codex`) and dev-part and tess-write run Codex only through this tool. Each
+read-only prompt also asks Codex to list what it could not check or run.
 
 A template is `prompts/<mode>.md`: line 1 `sandbox: read-only` or `sandbox: workspace-write` (nothing else is accepted), an
 optional line `needs: <base tip file>` naming the options the mode cannot do without, a line `---`, then the prompt. The prompt
