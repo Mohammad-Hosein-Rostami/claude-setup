@@ -204,7 +204,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   layer 1, at any round, the line says to move the run up to layer 2 and then start lex, with the `ladder --move` command and
   the fail record's detail path. At layer 2, from round 3, the redesign line has the `ladder --move` command to layer 3; at layer
   3, from round 3, it says to stop and ask the owner, with no command. At layers 2 and 3 in rounds 1 and 2, the fix line prints
-  as above. A fail that its run moved after prints no line. While the trust log cannot be read,
+  as above. Once the run has moved up after a fail, that fail prints no line. While the trust log cannot be read,
   one `proof unknown` line prints instead of every proof line. These lines print only on the normal path (not while the base
   has a finding, the land ledger cannot be read or the agents are unknown) and never hold a land or a start.
   `BOARD_PROOFS=off` in the boss's environment stops the proof and fix lines and the **report** hold below.

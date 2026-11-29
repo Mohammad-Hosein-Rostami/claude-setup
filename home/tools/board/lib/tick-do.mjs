@@ -3,7 +3,7 @@
 //   (tick.mjs tickFacts), so the boss runs printed steps and writes no claim, release or sync command by hand. The sync steps and
 //   the `sync` status line are tick-sync.mjs's.
 // Exports: doSteps(tick) -> { header, steps: { kind, text, command }[] }, isSnapshot(slot).
-// Invariants: pure apart from reading the clock (a snapshot lock's age, the clock time a sync began to fail). Only suggests: the
+// Invariants: pure apart from reading the clock (a snapshot lock's age). Only suggests: the
 //   boss runs each line and keeps every judgement (a land only on its report's verdict). Every name printed goes through
 //   clean-text.mjs cleanText, and every word of a command through shellWord. While the base has a finding of its own, or the land
 //   ledger cannot be read (it hides every land), only resume, release and sync lines print. A report line prints for every job
