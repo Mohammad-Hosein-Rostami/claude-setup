@@ -1,7 +1,8 @@
 /* Styles of the `long-run view` page: light and dark colours (prefers-color-scheme), one colour family per state, every text
    colour at least 4.5:1 on its background. Works from 320 px wide; only the events table may scroll sideways. The output panel
    (html.with-output) is a column beside the runs from 60rem wide, so it covers none of them, and a full-width sheet at the
-   bottom below that, with room left under the runs so they can scroll above it. */
+   bottom below that, with room left under the runs so they can scroll above it. Control buttons share the output panel's
+   button look (44 px high); the control dialog fits a 320 px screen. */
 :root {
   --bg: #ffffff;
   --text: #1a1a1a;
@@ -88,9 +89,7 @@ a {
   gap: 0.5rem 1.25rem;
 }
 
-.top p {
-  margin: 0;
-}
+.top p, .output h2, .output p, dialog h2, dialog p { margin: 0; }
 
 .toggle {
   display: inline-flex;
@@ -164,13 +163,7 @@ a {
   gap: 0.25rem 0.75rem;
 }
 
-.label {
-  font-weight: 600;
-}
-
-.state {
-  font-weight: 600;
-}
+.label, .state { font-weight: 600; }
 
 .details {
   display: block;
@@ -193,8 +186,8 @@ button.box:hover .label {
   text-decoration: underline;
 }
 
-button.box:focus-visible,
-.output button:focus-visible,
+button:focus-visible,
+textarea:focus-visible,
 .output pre:focus-visible {
   outline: 3px solid var(--running-text);
   outline-offset: 2px;
@@ -221,8 +214,9 @@ button.box[aria-current="true"] {
   margin-top: 0.4rem;
 }
 
-.items .box {
+.items .unit {
   flex: 1 1 12rem;
+  min-width: 0;
 }
 
 .chips {
@@ -287,9 +281,7 @@ td.detail {
   background: var(--card);
 }
 
-.output[hidden] {
-  display: none;
-}
+.output[hidden], .field[hidden], .toggle[hidden] { display: none; }
 
 .output-head {
   display: flex;
@@ -298,15 +290,9 @@ td.detail {
   gap: 0.75rem;
 }
 
-.output h2 {
-  margin: 0;
-}
-
-.output p {
-  margin: 0;
-}
-
-.output button {
+.output button,
+.controls button,
+dialog button {
   min-height: 44px;
   padding: 0 1rem;
   border: 1px solid var(--line);
@@ -316,6 +302,19 @@ td.detail {
   font: inherit;
   cursor: pointer;
 }
+
+/* Controls: a pending button is disabled and dashed, its text still 4.5:1 (no fade). The dialog: a column of its parts. */
+.controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.4rem 0; }
+.controls button:disabled { border-style: dashed; color: var(--muted); cursor: progress; }
+.status { margin: 0.5rem 0 0; font-weight: 600; white-space: pre-line; }
+dialog { width: min(34rem, 100% - 2rem); padding: 1rem; border: 2px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+dialog[open] { display: flex; flex-direction: column; gap: 0.75rem; }
+dialog::backdrop { background: color-mix(in srgb, var(--bg) 80%, transparent); }
+.field { display: grid; gap: 0.3rem; }
+dialog textarea { width: 100%; min-height: 6rem; padding: 0.5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; resize: vertical; }
+dialog textarea[aria-invalid="true"] { border: 2px solid var(--bad-text); }
+.field-error { color: var(--bad-text); font-weight: 600; }
+.dialog-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
 
 .output pre {
   flex: 1 1 auto;

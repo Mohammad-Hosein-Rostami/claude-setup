@@ -1,12 +1,18 @@
 // Purpose: the `long-run view` page: polls /api/runs (runsData() of web-data.mjs) every 2 s and draws each run's job as a flow of
 //   boxes (one per step, a parallel group as a row of item boxes) with each step's question, asks and unread messages, its hold,
 //   warnings and last events; a step box is a button that opens the output panel, which polls /api/log for that step every 2 s.
+//   With the launch key, each run and each unfinished step or item has the owner's control buttons (answer, approve, tell,
+//   pause, stop, resume), sent to `POST /api/control` (web-view.mjs) and answered in the #control-status line.
 // Exports: none (a page script).
 // Invariants: every value from a run is set with textContent, never as HTML (reasons, questions, asks, log lines and event
 //   details are model-written); one poll of each kind in flight at a time (the next starts 2 s after the last answer); a failed
 //   poll shows its error and polling goes on; an answer for a panel that was closed or moved to another step is dropped; a
-//   redraw keeps the keyboard focus on the same step box; `#<run>` in the URL shows that run only; times are shown in the
-//   browser's local time.
+//   redraw keeps the keyboard focus on the same step box or control button; `#<run>` in the URL shows that run only; times are
+//   shown in the browser's local time. The key is read once from `?k=`, kept in sessionStorage and taken out of the address
+//   bar; it goes only into the X-Long-Run-Key header, never into the page, a data- attribute, the console or a URL; with no
+//   key no control button is drawn. Stop and Resume always confirm, and so does any action that would resume a run with no
+//   live driver (it spends usage); a confirm-only dialog starts on Cancel, so Enter never confirms by default. One request per
+//   button at a time: its button stays disabled until the answer.
 'use strict';
 
 const REFRESH_MS = 2000; // the rate of `long-run live`
@@ -22,10 +28,49 @@ const WAIT_WORDS = new Map([['waiting-retry', 'retries at'], ['waiting-limit', '
 const WHEN = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const CLOCK = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const SCROLL_SLACK_PX = 24; // the output keeps following new lines while it is scrolled to within this of its end
+const KEY_PARAM = 'k'; // the query parameter that carries the launch key (web-view.mjs viewCommand)
+const KEY_STORE = 'long-run-view-key'; // its sessionStorage name: a reload keeps it, a new tab does not
+const CONTROL_PATH = '/api/control';
+// The run states while a driver runs (view.mjs runState); any other unfinished state has no driver, so an action that needs one
+// resumes the run.
+const LIVE = new Set(['running', 'waiting-limit', 'waiting-retry', 'waiting-owner']);
+const SETTLED_STEPS = new Set(['done', 'skipped']); // a step or item with one of these statuses gets no controls
+const OWNER_WAITS = new Set(['waiting-owner', 'needs-owner']); // statuses that wait on the owner's answer
+const ACTION_NAMES = new Map(Object.entries({ answer: 'Answer', approve: 'Approve', tell: 'Tell', pause: 'Pause', stop: 'Stop', resume: 'Resume' }));
+const RESUME_NOTE = 'This resumes the run and spends usage.';
+const STOP_LIVE_NOTE = 'Every session of the run ends within about 20 s; long-run resume continues it later.';
+const STOP_IDLE_NOTE = 'The run is marked stopped, so nothing continues it until you resume it.';
 
 let latest = null; // the last answer of /api/runs
 let lastUpdate = null; // when it came, as a Date
 let output = null; // the open output panel `{ run, step }`, or null; a new object at each open, so an old poll sees it changed
+const pending = new Set(); // requestId() of each control request in flight; its button is drawn disabled
+const drafts = new Map(); // requestId() -> the text typed in its dialog, kept until the server took it
+let dialogFor = null; // the request the open dialog confirms, with `noun` when it takes a text, or null
+
+const byId = (id) => document.getElementById(id);
+
+/**
+ * The launch key: from `?k=` once (then stored, and taken out of the address bar with the hash kept), else the stored one, else
+ * null (controls off).
+ */
+function readKey() {
+  const url = new URL(location.href);
+  const fromUrl = url.searchParams.get(KEY_PARAM) || null;
+  if (url.searchParams.has(KEY_PARAM)) {
+    url.searchParams.delete(KEY_PARAM);
+    history.replaceState(history.state, '', url.href);
+  }
+  try {
+    if (fromUrl) sessionStorage.setItem(KEY_STORE, fromUrl);
+    return sessionStorage.getItem(KEY_STORE);
+  } catch {
+    // Storage is blocked (a browser setting): the key from the URL serves this page only, so a reload shows the controls off.
+    return fromUrl;
+  }
+}
+
+const key = readKey();
 
 /** A new element with a class and text (textContent: run values are never read as HTML). */
 function el(tag, className = '', text = '') {
@@ -83,9 +128,61 @@ function stepBox(view, step, nowIso) {
   return box;
 }
 
-/** The step box of `run` and `step` on the page now, or undefined (a redraw makes new boxes). */
-function stepButton(run, step) {
-  return [...document.querySelectorAll('#runs button.box')].find((one) => one.dataset.run === run && one.dataset.step === step);
+/**
+ * The button of `run`, `step` and `action` on the page now: a step box with no action, a run's control with no step; undefined
+ * when it is not there (a redraw makes new buttons).
+ */
+function pageButton(run, step, action) {
+  return [...document.querySelectorAll('#runs button')].find((one) => one.dataset.run === run && one.dataset.step === step && one.dataset.action === action);
+}
+
+/** The key of one control request in `pending` and `drafts`: one per button. */
+const requestId = ({ action, run, step }) => `${action}|${run}|${step ?? ''}`;
+
+/** The actions of a step or item box: none once it is done or skipped or its run finished; Pause and Stop need a live driver. */
+function stepActions(view, step) {
+  if (FINISHED.has(view.state) || SETTLED_STEPS.has(step.status)) return [];
+  const live = LIVE.has(view.state);
+  const asked = OWNER_WAITS.has(step.status) || step.asks.length > 0;
+  return [asked && 'answer', step.waitKind === 'approve' && 'approve', 'tell', live && 'pause', live && 'stop'].filter(Boolean);
+}
+
+/** The actions of a run: none once it finished; Pause and Stop while its driver runs, else Resume, and Stop unless it is stopped. */
+function runActions(view) {
+  if (FINISHED.has(view.state)) return [];
+  if (LIVE.has(view.state)) return ['pause', 'stop'];
+  return view.state === 'stopped' ? ['resume'] : ['resume', 'stop'];
+}
+
+/** One control button of a run (`step` null) or a step; its name says what it acts on, and it is disabled while its request is open. */
+function controlButton(view, step, action) {
+  const name = ACTION_NAMES.get(action);
+  const button = el('button', '', name);
+  button.type = 'button';
+  button.dataset.run = view.runId;
+  if (step) button.dataset.step = step.id;
+  button.dataset.action = action;
+  button.setAttribute('aria-label', `${name} ${step ? `step ${step.id}` : `run ${view.runId}`}`);
+  button.disabled = pending.has(requestId({ action, run: view.runId, step: step?.id }));
+  button.addEventListener('click', () => startAction(view, step, action));
+  return button;
+}
+
+/** The row of control buttons of a run or a step, or null when there is no key or no action. */
+function controlsRow(view, step, actions) {
+  if (!key || actions.length === 0) return null;
+  const row = el('div', 'controls');
+  for (const action of actions) row.append(controlButton(view, step, action));
+  return row;
+}
+
+/** A step box and its controls row under it, in one block: a button may not hold other buttons. */
+function stepUnit(view, step, nowIso) {
+  const unit = el('div', 'unit');
+  unit.append(stepBox(view, step, nowIso));
+  const row = controlsRow(view, step, stepActions(view, step));
+  if (row) unit.append(row);
+  return unit;
 }
 
 /** The `next` routes of a job entry as chips, e.g. `failed -> fix`. */
@@ -95,24 +192,24 @@ function chips(next) {
   return row;
 }
 
-/** The box of one job entry: a step box, or a group box holding its item boxes in a row. */
+/** The block of one job entry: a step box with its controls, or a group box holding its items (each with its controls) in a row. */
 function entryBox(view, entry, nowIso) {
-  let box;
+  let block;
   if (entry.kind === 'group') {
-    box = el('div', 'box group');
-    box.append(boxHead(entry.id, 'parallel group'));
+    block = el('div', 'box group');
+    block.append(boxHead(entry.id, 'parallel group'));
     const items = el('div', 'items');
     for (const item of entry.items) {
       const step = view.steps.find((one) => one.group === entry.id && one.id === item);
-      if (step) items.append(stepBox(view, step, nowIso));
+      if (step) items.append(stepUnit(view, step, nowIso));
     }
-    box.append(items);
+    block.append(items);
   } else {
     const step = view.steps.find((one) => one.id === entry.id && !one.group);
-    box = step ? stepBox(view, step, nowIso) : el('div', 'box', entry.id);
+    block = step ? stepUnit(view, step, nowIso) : el('div', 'box', entry.id);
   }
-  if (Object.keys(entry.next).length > 0) box.append(chips(entry.next));
-  return box;
+  if (Object.keys(entry.next).length > 0) block.append(chips(entry.next));
+  return block;
 }
 
 /** The flow: the job's entries top to bottom with a down arrow between them. */
@@ -163,6 +260,8 @@ function runCard(run, nowIso) {
   }
   const { view } = run;
   card.append(runTitle(view));
+  const controls = controlsRow(view, null, runActions(view));
+  if (controls) card.append(controls);
   if (view.warnings.length > 0) {
     const list = el('ul', 'warning');
     for (const line of view.warnings) list.append(el('li', '', line));
@@ -183,7 +282,7 @@ function shownRuns(runs) {
   return { shown: runs.filter((run) => showFinished || run.error || !FINISHED.has(run.view.state)), empty: 'No live runs. Tick Show finished runs to see the others.' };
 }
 
-/** Draws the page from the last answer; a step box that had the keyboard focus has it again after the redraw. */
+/** Draws the page from the last answer; a step box or control button that had the keyboard focus has it again after the redraw. */
 function render() {
   document.getElementById('all-runs').hidden = location.hash.length <= 1;
   if (!latest) return;
@@ -191,7 +290,7 @@ function render() {
   const main = document.getElementById('runs');
   const focused = main.contains(document.activeElement) ? document.activeElement.dataset : null;
   main.replaceChildren(...(shown.length > 0 ? shown.map((run) => runCard(run, latest.now)) : [el('p', 'muted', empty)]));
-  if (focused?.step) stepButton(focused.run, focused.step)?.focus();
+  if (focused?.run) pageButton(focused.run, focused.step, focused.action)?.focus();
 }
 
 /** Shows the panel's status line (an empty text hides it). */
@@ -248,7 +347,134 @@ function closeOutput() {
   document.getElementById('output').hidden = true;
   document.documentElement.classList.remove('with-output');
   render();
-  stepButton(run, step)?.focus();
+  pageButton(run, step)?.focus();
+}
+
+/** Shows the result of a control request in the status line (every text through textContent). */
+function controlStatus(text) {
+  byId('control-status').textContent = text;
+}
+
+/**
+ * One `POST /api/control` (web-view.mjs controlAnswer), the launch key in its header. The default fetch mode on purpose: under
+ * the page's no-referrer policy, mode 'same-origin' or 'no-cors' sends `Origin: null`, which the server refuses (403).
+ * @returns {Promise<{lines: string[]} | {error: string}>} the server's lines, or its refusal.
+ * @throws {TypeError} when the server cannot be reached.
+ */
+async function control({ action, run, step, text, now }) {
+  const response = await fetch(CONTROL_PATH, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Long-Run-Key': key },
+    body: JSON.stringify({ action, run, step, text, now }), // JSON leaves out the fields that are undefined
+    cache: 'no-store',
+  });
+  const answer = await response.json().catch(() => ({})); // a refusal before the JSON routes (the Host check) is plain text
+  if (!response.ok || !Array.isArray(answer.lines)) return { error: answer.error ?? `status ${response.status}` };
+  return { lines: answer.lines };
+}
+
+/**
+ * Sends one control request and shows its result; its button is disabled until the answer, so a double click sends one
+ * request. Then the focus goes back to that button when it fell to the page (a disabled button loses it).
+ */
+async function sendAction(request) {
+  const id = requestId(request);
+  if (pending.has(id)) return;
+  pending.add(id);
+  render();
+  try {
+    const answer = await control(request);
+    if (answer.error) {
+      controlStatus(`Could not ${request.action}: ${answer.error}`);
+    } else {
+      drafts.delete(id);
+      controlStatus(answer.lines.length > 0 ? answer.lines.join('\n') : 'Done.');
+    }
+  } catch (error) {
+    controlStatus(`Could not reach the view server (${error.message}).`);
+  } finally {
+    pending.delete(id);
+    render();
+    if (!document.activeElement || document.activeElement === document.body) pageButton(request.run, request.step, request.action)?.focus();
+  }
+}
+
+/**
+ * The dialog of an action, or null for one that is sent at once (Pause, and Approve while a driver runs): `{ title, message }`,
+ * plus `label` and `noun` for an action that takes a text.
+ */
+function dialogSpec(view, step, action) {
+  const live = LIVE.has(view.state);
+  const resumes = live ? '' : RESUME_NOTE;
+  if (action === 'answer') return { title: `Answer ${step.id}`, message: resumes, label: step.waitKind === 'approve' ? 'The changes you want' : 'Your answer', noun: 'answer' };
+  if (action === 'tell') return { title: `Tell ${step.id}`, message: resumes, label: 'Message', noun: 'message' };
+  if (action === 'approve') return live ? null : { title: `Approve step ${step.id}?`, message: RESUME_NOTE };
+  if (action === 'resume') return { title: `Resume run ${view.runId}?`, message: RESUME_NOTE };
+  if (action !== 'stop') return null;
+  if (step) return { title: `Stop step ${step.id}?`, message: 'Its session ends within about 20 s.' };
+  return { title: `Stop run ${view.runId}?`, message: live ? STOP_LIVE_NOTE : STOP_IDLE_NOTE };
+}
+
+/** A click on a control button: its dialog, or the request at once. */
+function startAction(view, step, action) {
+  const request = { action, run: view.runId, step: step?.id };
+  const spec = dialogSpec(view, step, action);
+  if (spec) openDialog(request, spec);
+  else sendAction(request);
+}
+
+/** Shows or clears the text box's inline error. */
+function fieldError(text) {
+  const error = byId('control-error');
+  error.textContent = text;
+  error.hidden = !text;
+  byId('control-text').setAttribute('aria-invalid', String(Boolean(text)));
+}
+
+/** Opens the dialog of `spec` for `request`; a text dialog starts in its text box, a confirm-only one on Cancel (P10). */
+function openDialog(request, spec) {
+  dialogFor = { ...request, noun: spec.noun };
+  byId('control-title').textContent = spec.title;
+  byId('control-message').textContent = spec.message;
+  byId('control-message').hidden = !spec.message;
+  byId('control-field').hidden = !spec.noun;
+  byId('control-label').textContent = spec.label ?? '';
+  byId('control-text').value = drafts.get(requestId(request)) ?? '';
+  fieldError('');
+  byId('control-now-field').hidden = request.action !== 'tell';
+  byId('control-now').checked = false;
+  byId('control-confirm').textContent = ACTION_NAMES.get(request.action);
+  byId('control-dialog').showModal();
+  byId(spec.noun ? 'control-text' : 'control-cancel').focus();
+}
+
+/** Keeps the text of the open dialog, so it is there again when the dialog opens for the same button. */
+function keepDraft() {
+  if (dialogFor?.noun) drafts.set(requestId(dialogFor), byId('control-text').value);
+}
+
+/** The confirm button: an empty text keeps the dialog open with its error, else the dialog closes and the request goes. */
+function confirmDialog() {
+  const request = dialogFor;
+  if (!request) return;
+  const text = byId('control-text').value;
+  if (request.noun && !text.trim()) {
+    fieldError(`Write the ${request.noun} first.`);
+    byId('control-text').focus();
+    return;
+  }
+  keepDraft();
+  const { action, run, step, noun } = request;
+  const now = action === 'tell' ? byId('control-now').checked : undefined;
+  byId('control-dialog').close();
+  sendAction({ action, run, step, text: noun ? text : undefined, now });
+}
+
+/** On close the focus goes back to the button that opened the dialog, found again (a redraw replaces it), else its step box. */
+function dialogClosed() {
+  const request = dialogFor;
+  dialogFor = null;
+  if (request) (pageButton(request.run, request.step, request.action) ?? pageButton(request.run, request.step))?.focus();
 }
 
 /** One poll; the next one starts REFRESH_MS after this one answered or failed. */
@@ -275,8 +501,16 @@ async function poll() {
 document.getElementById('show-finished').addEventListener('change', render);
 document.getElementById('output-close').addEventListener('click', closeOutput);
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeOutput();
+  if (event.key === 'Escape' && !byId('control-dialog').open) closeOutput(); // Esc on the dialog closes the dialog only
 });
+byId('controls-off').hidden = Boolean(key);
+byId('control-confirm').addEventListener('click', confirmDialog);
+byId('control-cancel').addEventListener('click', () => {
+  keepDraft();
+  byId('control-dialog').close();
+});
+byId('control-dialog').addEventListener('cancel', keepDraft); // Esc
+byId('control-dialog').addEventListener('close', dialogClosed);
 window.addEventListener('hashchange', render);
 render();
 poll();
