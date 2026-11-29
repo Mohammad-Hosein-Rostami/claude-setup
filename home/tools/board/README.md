@@ -33,7 +33,7 @@ malformed session id, an unknown command).
 ## The tick command
 
 The boss runs `tick` after every agent report and after every land; nothing runs it by itself. It reads only, apart from one
-forced refresh of the session's board (for the agents: it reads every agent transcript to its end), the list of remembered plans and `--mark-tess`:
+forced refresh of the session's board (for the agents: it reads every agent transcript to its end), the list of remembered plans, `--mark-tess` and the `job` event that a `--forget-plan` adds to [the trust log](#the-trust-log):
 
 ```sh
 node ~/.claude/tools/board/board.mjs tick --repo <abs main checkout> [--plan <abs pieces.json>]... [--session <id>] [--json]
@@ -47,8 +47,10 @@ remembered) and then added to the list in `~/.claude/state/board/repos/<repo-key
 `<repo-key>` is the land ledger's, so every worktree of a repository shares one list and another repository never sees it). A
 change of the list runs under a lock file beside it and writes a temp file and a rename, so two ticks that add plans at once
 keep both. The tick never forgets a job, not even a done one: a job leaves the list only by `--forget-plan <abs>` (`forgot
-<path>`, or `<path> was not remembered`; it goes with `--repo` alone). When every piece of a job has landed, the tick prints a
-`report` do line with that command.
+<path>`, or `<path> was not remembered`; it goes with `--repo` alone). A forget that removes a plan also appends a `job` event to
+[the trust log](#the-trust-log); the tick reads the plan before it leaves the list. When the event cannot be written, stderr says
+`board tick: trust record not written for the forget of <path>; the forget stands` and the exit stays 0. When every piece of a
+job has landed, the tick prints a `report` do line with that command.
 
 The lines (`lib/tick.mjs`), every branch name, path and agent name cleaned of control characters; `queue` prints
 for each job the tick reads (none before the first `--plan`), `tests not landed` only when a test branch is left, `ledger` only
@@ -93,7 +95,7 @@ do <n>: start dev on <piece> (job <slug>[, branch <branch>]): node ~/.claude/too
 do <n>: land <test branch> if tess passed it (a failing repro gets a Fix: piece on its branch): node ~/.claude/tools/land/land.mjs <test branch> --repo <repo>
 do <n>: sync in the background (base <sha>, synced <sha>|never|unknown[; <machine> behind, ...]): node <repo>/scripts/sync-machines.mjs --repo <repo>
 do <n>: sync failed <n> times since <HH:MM> (<first problem>): tell the owner once, then a Fix piece; retry: node <repo>/scripts/sync-machines.mjs --repo <repo>
-do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features checked by tess, base <name> with no finding[, <sync line>]; add from the reports the open questions, follow-ups and what was not run; then forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>
+do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> first try, fixes after land <x> (owner <o>), <n>/<n> features checked by tess, base <name> with no finding[, <sync line>]; add from the reports the open questions, follow-ups and what was not run; then forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>
 ```
 
 - **base**: the branch checked out in the main checkout of `--repo`, by its own name (`git-tidy`'s base, never assumed to be
@@ -211,8 +213,10 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   **report**: last, on every tick, one for each job whose pieces have all landed (a `rolling` job too, whenever they all have),
   while no tess runs on a feature whose mark has no `done` (with no tess running, such a mark means that tess died, so it holds
   nothing back), no feature has a `must-fix` waiting for its fix, and every landed piece with a proof has a result: `pass`,
-  `vacuous`, or `fail` with its fix started. A trust log that cannot be read holds every job with a landed proof piece. It names the pieces landed, the features checked by tess
-  and the base, with the `sync` status line when there is one. The boss reports the job to the owner, adds the open questions,
+  `vacuous`, or `fail` with its fix started. A trust log that cannot be read holds every job with a landed proof piece. It names the pieces landed, the job's proofs that
+  passed first try and its fixes after land (what they count: [The trust command](#the-trust-command)), the features checked by tess
+  and the base, with the `sync` status line when there is one. While the trust log cannot be read, the proof and fix part of the
+  line reads `, proofs and fixes unknown (the trust log cannot be read)`. The boss reports the job to the owner, adds the open questions,
   follow-ups and what was not run from the agents' reports, and then runs its command, which forgets the job (`--forget-plan`):
   the tick never forgets one itself. It prints for no job while the base has a finding, the land ledger cannot be read or the
   agents are unknown. A `must-fix` waits until its fix lands: a piece of its feature after the mark, or any commit on the base
@@ -234,7 +238,7 @@ files, folders with why and `lockedAtMs`, `agents` (the session board's agents),
 `lands` (the plan's lands in the land ledger, each its ledger line), `queue` (each piece with its `files`,
 `after`, `waits`, `overlaps`, `isClash` and `isStartable`), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
 tess's `verdict` on a mark holding all its lands, or null, `isChecked` and `tessOn`, the sha of that mark while tess has not
-returned on it), `isDone` (the rule of the **report** line), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null) and `isProofOpen` (some proof has no result yet; false with `BOARD_PROOFS=off`); `clashes`,
+returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, vacuous, failed, pending, unproved, fixes: { all, owner, tess, codex, other, unknown } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null) and `isProofOpen` (some proof has no result yet; false with `BOARD_PROOFS=off`); `clashes`,
 `planProblems`, `listProblem`, `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`, and `isProofsOn`, `trustSkipped` (trust lines that did not parse) and `trustUnreadable`: null, or why the trust log cannot be read); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
 side ones, each `{ "kind", "subject" }`; `lanes[].claimedOn` is the base a lane was claimed on (null with no record); `tests` holds the
 test branches, each `{ "branch", "commits", "folder", "piece", "agent" }` (`folder`, `piece` and `agent` null when none).
@@ -378,6 +382,122 @@ housekeeping in git config (`markBase`: it marks the checked-out base once and c
 that `openRepo` makes for `tick`, `start` and `done` too. It reads the lane pool, the land ledger, the remembered plans, the
 trust log and the session's board file. From a lane or a snapshot folder it sees the main checkout's records, because they
 are keyed by the git common dir.
+
+## The trust command
+
+`trust` shows how the jobs of a repository went: how many of their proofs passed on the first try, how many fixes came after
+they landed, and whether the last 10 forgotten jobs meet the bar. It is for the owner and the boss; with `--review` it also
+prints the brief for the evidence review (`lib/trust-view.mjs`).
+
+```sh
+node ~/.claude/tools/board/board.mjs trust --repo <abs main checkout> [--job <slug>] [--review]
+```
+
+It reads [the trust log](#the-trust-log), the remembered plans and the land ledger. It writes only the `review` event of
+`--review`, besides the base housekeeping that `openRepo` makes (see [The peers command](#the-peers-command)). With no record
+at all (no event and no line that fails to parse) it prints `trust: no records yet` and nothing else.
+
+One line per job:
+
+```text
+trust <job>: landed <n>/<m>; proofs first try <p>/<q> (vacuous <v>, failed <f>, pending <w>, unproved <u>); fixes after land <x> (owner <o>, tess <t>, codex <c>, other <r>, unknown <k>)
+```
+
+- `m`: the pieces of the plan. `n`: the pieces with a land of their branch in the land ledger after the plan's `base` (the
+  newest land of the branch counts).
+- `q`: the landed pieces that have a `proof` or `guard`. For each, the results are the `proof` events of the trust log for that
+  piece at the sha it landed as, in file order.
+- `p`: the pieces of `q` whose first result is `pass` or `vacuous`. `v`: those whose first result is `vacuous` (so `v` is part
+  of `p`). `f`: the pieces with a `fail` among their results, first or later.
+- `w` and `u`: the pieces of `q` with no result yet. `w` (pending) while proofs are on, for a remembered job; `u` (unproved)
+  with `BOARD_PROOFS=off` and for every forgotten job, as no proof will run for it.
+- `x`: the `fix` events of the job in the trust log. `o`, `t`, `c` and `r` count them by `found` (`owner`, `tess`, `codex`,
+  `other`); `k` counts the rest: `unknown`, no `found`, or a value that is none of the four.
+
+Two other forms:
+
+```text
+trust <job>: landed unknown/<m>; proofs first try unknown; fixes after land <x> (owner <o>, tess <t>, codex <c>, other <r>, unknown <k>)
+trust <job or path>: plan unreadable when forgotten
+```
+
+The first is for a land ledger that cannot be read; the fixes still come from the trust log. The second is for a forgotten job
+whose plan could not be read when it was forgotten (its `job` event has no pieces); it shows the job's name, or the plan's path
+when the name is not known.
+
+**Which jobs show.** The jobs forgotten, oldest first (the last 10 only), then the remembered plans in list order. A forgotten
+job is counted from the plan as saved in its `job` event. A job forgotten twice counts once, by its newest event. A job
+that is remembered again after a forget shows once, as remembered (the bar below still counts its forget). A `job` event
+that is hand-edited into a shape the tick never writes is skipped. `--job <slug>` shows only that job's line, remembered or
+forgotten; with no such job it is exit 2 and says `no job <slug> in the remembered plans or the trust log`. The bar and the
+review line stay about the whole repository.
+
+After the job lines, only when they apply:
+
+- `plans: <n> unreadable`: <n> remembered plans (or the list of plans) cannot be read; their jobs show no line.
+- `unknown <n>: trust log lines that do not parse (a torn line may hide a result; never counted as a pass)`.
+
+**The bar.** One line, over the last 10 forgotten jobs, counted from the plans saved when they were forgotten (a result still
+missing counts as unproved):
+
+```text
+bar: not yet (<n> of 10 jobs)
+bar: met
+bar: not met (<parts>)
+bar: unknown (the land ledger cannot be read: <why>)
+```
+
+`not yet` while fewer than 10 jobs were forgotten. The bar is met when, summed over the 10: no fix was found by the owner
+(`o` is 0), no landed proof piece is unproved (`u` is 0), and at least 90% of the proofs passed on the first try (`p` is at
+least 90% of `q`, with `q` above 0). Otherwise `not met` lists each failing part, in this order, joined with `; `:
+
+- `owner fixes <o>`
+- `unproved <u>`
+- `first try <p>/<q> under 90%`
+- `<k> jobs unknown`: <k> of the 10 were forgotten with an unreadable plan.
+- `unknown <n>`: <n> trust log lines do not parse.
+
+The last two keep the bar from being met, as each may hide a miss.
+
+**The review-due line.**
+
+```text
+review due: <n> job|jobs since <day>
+```
+
+It shows when, since the last `review` event, 5 or more jobs were forgotten (each job once) or any fix was found by the owner.
+`<day>` is the local day of the last `review` event (or of the first event in the log when there was none), as `Sun 15 Nov`.
+When the review is not due there is no line.
+
+**The review.** `--review` prints the brief for the evidence review: what to look at, in this order.
+
+1. `analysis: evidence review`.
+2. The job lines, the `plans:` and `unknown <n>:` lines, the bar and the review-due line, as above, for every job (so not with
+   `--job`).
+3. `fixes since the last review: <n>` (`fixes: <n>` when there was no review yet), then one line for each `fix` event after the
+   last review: `fix <piece> (job <job>, found <found>, <day>): <spec>`. The spec is the piece's `acceptance` in its plan with
+   `Fix: ` taken off. The plan is the job's remembered plan; for a forgotten job, the plan at the `path` of its newest `job`
+   event. When that plan or piece cannot be read, the line ends `spec unknown (its plan cannot be read)`. Then, when fixes came
+   before the last review, `earlier fixes: <m> (all in <trust log path>)`.
+4. `steps:` and these lines (the fifth only when `scripts/agent-usage.mjs` of the setup repository exists, and then with its
+   absolute path):
+
+```text
+1. Give each fix above its cause class: platform fact, case not stated, caller left out, edge or regression, misread brief, skill knowledge, stale test.
+2. Give each its fix on the ladder: a check in a tool, a platform-facts.md entry, a principle, agent or skill text.
+3. A finding seen twice is a candidate for the ladder; seen three times, it is overdue.
+4. Write the fixes as a plan with pieces.
+5. Read the send-backs with: node <abs path>
+```
+
+Then it appends a `review` event to the trust log, which ends the due period. When that cannot be written, stderr says
+`board trust: the review record was not written (the trust log cannot be made or written); the review stays due` and the exit
+stays 0.
+
+Exit 0 shown; 2 usage, on stderr (`board trust: <message>`): a missing or unknown flag, a `--repo` that is missing, not an
+absolute path or not a git repository, a `--job` that is not a name or that no remembered plan or `job` event has, `--review`
+with `--job` (the review is about the whole repository), a trust log that cannot be read; the same exit for a failure that was
+not expected (`board trust: unexpected failure: <message>`).
 
 ## The start command
 
@@ -541,8 +661,8 @@ the fixes plan. It holds one JSON line per event (`lib/trust-log.mjs`):
 { "v": 1, "at": "<ISO time>", "kind": "<kind>" }
 ```
 
-`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are three
-kinds today, `fix`, `proof` and `proof-start`. The `fix` event:
+`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are five
+kinds today, `fix`, `proof`, `proof-start`, `job` and `review`. The `fix` event:
 
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "fix", "job": "<job>", "feature": "<feature>", "piece": "<id>", "found": "owner|tess|codex|other|unknown" }
@@ -570,6 +690,24 @@ no record either.
 
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "proof-start", "job": "<job>", "piece": "<id>", "sha": "<40-hex>" }
+```
+
+`tick --forget-plan` writes the `job` event when it removes a plan: what the plan was when it left the list, so
+[the trust command](#the-trust-command) can count the job later. `pieces` has one entry for each piece of the plan, in order;
+`hasProof` is true when the piece has a `proof` or `guard`, and `branch` is there only when the piece names one (else it is
+`lane/<id>`).
+
+```json
+{ "v": 1, "at": "<ISO time>", "kind": "job", "job": "<job>", "path": "<abs pieces.json>", "base": "<40-hex>", "pieces": [{ "id": "<id>", "hasProof": true, "branch": "<branch>" }] }
+```
+
+When the plan could not be read at the forget, `job` and `pieces` are null (and there is no `base`).
+
+`trust --review` writes the `review` event after it prints the review brief. It has no other field; the review-due line counts
+from the newest one.
+
+```json
+{ "v": 1, "at": "<ISO time>", "kind": "review" }
 ```
 
 `latestProof` (`lib/trust-log.mjs`) gives the newest `proof` or `proof-start` record of a job's piece at one sha. Each landed sha has its own

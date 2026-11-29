@@ -50,7 +50,10 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `peers.mjs`: the `peers` command: the short read-only status of main, the lanes, the newest lands, the open proofs and what
   touches a piece's files. It writes nothing.
 - `trust-log.mjs`: the per-repository trust log, one JSON line per event: `fix` (from `start --fix`), `proof` (from
-  `done --proof`) and `proof-start` (from `start --proof`). Append only, no lock; a read skips and counts the lines it cannot parse.
+  `done --proof`), `proof-start` (from `start --proof`), `job` (from `tick --forget-plan`) and `review` (from `trust --review`).
+  Append only, no lock; a read skips and counts the lines it cannot parse.
+- `trust-view.mjs`: the `trust` command: the per-job trust lines, the trust bar, the review-due line and the `--review` brief;
+  also the `job` event and the counts the tick's report line uses.
 - `start.mjs`: the `start` command: from the tick's facts (`tick --json`), claims the lane of a startable piece, or a snapshot
   and then the tess mark (`--tess`) or the `proof-start` record (`--proof`), and prints dev's or tess's brief.
 - `start-tess.mjs`: the tess side of `start --tess`: whether a feature can get tess now (it has a land and no tess is on it),
