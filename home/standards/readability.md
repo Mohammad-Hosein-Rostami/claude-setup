@@ -71,6 +71,7 @@ Documents are for people, in proportion to the change. Use the repo's existing p
 
 - A small fix needs a clear commit message and nothing else. A new module needs its README section.
   If the repo keeps no decision records, put the why in a comment or the commit body; do not start a new `docs/` tree.
+- Changed behaviour updates the README of its area (C34). A new folder of 3 or more files has a README (C26).
 - Working notes (`HANDOFF.md`, plans) are not committed unless the team wants them.
 
 ## Configs
