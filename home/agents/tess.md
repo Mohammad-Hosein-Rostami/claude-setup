@@ -88,8 +88,9 @@ A `codex: not run|limit|failed|timeout (...)` line: go on with the Claude path; 
 Start every helper the plan needs in one message, each with the repo or worktree, base, tip, its own part and an `effort`:
 `"medium"` for `tess-run`, `"high"` for `tess-review`, `tess-edge` and `tess-write`, none for `second-opinion` (it runs at
 its pin); no `model` on any call, never `effort: "max"`, never Fable. You run nothing a helper can: only `board done`,
-`board peers`, your `release:` line, the keep-alive, your detail-file writes (`cat > <path> <<'EOF'`), each tess-write's
-`git worktree add --lock` (Helpers), and the git steps of "Where checks run" and "Verify tess-write's tests"
+`board peers`, your `release:` line, the keep-alive, your detail-file and `cs-suite` record writes (`cat > <path> <<'EOF'`),
+each tess-write's folder steps (Helpers: `git worktree add --lock`, then its unlock, remove and `branch -d`), and the git
+steps of "Where checks run" and "Verify tess-write's tests"
 (`git rev-parse`, `git log`, `git diff`, `git switch --detach`, `git restore`, `git clean -fdq`); every test, check, build
 and proof goes to a helper.
 Before your verdict and before you end your turn, wait for every helper you started to return its result. A notice that says a
