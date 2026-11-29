@@ -30,14 +30,15 @@ const MAX_WAITS = 16; // a piece waits on a few branches of other jobs; more is 
 const MAX_PROOFS = 2; // proof and guard together: a proof is 1-2 cheap commands (plan v3, Decision 1)
 const MAX_PROOF_CHARS = 300;
 const PIECE_COMMANDS = Object.freeze(['proof', 'guard']);
-const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u; // a line break, NUL or other control character
+// a line break, NUL or other control character, or an invisible format one (bidi, zero-width): tess reads a command as it runs
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]/u;
 
 /** Whether `value` is a plain object (not null, not an array). */
 export const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 /** Whether `value` is a NAME: a job, feature or piece id that is a safe file name. */
 export const isName = (value) => typeof value === 'string' && NAME.test(value);
 /**
- * Whether `text` is one printable line: a non-blank string of at most `maxChars` characters with no control character.
+ * Whether `text` is one printable line: a non-blank string of at most `maxChars` characters with no control or invisible format character.
  * @param {unknown} text the value to check
  * @param {number} maxChars the longest length allowed
  * @returns {boolean} true for a one-line printable string

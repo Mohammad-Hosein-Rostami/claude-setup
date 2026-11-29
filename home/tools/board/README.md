@@ -249,7 +249,7 @@ carry notes for lex or dev. An old plan's feature `risk` is read and ignored.
 A piece's `proof` lists commands that fail at the base and pass once the piece is built: they show it works. Its `guard`
 lists commands that must keep passing (the existing tests). tess runs them in the background on main after the piece lands,
 on the landed commit, and `board done --proof` records its verdict. A failed proof becomes a fix piece; a proof never holds a
-land. Each entry is one line of 1 to 300 printable characters (no line break, NUL or other control character, not blank), and
+land. Each entry is one line of 1 to 300 printable characters (no line break, NUL or other control character, no invisible bidi or zero-width character, not blank), and
 `proof` and `guard` together hold at most 2 commands. An empty list or no field is no proof. Anything else makes the tick
 exit 2 and name the piece: `piece <id> needs "proof" and "guard" as lists of one-line commands (each 1 to 300 printable
 characters, at most 2 in all)`, inside the usual `plan <path>: it is not a valid pieces.json: ...; see ...` message. The tick
@@ -445,7 +445,7 @@ no record either.
 { "v": 1, "at": "<ISO time>", "kind": "proof", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "verdict": "pass|fail|vacuous", "detail": "<abs path>" }
 ```
 
-The `proof-start` event marks the start of a proof run:
+The `proof-start` event marks the start of a proof run (the reader knows it; nothing writes it yet, `board start --proof` will):
 
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "proof-start", "job": "<job>", "piece": "<id>", "sha": "<40-hex>" }
