@@ -51,12 +51,13 @@ Done-gate: the plan names every check with its command or `not run (why)`, the a
 
 ## When tess runs (the boss decides)
 
-tess is manual: the boss starts it only when the owner asks in chat, or when it decides a check is really needed; the owner
-tests most results, and no tick, land or job end starts tess. `qa:` is what the owner asked for (`board start --tess
-<feature> --qa <level>`), else the quick look; docs and text only get none; pixel work is dev-pixel's and pixel-qa's. tess
-checks only the base branch, one feature per tess, started with `board start --tess <feature>`, which claims a snapshot lane
-at the base's tip, writes the feature's tess mark and prints the brief (`commits:` holds one `<from>..<to>` range per land
-of the feature, oldest first; `suite: yes` only for the first `full` tess at that sha). tess replies `main: ok` or `main:
-must-fix <n>`, records it with `done:` (for a tess started otherwise the boss runs `board done` with the sha it checked) and
-releases its snapshot with `release:`; the tick names a snapshot left over. The boss re-checks a must-fix's repro in a
-snapshot lane of the newest base before it becomes the next piece.
+tess is manual: the boss starts it only when the owner asks in chat, when it decides a check is really needed, or for a
+landed piece's proof (after each land the tick prints a `proof` line; the proof runs on main after the land, never holding
+it); the owner tests most results, and beyond the proofs no tick, land or job end starts tess. `qa:` is what the owner asked
+for (`board start --tess <feature> --qa <level>`), else the quick look; docs and text only get none; pixel work is
+dev-pixel's and pixel-qa's. tess checks only the base branch, one feature per tess, started with `board start --tess
+<feature>`, which claims a snapshot lane at the base's tip, writes the feature's tess mark and prints the brief (`commits:`
+holds one `<from>..<to>` range per land of the feature, oldest first; `suite: yes` only for the first `full` tess at that
+sha). tess replies `main: ok` or `main: must-fix <n>`, records it with `done:` (for a tess started otherwise the boss runs
+`board done` with the sha it checked) and releases its snapshot with `release:`; the tick names a snapshot left over. The
+boss re-checks a must-fix's repro in a snapshot lane of the newest base before it becomes the next piece.
