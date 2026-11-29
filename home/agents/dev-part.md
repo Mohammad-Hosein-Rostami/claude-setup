@@ -125,15 +125,19 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   likeliest wrong path once more, then once more for what it touches (security, data, money, concurrency, a gate). Fix
   only a defect you can name (its file:line and the input it fails on).
 - Commit your own paths after each finished step (Conventional Commits, subject at most 60 characters, a body saying what and
-  why) in exactly these steps, in this order. A path in step 2 that is not yours, a hit or a non-zero exit in step 3 or 4, or
-  gitleaks not installed stops: commit nothing; fix it and start again at step 1, or report it. A change made after step 1
-  starts again at step 1. share-check's `not run` line (exit 0, no deny list) is no hit: report it as it is.
+  why) in exactly these steps, in this order. Steps 3 and 4 are the project's own pre-commit checks, run on the index: the
+  ones its `CLAUDE.md` or `AGENTS.md` names, each as `cd <your worktree> && <check>`. A check the project does not name is
+  not run; a project that names none has no steps 3 and 4. A path in step 2 that is not yours, a hit or a non-zero exit in
+  step 3 or 4, or a named check that is not installed stops: commit nothing; fix it and start again at step 1, or report it.
+  A change made after step 1 starts again at step 1.
   1. `git -C <your worktree> add -- <paths>` (only your own paths).
   2. `git -C <your worktree> diff --cached --name-only`: it lists only those paths.
-  3. `cd <your worktree> && gitleaks git --staged --redact --verbose`.
-  4. Write the message to a file in your scratchpad, then run `cd <your worktree> && node scripts/share-check.mjs --staged`
-     and `cd <your worktree> && node scripts/share-check.mjs --commit-msg <message file>` (in a repo with no
-     `scripts/share-check.mjs`: the pre-commit checks its `CLAUDE.md` or `AGENTS.md` names, if any).
+  3. The project's secret scan on the index, when it names one (in this setup's own repo:
+     `cd <your worktree> && gitleaks git --staged --redact --verbose`).
+  4. Write the message to a file in your scratchpad, then the project's other checks, on the index and on the message (in
+     this setup's own repo: `cd <your worktree> && node scripts/share-check.mjs --staged` and
+     `cd <your worktree> && node scripts/share-check.mjs --commit-msg <message file>`; share-check's `not run` line, exit 0
+     with no deny list, is no hit: report it as it is).
   5. Only then `git -C <your worktree> commit -F <message file>`: no paths, no `-a` (`-- <paths>` would commit the unchecked
      working-tree files, not the checked index).
 - Never `--no-verify`, never push, never return with uncommitted work.
@@ -160,8 +164,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
 ## Report (at most 100 words, to dev)
 
 The verdict (done only when every acceptance line is shown by file:line; else partial, `partial (checkpoint: <step>)` or
-blocked), `commit checks:` (for each commit, in step order: the staged paths, gitleaks' result line, and share-check's
-`--staged` and `--commit-msg` result lines), `branch:`, `head:` (full sha), the files you changed,
+blocked), `commit checks:` (for each commit, in step order: the staged paths, then the result line of each step 3 and 4
+check, or `none named`), `branch:`, `head:` (full sha), the files you changed,
 `acceptance: <shown>/<total>`, `stale pins:` (each `<file:line> <old> -> <new>`, or none),
 `surprises:` (what the code or platform did that the brief did not say, with file:line or the command, or none), each
 `check:` command and the parse check with its result, `model:` (the model you ran on), `codex:` (`built (<n> acceptance lines
