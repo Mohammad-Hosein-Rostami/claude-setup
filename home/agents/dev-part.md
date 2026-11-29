@@ -92,10 +92,10 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   a result, so keep waiting for the final one. Its `codex: built ...` line (the tool has checked scope and steering text):
   check Codex's change before you take it: Codex's answer (`answer.md` in the `folder:` it returns) names a file:line for
   each acceptance line, and you read each one and confirm it meets that line; the parse check passes. All hold: commit,
-  unchanged, the files `git -C <your worktree> status --porcelain` lists (stage, check, commit as below) with the trailer line
+  unchanged, the files `git -C <your worktree> status --porcelain` lists (commit steps 1-5 below) with the trailer line
   `Built-by: codex` in the message, and report `codex: built (<n> acceptance lines confirmed)`; never edit Codex's lines first.
-  Any other result (another `codex:` line, no result, an acceptance line not met, a failed parse check or a hit of the
-  project's pre-commit checks): discard every change, after one check that git's top folder is your worktree, compared by real
+  Any other result (another `codex:` line, no result, an acceptance line not met, a failed parse check or a hit in commit step 2, 3 or 4):
+  discard every change, after one check that git's top folder is your worktree, compared by real
   path so a symlink (/tmp is /private/tmp on macOS) or a trailing slash still matches: `node -e 'const { realpathSync } =
   require("node:fs"); const [top, worktree] = process.argv.slice(1).map((path) => realpathSync(path)); process.exit(top ===
   worktree ? 0 : 1)' "$(git -C <your worktree> rev-parse --show-toplevel)" "<your worktree>"` exits 0 (any other exit: discard
@@ -125,10 +125,18 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   likeliest wrong path once more, then once more for what it touches (security, data, money, concurrency, a gate). Fix
   only a defect you can name (its file:line and the input it fails on).
 - Commit your own paths after each finished step (Conventional Commits, subject at most 60 characters, a body saying what and
-  why): stage them (`git -C <your worktree> add -- <paths>`), check what is staged
-  (`git -C <your worktree> diff --cached --name-only` lists only them; the project's pre-commit checks run on the index, as `cd
-  <your worktree> && <check>`), then commit only that: `git -C <your worktree> commit -F <message file>`, no paths, no `-a` (`--
-  <paths>` would commit the unchecked working-tree files). Never `--no-verify`, never push, never return with uncommitted work.
+  why) in exactly these steps, in this order. A path in step 2 that is not yours, a hit or a non-zero exit in step 3 or 4, or
+  gitleaks not installed stops: commit nothing; fix it and start again at step 1, or report it. A change made after step 1
+  starts again at step 1. share-check's `not run` line (exit 0, no deny list) is no hit: report it as it is.
+  1. `git -C <your worktree> add -- <paths>` (only your own paths).
+  2. `git -C <your worktree> diff --cached --name-only`: it lists only those paths.
+  3. `cd <your worktree> && gitleaks git --staged --redact --verbose`.
+  4. Write the message to a file in your scratchpad, then run `cd <your worktree> && node scripts/share-check.mjs --staged`
+     and `cd <your worktree> && node scripts/share-check.mjs --commit-msg <message file>` (in a repo with no
+     `scripts/share-check.mjs`: the pre-commit checks its `CLAUDE.md` or `AGENTS.md` names, if any).
+  5. Only then `git -C <your worktree> commit -F <message file>`: no paths, no `-a` (`-- <paths>` would commit the unchecked
+     working-tree files, not the checked index).
+- Never `--no-verify`, never push, never return with uncommitted work.
 - One-line git: never a merge commit, never `--force`, never `update-ref`.
 - A command that may run over 3 minutes: give it to `dev-run`, or run it with `run_in_background: true` and a `timeout` (at
   most 2 h), started and waited for as `~/.claude/agents/dev-run.md` says. A command that ends within 3 minutes runs in the
@@ -152,8 +160,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
 ## Report (at most 100 words, to dev)
 
 The verdict (done only when every acceptance line is shown by file:line; else partial, `partial (checkpoint: <step>)` or
-blocked), `branch:`, `head:` (full
-sha), the files you changed, `acceptance: <shown>/<total>`, `stale pins:` (each `<file:line> <old> -> <new>`, or none),
+blocked), `commit checks:` (for each commit, in step order: the staged paths, gitleaks' result line, and share-check's
+`--staged` and `--commit-msg` result lines), `branch:`, `head:` (full sha), the files you changed, `acceptance: <shown>/<total>`, `stale pins:` (each `<file:line> <old> -> <new>`, or none),
 `surprises:` (what the code or platform did that the brief did not say, with file:line or the command, or none), each
 `check:` command and the parse check with its result, `model:` (the model you ran on), `codex:` (`built (<n> acceptance lines
 confirmed)` or `not used (<why>)`, only with a `codex: build` line), `Suggested:` (or none), **Not run** and
