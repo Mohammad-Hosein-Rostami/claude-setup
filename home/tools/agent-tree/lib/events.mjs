@@ -9,6 +9,7 @@
 // over EVENT_MAX_BYTES, the store reader's cap (P6). An unknown shape counts in `unknown`, an unparsable line in `unparsed`, so a
 // format change shows. Ids `<author>:<line offset>:<block index>:<kind>` (+ `:<line>` for a decision) are unique and stable.
 import { Buffer } from 'node:buffer';
+import { noticeOf } from './notice.mjs';
 
 export const EVENT_MAX_BYTES = 64 * 1024;
 export const TEXT_MAX_BYTES = 16 * 1024;
@@ -25,11 +26,6 @@ const AGENT_ID = /^a[0-9a-f]{16}$/;
 const AGENT_ID_TEXT = /agentId: (\w+)/;
 const RESUMED_TEXT = 'Resuming agent';
 const PEER_FROM = /<agent-message from="(a[0-9a-f]{16})"/;
-const NOTICE_TAG = '<task-notification>';
-const NOTICE_FIELDS = { childId: /<task-id>(\w+)<\/task-id>/, toolUseId: /<tool-use-id>(\w+)<\/tool-use-id>/,
-  status: /<status>(\w+)<\/status>/ };
-const NOTICE_SUMMARY = /<summary>([^<]{0,2000})<\/summary>/; // the interim words, never the result text that may quote them
-const INTERIM_TEXT = 'is waiting on its own background work';
 const DECISION = /^tree: (a[0-9a-f]{16}) (accept|send-back|take-over|drop): (.{1,200})$/;
 const TRAILING_HIGH_SURROGATE = /[\uD800-\uDBFF]$/;
 const UTF8_LEAD_MASK = 0xc0;
@@ -228,9 +224,9 @@ function readResult(pass, offset, index, block, result) {
 
 /** The `notice` event of a task notification: its ids, status and whether it is interim, never its result text. */
 function pushNotice(pass, id, text) {
-  if (!text.includes(NOTICE_TAG)) return countUnknown(pass);
-  const fields = Object.fromEntries(Object.entries(NOTICE_FIELDS).map(([field, tag]) => [field, tag.exec(text)?.[1] ?? null]));
-  pushEvent(pass, id, 'notice', { ...fields, interim: (NOTICE_SUMMARY.exec(text)?.[1] ?? '').includes(INTERIM_TEXT) });
+  const notice = noticeOf(text);
+  if (notice === null) return countUnknown(pass);
+  pushEvent(pass, id, 'notice', notice);
 }
 
 /** @returns {string | null} a peer's agent id: `origin.from`, else the `<agent-message from>` of its text */
