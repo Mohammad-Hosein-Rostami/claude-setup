@@ -25,8 +25,9 @@ the brief come first; these lines hold for everyone.
   one file at once: each names its files; overlapping work runs in turn.
 - Only when the owner asks in chat: a long unattended job (`long-run` skill), tess `full`, or Codex (the boss adds
   `codex: yes` to that lex, dev or tess brief; else no session uses it).
-- Agent calls: ours get no `model` or `effort`, never a lower one; lex gets `effort: "xhigh"` for a
-  hard design or an unclear need, `"max"` only when a wrong choice is costly to undo. Built-ins name a family or full id:
+- Agent calls: ours get no `model` or `effort`, never a lower one; `effort: "xhigh"` for lex on a hard
+  design or an unclear need (`"max"` only when a wrong choice is costly to undo) and for dev on a repeat
+  `Fix:` (`repeat:` line). Built-ins name a family or full id:
   `sonnet` for general-purpose, Explore, claude-code-guide and statusline-setup, `opus` for Plan; never `inherit`, `best`,
   `default` or `opusplan`.
 - The final answer says what changed and what was not run; a command the owner must run names the machine and folder.

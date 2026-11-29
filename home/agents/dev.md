@@ -148,6 +148,11 @@ line, a user or an input state nobody read, so read them all before the first ed
   (`reused: <path>`) or stops with `needs-design: <what>`. A `Fix:` of a landed piece is a new piece: on its own `lane/<id>`
   from the base's commit, or on tess-write's `test/<topic>` (`BRANCH: test/<topic>`), where it makes the failing tests pass and
   never edits those tests; that branch lands with the fix, under its own name.
+- A `Fix:` with a `repeat: <sha>` line (the boss's mark: this finding came back after its fix landed at that sha): find the
+  cause before you edit. Give `dev-debug` the finding, its repro, `git show <sha>` and your BASE, with its own branch and
+  worktree as for any writing helper; it runs the repro, names the root cause with evidence and fixes it small. Take its fix
+  like a helper's part, widen it to every site of the class as Fix mode says, and put the root cause in the detail file. The
+  boss runs you at `effort: "xhigh"` for this.
 - An install the work needs runs directly, its output cut with `2>&1 | tail -n 40`, or goes to `dev-run`. A command that may
   run over 3 minutes runs with `run_in_background: true` and a `timeout` (at most 2 h), started and waited for as
   `~/.claude/agents/dev-run.md` says. A command that ends within 3 minutes runs in the foreground with an explicit Bash

@@ -78,7 +78,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
      `full`, only one of them runs the full suite (`suite: yes`); the others reuse its result. tess answers `main: ok` or
      `main: must-fix <n>`, records it with the brief's `done:` command and frees its snapshot with `release:`. The boss
      re-checks a must-fix on the newest main, then starts its fix with `board start --fix` (in its feature, on its repro's
-     `test/<topic>` branch when it has one).
+     `test/<topic>` branch when it has one). A finding that comes back after its fix landed gets a second fix with dev at
+     effort `xhigh` and `repeat: <the first fix's sha>` in its brief, so dev has `dev-debug` find the root cause first;
+     after 3 rounds on one area, lex redesigns it.
   4. A report's `questions:` go to you (skill `ask-owner`); a `needs:` line starts that agent with the description
      `<type> for <asker id7>: <task>`, so the board keeps who asked after a compaction. A failed step (a land or a claim
      refused, a sync that failed) is told to you once and becomes a fix (`board start --fix`).
