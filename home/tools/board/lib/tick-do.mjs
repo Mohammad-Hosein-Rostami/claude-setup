@@ -1,8 +1,8 @@
 // Purpose: the steps `board tick` ends with (plan-core-best cb-do-1): a `next:` header and numbered `do` lines, each one exact step
 //   in the order to run it (land, resume, release, proof, start dev, test branches, sync, report), worked out from the tick's facts
-//   (tick.mjs tickFacts), so the boss runs printed steps and writes no claim, release or sync command by hand. Also the `sync`
-//   status line, so all of the sync's words live here.
-// Exports: doSteps(tick) -> { header, steps: { kind, text, command }[] }, syncLine(tick) -> string | null, isSnapshot(slot).
+//   (tick.mjs tickFacts), so the boss runs printed steps and writes no claim, release or sync command by hand. The sync steps and
+//   the `sync` status line are tick-sync.mjs's.
+// Exports: doSteps(tick) -> { header, steps: { kind, text, command }[] }, isSnapshot(slot).
 // Invariants: pure apart from reading the clock (a snapshot lock's age, the clock time a sync began to fail). Only suggests: the
 //   boss runs each line and keeps every judgement (a land only on its report's verdict). Every name printed goes through
 //   clean-text.mjs cleanText, and every word of a command through shellWord. While the base has a finding of its own, or the land
@@ -20,7 +20,7 @@
 import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { cleanText } from './clean-text.mjs';
-import { clockText, systemTimeZone } from './local-clock.mjs';
+import { syncLine, syncSteps } from './tick-sync.mjs';
 import { PROOF_VERDICTS } from './trust-log.mjs';
 
 const MAX_DEV = 3;
@@ -53,8 +53,6 @@ const LAND_IF = 'if its report says done, or partial with safe to land: yes (re-
   + 'or a blocked one once answered, goes back to it (SendMessage: its open lines as its whole remaining task)';
 // the tick does not know a repository's test command: copied as printed, land runs `<suite>`, which fails, so it lands nothing
 const SUITE_PLACEHOLDER = "'<suite>'";
-// sync-record.mjs: a target ssh did not reach has the problem `unreachable: ...`, or `<machine>: unreachable: ...`
-const UNREACHABLE = 'unreachable:';
 // cleanText reads only `ascii` from a look: these lines keep non-ASCII names as they are and carry no colour
 const PLAIN_LOOK = { ascii: false };
 
@@ -183,72 +181,6 @@ function testSteps(tick) {
     `land ${clean(branch)} if tess passed it (a failing repro gets a Fix: piece on its branch)`,
     landCommand(tick, branch),
   ));
-}
-
-/** The sync record's first problem: why the run stopped, else the first machine not synced as `<machine>: <problem>`. */
-function firstProblem(record) {
-  if (record.problem !== '') return clean(record.problem);
-  const machine = record.machines.find((entry) => !entry.ok);
-  return machine === undefined ? 'no problem recorded' : `${clean(machine.machine)}: ${clean(machine.problem)}`;
-}
-
-/** The local clock time (HH:MM) the sync began to fail; the record is a file, so a time that does not parse says so. */
-function failedSinceText(record) {
-  const ms = Date.parse(record.failedSince);
-  return Number.isNaN(ms) ? 'an unknown time' : clockText(ms, systemTimeZone());
-}
-
-const isReadable = (record) => record !== null && record.unreadable === undefined;
-/** The machine entries a base run has not synced to `sha`, in the record's order. */
-const behindAt = (record, sha) => record.machines.filter((entry) => !(entry.ok && entry.sha === sha));
-const namesOf = (entries, state) => entries.map((entry) => `${clean(entry.machine)} ${state}`).join(', ');
-const isUnreachable = (entry) => entry.problem.startsWith(UNREACHABLE) || entry.problem.startsWith(`${entry.machine}: ${UNREACHABLE}`);
-/** Whether every behind machine was out of ssh's reach: a sync again cannot reach it until it is woken. */
-const isOnlyUnreachable = (behind) => behind.length > 0 && behind.every(isUnreachable);
-
-/**
- * The sync line: a failing sync with its count and retry, else a sync while a machine is not at the base's tip (or none was
- * recorded); nothing while a sync runs, its lock cannot be read, the repository's path is one sync refuses, or the last run was
- * at the base's tip and every machine it left behind was unreachable (the `sync` status line says to wake it).
- */
-function syncSteps(tick) {
-  const { sync, main } = tick;
-  if (sync === null || !sync.isSyncable || sync.isRunning || sync.lockProblem !== null) return [];
-  const command = `node ${word(sync.script)} --repo ${word(tick.repo)}`;
-  const { record } = sync;
-  if (isReadable(record) && record.failures > 0) {
-    const text = `sync failed ${plural(record.failures, 'time')} since ${failedSinceText(record)} (${firstProblem(record)}): tell the owner once, then a Fix piece; retry`;
-    return [step('sync-failed', text, command)];
-  }
-  if (isReadable(record) && record.ok && record.sha === main.sha) return [];
-  const behind = isReadable(record) ? behindAt(record, main.sha) : [];
-  // the sync line says to wake it first: a retry at the same sha would fail on it again after every tick
-  if (isReadable(record) && record.sha === main.sha && isOnlyUnreachable(behind)) return [];
-  let synced = 'never';
-  if (record !== null) synced = isReadable(record) && record.sha !== '' ? short(record.sha) : 'unknown';
-  return [step('sync', `sync in the background (base ${short(main.sha)}, synced ${synced}${behind.length === 0 ? '' : `; ${namesOf(behind, 'behind')}`})`, command)];
-}
-
-/**
- * The `sync` status line, only in the setup's own repository (tick.mjs syncFacts): running, never, ok at a sha, failed with its
- * first problem and count, not every machine at the last run's sha (each `unreachable` with what to do when ssh reached none of
- * them, else each `behind`), or a record or lock that cannot be read.
- * @param {{ sync: object | null }} tick the tick's facts
- * @returns {string | null} the line, or null outside the setup's own repository
- */
-export function syncLine({ sync }) {
-  if (sync === null) return null;
-  if (sync.lockProblem !== null) return `sync state unknown (${clean(sync.lockProblem)})`;
-  if (sync.isRunning) return 'sync running';
-  const { record } = sync;
-  if (record === null) return 'sync never';
-  if (!isReadable(record)) return `sync record unreadable (${clean(record.unreadable)})`;
-  const at = record.sha === '' ? '' : ` at ${short(record.sha)}`;
-  if (record.failures > 0) return `sync failed${at}: ${firstProblem(record)} (${plural(record.failures, 'time')} since ${failedSinceText(record)})`;
-  if (record.ok) return `sync ok${at}`;
-  const behind = behindAt(record, record.sha);
-  if (isOnlyUnreachable(behind)) return `sync incomplete${at}: ${namesOf(behind, 'unreachable')} (wake ${behind.length === 1 ? 'it' : 'them'} and turn on Remote Login, then sync)`;
-  return `sync incomplete${at}: ${namesOf(behind, 'behind')}`;
 }
 
 /**

@@ -12,9 +12,10 @@ import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { cleanText } from './clean-text.mjs';
 import { clockText, systemTimeZone } from './local-clock.mjs';
-import { doSteps, isSnapshot, syncLine } from './tick-do.mjs';
+import { doSteps, isSnapshot } from './tick-do.mjs';
 import { agentsLine, jobLine } from './tick-pace.mjs';
 import { queueLine } from './tick-queue.mjs';
+import { syncLine } from './tick-sync.mjs';
 
 const SHORT_SHA = 8;
 const AGENT_ID_CHARS = 7;
