@@ -9,7 +9,8 @@
 // that sha (lib/tick-marks.mjs writeDone; with `--at`, only the mark written then; a feature of a remembered plan with no mark
 // gets one), and only an `ok` there checks the feature; with `--proof`, the verdict of a piece's proof run at that sha is
 // appended to the trust log (lib/trust-log.mjs), no plan needed. `start` claims the
-// lane of a startable plan piece, or a snapshot for tess (then its mark), and prints the brief to send (lib/start.mjs); `--fix`
+// lane of a startable plan piece, or a snapshot for tess (then its mark), and prints the brief to send (lib/start.mjs); `--proof`
+// claims a snapshot at a landed piece's sha for tess's proof run (lib/start-proof.mjs builds its brief); `--fix`
 // first adds an off-plan fix to a plan as a piece (lib/start-fix.mjs). `peers` prints a short read-only status of main, the lanes
 // in flight with their agents and files, the newest lands, the open proofs and, with `--piece`, what touches that piece's files
 // (lib/peers.mjs); it writes nothing of its own.
@@ -19,8 +20,8 @@
 //        node board.mjs tick --repo <abs> --plan <abs> --mark-tess <feature> --sha <40-hex>
 //        node board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix
 //        node board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous [--detail <abs path>]
-//        node board.mjs start --repo <abs> --piece <id> [--job <slug>]   |   --tess <feature> [--job <slug>] [--qa <level>]
-//        node board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other]
+//        node board.mjs start --repo <abs> --piece <id> [--job <slug>]   |   --tess <feature> [--job <slug>] [--qa <level>]   |   --proof <piece> [--job <slug>]
+//        node board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other] [--proof-of <piece>]
 //        node board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]   (session default CLAUDE_CODE_SESSION_ID)
 // Exit: refresh 0 after a refresh (written or not: a refresh never fails loudly); show 0 shown, 1 no board file for the session
 // (it prints the refresh command to run); tick 0 shown, 1 findings, 2 usage or a bad plan (lib/tick.mjs); done 0 recorded, 1 the
@@ -39,8 +40,8 @@ const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.m
   + '       board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json] (run `board.mjs tick` for all of it)\n'
   + '       board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix\n'
   + '       board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous [--detail <abs path>]\n'
-  + '       board.mjs start --repo <abs> --piece <id> [--job <slug>] | --tess <feature> [--job <slug>] [--qa <level>]\n'
-  + '       board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other]\n'
+  + '       board.mjs start --repo <abs> --piece <id> [--job <slug>] | --tess <feature> [--job <slug>] [--qa <level>] | --proof <piece> [--job <slug>]\n'
+  + '       board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other] [--proof-of <piece>]\n'
   + '       board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]';
 const SCRIPT = fileURLToPath(import.meta.url);
 const SHORT_SHA = 8;

@@ -1,10 +1,12 @@
 // Purpose: the plan side of `board start --fix` (plan lean-pass lp-fx2): adds an off-plan fix to a plan as a piece, so the tick's
 //   queue, its tess marks and `board done` treat it as any plan piece and `start --piece` can claim it later.
-// Exports: FIX_PREFIX, FixRefusal, addFix({ repo, tick, id, files, spec, branch, job, feature, env }) -> { job, planPath, feature, isNew }.
+// Exports: FIX_PREFIX, FixRefusal, addFix({ repo, tick, id, files, spec, branch, job, feature, proofOf, env }) ->
+//   { job, planPath, feature, isNew, proven }.
 // Plans: without `job`, the repository's own fixes plan `<repoStateDir>/fixes.pieces.json` (job `fixes`, `rolling: true`, made on
 //   first use and remembered for the tick), with one feature and one piece per fix; with `job` and `feature`, the remembered plan
 //   of that job gets a piece of that feature (the fix of a must-fix, so one tess re-checks the feature). Every fix piece carries
-//   `acceptance: "Fix: <spec>"`, the dev brief's first line (start.mjs).
+//   `acceptance: "Fix: <spec>"`, the dev brief's first line (start.mjs). With `proofOf`, a fix piece also gets the `proof` and `guard`
+//   of that piece of the same plan (each only when it has it), so the fix is proven by the same commands.
 // Invariants: a plan is only appended to, under `<plan>.lock` (tick-jobs.mjs withStateLock): re-read, append, write
 //   `<plan>.<pid>.tmp` beside it, check that with readPlan, rename it over the plan. A crash leaves the old plan and at most that
 //   temp file, which the next writer removes once its pid is gone. A fix's files are repository-relative (`/`, never absolute,
@@ -80,6 +82,14 @@ function currentPlan(repo, tick, { planPath, isOwn }) {
 const isSameFix = (old, piece) => old.feature === piece.feature && old.branch === (piece.branch ?? null) && old.acceptance === piece.acceptance
   && old.files.length === piece.files.length && old.files.every((file, at) => file === piece.files[at]);
 
+/** The `proof` and `guard` of `proven` (readPlan's piece, or null), each only when it has it. */
+function proofFieldsOf(proven) {
+  return {
+    ...(proven?.proof !== undefined && { proof: proven.proof }),
+    ...(proven?.guard !== undefined && { guard: proven.guard }),
+  };
+}
+
 /**
  * Refuses a new fix whose id the plan has, whose branch has landed (an older piece's), or whose `lane/<id>` exists already; a
  * `--branch` may exist: it is tess-write's `test/<topic>` with the failing tests the fix makes pass (dev.md Fix mode).
@@ -135,14 +145,16 @@ function replacePlan(repo, planPath, { raw, mode }) {
 /**
  * Adds an off-plan fix to a plan as a piece (see the header), or finds it there already.
  * @param {{ repo: object, tick: object, id: string, files: string[], spec: string, branch: string | null, job: string | null,
- *   feature: string | null, env?: object }} fix openRepo's result, the tick's facts (`board tick --json`), the fix's id, files,
- *   one-line spec and optional branch (`test/<topic>`), the job and feature it belongs to (both or neither), the environment (HOME)
- * @returns {{ job: string, planPath: string, feature: string, isNew: boolean }} the job the piece is in and its pieces.json, the
- *   piece's feature, and `isNew` false when the same fix was there already (nothing written)
- * @throws {FixRefusal} a bad file or spec, an id or branch already taken, lex's own `fixes` job
+ *   feature: string | null, proofOf?: string | null, env?: object }} fix openRepo's result, the tick's facts (`board tick --json`),
+ *   the fix's id, files, one-line spec and optional branch (`test/<topic>`), the job and feature it belongs to (both or neither),
+ *   the id of the piece of that plan whose proof and guard the fix takes over (`--proof-of`), the environment (HOME)
+ * @returns {{ job: string, planPath: string, feature: string, isNew: boolean, proven: object | null }} the job the piece is in and
+ *   its pieces.json, the piece's feature, `isNew` false when the same fix was there already (nothing written), and `proven`: the
+ *   plan's piece named by `proofOf` (readPlan's), null without `proofOf` or when `isNew` is false
+ * @throws {FixRefusal} a bad file or spec, an id or branch already taken, lex's own `fixes` job, a `proofOf` the plan has no piece for
  * @throws {UsageError} a bad id or branch name, an unknown job or feature, a plan that does not read, the lock busy
  */
-export function addFix({ repo, tick, id, files, spec, branch, job, feature, env = process.env }) {
+export function addFix({ repo, tick, id, files, spec, branch, job, feature, proofOf = null, env = process.env }) {
   const paths = fixFiles(files);
   checkSpec(spec);
   const target = targetPlan(repo, tick, { job, feature, env });
@@ -151,17 +163,19 @@ export function addFix({ repo, tick, id, files, spec, branch, job, feature, env 
   if (target.isOwn && privateFolder(dirname(target.planPath)) === undefined) {
     throw new UsageError(`cannot write the fixes plan ${target.planPath}: its folder is not a plain one of yours`);
   }
-  const isNew = withStateLock(`${target.planPath}.lock`, `another board start --fix is writing ${target.planPath}; run it again`, () => {
+  const { isNew, proven } = withStateLock(`${target.planPath}.lock`, `another board start --fix is writing ${target.planPath}; run it again`, () => {
     removeDeadTemps(target.planPath);
     const plan = currentPlan(repo, tick, target);
     const old = plan.checked.pieces.find((each) => each.id === id);
-    if (old !== undefined && isSameFix(old, piece)) return false;
+    if (old !== undefined && isSameFix(old, piece)) return { isNew: false, proven: null };
     refuseTaken(repo, plan.checked, piece, env);
+    const source = proofOf === null ? null : plan.checked.pieces.find((each) => each.id === proofOf);
+    if (source === undefined) throw new FixRefusal(`--proof-of ${proofOf}: job ${plan.checked.job} has no piece ${proofOf}`);
     if (target.isOwn) plan.raw.features.push({ id, spec });
-    plan.raw.pieces.push(piece);
+    plan.raw.pieces.push({ ...piece, ...proofFieldsOf(source) });
     replacePlan(repo, target.planPath, plan);
-    return true;
+    return { isNew: true, proven: source };
   });
   if (target.isOwn) rememberPlans(repo.dir, [target.planPath], env);
-  return { job: target.job, planPath: target.planPath, feature: piece.feature, isNew };
+  return { job: target.job, planPath: target.planPath, feature: piece.feature, isNew, proven };
 }
