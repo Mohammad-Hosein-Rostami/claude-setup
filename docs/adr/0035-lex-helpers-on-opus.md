@@ -4,6 +4,7 @@
   sonnet for lex only, but other main agents' helpers are ok".
   Narrows ar-3's hand-off (commit ecdae5d8, "lex hands its reading to lex-scout"): lex reads the code a design rests on
   itself. Relates to 0031: its Sonnet-builder rule stays for the helpers of dev, tess and max.
+- Superseded by [0040](0040-split-wide-sonnet-first.md) (2026-11-29): lex-web is on Sonnet again, and lex raises only a part whose result picks the design to Opus, per call.
 
 ## Context
 
