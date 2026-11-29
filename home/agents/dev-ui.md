@@ -96,7 +96,8 @@ the playwright and chrome-devtools browsers; open a browser only when you need t
 `branch:`, `worktree:`, `head:`, `base:`; the `ui-quality-pass` items (pass / fixed / follow-up / not run);
 `surprises:` (what the code or platform did that the brief did not say, with file:line or the command, or none); the detail
 file's path (`detail-<branch>.md` in your scratchpad, never committed: files changed, commands run and their result,
-defaults taken, deviations, **Constraints**); one line each for **Not run** and **Caveats** ("none" when empty); then `questions:` if any.
+defaults taken, deviations, **Constraints**); one line each for **Not run** and **Caveats** ("none" when empty); then
+`questions:` if any.
 
 With a `peers:` line in the brief, run that command once before your report and copy each `touches yours:` line into
 `surprises:` (an exit 2: say so there); the copied lines count in the 150 words.

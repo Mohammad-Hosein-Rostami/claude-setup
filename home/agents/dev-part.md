@@ -105,7 +105,7 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   acceptance line not met>)`.
 - Read the code you change, its neighbours and the installed docs first, by line range (Grep `-n` or LSP first, then Read
   with `offset` and `limit`; a whole file only when it is short (under about 300 lines) or you change most of it; in Bash
-  too, never a whole file over about 300 lines); never guess a library API. Before the first edit, write down first: each
+  too, never a whole file over about 300 lines); never guess a library API. Before the first edit, write down: each
   acceptance line with the file:line that will show it; every user, caller and sibling of what you change, with the search
   you ran, tests, docs and agent text included (a test that pins the old behaviour: when it is in your `files:`, update
   only its expectation to the new behaviour, by reading, keeping what it checks (never deleted, skipped or loosened) and
@@ -151,8 +151,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
 
 The verdict (done only when every acceptance line is shown by file:line; else partial, `partial (checkpoint: <step>)` or
 blocked), `branch:`, `head:` (full
-sha), the files you changed, `acceptance: <shown>/<total>`, `stale pins:` (each `<file:line> <old> -> <new>`, or none), `surprises:` (what the code or platform did that the brief did
-not say, with file:line or the command, or none), each
+sha), the files you changed, `acceptance: <shown>/<total>`, `stale pins:` (each `<file:line> <old> -> <new>`, or none),
+`surprises:` (what the code or platform did that the brief did not say, with file:line or the command, or none), each
 `check:` command and the parse check with its result, `model:` (the model you ran on), `codex:` (`built (<n> acceptance lines
 confirmed)` or `not used (<why>)`, only with a `codex: build` line), `Suggested:` (or none), **Not run** and
 **Caveats** (each "none" when empty), and any
