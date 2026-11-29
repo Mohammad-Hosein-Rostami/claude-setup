@@ -20,7 +20,7 @@
 //   script, the sync record and whether a sync runs (sync-record.mjs); the last agent-tree sync record (agent-tree README), read
 //   only. When the board could not be read whole (`agentsProblem`, refresh.mjs tickBoard), no lane is ready and tick-do.mjs
 //   prints only sync lines. Nothing comes from an agent's words.
-//   The trust log (tick-proofs.mjs) gives the latest proof record and fix for each landed piece that has a proof.
+//   The trust log (tick-proofs.mjs) gives each landed piece with a proof its latest record, fix, `run`, `layer` and `movedAfter`.
 //   An unreadable log feeds one `proof unknown` line and the rest of the tick prints.
 //   `BOARD_PROOFS=off` disables proof lines and the job-done hold.
 // Invariants: writes only the remembered plans list (an add or a forget; under its lock; a forget that removed a plan also appends
@@ -52,9 +52,10 @@ import { readPlan } from './tick-plan.mjs';
 import { isProofOpen, proofsOf, readTrustLog } from './tick-proofs.mjs';
 import { queuesOf, straysOf } from './tick-queue.mjs';
 import { testBranches } from './tick-tests.mjs';
+import { jobPieces, trustCounts } from './trust-counts.mjs';
 import { appendTrust } from './trust-log.mjs';
 import { trustedRepos } from './trusted-repos.mjs';
-import { jobEvent, jobPieces, trustCounts } from './trust-view.mjs';
+import { jobEvent } from './trust-view.mjs';
 
 export const TICK_USAGE = 'usage: board.mjs tick --repo <abs main checkout> [--plan <abs pieces.json>]... [--session <id>] [--json]\n'
   + '       board.mjs tick --repo <abs> --plan <abs> --mark-tess <feature> --sha <40-hex>\n'
@@ -202,8 +203,8 @@ function openPlans(repo, given) {
 /**
  * One job's facts: its queue, features and ledger lands (`lands`), and whether it is done: every piece landed, no tess running on
  * a feature whose mark has no `done`, no must-fix waiting for its fix, and a result for each landed piece with a proof (pass,
- * vacuous, or fail with its fix started) unless `BOARD_PROOFS=off`. A done job stays remembered until the boss forgets it
- * (`--forget-plan`). A tess that started and has not returned only holds the job while one runs: with none running, it died.
+ * vacuous, or fail with its fix started or its run moved up) unless `BOARD_PROOFS=off`. A done job stays until `--forget-plan`.
+ * A tess that started and has not returned only holds the job while one runs: with none running, it died.
  */
 function jobOf({ path, plan, work, entries, proofs, counts }, queue, tessRunning, isProofsOn) {
   const isEveryPieceLanded = work.features.every((feature) => feature.landed === feature.pieces);

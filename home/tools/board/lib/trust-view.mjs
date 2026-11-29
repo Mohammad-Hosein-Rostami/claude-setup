@@ -1,5 +1,5 @@
-// Purpose: show the repository's trust counts, trust bar and evidence review, and give the tick its trust counts and job event.
-// Exports: TRUST_USAGE, jobPieces(plan), jobEvent(path, repo), trustCounts(options), trustLines(repo, options), runTrust(args).
+// Purpose: show the repository's trust counts, trust bar and evidence review, and give the tick its job event.
+// Exports: TRUST_USAGE, jobEvent(path, repo), trustLines(repo, options), runTrust(args).
 // Invariants: trust facts come only from the trust log, the remembered and forgotten plans and the land ledger.
 //   The only writes are openRepo's base mark and the review event after printing a nonempty --review brief.
 import { existsSync, realpathSync } from 'node:fs';
@@ -10,11 +10,11 @@ import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
 import { dayText, systemTimeZone } from './local-clock.mjs';
 import { FIX_PREFIX } from './start-fix.mjs';
-import { pieceBranch } from './tick-features.mjs';
 import { landsOfPlan, readJobs, repoStateDir } from './tick-jobs.mjs';
 import { clean } from './tick-lines.mjs';
 import { FULL_SHA, isName, readPlan } from './tick-plan.mjs';
-import { FOUND, TRUST_FILE, UNKNOWN_FOUND, appendTrust, readTrust } from './trust-log.mjs';
+import { jobPieces, trustCounts } from './trust-counts.mjs';
+import { TRUST_FILE, appendTrust, readTrust } from './trust-log.mjs';
 
 /** The usage line printed for invalid `board trust` arguments. */
 export const TRUST_USAGE = 'usage: board.mjs trust --repo <abs main checkout> [--job <slug>] [--review]';
@@ -49,19 +49,6 @@ function parseTrustArgs(args) {
 }
 
 /**
- * Keeps the piece facts the trust view and tick need, in plan order.
- * @param {ReturnType<typeof readPlan>} plan the checked plan
- * @returns {{ id: string, hasProof: boolean, branch?: string }[]} the pieces, omitting the default branch
- */
-export function jobPieces(plan) {
-  return plan.pieces.map((piece) => ({
-    id: piece.id,
-    hasProof: (piece.proof?.length ?? 0) + (piece.guard?.length ?? 0) > 0,
-    ...(typeof piece.branch === 'string' && { branch: piece.branch }),
-  }));
-}
-
-/**
  * Captures the plan's facts before the tick forgets it.
  * @param {string} path the absolute plan path
  * @param {ReturnType<typeof openRepo>} repo the open repository
@@ -76,42 +63,6 @@ export function jobEvent(path, repo) {
 
 const isFix = (event) => event.kind === 'fix';
 const cleanName = (name) => clean(typeof name === 'string' ? name : 'unknown');
-
-function countFixes(events, job) {
-  const fixes = { all: 0, owner: 0, tess: 0, codex: 0, other: 0, unknown: 0 };
-  for (const event of events) {
-    if (!isFix(event) || event.job !== job) continue;
-    const found = FOUND.includes(event.found) ? event.found : UNKNOWN_FOUND;
-    fixes.all += 1;
-    fixes[found] += 1;
-  }
-  return fixes;
-}
-
-/**
- * Counts lands, proofs at their landed shas and fixes for one job without changing its inputs.
- * @param {{ job: string | null, pieces: ReturnType<typeof jobPieces>, entries: object[], events: object[], isPending: boolean }} options
- *   The job, its pieces, lands in ledger order, events in log order and whether missing results are still pending.
- * @returns the piece totals and fix counts for the trust view and tick
- */
-export function trustCounts({ job, pieces, entries, events, isPending }) {
-  const counts = { total: pieces.length, landed: 0, proved: 0, firstTry: 0, vacuous: 0, failed: 0, pending: 0, unproved: 0 };
-  for (const piece of pieces) {
-    const branch = pieceBranch(piece);
-    const land = entries.findLast((entry) => entry.branch === branch);
-    if (land === undefined) continue;
-    counts.landed += 1;
-    if (piece.hasProof !== true) continue;
-    const results = events.filter((event) => event.kind === 'proof' && event.job === job && event.piece === piece.id && event.sha === land.to);
-    const verdict = results[0]?.verdict;
-    counts.proved += 1;
-    counts.firstTry += Number(verdict === 'pass' || verdict === 'vacuous');
-    counts.vacuous += Number(verdict === 'vacuous');
-    counts.failed += Number(results.some((event) => event.verdict === 'fail'));
-    if (results.length === 0) counts[isPending ? 'pending' : 'unproved'] += 1;
-  }
-  return { ...counts, fixes: countFixes(events, job) };
-}
 
 function readPlanOrNull(path, repo) {
   try {
@@ -270,10 +221,11 @@ function printReview(repo, view, env) {
     '1. Give each fix above its cause class: platform fact, case not stated, caller left out, edge or regression, misread brief, skill knowledge, stale test.',
     '2. Give each its fix on the ladder: a check in a tool, a platform-facts.md entry, a principle, agent or skill text.',
     '3. A finding seen twice is a candidate for the ladder; seen three times, it is overdue.',
-    '4. Write the fixes as a plan with pieces.',
+    `4. Run node ~/.claude/tools/board/board.mjs ladder --repo ${clean(repo.dir)}: for each layer, its fails and bounces with their why lines. For layer 1, propose one widening step (the ladder skill's Scores and learning) only when its last 10 settled runs hold at least 9 pass and no fail, as an owner question with that evidence. When layer 1 is paused, find the causes and, once they are fixed, give the boss board ladder --reopen --why <text>.`,
+    '5. Write the fixes as a plan with pieces.',
   );
   const script = resolve(dirname(realpathSync(fileURLToPath(import.meta.url))), '..', '..', '..', '..', 'scripts', 'agent-usage.mjs');
-  if (existsSync(script)) lines.push(`5. Read the send-backs with: node ${clean(script)}`);
+  if (existsSync(script)) lines.push(`6. Read the send-backs with: node ${clean(script)}`);
   console.log(lines.join('\n'));
   if (appendTrust(repo.dir, { kind: 'review' }, env)) return;
   console.error('board trust: the review record was not written (the trust log cannot be made or written); the review stays due');
