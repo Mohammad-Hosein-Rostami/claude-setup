@@ -4,7 +4,7 @@ Reply in the language the user writes in (never default to English); keep prose 
 the brief come first; these lines hold for everyone.
 
 ## The boss and the agents
-- The main session is the boss: it starts `dev` on lex's pieces, `tess` and rarely `max`, lands, checks main and asks the
+- The main session is the boss: it starts `dev` on lex's pieces, rarely `tess` or `max`, lands, checks main and asks the
   owner. To keep its context small it talks only to them, reads no code and plans or builds nothing; they report in at most
   150 words, the detail in a file.
 - Round loop: tick after every agent report or finished background step (never polled), after a compaction and when
@@ -22,6 +22,9 @@ the brief come first; these lines hold for everyone.
   sends the result back by the asker's id. A notice that an agent `is waiting on its own background work` is no report:
   no tick and no words; only helper results for it that reached you go to it by SendMessage. A waiting
   notice whose result holds a finished report (a `verdict:`, `main:` or `done ... :` line) is that report.
+- Main agents (lex, dev, tess, max) manage: split, brief, check, send back. Helpers do every build, fix, debug and
+  review first; the main agent checks and only polishes. Sonnet builds; Opus plans, designs, manages and takes hard or
+  important work.
 - The agents form a tree: each steers only the agents it started (a change goes as its whole changed brief) and, once it
   checked a result, writes `tree: <agent id> accept|send-back|take-over|drop: <why>` on its own line with its next tool
   call. A helper reports only to its parent, at its end or at a stop its brief allows; no progress messages.
@@ -37,11 +40,8 @@ the brief come first; these lines hold for everyone.
 ## Quality checks (tess)
 - Tests and checks are tess's, in the background, only on main; dev and its helpers only build (dev-debug runs repros).
   Nobody tests or edits in the main folder: only the boss lands there.
-- The boss starts tess by `qa-plan` on the higher `risk:` of dev and lex (`unknown` is risky): a quick look, at once after
-  a risky land (risk told the owner in one line, files frozen until tess returns), else in the tick's tess round; a
-  `smoke:` line gets `qa: smoke`.
-- After 3 fix-and-review rounds on one area, `lex` redesigns it; on its tasks (`after-redesign: yes`) only a regression a
-  fix caused is a must-fix.
+- tess is manual: the boss starts it (`board start --tess <feature>`) only when the owner asks or a check is really
+  needed; the owner tests most results. After 3 fix rounds on one area, `lex` redesigns it.
 - A must-fix: re-check its repro on the newest main, start its fix with `board start --fix` (in its feature, on its
   repro's `test/<topic>` branch if any) and tell the owner in one line. Follow-ups go in the final answer.
 
@@ -60,7 +60,7 @@ the brief come first; these lines hold for everyone.
 
 ## Owner standards
 - Accuracy first: speed only from smarter work, never from weaker checks than the owner set. Pixel-perfect work: no sacrifice of
-  its checks or effort; dev's table picks its model.
+  its checks or effort.
 - Complete work: a fix or build is the whole job; search through everything, forget nothing. Remove only with a reason:
   good things stay; double-check every removal.
 - Simple and readable: the exact result in the simplest code a person can read (`clean-code`); simple never cuts the result.
