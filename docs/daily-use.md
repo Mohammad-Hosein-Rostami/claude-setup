@@ -33,8 +33,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     parts that share a file run one after another), `dev-ui` (screens, components, forms), `dev-pixel` (Figma to code; every
     pixel check and its final gate `pixel-qa` are unchanged, and a state Sonnet cannot get past goes to Opus), `dev-debug`
     (hard bugs, root cause), `dev-docs` (the docs and user-facing text, written while the code is built), `dev-run`
-    (installs, long logs, returned as a short summary) and `lex-scout`; on a job you asked Codex for, `second-opinion` (Opus)
-    also reads dev's finished diff, and `dev-review` (Opus) reads each part Codex built before dev takes it.
+    (installs, long logs, returned as a short summary) and `lex-scout`; on a job you asked Codex for, `dev-review` (Opus)
+    reads each part Codex built before dev takes it, and when no part went to Codex, `second-opinion` (Opus) reads dev's
+    finished diff.
   - `tess` runs the quality checks in the background, only on main and one feature at a time, by the table "Which tess work a
     change gets" in the `qa-plan` skill (`home/CLAUDE.md`, "Quality checks", sums it up). By default tess does only a quick
     look: the tests the change touched, a type or syntax check, and one read of the diff against the brief and its
@@ -201,14 +202,15 @@ Say "use codex" (for example "build this, use codex") and the boss adds a `codex
 
 Codex sits at the fourth layer: the boss starts lex, dev, tess and max, they start Claude helpers, and only those helpers
 start a Codex agent (`lex-codex`, `dev-codex`, `tess-codex` or `max-codex`); each Codex result is checked by that helper
-and again by the main agent:
+and again by the main agent, except Codex's opinion on dev's diff, which tess's `second-opinion` and tess check after the
+land:
 - `lex`: its `second-opinion` (Opus) gives its own opinion and runs one Codex pass under it: an independent design when
   the job has two or more credible options, else a second opinion on the written plan. lex weighs both, and stops it if
   its plan is done first.
 - `dev`: on a piece that is not important, Codex builds the plain code and config parts (at most 2 at once) under a
   `dev-part`, which checks each one; then an Opus `dev-review` reads it before dev takes it: pass, a fix by an Opus
-  `dev-part`, or a rebuild by an Opus `dev-part`. Otherwise dev's `second-opinion` (Opus) reads the finished diff and starts
-  a Codex review of it that runs on after dev reports.
+  `dev-part`, or a rebuild by an Opus `dev-part`. On an important piece, or when no part went to Codex, dev's
+  `second-opinion` (Opus) reads the finished diff and starts a Codex review of it that runs on after dev reports.
 - `tess`: on a feature that is not important, `tess-review` has Codex review first and checks each finding (on a Codex
   fallback it reviews by itself); Codex writes the tests only when you asked for tests, under `tess-write`. On an important
   feature tess's `second-opinion` gives a second opinion on tess's check plan, with Codex's under it. tess's
