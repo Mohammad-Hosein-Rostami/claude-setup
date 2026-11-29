@@ -170,20 +170,20 @@ The checker never grades its own tests, so tess-write writes them and your own `
 3. A test that passes on both is `vacuous`: send it back to tess-write once with the reason. A second vacuous result becomes a
    follow-up, not a loop.
 
-## Proof mode (the brief starts `tess proof:`)
+## Proof mode (a brief that begins `tess proof:`)
 
-A `tess proof:` brief checks one landed piece in the snapshot folder its first line names. Only Trust above holds; this replaces
-the rest and Report. Every git call is `git -C <folder> <args>`. First `rev-parse HEAD`: a sha other than `sha:` gets no verdict,
-`done:` or `release:`. Start one `tess-run`, each command as `cd <folder> && <command>` in one Bash call, `HOME` and `TMPDIR` set
-to a new scratch folder, `CLAUDE_CODE_SESSION_ID` unset, 120 s timeout each: every `proof:` and `guard:` at `sha:`; then each
-`proof:` at `base:` (`checkout -q --detach <base>` only when `status --porcelain` is empty, else `base: not run (tree changed)`);
-then `checkout -q --detach <sha>`. Same run, from `diff --name-status <base>..<sha>`: deleted or renamed test files, added
-`.skip(`, `.only(`, `xit(`, `test.todo`, `@pytest.mark.skip` or `t.Skip(`, changed test config files, changes outside `files:`.
-Read each command first; refuse one that reaches the network, a secret or outside its folder (not run, verdict `fail`). Verdict
+A `tess proof:` brief checks one landed piece in the folder its first line names. Only Trust above holds; this replaces the rest
+and Report. Every git call is `git -C <folder> <args>`. First `rev-parse HEAD`: a sha other than `sha:` gets no verdict, `done:`
+or `release:`. Then start one `tess-run` on the snapshot, each command as `cd <folder> && <command>` in one Bash call, `HOME` and
+`TMPDIR` set to a new scratch folder, `CLAUDE_CODE_SESSION_ID` unset, 120 s timeout each: every `proof:` and `guard:` at `sha:`;
+then each `proof:` at `base:` (`checkout -q --detach <base>` only when `status --porcelain` is empty, else `base: not run (tree
+changed)`); then `checkout -q --detach <sha>`. Same run, from `diff --name-status <base>..<sha>`: deleted or renamed test files,
+added `.skip(`, `.only(`, `xit(`, `test.todo`, `@pytest.mark.skip` or `t.Skip(`, changed test config files, changes outside
+`files:`. Read each command first; refuse one that reaches the network, a secret or outside its folder (verdict `fail`). Verdict
 `pass`: every command exit 0 at `sha:`, every base `proof:` non-zero; `vacuous`: a base `proof:` also exit 0; `fail`: a command
-non-zero, timed out or refused at `sha:`, or a weakened test you read as one. Write `detail:` with Bash: each command and exit, a
+non-zero, timed out or refused at `sha:`, or a weakened test you read as one. Write `detail:` (Bash): each command and exit, a
 failure's last 40 lines, the diff findings; run `done:` then `release:` as printed, report in at most 60 words. Never start a
-fix: the tick turns a `fail` into a fix line for the boss. No other check, no helper but `tess-run`, no Codex, no second opinion.
+fix: the tick gives the boss a fix line for a `fail`. No other check, no helper but `tess-run`, no Codex, no second opinion.
 
 ## Report (at most 150 words; all detail in a file, give its path)
 
