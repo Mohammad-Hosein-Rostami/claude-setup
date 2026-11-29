@@ -2,7 +2,7 @@
 
 The status line's engine: a detached refresh writes each session's board file, `show` prints it as plain lines, `tick` is
 the boss's sync of the base (the branch checked out in the main checkout), its lanes and the plan, `done` is tess's record
-that it returned, and `start` claims a piece's lane or a tess snapshot (or first adds an off-plan fix as a piece) and prints
+that it returned or of a proof run's verdict, and `start` claims a piece's lane or a tess snapshot (or first adds an off-plan fix as a piece) and prints
 the brief to send.
 
 The engine behind the status line: which agents run and the git state of the session's worktrees, in one small file the
@@ -231,7 +231,7 @@ repository, a missing or bad `--plan` or marks file (the message names what is w
 lex writes it next to the plan; the tick reads it with `--plan` and remembers it. Ids (`job`, features, pieces) are letters,
 digits, `-` and `_` (at most 64, starting with a letter or digit); `base` is the full sha of the base when the plan was written (a
 commit of the repository); `files` is a non-empty list of repository-relative paths; `after`, `branch` and `waits` are optional,
-and so are the texts a brief takes: a feature's `spec`, `qa` and `acceptance`, a piece's `acceptance` (strings), and the plan's
+and so are the texts a brief takes: a feature's `spec`, `qa` and `acceptance`, a piece's `acceptance` (strings) and `proof` and `guard` (lists of commands), and the plan's
 `rolling` (`true` or `false`, anything else is a bad plan; false when absent). `rolling` is written only by `board start --fix`: its
 pieces are added over time:
 
@@ -239,12 +239,21 @@ pieces are added over time:
 { "job": "<slug>", "repo": "<abs>", "base": "<40-hex>",
   "features": [{ "id": "login", "spec": "<plan path>#<section>", "qa": "quick look", "acceptance": "<text>" }],
   "pieces": [{ "id": "login-1", "feature": "login", "files": ["<repo-relative path>"], "after": ["<piece id>"], "branch": "test/<topic>",
-    "waits": ["<branch of another job>"], "acceptance": "<text>" }] }
+    "waits": ["<branch of another job>"], "acceptance": "<text>", "proof": ["<command>"], "guard": ["<command>"] }] }
 ```
 
 The tick knows these fields: `job`, `repo`, `base`, `rolling`; a feature's `id`, `qa`, `spec` and `acceptance`; a piece's `id`,
-`feature`, `files`, `after`, `branch`, `waits` and `acceptance`. It ignores any other field (`test` included), so a plan may
+`feature`, `files`, `after`, `branch`, `waits`, `acceptance`, `proof` and `guard`. It ignores any other field (`test` included), so a plan may
 carry notes for lex or dev. An old plan's feature `risk` is read and ignored.
+
+A piece's `proof` lists commands that fail at the base and pass once the piece is built: they show it works. Its `guard` lists
+commands that must keep passing (the existing tests). tess runs them on the lane before the land, and `board done --proof`
+records its verdict. Each entry is one line of 1 to 300 printable characters (no line break, NUL or other control character,
+not blank), and `proof` and `guard` together hold at most 2 commands. An empty list or no field is no proof. Anything else
+makes the tick exit 2 and name the piece: `piece <id> needs "proof" and "guard" as lists of one-line commands (each 1 to 300
+printable characters, at most 2 in all)`, inside the usual `plan <path>: it is not a valid pieces.json: ...; see ...` message.
+The tick keeps both fields in the plan it reads, only when given. An older board ignores them, so a plan with proofs still
+reads there.
 
 A piece's branch is its `branch`, else `lane/<piece id>`. A `Fix:` piece names tess-write's repro branch (`test/<topic>`), so
 it lands under that name and the tick counts it. A `branch` must be a name `lane claim --branch` takes and no base branch, and
@@ -282,6 +291,22 @@ usage: a `--repo` that is not an absolute path or a git repository, a job or fea
 characters, an `--at` that is no time, another verdict, no mark and a job that is no remembered plan (`job <slug> is no
 remembered plan: tick once with --plan <its pieces.json>`), a feature not in it or a sha not on the base, marks that cannot be
 read or written, or the lock busy.
+
+A second form records a proof run's verdict. tess runs it after a proof run of a piece at the lane tip `<sha>`:
+
+```sh
+node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous [--detail <abs path>]
+```
+
+It appends a `proof` event to the trust log (see below) and prints `done proof <piece> at <sha8>: <verdict>`. It needs no
+remembered plan and writes no tess mark. The verdicts: `pass` (every command passed at the tip and the proof failed at the
+base), `vacuous` (the proof passed at the base too, so it shows nothing) and `fail` (a command failed or timed out at the tip).
+`--detail` is the path of a file with the run's output.
+
+Exit 0 recorded; 2 usage, nothing written: a `--repo` that is not an absolute path or a git repository, `--tess` or `--at`
+given with `--proof`, a job or piece that is not a name, a sha that is not 40 lowercase hex characters, another verdict, a
+`--detail` that is not one absolute line of at most 1024 characters. It is also 2 when the record cannot be written:
+`board done: the proof record of <piece> at <sha8> was not written (the trust log cannot be made or written)`.
 
 ## The start command
 
@@ -400,8 +425,8 @@ the fixes plan. It holds one JSON line per event (`lib/trust-log.mjs`):
 { "v": 1, "at": "<ISO time>", "kind": "<kind>" }
 ```
 
-`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There is one kind
-today, `fix`:
+`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are three
+kinds today, `fix`, `proof` and `proof-start`. The `fix` event:
 
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "fix", "job": "<job>", "feature": "<feature>", "piece": "<id>", "found": "owner|tess|codex|other|unknown" }
@@ -412,6 +437,21 @@ today, `fix`:
 lex re-plan drops the piece, it is added and recorded again). A start
 killed between adding the piece and writing the record leaves that fix unrecorded; fixes started before the log existed have
 no record either.
+
+`done --proof` writes the `proof` event: the verdict of a proof run of a piece at one sha. `detail` is there only when given.
+
+```json
+{ "v": 1, "at": "<ISO time>", "kind": "proof", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "verdict": "pass|fail|vacuous", "detail": "<abs path>" }
+```
+
+The `proof-start` event marks the start of a proof run:
+
+```json
+{ "v": 1, "at": "<ISO time>", "kind": "proof-start", "job": "<job>", "piece": "<id>", "sha": "<40-hex>" }
+```
+
+`latestProof` (`lib/trust-log.mjs`) gives the newest `proof` or `proof-start` record of a job's piece at one sha. A new commit on
+the lane is a new sha, with no record yet.
 
 The file is append-only and has no lock: each event is one line written in one append (`O_APPEND`), so two writers never mix
 their lines; a last line with no newline (a torn write) gets one before the next event, so it never swallows it. It is owner-only (file `0600`, folder `0700`, made when missing), opened without following a link and never
