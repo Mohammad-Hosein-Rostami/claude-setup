@@ -4,7 +4,9 @@ Copies each agent's briefs, messages, reports, decisions and token use from Clau
 
 Claude Code writes one transcript per agent and deletes it after 30 days (`cleanupPeriodDays`). `agent-tree sync` copies the facts
 that matter out of each transcript into that agent's own store file, so the history of who started whom, what they said and how it
-ended outlives the cleanup. Node 22, no dependencies. Why this design: [ADR 0032](../../../docs/adr/0032-agent-tree.md).
+ended outlives the cleanup. `agent-tree tree` joins those files into the tree of a session, with each agent's state, and
+`agent-tree events` prints the stored events. Node 22, no dependencies. Why this design:
+[ADR 0032](../../../docs/adr/0032-agent-tree.md).
 
 ## The sync command
 
@@ -30,7 +32,7 @@ It prints one line on stdout and exits:
 | synced, budget used up | `synced <n> events from <f> files in <s> sessions (more left: run again)` | 0 |
 | `--skip-temp` and a temp project | `agent-tree: skipped (a temp project)`; nothing is written | 0 |
 | a problem | `agent-tree: <problem>` on stderr, after the counts line when anything was synced | 1 |
-| usage | `usage: agent-tree.mjs sync [--session <id> \| --all] [--since <ISO>] [--budget-ms <n>] [--skip-temp] [--projects <dir>] [--state-dir <dir>]` on stderr | 2 |
+| usage | the three usage lines (one per command: `usage: agent-tree.mjs sync ...`, then `tree` and `events`) on stderr | 2 |
 
 `<f>` counts the transcripts whose cursor moved; `<s>` counts the sessions synced without a problem. The problems:
 
@@ -44,10 +46,131 @@ It prints one line on stdout and exits:
 - `<n> of <m> sessions failed: <first problem>`: with `--all`, one session's problem does not stop the others.
 
 Usage (exit 2) covers: no `--session` and no `CLAUDE_CODE_SESSION_ID` without `--all`, an id that is not 1-100 letters, digits,
-`-` or `_`, `--session` with `--all`, `--since` without `--all`, a time that is not ISO, a `--budget-ms` that is not a positive whole
-number, and an unknown flag or command. The output names ids, counts and paths only, never transcript text.
+`-` or `_`, `--session` with `--all`, `--since` without `--all`, a time that is not ISO or a day that does not exist
+(`2026-02-31`), a `--budget-ms` that is not a positive whole number, and an unknown flag or command. The output names ids, counts
+and paths only, never transcript text.
 
 Run it as often as you like: a second run with nothing new prints `synced 0 events`, and two runs at once store each event once.
+
+## The tree command
+
+```sh
+node ~/.claude/tools/agent-tree/agent-tree.mjs tree [--session <id>] [--json] [--state-dir <dir>]
+```
+
+It reads the store only: run `sync` first for the newest facts. The session is `--session`, else `CLAUDE_CODE_SESSION_ID`, else
+the newest session in the store (the one whose cursors file changed last). An id you give that is not in the store is an error,
+never a fall back to the newest.
+
+The text form prints one line per agent, the boss (the session's own transcript) first, each child under its parent, indented two
+spaces per level, children in the order they started:
+
+```text
+active boss main claude-opus-5-5/high "195936cb-dd2f-42b3-b605-1ab5fad96518" 512k 2 min
+  reporting dev a3c8c46b claude-opus-5-5/high "dev at-2" 230k 14 min
+    done dev-part ab8acdfd claude-sonnet-5-5/high "at-2 tree.mjs + CLI" 96k 20 min
+```
+
+The fields: `<state> <type> <id8> <model>/<effort> "<description>" <tokens>k <age>`.
+
+- `<type>` is the agent type (`boss` for the session itself); `<id8>` the first 8 characters of the agent id.
+- `<model>` and `<effort>` are the ones the agent ran on most (from its token use), else the ones it was started with; `?` when
+  neither is known.
+- `<tokens>` is input, cache writes and output, summed over its calls, in thousands. Cache reads are left out: every call reads
+  the same context again, so their sum says little.
+- `<age>` is the time since the agent's last record (`40 min`, `2 h 05`, `14 h`).
+- ` (parent unknown)` ends the line of an agent whose parent's file is not in the store; it shows under the boss.
+
+Every agent is printed, also in a session with a thousand of them. Text from the transcripts has its control characters replaced
+by spaces before it is printed.
+
+`--json` prints the whole tree as one JSON object, `{ root, nodes, timeline, counts, unreadable }`:
+
+- `root` and each of `nodes` (the agents, in the order of the text form) hold `id, type, description, depth, parentId,
+  parentUnknown, children, model, effort, brief, facts, startedAt, lastAt, state, quietMin, rounds, tokens, calls, decision,
+  movedFrom, history`.
+  - `parentId` is a node's parent, or `main` (the boss); the root's is null.
+  - `facts` holds `piece`, `feature`, `job` and `branch`, read from the brief's `piece:`, `feature:`, `job:` and `BRANCH:` lines.
+  - `rounds` counts the agent's reports, and `decision` is the last decision its parent wrote about it, else `implicit`, else null.
+  - `movedFrom` names an agent stopped or failed earlier in the session on the same piece.
+  - `history` holds the agent's events, its parent's events about it included, oldest first, as `{ at, kind, text }`, each text
+    cut to 300 characters.
+- `timeline` holds every message of the session in time order, as `{ at, kind, from, to, text, cause, id }`. `kind` is one of:
+  - `down`: a start, or a message to a child before it reports;
+  - `back`: a message to a child after it reported (work sent back);
+  - `up`: a report, a task notice or a message to the parent;
+  - `side`: any other message, for example a helper writing to the boss, or a decision about an agent that is not the writer's
+    child;
+  - `owner`: a message you typed;
+  - `stop`: a TaskStop on an agent;
+  - `decision`: a `tree:` decision line about a child.
+
+  `cause` is the id of the newest message you typed, or task notice, in the same turn of the sender (its events until its next
+  report), or null.
+- `counts`: `agents`, `events`, and the `lines`, `unknown` and `unparsed` counts of the transcripts read (a rise in `unknown` shows
+  a transcript format change), and `states`: how many agents are in each state.
+
+## The events command
+
+```sh
+node ~/.claude/tools/agent-tree/agent-tree.mjs events [--session <id>] [--node <id>] [--kind <k>[,<k>]] [--since <ISO>] [--state-dir <dir>]
+```
+
+It prints the stored events of a session as JSON lines, every file merged in time order (the format: [The events](#the-events)).
+
+| Flag | What it keeps | Default |
+| ---- | ------------- | ------- |
+| `--session <id>` | that session, picked as for `tree` | `CLAUDE_CODE_SESSION_ID`, else the newest |
+| `--node <id>` | the events of one file: `main` or an agent id | every file |
+| `--kind <k>[,<k>]` | those kinds: `self`, `start`, `started`, `send`, `sent`, `receive`, `owner`, `notice`, `stop`, `stopped`, `decision`, `report`, `usage` | every kind |
+| `--since <ISO>` | events at or after that time | all |
+| `--state-dir <dir>` | the store root | `~/.claude/state/agent-tree/v1` |
+
+No match prints nothing and exits 0.
+
+### Exits of tree and events
+
+| Result | Output | Exit |
+| ------ | ------ | ---- |
+| shown | the tree or the events on stdout | 0 |
+| no such session | `agent-tree: no session <id> in the store <root>; run: node ~/.claude/tools/agent-tree/agent-tree.mjs sync --session <id>` on stderr | 1 |
+| an empty store | `agent-tree: no session in the store <root>; run: node ~/.claude/tools/agent-tree/agent-tree.mjs sync --all` on stderr | 1 |
+| the store or the session folder is a link, a file or cannot be read | `agent-tree: store unusable: <path>` on stderr | 1 |
+| some store files cannot be read | the output, then `agent-tree: <n> store files unreadable: <ids>` on stderr | 1 |
+| usage | the three usage lines on stderr | 2 |
+
+Usage (exit 2) covers a session id that is not 1-100 letters, digits, `-` or `_`, a `--node` that is not `main` or 1-40 letters
+or digits, an unknown kind, a time that is not ISO, and an unknown flag. A file that cannot be read is never shown as an agent with
+no events: it is named on stderr.
+
+## How the tree is joined
+
+Each agent's file holds only what that agent's own transcript says. The tree joins them with three rules:
+
+1. An agent's own facts (its type, brief, messages, reports, token use) come only from its own file.
+2. What its parent did to it (the start, a message to it, a task notice about it, a stop, a decision) comes only from its
+   parent's file. The parent is the `parentAgentId` of the agent's start record; else the boss when the agent is at the first
+   level; else the agent whose start call has the same tool-use id.
+3. A line in any other file that names the agent stays that writer's own message (a `side` item in the timeline). It never
+   changes the agent's state.
+
+An agent's state follows its events and its parent's events about it, in time order:
+
+| State | When |
+| ----- | ---- |
+| `running` | it started, or it has new records after a report; `quiet <N> min` in the text form when it has had no record for over 3 minutes and waits on no call of its own |
+| `waiting` | its parent got a notice that it waits on its own background work |
+| `asking` | its last report has a line that starts with `questions:`, `needs-judgement:`, `contract-dispute:`, `needs:` (not `needs: none`), `verdict: blocked` or `partial (checkpoint:` |
+| `reporting` | it reported, and its parent has not decided yet |
+| `sent back` | its parent sent it a message after its report, or wrote a `send-back` decision |
+| `done` | its parent wrote an `accept` decision, or reported itself later with no decision about it (`implicit`); an `asking` agent stays `asking` |
+| `taken over` | its parent wrote a `take-over` decision |
+| `dropped` | its parent wrote a `drop` decision |
+| `stopped` | its parent stopped it (TaskStop), or got a notice that it was killed |
+| `failed` | its parent got a notice that it failed |
+
+`taken over`, `dropped`, `stopped` and `failed` are final. The boss is `active` when its last record is under 5 minutes old, else
+`idle`. A decision is a line `tree: <agent id> accept|send-back|take-over|drop: <why>` in a manager's text.
 
 ## The store
 
