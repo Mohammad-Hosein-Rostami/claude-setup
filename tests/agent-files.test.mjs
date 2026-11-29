@@ -35,7 +35,7 @@ const PLAN = {
   // owner, 2026-11-29: lex's helpers that feed a decision run on Opus (ADR 0035)
   'lex-web': { model: OPUS, effort: 'high', skills: ['tech-research'] },
   dev: { model: OPUS, effort: 'high', skills: ['clean-code'] },
-  // owner, 2026-11-29: the UI builders run on Sonnet; dev raises them per call (ADR 0031)
+  // owner, 2026-11-29: the UI builders run on Sonnet, never raised per call (ADR 0037; a dev-pixel plateau re-runs on Opus)
   'dev-ui': {
     model: SONNET, effort: 'high',
     skills: ['responsive-ui', 'accessibility-build', 'forms-validation', 'async-ui-states', 'ui-quality-pass', 'frontend-performance', 'frontend-security'],
@@ -50,7 +50,7 @@ const PLAN = {
   tess: { model: OPUS, effort: 'high', skills: ['qa-plan'] },
   'tess-review': { model: OPUS, effort: 'high', skills: ['review-checklist'] },
   'tess-write': { model: SONNET, effort: 'high', skills: ['test-writing'] },
-  // team-split plan, 5.1 and 5.6: dev's part builder (dev may raise its model or effort per call) and one of tess's helpers
+  // team-split plan, 5.1 and 5.6: dev's part builder (on its Sonnet pin, never raised per call, ADR 0037) and one of tess's helpers
   'dev-part': { model: SONNET, effort: 'high', skills: ['clean-code'] },
   'tess-edge': { model: SONNET, effort: 'high', skills: [] },
   // owner decisions: dev-docs writes a job's docs on Sonnet, high; max ships on Opus, high
