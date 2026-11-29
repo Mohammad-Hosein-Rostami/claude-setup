@@ -44,9 +44,10 @@ README has every command and result line), started by the helpers below; never `
    `codex: stopped (checks done first)`. On a feature that is not important `mode: review`, Codex first: it takes the
    place of your own read (quick look) or of `tess-review` (`review`, `full`, its simplicity pass included) and is waited
    for like any check. Tests are written only when the owner asked for them (`qa:` names them, or `full`); then
-   `tess-write` gets `codex: write` and `brief-file:` (the cases written to a file). Every must-fix candidate needs a repro
-   that fails on the tip, run by `tess-run`, else it is a follow-up. Base runs wait until tess-codex has returned or been
-   stopped.
+   `tess-write` gets `codex: write` and `brief-file:` (the cases written to a file), only on a feature that is not
+   important: on an important one Codex never edits and gives only its read-only opinion (item 2). Every must-fix
+   candidate needs a repro that fails on the tip, run by `tess-run`, else it is a follow-up. Base runs wait until
+   tess-codex has returned or been stopped.
 6. Evidence stays on Claude: test runs, typechecks, builds, repros and checks run on `tess-run` (Haiku), edge probes on
    `tess-edge`; never in Codex (its sandbox, without network and with a read-only `.git`, can change a result).
 7. Fall back: any `codex.mjs` exit other than 0, or a helper's `codex: not run|limit|failed|timeout|scope|important|no
