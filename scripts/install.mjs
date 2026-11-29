@@ -17,8 +17,8 @@
 //                          core.hooksPath when that is still the .githooks an earlier install set. settings.json is built from
 //                          the machine's own earlier settings (first layer, new machine only), settings/base.json, <os>.json
 //                          and local.json. Plugins: only those the merged settings turn on, and none is ever uninstalled. Tool
-//                          dependencies: ui-check, env-names and long-run (TOOLS_WITH_DEPS), installed again only when the
-//                          lockfile or the Node ABI changed: the stamp node_modules/.lock-sha256 is <sha256>:<ABI>.
+//                          dependencies: ui-check and env-names (TOOLS_WITH_DEPS), installed again only when the lockfile
+//                          or the Node ABI changed: the stamp node_modules/.lock-sha256 is <sha256>:<ABI>.
 //   --update --to <tag>    the same, with the links on a detached worktree of a phase tag, ~/.claude-setup-at/<tag> (rollback;
 //                          the checkout does not move; scripts/install/pin.mjs); a plain --update points them back at this
 //                          checkout.
@@ -61,9 +61,8 @@ import { buildCatalog } from './catalog.mjs';
  */
 // lead.md and lead-rules.md left the list (plan 2026-11-24): removeRetiredLinks removes their recorded links on the next install.
 export const LINKS = ['CLAUDE.md', 'rules', 'skills', 'agents', 'standards', 'hooks', 'tools', 'project-notes', 'statusline.mjs'];
-// Tools with npm dependencies: ui-check (odiff-bin, pngjs), env-names (yaml) and long-run (LangGraph.js, its SQLite checkpointer with
-// the native better-sqlite3, zod). scripts/lane-new.sh reads the list line below.
-export const TOOLS_WITH_DEPS = ['ui-check', 'env-names', 'long-run'];
+// Tools with npm dependencies: ui-check (odiff-bin, pngjs) and env-names (yaml). scripts/lane-new.sh reads the list line below.
+export const TOOLS_WITH_DEPS = ['ui-check', 'env-names'];
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 

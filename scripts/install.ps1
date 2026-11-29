@@ -10,8 +10,7 @@
 param([switch]$Update, [string]$To = '', [switch]$Uninstall, [switch]$DryRun, [switch]$NoPlugins, [switch]$NoTools,
   [string]$ClaudeVersion = '')
 $ErrorActionPreference = 'Stop'
-# The one Node floor (major.minor), the same in install.sh: the tests' import hooks (tests/no-ps-hook.mjs, used by the
-# long-run lock and account-switch tests) need module.registerHooks, which Node has from 22.15.
+# The one Node floor (major.minor), the same in install.sh: the setup and its tests are checked on it.
 $NODE_FLOOR = [version]'22.15'
 
 $node = Get-Command node -ErrorAction SilentlyContinue

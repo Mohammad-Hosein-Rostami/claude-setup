@@ -123,7 +123,7 @@ const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest(
 
 /**
  * The stamp of an install: the lockfile hash and the Node ABI (`process.versions.modules`), so a Node upgrade that changes the
- * ABI rebuilds native modules such as better-sqlite3 once. An older stamp without the `:<ABI>` part never matches.
+ * ABI rebuilds native modules once. An older stamp without the `:<ABI>` part never matches.
  * @param {string} lock the lockfile path
  * @returns {string} `<sha256>:<abi>`
  */
