@@ -50,7 +50,7 @@ the doubt is what to build.
 | dev's `needs: lex to plan <piece> (layer-up 2 (entry\|built): <why>)` | `--move <run> --layer 2 --stage entry\|built --why '<why>'`; a `partial (safe to land: yes)` lands first; then lex |
 | the tick's `proof-fix` line of a layer-1 piece | run its `--move` command, then lex with the proof's detail file |
 | an owner- or tess-found bug in what a layer-1 run landed (`repeat:` names the run) | `--move <run> --layer 2 --stage landed --found owner\|tess --why '<the bug>'`, then lex |
-| the same in a layer-2 or layer-3 run | `board start --fix <id> --found owner\|tess --job <run> --feature <its feature>` (rounds 1 and 2 by dev) |
+| the same in a layer-2 or layer-3 run | `board start --fix <id> --files <path,...> --spec '<the bug and its repro>' --found owner\|tess --job <run> --feature <its feature>` (rounds 1 and 2 by dev) |
 | lex's `needs: lex at xhigh to <task>`, or the tick's round-3 line of a layer-2 piece | `--move <run> --layer 3 --stage built\|landed --why '<why>'`, then lex at `effort: "xhigh"` |
 | a fail at layer 3 (the tick's round-3 line, or dev or lex stuck) | stop: ask the owner, with what each layer tried |
 
