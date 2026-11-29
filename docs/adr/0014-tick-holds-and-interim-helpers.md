@@ -2,7 +2,7 @@
 
 - Status: accepted. Date: 2026-11-26. Builds on 0010 (the lane pool, the round loop and the snapshot lanes).
 - Superseded in part by [0037](0037-workflow-v2.md) (2026-11-29): the holds: the tick holds no files; the interim-helper
-  half stands
+  half stands.
 
 ## Context
 

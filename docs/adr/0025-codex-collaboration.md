@@ -5,7 +5,7 @@
   accepted. Date: 2026-11-28 (owner answers, re-plan 2 of the same day). Builds on 0022 (dev builds it right without
   tests); keeps the `home/CLAUDE.md` rule "Only when the owner asks in chat: ... or Codex".
 - Superseded in part by [0037](0037-workflow-v2.md) (2026-11-29): decisions 5 and 10: important work is a Fix: brief,
-  steering text or max's work; no risk, no after-redesign
+  steering text or max's work; no risk, no after-redesign.
 
 ## Context
 

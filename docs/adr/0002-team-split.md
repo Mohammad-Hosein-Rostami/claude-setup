@@ -6,7 +6,7 @@
 - Superseded in part by 0031: dev manages; a part goes to Sonnet unless dev-part's table (O1-O4) gives Opus, and dev builds
   itself only glue, shared-file edits, trivial pieces and Opus parts when cheaper.
 - Superseded in part by [0037](0037-workflow-v2.md) (2026-11-29): dev builds nothing itself but a polish; a stale pin is
-  the helper's
+  the helper's.
 
 ## Context
 

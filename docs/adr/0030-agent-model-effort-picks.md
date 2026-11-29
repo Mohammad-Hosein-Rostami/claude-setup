@@ -7,7 +7,7 @@
   language-server diagnostics of the files it changed, and still runs no check (no test, lint, build, compile or typecheck).
 - Superseded in part by 0031: F1's line (long or wide judgement parts to Opus) becomes O3 (judgement work over about 300 lines or
   5 files that does not split).
-- Superseded in part by [0037](0037-workflow-v2.md) (2026-11-29): the restructure checks run when the boss starts tess
+- Superseded in part by [0037](0037-workflow-v2.md) (2026-11-29): the restructure checks run when the boss starts tess.
 
 ## Context
 
