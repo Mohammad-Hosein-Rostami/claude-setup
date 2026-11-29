@@ -13,10 +13,11 @@
 //   every timer and signal handler is removed before drive() returns; a note that fails is one events.jsonl line, never a run
 //   failure; a question pings at once, when its step or item starts to wait for the answer (`waiting-owner`) or, in a job that
 //   holds on questions, ends needs-owner (PING_TEXTS), so a hold pings only for its other statuses, and a question the step
-//   routes to another step (`next["needs-owner"]`) pings nobody; each start writes `<run>/hooks.json` (the message hook of the
-//   run's steps, inbox.mjs), and each owner message a running boss read through it is one `tell-read` event (seen by the poll,
-//   or when the start ends, so one read after the last poll still gets it); each question a running step asks (`long-run ask`)
-//   pings once, seen by the poll (a driver restart may ping it again).
+//   routes to another step (`next["needs-owner"]`) pings nobody; a step that waits for approval pings at once
+//   (`waiting-approval`); each start writes `<run>/hooks.json` (the message hook of the run's steps, inbox.mjs), and each
+//   owner message a running boss read through it is one `tell-read` event (seen by the poll, or when the start ends, so one
+//   read after the last poll still gets it); each question a running step asks (`long-run ask`) pings once, seen by the poll
+//   (a driver restart may ping it again).
 import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -53,6 +54,7 @@ const PING_TEXTS = {
   'waiting-limit': (unitId, detail) => [`${unitId} waits for the usage limit`, `${unitId} waits for the usage limit, ${detail}`],
   'needs-owner': questionPing,
   'waiting-owner': questionPing,
+  'waiting-approval': (unitId) => [`${unitId} waits for your approval`, `${unitId} waits for your approval`],
 };
 
 /** The install stamp `scripts/install` writes: `<lockfile sha256>:<Node ABI>` of the last install of this tool's dependencies. */

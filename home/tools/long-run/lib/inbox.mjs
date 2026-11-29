@@ -4,9 +4,10 @@
 //   step asks the owner with `long-run ask` (ask files), which its boss works on past.
 // Exports: TELL_MAX_BYTES, QUESTION_MAX_BYTES, MESSAGE_FILE_MAX_BYTES, HOOK_OK, BOSS_KEY, AGENT_ID_PATTERN, cutToBytes,
 //   questionLine, writeMessage, messageFiles, readMessages, markerPath, readByBoss, unreadCount, claim, removeMessage, keyOf,
-//   answerText, bossText, agentText, writeHookSettings, writeAsk, openAsks, removeAsks.
+//   answerText, bossText, agentText, reviewText, writeHookSettings, writeAsk, openAsks, removeAsks.
 // Invariants: imports only node:, ids.mjs, private-fs.mjs and read-regular-file.mjs, so the hook loads no zod and no run store;
-//   a message file is `<unit>.<ms15>-<seq6>-<uuid>.tell`, one JSON line `{at, message, kind, question?, now?}` written whole
+//   a message file is `<unit>.<ms15>-<seq6>-<uuid>.tell`, one JSON line `{at, message, kind, question?, now?}` (kind `tell`,
+//   `answer`, or `approve`: the owner's approval of a step that waits for it, which reaches no session) written whole
 //   by rename (two writers never share a name); an older runner's `<unit>.tell` of JSON lines is read too; writer and reader share one
 //   byte cap (MESSAGE_FILE_MAX_BYTES); a file is read without following a link or blocking on a FIFO; a session K (`boss`, or
 //   `agent-<agent_id>`) has read a message once the marker `<file>.to-<K>` exists, made with `wx`, so of two hook calls racing
@@ -78,8 +79,8 @@ export const questionLine = (text) => cutToBytes(String(text).replace(CONTROL_CH
  * Writes one message for a step as a file of its own.
  * @param {string} controlDir the run's control folder.
  * @param {string} unitId the step or item.
- * @param {{at: string, message: string, kind: string, question?: string, now?: true}} record the message (control.mjs queueTell
- *   checks it; `now`: `tell --now`).
+ * @param {{at: string, message: string, kind: 'tell' | 'answer' | 'approve', question?: string, now?: true}} record the
+ *   message (control.mjs queueTell checks it; `now`: `tell --now`).
  * @throws {Error} for a bad step id, or a record over MESSAGE_FILE_MAX_BYTES.
  */
 export function writeMessage(controlDir, unitId, record) {
@@ -174,6 +175,9 @@ export const bossText = (message) => `Message from the owner, sent while you wor
 
 /** A `tell` for an agent of a running step, put after one of its tool calls. */
 export const agentText = (unitId, message) => `Message from the owner to long-run step ${unitId}, sent while you work: ${message}. Your lead gets it too. Apply it to your own task where it fits; your lead decides the rest.`;
+
+/** The owner's change request (an `answer` or a `tell`) to a step that waited for approval after its `done` (step.mjs gate). */
+export const reviewText = (message) => `The owner reviewed this step and asks for changes: ${message}. Make them, then end with your STEP-RESULT line.`;
 
 /**
  * Writes `<runDir>/hooks.json`, the settings a step's child loads with `--settings`: the message hook after every tool call.

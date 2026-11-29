@@ -6,7 +6,9 @@
 //   validated here before it reaches a path or a command; Fable is refused in every model field and only full model ids pass
 //   (no alias); a step is stopped after 240 minutes unless the job sets another limit or null; prompts are read once and
 //   inlined, so a run never rereads the owner's files; the normalized job always has every default filled in; a question waits
-//   in place unless the job sets `ownerWait: "hold"` (a frozen job from before the key reads it as missing, so it waits too).
+//   in place unless the job sets `ownerWait: "hold"` (a frozen job from before the key reads it as missing, so it waits too);
+//   a plain step with `approve: true` waits for the owner's approval after its `done` (a group with `approve` is a problem; a
+//   frozen job from before the key has no approve gate).
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -67,6 +69,7 @@ const step = z.strictObject({
   check: z.strictObject({ command: z.string().min(1), timeoutMinutes: z.number().int().min(1).max(1440).optional() }).optional(),
   next: z.strictObject(Object.fromEntries(OUTCOME_KEYS.map((key) => [key, target.optional()]))).optional(),
   maxVisits: z.number().int().min(1).max(10).optional(),
+  approve: z.boolean().optional(),
 });
 const JOB_SCHEMA = z.strictObject({
   name: id,
@@ -146,9 +149,10 @@ function normalizeStep(raw, context) {
   };
   if (raw.parallel === undefined) {
     if (raw.worktree !== undefined) context.problems.push(`${where}: worktree is for parallel groups only`);
-    return { ...common, kind: 'step', prompt: promptOf(raw, context.jobDir, where, context.problems) };
+    return { ...common, kind: 'step', approve: raw.approve ?? false, prompt: promptOf(raw, context.jobDir, where, context.problems) };
   }
   if (raw.prompt !== undefined || raw.promptFile !== undefined) context.problems.push(`${where}: a parallel group has no prompt of its own`);
+  if (raw.approve !== undefined) context.problems.push(`${where}: approve is for plain steps only`);
   const stepContext = { ...context, cwd, model: common.model, effort: common.effort };
   return { ...common, kind: 'group', worktree: raw.worktree ?? false, items: raw.parallel.map((entry) => normalizeItem(entry, raw, stepContext)) };
 }

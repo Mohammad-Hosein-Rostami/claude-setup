@@ -3,7 +3,9 @@
 //   made, and the last account switch) rewritten at every hold and at the end; a step that waits on its question (journal
 //   `ownerWait`) is `waiting-owner`, with its question and the `answer` command in `status <run>`, and so is a run whose only
 //   live units wait on the owner; a step line counts the owner messages its boss has not read (`tell=<n> unread`) and lists
-//   the questions it asked with `long-run ask` while it works (`asks: ...`, with the `answer` command).
+//   the questions it asked with `long-run ask` while it works (`asks: ...`, with the `answer` command); a step that waits
+//   for approval after its `done` is `waiting-owner` too, with the question `approve <step>?` and the `approve` and `answer`
+//   commands.
 // Exports: RUN_STATES, STATUS_RUNS, runState, runView, statusLines, writeSummary, formatWhen.
 // Invariants: reads only; one line per run, step or session (spec 19.4); a question text is shown on the owner's own machine
 //   (status, summary) and never leaves it (notify.mjs sends no text); times are shown in local time with Intl, stored as UTC ISO.
@@ -79,7 +81,8 @@ function unfinishedStatus(journal, alive) {
  *   (`lastSwitch`: run.json's last `{ from, to, at }` of `resume --account`, or null; `warnings`: a stale run's bosses that still run;
  *   each step's `group`: the id of its parallel group, or null; `startedAt`: when this visit began, `lastStartAt`: when its last
  *   start began, both UTC ISO or null before the first start; `wallMs`: the time its starts ran, 0 before the first; `unread`:
- *   its message files the boss has not read; `asks`: the questions it asked with `long-run ask` that nobody answered yet).
+ *   its message files the boss has not read; `asks`: the questions it asked with `long-run ask` that nobody answered yet, none
+ *   after its final; `waitKind`: what it waits on the owner for, `question` or `approve`, or null).
  */
 export function runView(paths, now = new Date()) {
   const job = readRunJob(paths);
@@ -101,7 +104,9 @@ export function runView(paths, now = new Date()) {
       starts: journal?.totalStarts ?? 0, attempts: journal?.attempts ?? 0, waitUntil: journal?.waitUntil ?? journal?.nextAttemptAt ?? null,
       question: journal?.final?.question ?? journal?.ownerWait?.question ?? null, reason: journal?.final?.reason ?? null,
       startedAt: journal?.startedAt ?? null, lastStartAt: journal?.startsLog?.at(-1)?.at ?? null, wallMs: journal?.wallMs ?? 0,
-      unread: unreadCount(paths.control, unit.id), asks: openAsks(paths.control, unit.id).map((one) => one.question),
+      unread: unreadCount(paths.control, unit.id), waitKind: journal?.final ? null : journal?.ownerWait?.kind ?? null,
+      // An ask left after the unit's final (its final removes them) is no open question.
+      asks: journal?.final ? [] : openAsks(paths.control, unit.id).map((one) => one.question),
     });
     const session = sessionOf(paths, unit, journal, alive ? driver : null);
     if (session) sessions.push(session);
@@ -122,6 +127,11 @@ const sessionLine = (session) => [
   `since ${formatWhen(session.since)}`, `log=${session.log}`,
 ].filter(Boolean).join(' ');
 
+/** How to reply to a step that waits on the owner or asked: approve it or ask for changes after its `done`, else answer it. */
+const replyLine = (runId, step) => (step.waitKind === 'approve'
+  ? `  approve: long-run approve ${runId} ${step.id}  or  long-run answer ${runId} ${step.id} "<changes>"`
+  : `  answer: long-run answer ${runId} ${step.id} "..."`);
+
 /**
  * The short lines of `status`.
  * @param {object[]} views runView() of each run.
@@ -139,7 +149,7 @@ export function statusLines(views, detailed) {
   }
   const [view] = views;
   const hold = view.hold ? [`  held at ${view.hold.stepId}: ${view.hold.status}${view.hold.question ? ` - ${view.hold.question}` : ''}`] : [];
-  const answers = view.steps.filter((step) => step.status === 'waiting-owner' || step.asks.length > 0).map((step) => `  answer: long-run answer ${view.runId} ${step.id} "..."`);
+  const answers = view.steps.filter((step) => step.status === 'waiting-owner' || step.asks.length > 0).map((step) => replyLine(view.runId, step));
   return [`${view.runId} ${view.state} account=${view.account}`, ...view.steps.map(stepLine), ...view.sessions.map(sessionLine), ...hold, ...answers, ...view.warnings.map((line) => `  warning: ${line}`)];
 }
 

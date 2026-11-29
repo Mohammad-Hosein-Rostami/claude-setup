@@ -13,7 +13,7 @@ import { AccountRefusal } from './lib/run-account.mjs';
 import { RunBusy, listRunIds, runPaths, stateRoot } from './lib/run-store.mjs';
 import { NotFound, Refusal, UsageError, driverDeps, openRun } from './lib/cli-common.mjs';
 import { checkCommand, resumeCommand, resumeStale, rerunCommand, startCommand } from './lib/cli-run.mjs';
-import { answerCommand, askCommand, pauseOrStop, takeoverCommand, tellCommand } from './lib/cli-control.mjs';
+import { answerCommand, approveCommand, askCommand, pauseOrStop, takeoverCommand, tellCommand } from './lib/cli-control.mjs';
 import { drive } from './lib/driver.mjs';
 import { pruneCommand } from './lib/prune.mjs';
 import { followEvents, readEventLines, waitNextEvents } from './lib/events.mjs';
@@ -44,6 +44,7 @@ const HELP = `long-run <command>
   takeover <run> <step>                 pause a step and print the lines that open its session by hand
   tell <run> <step> "<message>" [--now] send a step a message (--message-file <f>); --now ends its boss at the next tool use
   answer <run> <step> "<text>"          answer a step's question (--message-file <f>)
+  approve <run> <step>                  let a step that waits for approval finish
   ask "<question>"                      (inside a step) ask the owner; returns at once (--message-file <f>)
   resume <run> [--account <name>] [--answer <t> | --answer-file <f>] [--item <id>] [--retry | --skip | --abandon] [--reload-job <f>] [--force] [--foreground]
   resume --stale [--delay <s>]          resume every run whose driver died (autostart)
@@ -178,6 +179,7 @@ const COMMANDS = {
   takeover: (context) => takeoverCommand({ ...context, runId: context.positional[0], stepId: context.positional[1] }),
   tell: (context) => tellCommand({ ...context, runId: context.positional[0], stepId: context.positional[1], positional: context.positional.slice(2) }),
   answer: (context) => answerCommand({ ...context, runId: context.positional[0], stepId: context.positional[1], positional: context.positional.slice(2) }),
+  approve: (context) => approveCommand({ ...context, runId: context.positional[0], stepId: context.positional[1] }),
   ask: askCommand,
   resume: (context) => (context.flags.stale ? resumeStale({ ...context, sleep: driverDeps(context.env).sleep }) : resumeCommand({ ...context, runId: context.positional[0] })),
   rerun: (context) => rerunCommand({ ...context, runId: context.positional[0] }),

@@ -10,7 +10,8 @@
 //   Every child runs with background tasks off, so no agent or command of the step outlives its final reply.
 //   Queued owner messages open the prompt: a `tell` as the owner's message, an `answer` with the question it answers; a
 //   resumed session gets only those its boss has not read yet (the message hook put the others into it), a fresh one all; a
-//   start that ends done, blocked or needs-owner while a message waits unread is `told`, so the session continues with it.
+//   start that ends done, blocked or needs-owner while a message waits unread is `told`, so the session continues with it;
+//   after an approval wait (`last: 'reviewed'`) each message is the owner's change request (inbox.mjs reviewText).
 //   The child runs the run's message hook (`--settings <run>/hooks.json`) and knows its run folder (LONG_RUN_DIR). The wrapper
 //   tells the boss to ask an owner decision with `long-run ask` (its full path, forward slashes) and work on, that only the
 //   owner answers, and to end needs-owner only when still blocked at the end.
@@ -24,7 +25,7 @@ import { endProcessTree } from './process-tree.mjs';
 import { readJournal, writeJournal } from './run-store.mjs';
 import { accountToken } from './run-account.mjs';
 import { hasTranscript } from './control.mjs';
-import { answerText } from './inbox.mjs';
+import { answerText, reviewText } from './inbox.mjs';
 import { openAgents, resumeStateBlock, trackAgent } from './in-flight.mjs';
 import { WORKTREES_MAX, commitsSince, listWorktrees, newWorktrees, worktreeState } from './worktrees.mjs';
 
@@ -74,7 +75,7 @@ function earlierSummaries(ctx, unitId) {
 
 function followUpKind(journal, reply) {
   if (reply?.action === 'answer') return 'answer';
-  if (journal.last === 'told') return null;
+  if (journal.last === 'told' || journal.last === 'reviewed') return null; // the messages are the whole follow-up
   return FOLLOW_UPS[journal.last] ? journal.last : 'restart';
 }
 
@@ -87,15 +88,21 @@ function resumeState(journal) {
   });
 }
 
+/** The prompt text of one queued owner message; after an approval wait every message is a change request. */
+function messageText(journal, one) {
+  if (journal.last === 'reviewed') return reviewText(one.message);
+  return one.kind === 'answer' ? answerText(one.question, one.message) : TELL(one.message);
+}
+
 /**
  * The prompt of the next start: the first prompt for a fresh session, else the follow-up of the last outcome; queued owner
- * messages (`tell`, or the owner's `answer` to the question the step waited on) come first; the RESUME-STATE block comes before
- * the follow-up (after the prompt of a fresh start that replaces a lost session) whenever agents, worktrees or commits of the
- * step were recorded.
+ * messages (`tell`, the owner's `answer` to the question the step waited on, or a change request after an approval wait)
+ * come first; the RESUME-STATE block comes before the follow-up (after the prompt of a fresh start that replaces a lost
+ * session) whenever agents, worktrees or commits of the step were recorded.
  * @returns {string}
  */
 export function promptFor(ctx, unit, journal, { fresh, reply, told }) {
-  const tells = told.map((one) => (one.kind === 'answer' ? answerText(one.question, one.message) : TELL(one.message)));
+  const tells = told.map((one) => messageText(journal, one));
   const state = resumeState(journal);
   const inFlight = state ? [state] : [];
   if (fresh) return [...tells, `${unit.prompt}\n\n${WRAPPER(ctx.runId, unit.id)}${earlierSummaries(ctx, unit.id)}`, ...inFlight].join('\n\n');

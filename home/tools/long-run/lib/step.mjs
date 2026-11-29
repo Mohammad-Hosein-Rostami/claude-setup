@@ -13,7 +13,10 @@
 //   siblings work, unless the job sets `ownerWait: "hold"` or the step (an item's group) routes `needs-owner`; a pause or a stop
 //   cuts that wait short and the next resume of the unit enters it again; a takeover, or `resume --answer` on its hold, is the
 //   answer; each start takes the unit's queued owner messages itself (step-start.mjs), and the unit's final removes the ones its
-//   boss read through the message hook and the questions it asked with `long-run ask` that nobody answered.
+//   boss read through the message hook and the questions it asked with `long-run ask` that nobody answered; a step with
+//   `approve: true` that ends `done` (its check passed) waits the same way for the owner (`ownerWait.kind` `approve`): only
+//   approve messages make it `done`, any other message (a change request) starts it again with that text (`last: 'reviewed'`),
+//   and its next `done` waits again.
 import { claimLane } from '../../git-tidy/lib/lane-pool.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { limitWaitUntil } from './limit-time.mjs';
@@ -191,16 +194,28 @@ function act(ctx, unit, journal, verdict) {
     ctx.event(unit.id, 'waiting-owner', `question waiting: long-run status ${ctx.runId}`);
     return { journal: { ...journal, ownerWait: { kind: 'question', question: verdict.question, since: ctx.now().toISOString() } }, final: null };
   }
+  if (verdict.outcome === 'done' && unit.approve) {
+    ctx.event(unit.id, 'waiting-approval', `approval waiting: long-run status ${ctx.runId}`);
+    return { journal: { ...journal, ownerWait: { kind: 'approve', question: `approve ${unit.id}?`, since: ctx.now().toISOString() } }, final: null };
+  }
   return { journal, final: finalOf(verdict, journal) };
 }
 
-/** The waits before a start, in order: the owner's answer to a question, a limit reset, a retry backoff; then the control now. */
+/**
+ * The waits before a start, in order: the owner's answer to a question (or approval of a done step), a limit reset, a retry
+ * backoff; then the control now (an approval is the control outcome `done`).
+ */
 async function gate(ctx, unit, journal) {
   if (journal.ownerWait) {
     const control = await waitForOwner(ctx, unit, journal.ownerWait);
     if (control !== null) return { journal, control };
-    // The answer (or a tell) starts the session again: a new round for the loop guards, as a hold reply gives (journalFor).
-    journal = { ...journal, ownerWait: null, attempts: 0, starts: 0, last: 'told', notes: [...journal.notes, 'owner: answer'] };
+    const isApprovalWait = journal.ownerWait.kind === 'approve';
+    // Not written here: finish() writes it with the final, so a crash before that waits for the approval again, never skips it.
+    if (isApprovalWait && ctx.control.takeApproval(unit.id)) return { journal: { ...journal, ownerWait: null }, control: { outcome: 'done' } };
+    // The answer, a change request or a tell starts the session again: a new round for the loop guards, as a hold reply gives
+    // (journalFor).
+    const [last, note] = isApprovalWait ? ['reviewed', 'owner: changes'] : ['told', 'owner: answer'];
+    journal = { ...journal, ownerWait: null, attempts: 0, starts: 0, last, notes: [...journal.notes, note] };
     writeJournal(ctx.paths, unit.id, journal);
   }
   for (const [field, state] of [['waitUntil', 'waiting-limit'], ['nextAttemptAt', 'waiting-retry']]) {

@@ -1,16 +1,18 @@
 // Purpose: the commands that steer a run (spec 7.8, 19.2): `pause` and `stop` (a run, one step, or each unfinished item of a
 //   parallel group), `takeover` (continue a step by hand), `tell` (send a running or waiting step, or each unfinished item of a
 //   group, a message; `--now` ends its boss at its next tool use), `answer` (reply
-//   to the question a step or item waits on, asked with `ask`, or that a held one asked) and `ask` (run inside a step: a
-//   question for the owner that does not stop it).
-// Exports: TAKEOVER_WAIT_MS, pauseOrStop, takeoverCommand, tellCommand, askCommand, answerCommand.
+//   to the question a step or item waits on, asked with `ask`, or that a held one asked; to a step that waits for approval it
+//   is a change request), `approve` (let a step that waits for approval after its `done` finish) and `ask` (run inside a
+//   step: a question for the owner that does not stop it).
+// Exports: TAKEOVER_WAIT_MS, pauseOrStop, takeoverCommand, tellCommand, askCommand, answerCommand, approveCommand.
 // Invariants: a live driver is steered only through control files; a run with no live driver is changed only in its own records
 //   (driver.json status, the step journal), so nothing restarts it by itself after a stop; takeover prints the session id every
 //   time (a `-p` session is never in the interactive picker) and only once the child is gone, so two writers never share a transcript;
 //   `answer` to a unit that waits on its question or has open asks queues one `answer` message quoting them all (a wait reads
 //   it within 5 s, a working boss after a tool call; a run with no live driver is resumed), then removes those asks; otherwise
 //   it resumes only a run held on that unit's question (else `resume --answer` would drop the reply on a run that is not
-//   held); `ask` and its event never put the question in an event or a ping.
+//   held); `approve` queues one `approve` message only while the step waits for approval (a wait takes it within 5 s; a run
+//   with no live driver is resumed); `ask` and its event never put the question in an event or a ping.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findUnit } from './job.mjs';
@@ -26,6 +28,8 @@ import { runState } from './view.mjs';
 export const TAKEOVER_WAIT_MS = 60 * 1000;
 const WAIT_SLICE_MS = 500;
 const ENDED = new Set(['done', 'abandoned']);
+// The text of an `approve` message: queueTell refuses an empty one, and no session reads it (step.mjs gate takes it).
+const APPROVAL_MESSAGE = 'approved';
 
 function unitOf(paths, stepId, { allowGroup }) {
   const unit = findUnit(readRunJob(paths), stepId);
@@ -178,7 +182,8 @@ function asksOwner(hold, unit) {
  * `answer <run> <step|item> "<text>"` / `--message-file <f>`: the owner's answer to the question of a step or item. A unit that
  * waits on its question (journal `ownerWait`) or asked with `ask` gets it as one `answer` message quoting its questions (cut to
  * QUESTION_MAX_BYTES by queueTell), its asks are removed, and a run with no live driver is resumed; a run held on the unit's
- * question is resumed with `resume --answer` (plus `--item` for an item).
+ * question is resumed with `resume --answer` (plus `--item` for an item). To a step that waits for approval (ownerWait kind
+ * `approve`) the answer is the owner's change request: the step starts again with it (step.mjs gate).
  * @throws {UsageError} with no step, no text, or a group id; {NotFound} for an unknown step; {Refusal} when that unit has no open
  *   question; and whatever resumeCommand throws.
  */
@@ -211,4 +216,27 @@ export async function answerCommand({ runId, stepId, positional, flags, env, roo
   if (driver?.status !== 'held' || !asksOwner(driver.hold, unit)) throw new Refusal(`step ${stepId} has no open question; use tell to send it a message`);
   const item = unit.kind === 'item' ? stepId : undefined;
   await resumeCommand({ runId, flags: { answer: text, item, foreground: flags.foreground }, env, root, write });
+}
+
+/**
+ * `approve <run> <step>`: the owner's approval of a step that waits for it after its `done` (job `approve: true`). Queues one
+ * `approve` message, which the wait takes within 5 s, and the step is done; a run with no live driver is resumed. A change
+ * request instead is `answer` (or `tell`).
+ * @throws {UsageError} with no step, or a group id; {NotFound} for an unknown step; {Refusal} when the step does not wait for
+ *   approval (it still runs, was approved already, or has no gate); and whatever resumeCommand throws.
+ */
+export async function approveCommand({ runId, stepId, flags, env, root, write }) {
+  const paths = openRun(root, runId);
+  if (!stepId) throw new UsageError('approve needs a step');
+  unitOf(paths, stepId, { allowGroup: false });
+  const journal = readJournal(paths, stepId);
+  if (journal?.ownerWait?.kind !== 'approve' || journal.final) throw new Refusal(`step ${stepId} does not wait for approval`);
+  queueTell(paths, stepId, APPROVAL_MESSAGE, { kind: 'approve' });
+  recordEvent(paths, { event: 'approved', step: stepId, detail: 'owner approval queued' });
+  if (driverAlive(paths)) {
+    write(`approved; step ${stepId} is done within 5 s`);
+    return;
+  }
+  write(`approved; resuming run ${runId} so step ${stepId} is done`);
+  await resumeCommand({ runId, flags: { foreground: flags.foreground }, env, root, write });
 }
