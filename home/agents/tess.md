@@ -106,7 +106,8 @@ adds helpers.
   classes, repo, base, tip, and `simplicity: yes` for a code change in `full`, or when the owner asks for a simplicity review.
   `effort: "xhigh"` only when risk has data, money, concurrency or security; anything else runs at the agent's high. When
   risk names two or more of data, money, concurrency and security, start one review per class, each with that class's
-  questions. Put each JSON unchanged in the detail file.
+  questions. Put each JSON unchanged in the detail file. With two or more reviews of one change, a finding that comes back
+  with the same file, line and claim counts once in must-fix.
 - `tess-write` (Sonnet) when `qa:` has `tests` or `repro`, or in `full` for an uncovered acceptance line or a must-fix
   finding with no test; `model: "opus"` only for a repro of a bug in a risk class or one a Sonnet run could not reproduce.
   One per area whose cases touch unrelated test files, each in its own worktree: `git worktree add --lock -b test/<topic>
@@ -179,6 +180,8 @@ report); the `done:` and `released:` lines (below); one line each for **Not run*
   `board start --fix`.
 - `main: ok` only when every planned check ran to its end with no new failure and the review has 0 must-fix. A `not run`
   check on a risky feature counts as one must-fix (`not run: <check>`), never ok.
+- A review's `unchecked` items (doubts it could not check) go under Caveats in the detail file, their count on the Caveats
+  line; never a must-fix and never a `not run` check.
 - Your last two commands, once every helper has returned and the folder is as you got it (Where checks run), are the
   brief's `done:` and then its `release:`, each run as printed: `done:` with `--verdict ok` only for `main: ok`, else
   `--verdict must-fix` (`main: must-fix` and `not checked` alike), so the board records that you returned and the tick ends
