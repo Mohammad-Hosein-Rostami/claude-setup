@@ -1,19 +1,21 @@
-// What one subagent transcript shows so far, read incrementally from a stored byte offset (research-tui 3.4 and 3.5): times, tool
-// calls by kind (the milestones of the progress formula), the brief's numbered steps, the last tool call in words ("doing now"),
-// whether a call is still waiting for its result, and whether the agent ended its turn.
+// Reads one subagent transcript from a stored byte offset (research-tui 3.4 and 3.5). Tracks times, call counts by kind, brief
+// steps, the last call in words, whether a result is pending, how the turn ended, and open background tasks.
 // Exports: advanceCursor(cursor, file) -> cursor | null; emptyCursor(ino).
-// Cursor: { ino, offset, startMs, lastMs, mtimeMs, calls, reads, edits, writes, checks, commits, reports, steps, tokens, lastTool:
-// { name, text, atMs } | null, pending, endedMs, lastTextChars, cwd, changedDirs, pendingDirs, shownPct, stepsSeen }.
-// changedDirs: the folders (newest first, at most MAX_DIRS) of the files the agent changed (Edit, Write, MultiEdit, NotebookEdit;
-// not Bash: its cwd says nothing of where it writes, review C-1), counted only once the call's result came back without an error
-// (a denied or failed call names nothing); pendingDirs holds them until then. They only MATCH an agent to a
-// worktree of a repository the board already trusts (refresh.mjs); git never runs in them (review SEC-1 of 9ac483c3). A UNC or
-// device path (`\\host`, `//host`) is never kept, so nothing ever touches another host. shownPct and stepsSeen belong to
-// progress.mjs, kept here so they travel with the cursor).
-// Format read (Claude Code 2.1.329, internal, observed): one JSON object per line with `timestamp`, `type` (user | assistant | ...),
-// `cwd`, `message.content` (a string for the brief; blocks `tool_use` {name, input} and `tool_result`; `message.stop_reason`;
-// `message.usage` on assistant lines). Tokens (spec-tui-2 stat 3) = the last assistant call's input, cache-write, cache-read and
-// output tokens: the agent's context so far (a sum over calls would count the re-read context again on every call).
+// Cursor: { version, ino, offset, startMs, lastMs, mtimeMs, calls, reads, edits, writes, checks, commits, reports, steps, tokens,
+// lastTool: { name, text, atMs } | null, pending, endedMs, endedBy, openTasks, pendingStops, lastTextChars, cwd, changedDirs,
+// pendingDirs, shownPct, stepsSeen }. A different cursor version replays from byte 0.
+// endedBy is `turn` (end_turn), `api-error` (isApiErrorMessage), `refusal` or `interrupt`. User text starting
+// `[Request interrupted by user` clears pending and open tasks. openTasks (oldest first, up to MAX_OPEN_TASKS) comes from
+// `toolUseResult.backgroundTaskId` or `status: 'async_launched'` with `agentId`. Non-interim ending notices on user or
+// `queued_command` lines close tasks. So do successful TaskStop/KillShell results. pendingStops holds those calls until then.
+// changedDirs holds up to MAX_DIRS edited folders, newest first (Edit, Write, MultiEdit, NotebookEdit). pendingDirs holds each
+// until its successful result. Bash's cwd can differ from its write paths (review C-1). The folders only match the agent to a
+// trusted worktree (refresh.mjs). Git never runs in them (review SEC-1 of 9ac483c3). UNC and device paths are never kept.
+// shownPct and stepsSeen travel with the cursor for progress.mjs.
+// Format read (Claude Code 2.1.330, internal, observed): JSON lines with `timestamp` and `cwd`. Reads user (`toolUseResult`,
+// `message.content` text or blocks including `tool_result`), assistant (`tool_use`, `message.stop_reason`, `message.usage`,
+// `isApiErrorMessage`) and `queued_command` attachment types. Other types give only times and cwd. Tokens (spec-tui-2 stat 3)
+// are the last call's input, cache-write, cache-read and output tokens, since summing would count the re-read context again.
 // Invariants: never throws (a file gone or unreadable returns the old cursor); opens the transcript once, without waiting or
 // following a link, and reads it only when that open file is a plain file (hooks/lib/plain-file.mjs: no FIFO swapped in after a
 // look can block the refresh); reads at most MAX_READ_BYTES per call and only whole
@@ -22,7 +24,9 @@
 import { fstatSync, readSync } from 'node:fs';
 import { basename, dirname, isAbsolute } from 'node:path';
 import { NOT_PLAIN_FILE, readPlainFileWith } from '../../../hooks/lib/plain-file.mjs';
+import { NOTICE_TAG, noticeOf } from '../../agent-tree/lib/notice.mjs';
 
+const CURSOR_VERSION = 2; // Replay from byte 0 to count task starts from before the upgrade.
 const MAX_READ_BYTES = 4 * 1024 * 1024;
 const MAX_PARSE_CHARS = 256 * 1024;
 const MAX_TEXT_CHARS = 60;
@@ -30,6 +34,11 @@ const MAX_STEPS = 20;
 const MAX_PATH_CHARS = 1024;
 const MAX_DIRS = 4;
 const MAX_PENDING = 16;
+const MAX_OPEN_TASKS = 16; // Bound the cache size per agent.
+const TASK_ID = /^\w{1,64}$/;
+const INTERRUPTED = '[Request interrupted by user'; // Matches both plain and tool-use interrupts.
+const STOP_TOOLS = new Set(['TaskStop', 'KillShell']);
+const ENDED_STATUSES = new Set(['completed', 'failed', 'killed']);
 const NOT_PLAIN_CODES = new Set(['ENOENT', 'ELOOP', 'ENOTDIR', 'EISDIR', NOT_PLAIN_FILE]); // not a plain file: no cursor
 const REMOTE_PATH = /^[\\/]{2}/; // UNC `\\host\share`, `//host/share` and the mixed `/\host`, `\/host` (review SEC-8): never a folder of this machine
 const NEWLINE = 0x0a;
@@ -43,11 +52,11 @@ const NUMBERED_STEP = /^\s{0,3}(\d{1,2})[.)]\s+\S/gm;
 
 const clean = (text) => String(text ?? '').replace(CONTROL_CHARS, ' ').trim().slice(0, MAX_TEXT_CHARS);
 
-/** @returns {object} a cursor that has read nothing of the file with this inode */
+/** @returns {object} an empty cursor at byte 0 for the transcript with inode `ino` */
 export const emptyCursor = (ino) => ({
-  ino, offset: 0, startMs: null, lastMs: null, mtimeMs: 0, calls: 0, reads: 0, edits: 0, writes: 0, checks: 0, commits: 0, reports: 0,
-  steps: null, tokens: 0, lastTool: null, pending: false, endedMs: null, lastTextChars: 0, cwd: null, changedDirs: [],
-  pendingDirs: {}, shownPct: 0, stepsSeen: 0,
+  version: CURSOR_VERSION, ino, offset: 0, startMs: null, lastMs: null, mtimeMs: 0, calls: 0, reads: 0, edits: 0, writes: 0,
+  checks: 0, commits: 0, reports: 0, steps: null, tokens: 0, lastTool: null, pending: false, endedMs: null, endedBy: null,
+  openTasks: [], pendingStops: {}, lastTextChars: 0, cwd: null, changedDirs: [], pendingDirs: {}, shownPct: 0, stepsSeen: 0,
 });
 
 const USAGE_KEYS = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'];
@@ -98,6 +107,7 @@ function countCall(cursor, name, input, atMs) {
   cursor.lastTool = { name: clean(name), text: toolText(name, input), atMs };
   cursor.pending = true;
   cursor.endedMs = null;
+  cursor.endedBy = null;
 }
 
 /** @returns {string | null} a local absolute folder (not UNC, not too long), else null */
@@ -114,15 +124,106 @@ function holdDir(cursor, call) {
   cursor.pendingDirs[call.id] = dir;
 }
 
-/** Each result that came back without an error moves its call's folder to the front of its list. */
-function settleDirs(cursor, content) {
-  for (const block of content.filter((item) => item?.type === 'tool_result' && typeof item.tool_use_id === 'string')) {
-    const held = cursor.pendingDirs[block.tool_use_id];
-    if (typeof held !== 'string') continue; // none, or an entry of an older cursor shape
-    delete cursor.pendingDirs[block.tool_use_id];
-    if (block.is_error === true) continue;
-    cursor.changedDirs = [held, ...(cursor.changedDirs ?? []).filter((dir) => dir !== held)].slice(0, MAX_DIRS);
+/** Keep the latest start for each task so repeats count once. */
+function openTask(cursor, id) {
+  if (typeof id !== 'string' || !TASK_ID.test(id)) return;
+  cursor.openTasks = [...cursor.openTasks.filter((task) => task !== id), id].slice(-MAX_OPEN_TASKS);
+}
+
+/** Remove the ended task while keeping the remaining order. */
+const closeTask = (cursor, id) => { cursor.openTasks = cursor.openTasks.filter((task) => task !== id); };
+
+/** Read each notice on its own because one text can carry several. */
+function closeEndedTasks(cursor, text) {
+  if (!text.includes(NOTICE_TAG)) return;
+  for (const part of text.split(NOTICE_TAG).slice(1)) {
+    const notice = noticeOf(NOTICE_TAG + part);
+    if (notice === null || notice.interim || !ENDED_STATUSES.has(notice.status)) continue;
+    if (notice.childId !== null) closeTask(cursor, notice.childId);
   }
+}
+
+/** Read starts from structured results since result text can quote a file. */
+function openStarted(cursor, result) {
+  if (result === null || typeof result !== 'object') return;
+  if (typeof result.backgroundTaskId === 'string') openTask(cursor, result.backgroundTaskId);
+  if (result.status === 'async_launched' && typeof result.agentId === 'string') openTask(cursor, result.agentId);
+}
+
+/** Hold a stop call until its result confirms it. */
+function holdStop(cursor, call) {
+  if (!STOP_TOOLS.has(String(call.name ?? '')) || typeof call.id !== 'string') return;
+  const taskId = call.input?.task_id ?? call.input?.shell_id;
+  if (typeof taskId !== 'string' || !TASK_ID.test(taskId)) return;
+  const ids = Object.keys(cursor.pendingStops);
+  if (ids.length >= MAX_PENDING) delete cursor.pendingStops[ids[0]];
+  cursor.pendingStops[call.id] = taskId;
+}
+
+/** Clear pending calls on their result, since edits and stops can fail. */
+function settleResults(cursor, content) {
+  for (const { tool_use_id: callId, is_error: isError } of content.filter((block) => block?.type === 'tool_result')) {
+    cursor.pending = false;
+    if (typeof callId !== 'string') continue;
+    const dir = cursor.pendingDirs[callId];
+    const taskId = cursor.pendingStops[callId];
+    delete cursor.pendingDirs[callId];
+    delete cursor.pendingStops[callId];
+    if (isError === true) continue;
+    if (typeof dir === 'string') cursor.changedDirs = [dir, ...cursor.changedDirs.filter((held) => held !== dir)].slice(0, MAX_DIRS);
+    if (typeof taskId === 'string') closeTask(cursor, taskId);
+  }
+}
+
+/** Read message text blocks and strings since tool results can quote files. */
+function textsOf(content) {
+  if (typeof content === 'string') return [content];
+  if (!Array.isArray(content)) return [];
+  return content.flatMap((block) => (block?.type === 'text' && typeof block.text === 'string' ? [block.text] : []));
+}
+
+/** Prefer the API error marker because a synthetic error can use stop_sequence. */
+function endOf(line) {
+  if (line.isApiErrorMessage === true) return 'api-error';
+  const reason = line.message?.stop_reason;
+  if (reason === 'end_turn') return 'turn';
+  return reason === 'refusal' ? 'refusal' : null;
+}
+
+/** Read brief steps, results and user text in transcript order. */
+function foldUser(cursor, line, endMs) {
+  const content = line.message?.content;
+  if (typeof content === 'string' && cursor.steps === null) cursor.steps = stepsOf(content);
+  if (Array.isArray(content)) settleResults(cursor, content);
+  openStarted(cursor, line.toolUseResult);
+  const texts = textsOf(content);
+  for (const text of texts) closeEndedTasks(cursor, text);
+  if (!texts.some((text) => text.startsWith(INTERRUPTED))) return;
+  Object.assign(cursor, { endedMs: endMs, endedBy: 'interrupt', pending: false, openTasks: [], pendingStops: {} });
+}
+
+/** Count assistant calls and record a turn ending when there is no tool call. */
+function foldAssistant(cursor, line, endMs) {
+  const content = line.message?.content;
+  if (!Array.isArray(content)) return;
+  cursor.tokens = tokensOf(line.message.usage) ?? cursor.tokens ?? 0;
+  const calls = content.filter((block) => block?.type === 'tool_use');
+  for (const call of calls) {
+    countCall(cursor, String(call.name ?? '?'), call.input, endMs);
+    holdDir(cursor, call);
+    holdStop(cursor, call);
+  }
+  const textChars = textsOf(content).reduce((sum, text) => sum + text.length, 0);
+  if (textChars > 0) cursor.lastTextChars = textChars;
+  const endedBy = calls.length === 0 ? endOf(line) : null;
+  if (endedBy !== null) Object.assign(cursor, { endedMs: endMs, endedBy });
+}
+
+/** Read queued notices since other attachments can quote files. */
+function foldAttachment(cursor, line) {
+  if (line.attachment?.type !== 'queued_command') return;
+  const { prompt } = line.attachment;
+  closeEndedTasks(cursor, typeof prompt === 'string' ? prompt : JSON.stringify(prompt ?? null));
 }
 
 /** Folds one parsed line into the cursor. */
@@ -133,25 +234,10 @@ function foldLine(cursor, line) {
     cursor.lastMs = Math.max(cursor.lastMs ?? atMs, atMs);
   }
   if (typeof line.cwd === 'string') cursor.cwd = line.cwd;
-  const content = line.message?.content;
-  if (line.type === 'user') {
-    if (typeof content === 'string' && cursor.steps === null) cursor.steps = stepsOf(content);
-    if (Array.isArray(content) && content.some((block) => block?.type === 'tool_result')) {
-      cursor.pending = false;
-      settleDirs(cursor, content);
-    }
-    return;
-  }
-  if (line.type !== 'assistant' || !Array.isArray(content)) return;
-  cursor.tokens = tokensOf(line.message?.usage) ?? cursor.tokens ?? 0;
-  const calls = content.filter((block) => block?.type === 'tool_use');
-  for (const call of calls) {
-    countCall(cursor, String(call.name ?? '?'), call.input, Number.isFinite(atMs) ? atMs : cursor.lastMs);
-    holdDir(cursor, call);
-  }
-  const textChars = content.reduce((sum, block) => sum + (block?.type === 'text' ? String(block.text ?? '').length : 0), 0);
-  if (textChars > 0) cursor.lastTextChars = textChars;
-  if (calls.length === 0 && line.message?.stop_reason === 'end_turn') cursor.endedMs = Number.isFinite(atMs) ? atMs : cursor.lastMs;
+  const endMs = Number.isFinite(atMs) ? atMs : cursor.lastMs;
+  if (line.type === 'user') foldUser(cursor, line, endMs);
+  else if (line.type === 'assistant') foldAssistant(cursor, line, endMs);
+  else if (line.type === 'attachment') foldAttachment(cursor, line);
 }
 
 /** Folds one raw line: parsed when small enough, else only its timestamp. */
@@ -178,11 +264,12 @@ function readFrom(fd, offset, size) {
 
 /** The cursor after the new whole lines of the open transcript `fd` (a plain file, `info` its fstat). */
 function advanceOpen(cursor, fd, info) {
-  const fresh = cursor === undefined || cursor === null || cursor.ino !== info.ino || info.size < cursor.offset;
+  const fresh = cursor === undefined || cursor === null || cursor.version !== CURSOR_VERSION
+    || cursor.ino !== info.ino || info.size < cursor.offset;
   const base = fresh ? emptyCursor(info.ino) : cursor;
-  // copies of the lists, so a cursor read from the cache is never changed in place; old cursors have none
+  // Copy the mutable collections so a cursor read from the cache is never changed in place.
   const next = { ...base, lastTool: fresh ? null : cursor.lastTool, mtimeMs: info.mtimeMs, changedDirs: [...(base.changedDirs ?? [])],
-    pendingDirs: { ...(base.pendingDirs ?? {}) } };
+    pendingDirs: { ...(base.pendingDirs ?? {}) }, openTasks: [...(base.openTasks ?? [])], pendingStops: { ...(base.pendingStops ?? {}) } };
   delete next.fileDir; // fields of older cursor shapes
   delete next.readDirs;
   if (info.size === next.offset) return next;
@@ -199,7 +286,7 @@ function advanceOpen(cursor, fd, info) {
 
 /**
  * The cursor after the file's new whole lines.
- * @param {object | undefined} cursor the stored cursor of this agent (a new one when missing or for another inode or a shorter file)
+ * @param {object | undefined} cursor the stored cursor (read from byte 0 when missing or for another version, inode or a shorter file)
  * @param {string} file the transcript (a plain file; a link is refused)
  * @returns {object | null} the new cursor (a copy), or null when the file is not a plain file
  */
