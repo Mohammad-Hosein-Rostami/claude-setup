@@ -82,7 +82,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   lists anything): build the part yourself as below and report `codex: not used (<why>)`. Else note
   `git -C <your worktree> rev-parse HEAD`, then start one `dev-codex` with `mode: build`, `repo:` (your worktree), `BASE:` (the
   full sha of the brief's `BASE:`, not the HEAD you noted: the tool's risk check covers the lane's whole change from it),
-  `brief:` (the `brief-file:` path) and `files:` (each file of `files:`), and wait for its result (Helpers). Its
+  `brief:` (the `brief-file:` path) and `files:` (each file of `files:`), and wait for its result (Helpers): a
+  `codex: running in <folder>` line is a pause while Codex still edits, not a result, so keep waiting for the final one. Its
   `codex: built ...` line (the tool has checked scope, steering text and risk): check Codex's change before you take it:
   Codex's answer (`answer.md` in the `folder:` it returns) names a file:line for each acceptance line, and you read each one
   and confirm it meets that line; the parse check passes. All hold: commit, unchanged, the files

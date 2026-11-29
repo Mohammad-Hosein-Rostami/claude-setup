@@ -92,7 +92,8 @@ running: before you end your turn, start one keep-alive, `node -e "setTimeout(()
 runs is a pause, not your report); stop the keep-alive with TaskStop once every helper has returned, before your report.
 After any resume (a message after an error or a stop), start a new keep-alive before you end your turn again: one from before no
 longer keeps you running (TaskStop what you can; an old one ends by itself within 2 h). A helper that cannot finish: stop it
-with TaskStop and report it as not finished.
+with TaskStop and report it as not finished. The one exception is a `qa` `second-opinion`: you neither wait for it nor
+stop it (Plan).
 The quick look, risky or not: one `tess-run` (the quick test) and the quick review: you read the diff once yourself, or,
 with `codex: yes` on a feature that is not important, one `tess-review` with `codex: review` (`codex-use`); a must-fix from
 either needs a repro command tess-run shows failing on the tip, else it is a follow-up. `full` adds one tess-review per

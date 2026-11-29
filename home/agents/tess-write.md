@@ -52,7 +52,8 @@ your brief names.
   --porcelain` lists anything): write the tests yourself as below and report `codex: not used (<why>)`. Else note
   `git -C <your worktree> rev-parse HEAD`, then start one `tess-codex` with `mode: write`, `repo:` (your worktree),
   `BASE:` (the full sha of the brief's `BASE:`, not the HEAD you noted), `brief:` (the `brief-file:` path) and `files:`
-  (each test file you own), and wait for its result (Helpers). Its `codex: built ...` line: read the new tests against
+  (each test file you own), and wait for its result (Helpers): a `codex: running in <folder>` line is a pause while Codex
+  still edits, not a result, so keep waiting for the final one. Its `codex: built ...` line: read the new tests against
   the cases, and Codex's `unclear:` lines in `answer.md` of the `folder:` it returns (you report them as yours); then
   run and commit them exactly as below (the 3 runs and the whole file included), with the trailer line `Built-by: codex`
   in the message. Any other result, or a test that misses its case or does not run as below: discard every change, after
