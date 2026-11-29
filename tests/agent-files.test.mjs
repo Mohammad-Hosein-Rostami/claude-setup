@@ -243,7 +243,7 @@ test('no agent preloads safe-refactor, datetime-handling, git-linear-history or 
     const preloaded = listItems(name, 'skills');
     for (const skill of ON_DEMAND_SKILLS) assert.ok(!preloaded.includes(skill), `${name}: ${skill} loads on demand`);
   }
-  assert.ok(!listItems('max', 'skills').includes('clean-code'), 'max writes release files, not code');
+  assert.ok(!listItems('max', 'skills').includes('clean-code'), 'max hands release files to dev-part and writes no code');
 });
 
 test('no agent file names the unpinned playwright server or the old chrome-devtools 1.11', () => {

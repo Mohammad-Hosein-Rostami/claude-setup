@@ -2,7 +2,7 @@
 //   writes after a gap, tool calls by kind, background tasks left running, sleep commands, its brief and its last text, and the
 //   facts the boss rules B1-B7 count: land, tick, snapshot claim, lane release, sync and test commands with what they printed
 //   (`ruleCalls`), Agent starts with the plan files their brief names (`starts`), task notices (`notices`), Edit/Write paths;
-//   and for the cost lines C1-C6 its tokens (input + cache writes + cache reads + output, whole run and from sinceMs on), the
+//   and for the cost lines C1-C7 its tokens (input + cache writes + cache reads + output, whole run and from sinceMs on), the
 //   time of its first line, and for an agent its meta file's description and the top-level agent it rolls up to.
 // Exports: collectRuns(projectDirs, sinceMs, tally) -> { agents: [{ type, description, toolUseId, isHelper, root, run }],
 //   boss: [run] }; BIG_CONTEXT_TOKENS, LONG_SLEEP_SECONDS (the thresholds the rule labels name).
