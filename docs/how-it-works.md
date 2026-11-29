@@ -42,9 +42,11 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    runs them in order, as printed, reading each output whole: `land` lands one branch (only on a `done` report, or `partial`
    with `safe to land: yes`) and prints the next tick; `board start --piece` claims a folder from the lane pool and prints
    dev's brief, `board start --tess` a snapshot and tess's brief, which the boss sends whole; no agent makes its own folder.
-   The other lines resume a stopped agent, release a forgotten snapshot, land a passing test branch or sync the machines.
+   The other lines resume a stopped agent, release a forgotten snapshot, land a passing test branch, start tess on a landed
+   piece's proof (`proof`), start the fix of a failed proof (`proof-fix`) or sync the machines.
    The `agents` and `job` lines say what runs and how far each job is, with its measured pace. Each land frees a slot,
-   which the boss fills at once.
+   which the boss fills at once. `board peers` is the agents' own read-only view of the lanes, lands and proofs around
+   their piece.
 5. Agents have full access: commands run with no permission prompt, and no hook checks a command first. A dangerous `rm` runs
    without a prompt too, because the installer sets `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1` in the shell start-up
    files (restart Claude Code from a new terminal to pick it up). Nothing stops a delete, so agents follow the rule "Look
@@ -56,12 +58,24 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    When an agent runs the same Bash command 5 times in a row, `loop-note.mjs` tells it, next to that call's result (in a
    subagent too), to stop polling or retrying and to wait on the notice, use Monitor, change the approach or report; it never
    blocks a call.
-7. Tests, type check, lint and reviews run on main, one feature at a time, only when the boss starts `tess` (you ask, or a
-   check is really needed; the `qa-plan` skill, "When tess runs", and `home/CLAUDE.md`, "Quality checks", say it). By default
-   tess does a quick look, one `tess-run` and one `tess-review`: the tests the change touched, a type or syntax check, and
-   one read of the diff against the brief and its acceptance lines; docs and text only get none. No tick, land or job end
-   starts it. Once every piece of a job has landed, the tick prints a `report` do line: the boss reports the job to you and
-   forgets it with that line's command. The heavy checks (`full`: the whole suite, edge cases, a deep review, new tests,
+7. Each piece's proof runs on main after its land ([ADR 0039](adr/0039-proofs-after-the-land.md)). After a piece with a
+   `proof` or `guard` lands, the tick prints a `proof` line; the boss starts tess with it (`board start --proof <piece>`),
+   and tess runs those one or two commands (never the whole suite) on the landed commit in a snapshot, in the background,
+   and records `pass`, `vacuous` (it passes before the land too; counted as passed, shown apart) or `fail`
+   (`board done --proof`). A proof run is its own short tess, apart from the feature checks, and a proof never holds a land
+   or the next start. A failed proof prints a `proof-fix` line (`board start --fix <piece>-f<n> ... --found tess
+   --proof-of <piece>`): the fix piece carries the same proof and lands like any piece; from the third round the line says
+   to start lex to redesign it, with no command. `BOARD_PROOFS=off` in the boss's environment stops both lines.
+   Beyond the proofs, tests, type check, lint and reviews run on main, one feature at a time, only when the boss starts
+   `tess` (you ask, or a check is really needed; the `qa-plan` skill, "When tess runs", and `home/CLAUDE.md`, "Quality
+   checks", say it). By default tess does a quick look, one `tess-run` and one `tess-review`: the tests the change touched, a type or syntax check, and
+   one read of the diff against the brief and its acceptance lines; docs and text only get none. Beyond the proofs, no
+   tick, land or job end starts it. Once every piece of a job has landed and each landed piece's proof has a result (pass,
+   vacuous, or fail with its fix in the plan), the tick prints a `report` do line (it counts the proofs passed on the first
+   try and the fixes after the land): the boss reports the job to you and forgets it with that line's command. `node ~/.claude/tools/board/board.mjs trust --repo <main checkout>` shows those
+   counts per job and whether the last 10 finished jobs meet the bar (0 fixes the owner found, 0 unproved lands, at least
+   90% of proofs passed on the first try); `--review` prints the brief for the evidence review the boss gives lex (due after
+   5 finished jobs or any fix the owner found). The heavy checks (`full`: the whole suite, edge cases, a deep review, new tests,
    long checks) run only when you ask for them in chat, and what you ask for runs at once. Nobody tests or edits in the main
    folder: it is only where the boss lands, and it keeps moving. Each tess tests its own feature in a snapshot lane, a lane
    detached at the base's commit (`board start --tess` claims it); tess records its verdict (`board done`) and releases the
@@ -132,8 +146,9 @@ in `home/tools/board/README.md`, which also holds the row layout, the colours an
 | A permission or hook wiring | `settings/base.json` (or the OS file) | run `scripts/install.sh` to rebuild `~/.claude/settings.json` |
 
 Edit in a git worktree (a pool lane from `git-tidy lane claim`, or `scripts/lane-new.sh <name>`), not the main checkout: the
-files are live in every session. Land by rebasing onto main and fast-forwarding (`git merge --ff-only`), through the `land` script (`--test "<command>"` tests the rebased tip first). Details: `CLAUDE.md` (this repo's
-own rules) and `docs/usage.md`.
+files are live in every session. Land by rebasing onto main and fast-forwarding (`git merge --ff-only`), through the `land`
+script (`--test "<command>"` tests the rebased tip first); a piece's proof runs on main after its land, never before it.
+Details: `CLAUDE.md` (this repo's own rules) and `docs/usage.md`.
 
 ## Turn a hook off by hand
 
@@ -150,8 +165,9 @@ From the repo root:
 
 Never run bare `node --test`. The `ui-check` tool has its own tests: `npm run test:ui-check` (`npm run test:all` runs both).
 
-No test runs by itself: a commit and a push run none, and `land` runs one only with `--test`; the boss starts `tess`
-only when you ask or a check is really needed (the `qa-plan` skill, "When tess runs"). Run the whole suite, or one file
+No test runs by itself: a commit and a push run none, and `land` runs one only with `--test`; after a piece lands the boss
+starts tess on its proof (the tick's `proof` line), and beyond that the boss starts `tess` only when you ask or a check is
+really needed (the `qa-plan` skill, "When tess runs"). Run the whole suite, or one file
 (`node --test tests/principles.test.mjs`), when you want to know that everything still works, or ask `tess` to.
 
 ## Install on another machine
