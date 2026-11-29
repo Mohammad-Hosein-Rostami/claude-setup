@@ -22,14 +22,17 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     and doc lookups, maps of an area) and `lex-web` (web research with sources).
   - `dev` builds one small piece in the lane the boss claimed for it and runs no tests: before it edits, it reads every
     acceptance line, every user of what it changes and each input's states, and before it reports, it reviews its own diff
-    against each acceptance line. It hands a part to a helper only when the part is independent bulk (its own files, and an edit
-    list or many files; parts that share a file run one after another), builds a piece of dependent steps itself, and reads
-    every helper's diff before taking it. Its helpers: `dev-part` (one part;
-    Sonnet by default and for mechanical work of any size, Opus for a long part that needs judgement or an important,
-    risky or hard one), `dev-ui` (screens, components, forms), `dev-pixel`
-    (Figma to code; its final gate is `pixel-qa`), `dev-debug` (hard bugs, root cause), `dev-docs` (the docs and user-facing
-    text, written while the code is built), `dev-run` (installs, long logs, returned as a short summary) and `lex-scout`;
-    on a job you asked Codex for, `dev-review` (Opus) also reads each part Codex built before dev takes it.
+    against each acceptance line. It manages: helpers build the parts on Sonnet, and it briefs them from the plan, reads
+    every helper's diff before taking it, corrects a miss once and takes over on a second; it builds itself only the glue
+    between parts, edits in shared files and trivial pieces. A part goes to Opus when it is risky (security, stored data,
+    money, parallel runs, the setup's own checks), needs a design nobody made, is a large judgement part that does not
+    split, is costly text, or a Sonnet run missed it twice (O1-O4 in `home/agents/dev.md`); line C7 of
+    `node scripts/agent-usage.mjs --repo <abs>` shows the must-fix rate per builder. Its helpers: `dev-part` (one part;
+    parts that share a file run one after another), `dev-ui` (screens, components, forms), `dev-pixel` (Figma to code; every
+    pixel check and its final gate `pixel-qa` are unchanged, and a state Sonnet cannot get past goes to Opus), `dev-debug`
+    (hard bugs, root cause), `dev-docs` (the docs and user-facing text, written while the code is built), `dev-run`
+    (installs, long logs, returned as a short summary) and `lex-scout`; on a job you asked Codex for, `dev-review` (Opus)
+    also reads each part Codex built before dev takes it.
   - `tess` runs the quality checks in the background, only on main and one feature at a time, by the table "Which tess work a
     change gets" in the `qa-plan` skill (`home/CLAUDE.md`, "Quality checks", sums it up). By default tess does only a quick
     look: the tests the change touched, a type or syntax check, and one read of the diff against the brief and its

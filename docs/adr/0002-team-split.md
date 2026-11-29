@@ -3,6 +3,8 @@
 - Status: accepted. Date: 2026-11-25. Number: 0001 is taken by the Bash guard record on its lane; renumber at land if needed.
 - Superseded in part by 0008: no hook enforces the main-agent cap or the model floor any more (they are instructions), and the
   `suite run` queue and `--cache` are gone (full suites run directly, once per tree).
+- Superseded in part by 0031: dev manages; a part goes to Sonnet unless dev-part's table (O1-O4) gives Opus, and dev builds
+  itself only glue, shared-file edits, trivial pieces and Opus parts when cheaper.
 
 ## Context
 

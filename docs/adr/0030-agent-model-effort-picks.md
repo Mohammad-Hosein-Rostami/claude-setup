@@ -5,6 +5,8 @@
   The restructure checks are a default of the same kind: default taken 2026-11-29, owner may change.
   Builds on 0002 (team split) and 0022 (dev builds it right without tests). Narrows 0022: dev may read the passive
   language-server diagnostics of the files it changed, and still runs no check (no test, lint, build, compile or typecheck).
+- Superseded in part by 0031: F1's line (long or wide judgement parts to Opus) becomes O3 (judgement work over about 300 lines or
+  5 files that does not split).
 
 ## Context
 
