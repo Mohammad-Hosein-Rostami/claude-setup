@@ -51,8 +51,8 @@ and then by its main agent, except dev's detached diff opinion: nobody waits for
    `dev-review` checks every Codex build. The opinion (on an important piece, or when no part went to Codex): once the work
    is committed, one `second-opinion` with `for: dev`, `mode: diff`, `codex: yes`, `repo:`, `BASE:`, `tip:`, `brief:` and
    `out:`, waited for: it reads the diff itself (Claude) and starts dev-codex's detached opinion, whose folder it returns.
-   Weigh each point (`second: took <n>, rejected <m>`) and report `codex: opinion <folder>`; never wait for Codex: tess's
-   second-opinion checks it after the land.
+   Weigh each point (`second: took <n>, rejected <m>`) and report `codex: opinion <folder>`; never wait for Codex: a tess the
+   boss starts after the land checks it (item 5).
 5. tess: once the plan is in the detail file, start one `second-opinion` in the same message as the other helpers, with
    `for: tess`, `mode: opinions`, `codex: yes`, `main:` (the brief's `repo:`), `repo:` (the worktree), `tip:` (`main:`)
    and `out:`, and wait for it like a check. It claims each `done` opinion whose branch has `landed` and checks each

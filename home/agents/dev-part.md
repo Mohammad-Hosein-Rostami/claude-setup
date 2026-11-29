@@ -85,11 +85,11 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   `files:`), and wait for its result (Helpers): a `codex: running in <folder>` line is a pause while Codex still edits, not
   a result, so keep waiting for the final one. Its `codex: built ...` line (the tool has checked scope and steering text):
   check Codex's change before you take it: Codex's answer (`answer.md` in the `folder:` it returns) names a file:line for
-  each acceptance line, and you read each one and confirm it meets that line; the parse check passes. All hold: commit, unchanged, the files
-  `git -C <your worktree> status --porcelain` lists (stage, check, commit as below) with the trailer line `Built-by: codex` in
-  the message, and report `codex: built (<n> acceptance lines confirmed)`; never edit Codex's lines first. Any other result
-  (another `codex:` line, no result, an acceptance line not met, a failed parse check or a hit of the project's pre-commit
-  checks): discard every change, after one check that git's top folder is your worktree, compared by real
+  each acceptance line, and you read each one and confirm it meets that line; the parse check passes. All hold: commit,
+  unchanged, the files `git -C <your worktree> status --porcelain` lists (stage, check, commit as below) with the trailer line
+  `Built-by: codex` in the message, and report `codex: built (<n> acceptance lines confirmed)`; never edit Codex's lines first.
+  Any other result (another `codex:` line, no result, an acceptance line not met, a failed parse check or a hit of the
+  project's pre-commit checks): discard every change, after one check that git's top folder is your worktree, compared by real
   path so a symlink (/tmp is /private/tmp on macOS) or a trailing slash still matches: `node -e 'const { realpathSync } =
   require("node:fs"); const [top, worktree] = process.argv.slice(1).map((path) => realpathSync(path)); process.exit(top ===
   worktree ? 0 : 1)' "$(git -C <your worktree> rev-parse --show-toplevel)" "<your worktree>"` exits 0 (any other exit: discard
