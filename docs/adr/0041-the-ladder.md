@@ -21,10 +21,11 @@
 - A. Rules only: a routing line, dev bounces, scores read by hand. It loses: an off-plan fix has no proof, so layer 1 has no
   score. It is good on no risk tool, the boss reading no code and reuse of setup-v3, and ok on speed.
 - B. A board-backed ladder: the boss's rubric plus dev's entry check, a proof recorded before each layer-1 build, records and
-  computed scores, automatic narrowing, widening by the owner. Chosen. It scores every layer and is good on speed. Its rules
-  live in a skill (ok for the boss's byte cap) and it waits on v3-tr2 and v3-boss (ok for reuse).
+  computed scores, automatic narrowing, widening by the owner. Chosen. It scores every layer, adds no risk tool and is good
+  on speed. Its rules live in a skill (ok for the boss's byte cap) and it waits on v3-tr2 and v3-boss (ok for reuse).
 - C. A learned router: a tool scores the request and the history and widens by itself. It loses: it is a risk tool by
-  another name, it widens without the owner, and it is bad for the boss's byte cap and for reuse.
+  another name, it widens without the owner, and it is bad for the boss's byte cap and for reuse. It is ok on scoring and
+  on speed.
 
 B is chosen: A cannot score layer 1 and leaves the owner's "auto-narrow" undone. C is the risk detection the owner removed,
 and it lowers checks by automation. The assumption: most small requests can carry a proof command. The signal that reverses
@@ -46,8 +47,8 @@ Option B. Plan ladder's Decisions 1-15 are the full source; this is the short fo
 - 5. Scores come only from proofs, fixes after a land (`--found`) and moves. Send-backs and self-reports are not scored
   (default).
 - 6. A run settles 72 h after its last land. A fix on one of its files within 72 h counts against it (default).
-- 7. Narrowing is automatic: an area closes at 2 fails or 1 owner-found among its newest 5 settled layer-1 attempts. Layer 1
-  pauses at 3 fails or 2 owner-found among its last 10; only `board ladder --reopen` resumes it (default; no source numbers).
+- 7. Automatic narrowing (default): an area closes at 2 fails or 1 owner-found among its newest 5 settled layer-1 attempts
+  and opens as newer ones push them out. Layer 1 pauses at 3 fails or 2 owner-found in its last 10, until `board ladder --reopen`.
 - 8. Widening only by the evidence review with the owner's yes, one step at a time, when layer 1's last 10 settled attempts
   hold at least 9 pass and no fail (Codex's automatic widening rejected: it lowers a check without the owner).
 - 9. Moves are one-way, at most to layer 3. A fail at layer 3 stops for the owner (default).
