@@ -1,12 +1,18 @@
 // Purpose: the per-repository trust log: one JSON line per event, read later by the trust view. `board start --fix` appends a
-//   `fix` event for each new fix piece; `board done --proof` appends a `proof` event.
+//   `fix` event for each new fix piece; `board done --proof` appends a `proof` event; `board start --proof` a `proof-start`,
+//   `board tick --forget-plan` a `job` and `board trust --review` a `review` event.
 // Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, PROOF_VERDICTS, appendTrust, readTrust, latestProof.
 // File: <repoStateDir>/trust.jsonl, that is <HOME>/.claude/state/board/repos/<repo-key>/trust.jsonl.
 // Line: {"v": 1, "at": "<ISO time>", "kind": "<kind>", ...}. The kinds:
-//   `fix` = { job, feature, piece, found }, written by `board start --fix` for a new fix piece;
+//   `fix` = { job, feature, piece, found, proofOf?, sha? }, written by `board start --fix` for a new fix piece (proofOf and sha,
+//   the newest landed sha of that piece or null, only with `--proof-of`);
 //   `proof` = { job, piece, sha, verdict, detail? }, written by `board done --proof` (verdict one of PROOF_VERDICTS, detail an
 //   absolute path, only when given);
-//   `proof-start` = { job, piece, sha }, a proof run's start (latestProof reads it; `board start --proof` will write it).
+//   `proof-start` = { job, piece, sha }, a proof run's start, written by `board start --proof` once it claims the snapshot
+//   (latestProof reads it);
+//   `job` = { job, path, base, pieces }, written by `board tick --forget-plan` when it forgets a plan (job and pieces null when the
+//   plan could not be read; trust-view.mjs jobEvent);
+//   `review` = {}, written by `board trust --review` (trust-view.mjs).
 // Invariants:
 // - Append only, no lock: one append of one line under 4 KB per event with O_APPEND, so two writers never interleave, as the land
 //   ledger (land/ledger.mjs) relies on. The file is opened without following a link or waiting on a FIFO, never through a second
