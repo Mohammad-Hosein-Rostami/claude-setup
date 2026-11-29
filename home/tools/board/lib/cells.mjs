@@ -1,5 +1,5 @@
 // The cells every progress surface draws with (display design 4.1): the look of the terminal (glyphs, separators, colour), bars,
-// durations, clocks, row labels, and fitting a row of parts to a width. Used by render.mjs (the status line rows) and tick.mjs.
+// durations, clocks, row labels, and fitting a row of parts to a width. Used by render.mjs (the status line rows).
 // Exports: lookOf(env, platform, columns) -> look; paint(text, state, look, bold); fitParts(parts, look) -> string;
 // partsWidth(parts, look); barText(shares, cells, look); durationText(minutes); clockOf(ms, nowMs, timeZone);
 // labelled(label, part, look); STATE; DONE_SHOWN_MS; WIDE_COLUMNS, LABEL_FROM_COLUMNS, LABEL_COLUMNS.
