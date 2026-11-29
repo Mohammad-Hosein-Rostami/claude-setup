@@ -6,19 +6,21 @@
 // refresh first, `--json` prints the board file's JSON instead. `tick` is the boss's read-only sync after every agent report and
 // every land (lib/tick.mjs): main, the lanes in flight with their agents (from one forced refresh), overlaps, strays, the plan's
 // queue, features due for tess and a suggested next step. `done` is tess's record that it returned: its verdict goes into the
-// feature's tess mark at that sha (lib/tick-plan.mjs writeDone), and only an `ok` there checks the feature. `start` claims the
+// feature's tess mark at that sha (lib/tick-plan.mjs writeDone; with `--at`, only the mark written then; a feature of a remembered
+// plan with no mark gets one), and only an `ok` there checks the feature. `start` claims the
 // lane of a startable plan piece, or a snapshot for tess (then its mark), and prints the brief to send (lib/start.mjs); `--fix`
 // first adds an off-plan fix to a plan as a piece (lib/start-fix.mjs).
 // Usage: node board.mjs refresh --session <id> [--force]
 //        node board.mjs show [--session <id>] [--refresh] [--json]   (session default CLAUDE_CODE_SESSION_ID)
 //        node board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json]
 //        node board.mjs tick --repo <abs> --plan <abs> --mark-tess <feature> --sha <40-hex>
-//        node board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> --verdict ok|must-fix
+//        node board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix
 //        node board.mjs start --repo <abs> --piece <id> [--job <slug>]   |   --tess <feature> [--job <slug>] [--qa <level>]
 //        node board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>]
 // Exit: refresh 0 after a refresh (written or not: a refresh never fails loudly); show 0 shown, 1 no board file for the session
-// (it prints the refresh command to run); tick 0 shown, 1 findings, 2 usage or a bad plan (lib/tick.mjs); done 0 recorded, 1 no
-// tess mark of that feature at that sha, 2 usage or marks that cannot be read or written; start 0 started or brief again, 1
+// (it prints the refresh command to run); tick 0 shown, 1 findings, 2 usage or a bad plan (lib/tick.mjs); done 0 recorded, 1 the
+// feature's mark is at another sha or `--at`, 2 usage (no mark and no remembered plan, a feature not in it, a sha not on the base)
+// or marks that cannot be read or written; start 0 started or brief again, 1
 // refused, 2 usage (lib/start.mjs); 2 usage.
 import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
@@ -30,7 +32,7 @@ import { showLines } from './lib/show.mjs';
 
 const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.mjs show [--session <id>] [--refresh] [--json]\n'
   + '       board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json] (run `board.mjs tick` for all of it)\n'
-  + '       board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> --verdict ok|must-fix\n'
+  + '       board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix\n'
   + '       board.mjs start --repo <abs> --piece <id> [--job <slug>] | --tess <feature> [--job <slug>] [--qa <level>]\n'
   + '       board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>]';
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -72,9 +74,29 @@ async function tick(session, args) {
 }
 
 /**
+ * The job's plan among the repository's remembered ones (tick-jobs.mjs readJobs), or null; a remembered plan that cannot be
+ * read is skipped, as a done on an existing mark needs no plan.
+ */
+async function rememberedPlan(repo, job) {
+  const [{ UsageError }, { readJobs }, { readPlan }] = await Promise.all([
+    import('../git-tidy/lib/git.mjs'), import('./lib/tick-jobs.mjs'), import('./lib/tick-plan.mjs'),
+  ]);
+  for (const path of readJobs(repo.dir).plans) {
+    try {
+      const plan = readPlan(path, repo);
+      if (plan.job === job) return plan;
+    } catch (error) {
+      if (!(error instanceof UsageError)) throw error;
+    }
+  }
+  return null;
+}
+
+/**
  * The `done` command, tess's record that it returned: writes tess's verdict into the job's tess mark of the feature at
- * that sha (tick-plan.mjs writeDone, under the marks lock) and prints `done <feature> at <sha8>: <verdict>`. Imported only when
- * run, as tick is: refresh must never fail on a module only these commands need.
+ * that sha (tick-plan.mjs writeDone, under the marks lock) and prints `done <feature> at <sha8>: <verdict>`. A feature with no
+ * mark gets one with the verdict, when its job is a remembered plan. Imported only when run, as tick is: refresh must never fail
+ * on a module only these commands need.
  * @param {string[]} args the arguments after `done`
  * @returns {Promise<number>} the exit code (DONE_EXIT)
  */
@@ -82,16 +104,22 @@ async function done(args) {
   const [{ UsageError }, { openRepo }, { writeDone }] = await Promise.all([
     import('../git-tidy/lib/git.mjs'), import('../git-tidy/lib/repo.mjs'), import('./lib/tick-plan.mjs'),
   ]);
-  const [repoDir, job, feature, sha, verdict] = ['--repo', '--job', '--tess', '--sha', '--verdict'].map((name) => flagValue(args, name));
+  const [repoDir, job, feature, sha, at, verdict] = ['--repo', '--job', '--tess', '--sha', '--at', '--verdict'].map((name) => flagValue(args, name));
   try {
     if (!isAbsolute(repoDir ?? '')) throw new UsageError(`done needs --repo <absolute path of the main checkout>. ${USAGE}`);
-    // writeDone checks job, feature, sha and verdict first, so the names printed below are plain ones
-    const file = writeDone({ repo: openRepo(repoDir, null), job, feature, sha, verdict });
-    if (file === null) {
-      console.error(`no tess mark for ${feature} at ${sha.slice(0, SHORT_SHA)}`);
+    if (args.includes('--at') && at === undefined) throw new UsageError(`--at needs the ISO time of the tess mark. ${USAGE}`);
+    const repo = openRepo(repoDir, null);
+    // writeDone checks job, feature, sha, at and verdict first, so the names printed below are plain ones
+    const result = writeDone({ repo, job, plan: await rememberedPlan(repo, job), feature, sha, at: at ?? null, verdict });
+    const sha8 = sha.slice(0, SHORT_SHA);
+    if (result.file === null) {
+      const why = result.markSha === sha
+        ? `it was marked again at ${cleanText(result.markAt, PLAIN_LOOK)} (a later tess)`
+        : `its mark is at ${result.markSha.slice(0, SHORT_SHA)}`;
+      console.error(`no tess mark for ${feature} at ${sha8}: ${why}`);
       return DONE_EXIT.noMark;
     }
-    console.log(`done ${feature} at ${sha.slice(0, SHORT_SHA)}: ${verdict}`);
+    console.log(`done ${feature} at ${sha8}: ${verdict}${result.markedNow ? ' (marked now: no tess mark was there)' : ''}`);
     return DONE_EXIT.recorded;
   } catch (error) {
     // a git message may quote a path: clean each line, as tick does

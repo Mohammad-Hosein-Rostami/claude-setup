@@ -1,7 +1,7 @@
 // Purpose: the tess side of `board start --tess` (start.mjs startTess): whether a feature is due, whether this is the first
 //   full tess at the base's tip, and tess's brief.
 // Exports: QUICK, NO_SPEC, releaseCommand(repo, folder), notDueWhy(entry, feature, { marks, qa, isRolling }),
-//   isFirstFull(repo, tick, qa), tessBrief(repo, { plan, feature, state, claimed, qa, suite }) -> lines.
+//   isFirstFull(repo, tick, qa), tessBrief(repo, { plan, feature, state, claimed, markedAt, qa, suite }) -> lines.
 // Invariants: reads only (readMarks). Prints validated names directly. Free text and paths go through clean, and paths also
 //   go through shellWord. The dependency points from start.mjs to this module.
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
@@ -50,8 +50,11 @@ function tessAcceptance(plan, feature, state) {
   return parts.length === 0 ? NO_SPEC : parts.join('; ');
 }
 
-/** tess's brief: tess.md's fields, the job, and the `done:` and `release:` commands tess runs last. */
-export function tessBrief(repo, { plan, feature, state, claimed, qa, suite }) {
+/**
+ * tess's brief: tess.md's fields, the job, and the `done:` and `release:` commands tess runs last. `done:` names the mark's
+ * `at` (`markedAt`, the ISO time writeMark wrote), so a late verdict of this tess never closes a later mark at the same sha.
+ */
+export function tessBrief(repo, { plan, feature, state, claimed, markedAt, qa, suite }) {
   const { job } = plan;
   const repoWord = shellWord(clean(repo.dir));
   return [
@@ -67,7 +70,7 @@ export function tessBrief(repo, { plan, feature, state, claimed, qa, suite }) {
     `acceptance: ${tessAcceptance(plan, feature, state)}`,
     `risk: ${clean(feature.risk)}${state.riskFound === null ? '' : ` -> ${clean(state.riskFound)}`}`,
     `job: ${job}`,
-    `done: node ~/.claude/tools/board/board.mjs done --repo ${repoWord} --job ${job} --tess ${feature.id} --sha ${claimed.base} --verdict <ok|must-fix>`,
+    `done: node ~/.claude/tools/board/board.mjs done --repo ${repoWord} --job ${job} --tess ${feature.id} --sha ${claimed.base} --at ${markedAt} --verdict <ok|must-fix>`,
     `release: ${releaseCommand(repo, claimed.folder)}`,
   ];
 }

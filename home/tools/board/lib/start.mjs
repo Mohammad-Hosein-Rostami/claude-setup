@@ -217,12 +217,14 @@ export function startTess({ repo, tick, featureId, job, qa }) {
   const claim = tryClaim(repo, { snapshot: true, base: tick.main.sha });
   if (claim.error !== undefined || claim.notReady !== null) return claimRefusal(claim);
   const { claimed } = claim;
+  const nowMs = Date.now(); // the mark's `at` (writeMark), which the brief's `done:` line names
   try {
-    writeMark({ repo, plan, feature: feature.id, sha: claimed.base, qa });
+    writeMark({ repo, plan, feature: feature.id, sha: claimed.base, qa, nowMs });
   } catch (error) {
     return refused(`snapshot ${claimed.slot} is claimed, but the tess mark failed: ${firstLine(error.message)}; release it: ${releaseCommand(repo, claimed.folder)}`);
   }
-  const lines = [`snapshot ${claimed.slot} at ${short(claimed.base)}; marked ${feature.id} for tess (job ${entry.job})`, ...tessBrief(repo, { plan, feature, state, claimed, qa, suite })];
+  const markedAt = new Date(nowMs).toISOString();
+  const lines = [`snapshot ${claimed.slot} at ${short(claimed.base)}; marked ${feature.id} for tess (job ${entry.job})`, ...tessBrief(repo, { plan, feature, state, claimed, markedAt, qa, suite })];
   return { lines, exit: EXIT.started };
 }
 

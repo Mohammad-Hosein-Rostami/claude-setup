@@ -219,9 +219,9 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
 `--mark-tess <feature> --sha <40-hex>` (with exactly one `--plan`, which it does not add to the list) records that tess was
 started on that feature at that sha (it must be on the base), and prints `marked <feature> for tess at <sha>`. The marks are per
 repository and job, in `~/.claude/state/board/repos/<repo-key>/marks-<job>.json` as
-`{ "<feature>": { "sha": "<40-hex>", "at": "<ISO>", "qa": "<level>", "done": { "verdict": "ok|must-fix", "at": "<ISO>" } } }`
-(`qa` only when the mark was given one, `done` only once tess recorded its verdict; a new mark of a feature replaces its old one,
-`done` included), written through a temp file and a rename under a lock file; delete the file to forget them. An older
+`{ "<feature>": { "sha": "<40-hex>", "at": "<ISO>", "qa": "<level>", "by": "done", "done": { "verdict": "ok|must-fix", "at": "<ISO>" } } }`
+(`qa` only when the mark was given one, `done` only once tess recorded its verdict, `by` only on a mark `done` wrote for a
+feature with none; a new mark of a feature replaces its old one, `done` included), written through a temp file and a rename under a lock file; delete the file to forget them. An older
 `~/.claude/state/board/jobs/<job>.json` is read while the new file is not there yet, and never written: the next mark copies its
 marks into the new file. `--json` prints every fact as one JSON object (lanes with their
 files and `held`, folders with why and `lockedAtMs`, `agents` (the session board's agents), `agentsProblem` (null, or why the agents are unknown), `jobs`: each with `job`, `path`,
@@ -271,16 +271,28 @@ that can run at the same time share a file; the tick shows it when they do.
 tess runs `done` when it returns, before it releases its folder, so the board knows it returned and with which verdict:
 
 ```sh
-node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --tess <feature> --sha <40-hex> --verdict ok|must-fix
+node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix
 ```
 
 It writes `done: { verdict, at }` into the job's tess mark of that feature, under the same lock as `--mark-tess`, and prints
 `done <feature> at <sha8>: <verdict>`. Only the mark at that exact sha takes it: a tess started on an older mark cannot check a
-feature marked again since. `ok` checks the feature (when the mark's sha holds all its lands); `must-fix` keeps it unchecked and
-not due until its fix lands (a piece of it, or any commit on its files since that sha). A second `done` on the same mark replaces the first.
-Exit 0 recorded; 1 no tess mark of that feature at that sha in the job (`no tess mark for <feature> at <sha8>`, nothing
-written); 2 usage: a `--repo` that is not an absolute path or a git repository, a job or feature that
-is not a name, a sha that is not 40 hex characters, another verdict, marks that cannot be read or written, or the lock busy.
+feature marked again since. With `--at` (the brief's `done:` line passes the `at` of the mark `start --tess` wrote) only the mark
+written then takes it: a quick tess's late verdict never closes a later mark at the same sha (a `--qa full` one, say). `ok`
+checks the feature (when the mark's sha holds all its lands); `must-fix` keeps it unchecked and not due until its fix lands (a
+piece of it, or any commit on its files since that sha). A second `done` on the same mark replaces the first. A `done` on an
+existing mark needs no remembered plan (`tick --mark-tess` writes a mark without remembering its plan).
+
+A feature with no mark in the job gets one with the verdict in one write (`by: "done"`, no `qa`), when the job is a remembered
+plan, the feature is in it and the sha is on the base; it prints
+`done <feature> at <sha8>: <verdict> (marked now: no tess mark was there)`. A tess the boss started without `board start --tess` has no `done:` line: the boss runs `done` after its report,
+with the sha tess checked. Like any mark, it checks the feature only when that sha holds all its lands.
+
+Exit 0 recorded; 1 the feature's mark is not the one named, nothing written: `no tess mark for <feature> at <sha8>: its mark is at
+<mark sha8>`, or `no tess mark for <feature> at <sha8>: it was marked again at <mark at> (a later tess)` when `--at` differs; 2
+usage: a `--repo` that is not an absolute path or a git repository, a job or feature that is not a name, a sha that is not 40 hex
+characters, an `--at` that is no time, another verdict, no mark and a job that is no remembered plan (`job <slug> is no
+remembered plan: tick once with --plan <its pieces.json>`), a feature not in it or a sha not on the base, marks that cannot be
+read or written, or the lock busy.
 
 ## The start command
 
@@ -343,7 +355,7 @@ spec: <feature spec>|none in the plan
 acceptance: <feature acceptance>|<piece>: <piece acceptance>; the spec's lines of pieces <piece>, ...|none in the plan
 risk: <risk>[ -> <classes the risk tool found>]
 job: <slug>
-done: node ~/.claude/tools/board/board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> --verdict <ok|must-fix>
+done: node ~/.claude/tools/board/board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> --at <ISO> --verdict <ok|must-fix>
 release: node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <abs> --folder <abs snapshot folder>
 ```
 

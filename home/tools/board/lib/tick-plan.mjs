@@ -1,7 +1,7 @@
 // Purpose: the two files `board tick` reads beside git for each job: the plan's pieces.json (lex writes it next to the plan) and the
 //   job's tess marks (written only by `tick --mark-tess` and `board done`).
-// Exports: readPlan(path, repo) -> plan, readMarks(repo, job, env) -> marks, writeMark({ repo, plan, feature, sha, qa, env,
-//   nowMs }) -> the marks file's path, writeDone({ repo, job, feature, sha, verdict, env, nowMs }) -> that path or null.
+// Exports: readPlan(path, repo) -> plan, readMarks(repo, job, env) -> marks, writeMark({ repo, plan, feature, sha, qa, env, nowMs })
+//   -> the marks file's path, writeDone({ repo, job, plan, feature, sha, at, verdict, env, nowMs }) -> { file, markedNow, markSha, markAt }.
 // Invariants: the boundary of the tick: every plan and marks file is checked here, so tick.mjs trusts what it gets; a missing or bad
 //   plan, or a marks file that is not valid, throws UsageError, never a guess (the message starts `plan <path>: ` for a plan). Job,
 //   feature and piece ids are safe file names (NAME, a subset of session-store.mjs isSessionId). The plan's `base` is a commit of
@@ -12,10 +12,10 @@
 //   (only true or false; `board start --fix` writes it for the fixes job, whose pieces are added over time) reads false when absent.
 //   Marks live per repository and job in `<repoStateDir>/marks-<job>.json` (tick-jobs.mjs; an old `<boardDir>/jobs/<job>.json` is
 //   read when that file is not there yet, and never written) as `{ "<feature>": { "sha": "<40-hex>", "at": "<ISO>", "qa"?: "<text>",
-//   "done"?: { "verdict": "ok" | "must-fix", "at": "<ISO>" } } }`, written through session-store.mjs: a temp file and a rename, no
-//   link followed, 0600, never swept (a job may wait more than a week). A new mark has no `done`: only tess's own `board done` at
-//   that mark's sha adds it. Every read and write of a job's marks runs under `marks-<job>.lock` beside them (tick-jobs.mjs
-//   withStateLock), so parallel `--mark-tess` and `done` calls never drop each other's change (concurrency R3).
+//   "by"?: "done", "done"?: { "verdict": "ok" | "must-fix", "at": "<ISO>" } } }`, written through session-store.mjs: a temp file and a
+//   rename, no link followed, 0600, never swept (a job may wait more than a week). Only `board done` adds a `done`: at the mark's sha,
+//   or with a new mark (`by: "done"`) for a feature with none. Every read and write of a job's marks runs under `marks-<job>.lock`
+//   beside them (tick-jobs.mjs withStateLock), so parallel `--mark-tess` and `done` calls never drop each other's change (concurrency R3).
 import { join } from 'node:path';
 import { UsageError, gitFlag, runGit } from '../../git-tidy/lib/git.mjs';
 import { checkBranchName } from '../../git-tidy/lib/lane-pool.mjs';
@@ -255,39 +255,53 @@ function changeMarks(repo, job, env, change) {
   });
 }
 
+/** Refuses a new mark the plan cannot take: `feature` (given by `flag`) not in the plan, or `sha` not on the base. */
+function checkNewMark(repo, plan, { feature, sha, flag }) {
+  const ids = plan.features.map((entry) => entry.id);
+  if (!ids.includes(feature)) throw new UsageError(`${flag} ${JSON.stringify(feature)} is no feature of the plan (${ids.join(', ')})`);
+  if (!gitFlag(repo.dir, ['merge-base', '--is-ancestor', sha, repo.baseRef])) throw new UsageError(`--sha ${sha} is not on ${repo.base}: tess runs on the base`);
+}
+
 /**
  * Marks a feature as given to tess at a base sha (`tick --mark-tess`), keeping the job's other marks (an old marks file's too).
  * The new mark replaces the feature's old one, its `done` too: a verdict belongs to the tess run of its own mark.
  * @param {{ repo: object, plan: object, feature: string, sha: string, qa?: string, env?: object, nowMs?: number }} mark openRepo's
  *   result, the plan (readPlan), the feature, the full base sha tess runs on, the qa level tess was given (kept only when given),
- *   the environment (HOME) and now (epoch ms)
+ *   the environment (HOME) and now (epoch ms; the mark's `at` is its ISO form)
  * @returns {string} the marks file written
  * @throws {UsageError} the feature is not in the plan, the sha is not on the base, or changeMarks's reasons
  */
 export function writeMark({ repo, plan, feature, sha, qa, env = process.env, nowMs = Date.now() }) {
-  const ids = plan.features.map((entry) => entry.id);
-  if (!ids.includes(feature)) throw new UsageError(`--mark-tess ${JSON.stringify(feature)} is no feature of the plan (${ids.join(', ')})`);
-  if (!gitFlag(repo.dir, ['merge-base', '--is-ancestor', sha, repo.baseRef])) throw new UsageError(`--sha ${sha} is not on ${repo.base}: tess runs on the base`);
+  checkNewMark(repo, plan, { feature, sha, flag: '--mark-tess' });
   const mark = { sha, at: new Date(nowMs).toISOString(), ...(qa === undefined ? {} : { qa }) };
   return changeMarks(repo, plan.job, env, (marks) => ({ ...marks, [feature]: mark }));
 }
 
 /**
- * Records tess's verdict in the mark of `feature` at `sha` (`board done`, run by tess when it returns), keeping every other mark. Only the mark at that exact sha takes it: a tess started on an older mark of the feature cannot check a newer one.
- * @param {{ repo: object, job: string, feature: string, sha: string, verdict: string, env?: object, nowMs?: number }} done
- *   openRepo's result, the job and feature (NAMEs), the full sha the mark names, one of VERDICTS, the environment (HOME) and now
- * @returns {string | null} the marks file written, null when the job has no mark of that feature at that sha (nothing written)
- * @throws {UsageError} a job, feature, sha or verdict not in its format, or changeMarks's reasons
+ * Records tess's verdict in the mark of `feature` at `sha` (`board done`, run by tess when it returns), keeping every other mark. Only
+ * the mark at that sha takes it, and with `at` only the mark written then: a tess started on an older mark cannot check a newer one,
+ * at the same sha either. A feature with no mark gets one with the verdict in one write, by its plan's checks (checkNewMark).
+ * @param {{ repo: object, job: string, plan?: object | null, feature: string, sha: string, at?: string | null, verdict: string, env?: object,
+ *   nowMs?: number }} done openRepo's result, the job and feature (NAMEs), the job's remembered plan (readPlan) or null, the full sha,
+ *   the mark's ISO `at` or null, one of VERDICTS, the environment (HOME) and now
+ * @returns {{ file: string | null, markedNow: boolean, markSha: string | null, markAt: string | null }} the file written (null: the
+ *   mark is at another sha or `at`), whether the mark is new, and the found mark's sha and `at` (null with none)
+ * @throws {UsageError} a flag not in its format, no mark and no plan, checkNewMark's or changeMarks's reasons
  */
-export function writeDone({ repo, job, feature, sha, verdict, env = process.env, nowMs = Date.now() }) {
+export function writeDone({ repo, job, plan = null, feature, sha, at = null, verdict, env = process.env, nowMs = Date.now() }) {
   if (!isName(job)) throw new UsageError(`--job ${JSON.stringify(job)} is no job name (letters, digits, - and _)`);
   if (!isName(feature)) throw new UsageError(`--tess ${JSON.stringify(feature)} is no feature name (letters, digits, - and _)`);
   if (!FULL_SHA.test(sha ?? '')) throw new UsageError(`--sha needs the full 40-character sha of the tess mark, got ${JSON.stringify(sha)}`);
+  if (at !== null && !isTime(at)) throw new UsageError(`--at needs the ISO time of the tess mark, got ${JSON.stringify(at)}`);
   if (!VERDICTS.includes(verdict)) throw new UsageError(`--verdict needs ${VERDICTS.join(' or ')}, got ${JSON.stringify(verdict)}`);
-  return changeMarks(repo, job, env, (marks) => {
-    // own keys only, as planState reads them: a feature named `constructor` has no inherited mark
-    const mark = Object.hasOwn(marks, feature) ? marks[feature] : undefined;
-    if (mark?.sha !== sha) return null;
-    return { ...marks, [feature]: { ...mark, done: { verdict, at: new Date(nowMs).toISOString() } } };
+  const done = { verdict, at: new Date(nowMs).toISOString() };
+  let old; // the feature's mark under the lock (own keys only, as planState reads them: `constructor` has no inherited mark)
+  const file = changeMarks(repo, job, env, (marks) => {
+    old = Object.hasOwn(marks, feature) ? marks[feature] : undefined;
+    if (old !== undefined) return old.sha === sha && (at === null || old.at === at) ? { ...marks, [feature]: { ...old, done } } : null;
+    if (plan === null) throw new UsageError(`job ${job} is no remembered plan: tick once with --plan <its pieces.json>`);
+    checkNewMark(repo, plan, { feature, sha, flag: '--tess' });
+    return { ...marks, [feature]: { sha, at: done.at, by: 'done', done } };
   });
+  return { file, markedNow: old === undefined, markSha: old?.sha ?? null, markAt: old?.at ?? null };
 }
