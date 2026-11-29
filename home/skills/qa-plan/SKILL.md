@@ -15,13 +15,13 @@ Write the plan into the detail file before the first check runs.
 4. Commands: read them from the project, in this order: CI config (`.github/workflows/*.yml` and similar: what the team really
    runs), `package.json` scripts, Makefile, README, CONTRIBUTING. Never invent a command. A missing one is `not run (no command)`.
 5. Check table. The default is the quick look (`qa:` empty or `quick`), the first three rows: one short pass, one `tess-run`
-   call and, with `codex: yes` on a feature that is not important, one `tess-codex` review (`codex-use`); no other helper.
+   call and, with `codex: yes`, the `second-opinion` and `tess-review` runs `codex-use` names; no other helper.
    The rest run only when the owner asked in chat (the brief's `qa:` names it); smoke runs on dev's `smoke:` line.
 
    | Kind / `qa:` | Checks |
    |---|---|
    | quick test (any code, tests only, AI setup or CI) | related tests (the runner's own: `vitest related <files>`, `jest --findRelatedTests <files>`; else the test files the ranges changed and those that import the changed files, are named for them or read them by path); the project's typecheck, else a syntax check of each changed file (`node --check`, `bash -n`, `python -m py_compile`); a failing one also on the base (new or old) |
-   | quick review (any change) | you read the diff once against the brief, the spec and the acceptance lines (steps 6 and 8), or with `codex: yes` on a feature that is not important, one `tess-codex` review; a must-fix needs a repro that fails on the tip; no probes, no second round |
+   | quick review (any change) | you read the diff once against the brief, the spec and the acceptance lines (steps 6 and 8), or with `codex: yes` on a feature that is not important, one `tess-review` with `codex: review`; a must-fix needs a repro that fails on the tip; no probes, no second round |
    | docs or text only | none (links: `node ~/.claude/tools/refs/refs.mjs check .` when the repo uses it) |
    | `full` (owner asks) | lint on changed files; the full suite instead of related tests (only with `suite: yes`); build when the project has one; the `examples:` dev-docs listed, run in tess's check folder when they are local and safe; tess-review (the first with `simplicity: yes`); edge cases (step 7); tess-write for uncovered lines; the rows below by kind |
    | `deps` (owner asks, or in `full`) | `<pm> audit --prod` at high severity (network: `not run (network)` when offline); lockfile diff: new packages, `hasInstallScript`, widened ranges, a new registry or a git or URL source; osv-scanner when installed |
