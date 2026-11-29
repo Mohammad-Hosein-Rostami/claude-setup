@@ -1,13 +1,14 @@
 ---
 name: review-checklist
-description: Use when reviewing a diff, or before returning a risky lane - checks it against its spec, acceptance lines and threat model by risk class; skips style and taste. Which checks to run is qa-plan.
+description: Use when reviewing a diff - checks it against its spec, acceptance lines and threat model, with the questions for what it touches; skips style and taste. Which checks to run is qa-plan.
 ---
 
 1. Read: the spec, acceptance and `THREAT:` line first. Then the diff once, each changed file in full, and the callers and callees
    of every changed function.
 2. Conformance: each acceptance line -> where the diff meets it (file:line), or a finding. A part of the diff with no acceptance
    line: does it still do what the spec says?
-3. Class questions (the brief's, else these), plus `standards/security.md` S1-S11 for the security class:
+3. Questions for what the change touches (the brief's, else each of these that applies), plus `standards/security.md` S1-S11
+   for a security change:
    - security: can input from outside the trust boundary reach a command, path, query, permission or secret unchecked, and does every
      other route, tool, CLI or hook that does the same action check it too (the second door)?
    - data: can a write be lost, doubled, half-done or unrecoverable (migration, rollback, old and new code together, a cursor on a

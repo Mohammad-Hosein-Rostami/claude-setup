@@ -9,7 +9,7 @@ repo. `settings.json` is generated from `settings/` (it holds machine paths).
 | ---- | ---- |
 | `home/CLAUDE.md` | Short global rules: language, who does what (boss, lex, dev, tess, max), questions, git, safety |
 | `home/rules`, `home/standards` | One-line rules (path-scoped) and the longer reference behind them |
-| `home/skills`, `home/agents` | Skills and agents (the Opus session is the boss and delegates; `lex` plans, `dev` builds, `tess` takes a quick look at each change and runs full checks, reviews and new tests only when you ask, `max` rarely prepares a ship; Haiku helpers look up and run commands) |
+| `home/skills`, `home/agents` | Skills and agents (the Opus session is the boss and delegates; `lex` plans, `dev` manages the build on Sonnet helpers, `tess` checks a feature only when the boss starts it, `max` rarely prepares a ship; Haiku helpers look up and run commands) |
 | `home/hooks`, `home/statusline.mjs` | Hooks (post-edit formatter, notifications, session-start notes), status line |
 | `home/tools/ui-check` | Figma baseline pull, visual compare, responsive and column checks |
 | `settings/`, `plugins/` | Settings layers (base, OS, local) and the plugin list |
@@ -43,9 +43,9 @@ Run tests (the second needs the ui-check deps that `install.sh` installs; `npm r
     npm test                    # node --test tests/*.test.mjs
     npm run test:ui-check       # ui-check's own tests
 
-No test runs by itself: a commit and a push run none, and `land` runs one only with `--test`; the boss sends changes to
-`tess` by the table "Which tess work a change gets" in the `qa-plan` skill. Run the whole suite by hand (or ask `tess`) when you want to know
-everything still works.
+No test runs by itself: a commit and a push run none, and `land` runs one only with `--test`; the boss starts
+`tess` only when you ask or a check is really needed (the `qa-plan` skill, "When tess runs"). Run the whole suite by hand
+(or ask `tess`) when you want to know everything still works.
 
 Windows: `powershell -ExecutionPolicy Bypass -File scripts\install.ps1 [-Update [-To <tag>]] [-Uninstall]` (not verified on Windows yet). Needs git (Git for Windows).
 Existing targets are moved to
