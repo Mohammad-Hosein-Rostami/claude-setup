@@ -164,6 +164,10 @@ Keep extra usage off in claude.ai so nothing can bill credits.
 - Before reporting, an agent re-reads its own diff against the spec. A finding you or the boss raise goes back in one message.
 - Saying that a fix did not hold ("still wrong", "i told you before", "third time") makes the agent reproduce the exact
   symptom first and check it before it replies.
+- To watch a session's agents in a browser, run `node ~/.claude/tools/agent-page/agent-page.mjs` (macOS or Windows, any folder;
+  Ctrl-C stops it). Each agent shows a state word: `running` works, `waiting` waits on its own background work, `asking` has a
+  question, `reporting` waits for its manager's decision, `sent back` works on a finding, `done` was accepted; `taken over`,
+  `dropped`, `stopped` and `failed` are final. The page is read-only and temporary ([README](../home/tools/agent-page/README.md)).
 
 ## Restructuring a repository
 Say what to remove or merge ("remove Nx", "merge the apps into one project") and the `repo-restructure` skill loads.
