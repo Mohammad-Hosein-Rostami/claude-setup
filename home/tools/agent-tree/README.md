@@ -170,6 +170,12 @@ An agent's state follows its events and its parent's events about it, in time or
 | `stopped` | its parent stopped it (TaskStop), or got a notice that it was killed |
 | `failed` | its parent got a notice that it failed |
 
+An `asking` agent stays `asking` until its parent answers it in one of three ways, each after its report: the parent sends a
+message to its id (it is then `sent back`), the parent writes a `tree: <its id> ...` decision line (it takes that decision's
+state), or the agent runs again (`running`). Nothing else ends it: not a later report of the parent, and not a start of
+another agent. So when the boss answers an agent's questions through another agent, it writes `tree: <id> accept: answered`
+for the asking one, or that agent stays `asking`.
+
 `taken over`, `dropped`, `stopped` and `failed` are final. The boss is `active` when its last record is under 5 minutes old, else
 `idle`. A decision is a line `tree: <agent id> accept|send-back|take-over|drop: <why>` in a manager's text.
 
