@@ -29,7 +29,8 @@ import { NO_SPEC, QUICK, isFirstFull, notDueWhy, releaseCommand, tessBrief } fro
 import { pieceBranch } from './tick-features.mjs';
 import { devDescription } from './tick-lanes.mjs';
 import { clean, short } from './tick-lines.mjs';
-import { readMarks, readPlan, writeMark } from './tick-plan.mjs';
+import { readMarks, writeMark } from './tick-marks.mjs';
+import { readPlan } from './tick-plan.mjs';
 import { queueLine } from './tick-queue.mjs';
 
 export const START_USAGE = 'usage: board.mjs start --repo <abs main checkout> --piece <id> [--job <slug>] [--session <id>]\n'

@@ -42,8 +42,8 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `tick-jobs.mjs`: the plans the repository's ticks remember (added by `--plan`, removed by `--forget-plan` or when a job is
   done; one writer at a time, by a lock file), the ledger lands that belong to a plan (after its base), and the branches two
   plans both name.
-- `tick-plan.mjs`: reads and checks a plan's pieces.json, and reads and writes the job's tess marks, kept per repository (one
-  writer at a time, by a lock file).
+- `tick-plan.mjs`: reads and checks a plan's pieces.json.
+- `tick-marks.mjs`: reads and writes the job's tess marks, kept per repository (one writer at a time, by a lock file).
 - `start.mjs`: the `start` command: from the tick's facts (`tick --json`), claims the lane of a startable piece, or a snapshot
   and then the tess mark, and prints dev's or tess's brief.
 - `start-tess.mjs`: the tess side of `start --tess`: whether the feature is due, whether this is the first `full` tess at

@@ -6,7 +6,7 @@
 // refresh first, `--json` prints the board file's JSON instead. `tick` is the boss's read-only sync after every agent report and
 // every land (lib/tick.mjs): main, the lanes in flight with their agents (from one forced refresh), overlaps, strays, the plan's
 // queue, features due for tess and a suggested next step. `done` is tess's record that it returned: its verdict goes into the
-// feature's tess mark at that sha (lib/tick-plan.mjs writeDone; with `--at`, only the mark written then; a feature of a remembered
+// feature's tess mark at that sha (lib/tick-marks.mjs writeDone; with `--at`, only the mark written then; a feature of a remembered
 // plan with no mark gets one), and only an `ok` there checks the feature. `start` claims the
 // lane of a startable plan piece, or a snapshot for tess (then its mark), and prints the brief to send (lib/start.mjs); `--fix`
 // first adds an off-plan fix to a plan as a piece (lib/start-fix.mjs).
@@ -94,7 +94,7 @@ async function rememberedPlan(repo, job) {
 
 /**
  * The `done` command, tess's record that it returned: writes tess's verdict into the job's tess mark of the feature at
- * that sha (tick-plan.mjs writeDone, under the marks lock) and prints `done <feature> at <sha8>: <verdict>`. A feature with no
+ * that sha (tick-marks.mjs writeDone, under the marks lock) and prints `done <feature> at <sha8>: <verdict>`. A feature with no
  * mark gets one with the verdict, when its job is a remembered plan. Imported only when run, as tick is: refresh must never fail
  * on a module only these commands need.
  * @param {string[]} args the arguments after `done`
@@ -102,7 +102,7 @@ async function rememberedPlan(repo, job) {
  */
 async function done(args) {
   const [{ UsageError }, { openRepo }, { writeDone }] = await Promise.all([
-    import('../git-tidy/lib/git.mjs'), import('../git-tidy/lib/repo.mjs'), import('./lib/tick-plan.mjs'),
+    import('../git-tidy/lib/git.mjs'), import('../git-tidy/lib/repo.mjs'), import('./lib/tick-marks.mjs'),
   ]);
   const [repoDir, job, feature, sha, at, verdict] = ['--repo', '--job', '--tess', '--sha', '--at', '--verdict'].map((name) => flagValue(args, name));
   try {

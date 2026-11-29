@@ -7,7 +7,7 @@
 //   tally.unreadable; the ledger's skipped lines add to tally.skippedLines.
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { readMarks } from '../../home/tools/board/lib/tick-plan.mjs';
+import { readMarks } from '../../home/tools/board/lib/tick-marks.mjs';
 import { repoStateDir } from '../../home/tools/board/lib/tick-jobs.mjs';
 import { UsageError } from '../../home/tools/git-tidy/lib/git.mjs';
 import { landLedgerPath, readLandEntries } from '../../home/tools/land/ledger.mjs';

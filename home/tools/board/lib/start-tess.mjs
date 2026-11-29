@@ -6,7 +6,7 @@
 //   go through shellWord. The dependency points from start.mjs to this module.
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { clean, short } from './tick-lines.mjs';
-import { readMarks } from './tick-plan.mjs';
+import { readMarks } from './tick-marks.mjs';
 
 export const QUICK = 'quick';
 const FULL = 'full';
