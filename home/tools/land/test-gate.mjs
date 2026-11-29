@@ -63,10 +63,13 @@ function restoreLane(worktree, branch, tip, error) {
   return error instanceof LandRefusal ? new LandRefusal(`${error.message}\n${note}`) : new Error(`${error.message}\n${note}`, { cause: error });
 }
 
+// Why: a re-run without --test lands untested; the reader sees this line last, after the test output.
+const RERUN_HINT = 'Once fixed, run the same land command again, with the same --test.';
+
 /** The refusal for a test that did not pass, with the last lines of its output. */
 function testFailure({ base }, branch, worktree, { command, tip, outcome }) {
   const tail = outcome.tail.length > 0 ? `\nlast ${outcome.tail.length} line(s) of the test output:\n${outcome.tail.join('\n')}` : '\nthe test printed nothing';
-  return new LandRefusal(`the test of ${tip} failed (${outcome.reason}): ${command}. Nothing landed: ${base} did not move and ${branch} is as it was. To see the failure, rebase it (git rebase --reapply-cherry-picks ${base} in ${worktree.path}), fix it, then land again with --test${tail}`);
+  return new LandRefusal(`the test of ${tip} failed (${outcome.reason}): ${command}. Nothing landed: ${base} did not move and ${branch} is as it was. To see the failure, rebase it (git rebase --reapply-cherry-picks ${base} in ${worktree.path}), fix it, then land again with --test${tail}\n${RERUN_HINT}`);
 }
 
 /**
