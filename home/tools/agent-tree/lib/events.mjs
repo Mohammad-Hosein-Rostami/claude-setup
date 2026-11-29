@@ -1,10 +1,9 @@
 // Turns whole lines of one Claude Code transcript (the session's own file or one subagent's) into agent-tree store events: which
 // agent started, messaged, stopped or judged which, what each was told and reported, what the owner typed, and the token use.
 // Exports: EVENT_MAX_BYTES, TEXT_MAX_BYTES, redact(text) -> string, eventsOf(author, lines, options) -> { events, unknown, ... }.
-// Format read (Claude Code internal, observed 2.1.330; not a contract): one JSON object per line; `user` (string or blocks
-// `text`, `image`, `tool_result` + `toolUseResult`; `origin.kind`), `assistant` (blocks `text`, `thinking`, `tool_use`; own
-// `effort`; a message split over records repeating `message.id` and `usage`), `attachment` `queued_command` (`origin`,
-// `prompt`). A `queue-operation` record repeats the queued text and is never read.
+// Format read (Claude Code internal, observed 2.1.330; not a contract): JSON lines; `user` (string or `text`, `image`,
+// `tool_result` blocks, `toolUseResult`, `origin`), `assistant` (`text`, `thinking`, `tool_use` blocks, `effort`; one message
+// split over records repeating `message.id` and `usage`), `attachment` `queued_command`. `queue-operation` is never read.
 // Invariants: pure (no fs, no env, no clock). Never copies a tool result (but the first 300 characters of a failed Agent start), a
 // Bash command or another tool's input. Text fields are redacted, then cut in UTF-8 bytes at a character boundary; no event is
 // over EVENT_MAX_BYTES, the store reader's cap (P6). An unknown shape counts in `unknown`, an unparsable line in `unparsed`, so a
@@ -27,9 +26,9 @@ const AGENT_ID_TEXT = /agentId: (\w+)/;
 const RESUMED_TEXT = 'Resuming agent';
 const PEER_FROM = /<agent-message from="(a[0-9a-f]{16})"/;
 const NOTICE_TAG = '<task-notification>';
-const NOTICE_TASK = /<task-id>(\w+)<\/task-id>/;
-const NOTICE_TOOL_USE = /<tool-use-id>(\w+)<\/tool-use-id>/;
-const NOTICE_STATUS = /<status>(\w+)<\/status>/;
+const NOTICE_FIELDS = { childId: /<task-id>(\w+)<\/task-id>/, toolUseId: /<tool-use-id>(\w+)<\/tool-use-id>/,
+  status: /<status>(\w+)<\/status>/ };
+const NOTICE_SUMMARY = /<summary>([^<]{0,2000})<\/summary>/; // the interim words, never the result text that may quote them
 const INTERIM_TEXT = 'is waiting on its own background work';
 const DECISION = /^tree: (a[0-9a-f]{16}) (accept|send-back|take-over|drop): (.{1,200})$/;
 const TRAILING_HIGH_SURROGATE = /[\uD800-\uDBFF]$/;
@@ -46,8 +45,9 @@ const SECRET_SHAPES = [
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, '<redacted>'],
   [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, '<redacted>'],
   [/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, '<redacted>'],
-  [/\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|KEY)[A-Z0-9_]*)=("[^"\n]*"|'[^'\n]*'|[^\s"']+)/g, '$1=<redacted>'],
+  [/\b([A-Z0-9_]{0,64}(?:TOKEN|SECRET|PASSWORD|KEY)[A-Z0-9_]{0,64})=("[^"\n]*"|'[^'\n]*'|[^\s"']+)/g, '$1=<redacted>'],
 ];
+
 /**
  * Replaces each SECRET_SHAPES match with `<redacted>`, so no store line holds a secret a transcript quoted.
  * @param {unknown} text - any value; a non-string is read as its String form
@@ -71,12 +71,14 @@ function pick(source, names) {
   const isScalar = (name) => ['string', 'number', 'boolean'].includes(typeof source?.[name]);
   return Object.fromEntries(names.filter(isScalar).map((name) => [name, source[name]]));
 }
+
 /** @returns {string | null} a message's text: string content, or its text blocks (images skipped); null for any other shape */
 function messageText(content) {
   if (typeof content === 'string') return content;
   const isKnown = Array.isArray(content) && content.every((block) => block?.type === 'text' || block?.type === 'image');
   return isKnown ? textBlocks(content) : null;
 }
+
 /** @returns {string} the text cut to at most `maxBytes` UTF-8 bytes, never inside a character */
 function cutBytes(text, maxBytes) {
   const bytes = Buffer.from(text, 'utf8');
@@ -84,6 +86,7 @@ function cutBytes(text, maxBytes) {
   while (end > 0 && (bytes[end] & UTF8_LEAD_MASK) === UTF8_CONTINUATION) end -= 1;
   return bytes.subarray(0, end).toString('utf8');
 }
+
 /** @returns {object} `head` plus each text field cut to `maxBytes`, with its full size and `<field>Cut` when cut */
 function withTexts(head, texts, maxBytes) {
   const event = { ...head };
@@ -107,6 +110,7 @@ function pushEvent(pass, id, kind, fields, texts = {}) {
   }
   countUnknown(pass);
 }
+
 /** Takes a record's time: the `at` of later records without one, and the call's oldest and newest. */
 function noteTime(pass, stamp) {
   const ms = typeof stamp === 'string' ? Date.parse(stamp) : Number.NaN;
@@ -115,6 +119,7 @@ function noteTime(pass, stamp) {
   if (pass.oldestAt === null || ms < Date.parse(pass.oldestAt)) pass.oldestAt = stamp;
   if (pass.newestAt === null || ms > Date.parse(pass.newestAt)) pass.newestAt = stamp;
 }
+
 /** The `self` event, once, from the first user or assistant record of a call that starts at offset 0. */
 function noteSelf(pass, record) {
   if (pass.hasSelf) return;
@@ -125,12 +130,14 @@ function noteSelf(pass, record) {
   const fields = { ...pick(pass.meta, META_FIELDS), ...pick(record, ['cwd']) };
   pushEvent(pass, id, 'self', fields, { description: pass.meta?.description, brief });
 }
+
 /** @returns {boolean} whether an assistant record is a call not counted yet: a message's records repeat its id and usage */
 function isNewCall(pass, { id, usage }) {
   if (usage === null || typeof usage !== 'object' || (id && id === pass.lastMessageId)) return false;
   pass.lastMessageId = firstString(id) ?? null;
   return true;
 }
+
 function countUsage(pass, record) {
   const message = asObject(record.message);
   if (!isNewCall(pass, message)) return;
@@ -150,7 +157,8 @@ function readToolUse(pass, offset, index, block) {
   if (AGENT_TOOLS.has(name)) {
     pass.starts.add(id);
     const childType = firstString(input.subagent_type) ?? DEFAULT_CHILD_TYPE;
-    const fields = { toolUseId: id, childType, background: input.run_in_background === true, ...pick(input, START_FIELDS) };
+    const background = input.run_in_background === true || input.run_in_background === 'true'; // observed as the string
+    const fields = { toolUseId: id, childType, background, ...pick(input, START_FIELDS) };
     pushEvent(pass, idOf(pass, offset, index, 'start'), 'start', fields, { description: input.description, brief: input.prompt });
   } else if (name === 'SendMessage') {
     pass.sends.add(id);
@@ -162,6 +170,7 @@ function readToolUse(pass, offset, index, block) {
     pushEvent(pass, idOf(pass, offset, index, 'stop'), 'stop', { toolUseId: id, childId: input.task_id });
   }
 }
+
 function readDecisions(pass, offset, index, text) {
   text.split('\n').forEach((line, lineIndex) => {
     const match = DECISION.exec(line);
@@ -170,6 +179,7 @@ function readDecisions(pass, offset, index, text) {
     pushEvent(pass, id, 'decision', { childId: match[1], verdict: match[2] }, { why: match[3] });
   });
 }
+
 function readAssistant(pass, offset, record) {
   noteSelf(pass, record);
   countUsage(pass, record);
@@ -180,29 +190,31 @@ function readAssistant(pass, offset, record) {
     else if (block?.type === 'text') readDecisions(pass, offset, index, blockText(block));
     else if (block?.type !== 'thinking') countUnknown(pass);
   });
-  if (content.some((block) => block?.type === 'tool_use') || record.message.stop_reason !== 'end_turn') return;
+  const has = (type) => content.some((block) => block?.type === type);
+  if (record.message.stop_reason !== 'end_turn' || !has('text') || has('tool_use')) return;
   pushEvent(pass, idOf(pass, offset, 0, 'report'), 'report', {}, { text: textBlocks(content) });
 }
 
 /** @returns {'started' | 'sent' | 'stopped' | null} what a tool result answers: a tool_use of this call, else its own fields */
-function resultKind(pass, toolUseId, structured, text) {
+function resultKind(pass, toolUseId, structured) {
   if (pass.starts.has(toolUseId)) return 'started';
   if (pass.sends.has(toolUseId)) return 'sent';
   if (pass.stops.has(toolUseId)) return 'stopped';
   if (typeof structured.agentId === 'string') return 'started';
   if ('success' in structured && 'message' in structured) return 'sent';
-  if (structured.task_type === 'local_agent') return 'stopped';
-  return AGENT_ID_TEXT.test(text) ? 'started' : null;
+  return structured.task_type === 'local_agent' ? 'stopped' : null;
 }
+
 function sendOutcome(structured, text, isError) {
   if (isError || structured.success === false) return 'error';
   return typeof structured.resumedAgentId === 'string' || text.includes(RESUMED_TEXT) ? 'resumed' : 'queued';
 }
+
 function readResult(pass, offset, index, block, result) {
   const structured = asObject(result);
   const text = resultText(block.content);
   const toolUseId = block.tool_use_id;
-  const kind = resultKind(pass, toolUseId, structured, text);
+  const kind = resultKind(pass, toolUseId, structured);
   if (kind === null) return;
   const id = idOf(pass, offset, index, kind);
   const isError = block.is_error === true;
@@ -217,27 +229,35 @@ function readResult(pass, offset, index, block, result) {
 /** The `notice` event of a task notification: its ids, status and whether it is interim, never its result text. */
 function pushNotice(pass, id, text) {
   if (!text.includes(NOTICE_TAG)) return countUnknown(pass);
-  const tag = (pattern) => pattern.exec(text)?.[1] ?? null;
-  const fields = { childId: tag(NOTICE_TASK), toolUseId: tag(NOTICE_TOOL_USE), status: tag(NOTICE_STATUS) };
-  pushEvent(pass, id, 'notice', { ...fields, interim: text.includes(INTERIM_TEXT) });
+  const fields = Object.fromEntries(Object.entries(NOTICE_FIELDS).map(([field, tag]) => [field, tag.exec(text)?.[1] ?? null]));
+  pushEvent(pass, id, 'notice', { ...fields, interim: (NOTICE_SUMMARY.exec(text)?.[1] ?? '').includes(INTERIM_TEXT) });
 }
+
+/** @returns {string | null} a peer's agent id: `origin.from`, else the `<agent-message from>` of its text */
+function peerOf(origin, text) {
+  if (typeof origin.from === 'string' && AGENT_ID.test(origin.from)) return origin.from;
+  return PEER_FROM.exec(text)?.[1] ?? null;
+}
+
 /** A message by its `origin.kind`: `receive` (coordinator, peer), `owner` (human) or `notice` (task-notification). */
-function pushMessage(pass, offset, kind, text, isQueued) {
+function pushMessage(pass, offset, origin, text, isQueued) {
   const via = isQueued ? 'queued' : 'resume';
   const receiveId = idOf(pass, offset, 0, 'receive');
-  switch (kind) {
+  switch (origin.kind) {
     case 'coordinator': return pushEvent(pass, receiveId, 'receive', { from: MAIN, via }, { text });
-    case 'peer': return pushEvent(pass, receiveId, 'receive', { from: PEER_FROM.exec(text)?.[1] ?? null, via }, { text });
+    case 'peer': return pushEvent(pass, receiveId, 'receive', { from: peerOf(origin, text), via }, { text });
     case 'human': return pushEvent(pass, idOf(pass, offset, 0, 'owner'), 'owner', { via: isQueued ? 'queued' : 'typed' }, { text });
     case 'task-notification': return pushNotice(pass, idOf(pass, offset, 0, 'notice'), text);
     default: return countUnknown(pass);
   }
 }
+
 /** A user text or a queued command; a user text with no `origin` (a brief, a reminder) gives nothing. */
 function readMessage(pass, offset, origin, text, isQueued) {
   if (text === null || (origin === undefined && isQueued)) countUnknown(pass);
-  else if (origin !== undefined) pushMessage(pass, offset, origin?.kind, text, isQueued);
+  else if (origin !== undefined) pushMessage(pass, offset, asObject(origin), text, isQueued);
 }
+
 function readUser(pass, offset, record) {
   noteSelf(pass, record);
   const content = record.message?.content;
@@ -259,6 +279,7 @@ function readRecord(pass, offset, record) {
     readMessage(pass, offset, attachment.origin, messageText(attachment.prompt), true);
   }
 }
+
 /** One whole line: parsed only when small and holding a read mark; any other line gives only its timestamp. */
 function readLine(pass, { offset, text }) {
   if (text === null) return void (pass.unparsed += 1);
@@ -281,6 +302,7 @@ function pushUsage(pass, lines) {
   const fields = { ...pass.usage, models: Object.fromEntries(models), efforts: Object.fromEntries(efforts), lines };
   pushEvent(pass, `${pass.author}:usage:${pass.startOffset}`, 'usage', { ...fields, unknown: pass.unknown, unparsed: pass.unparsed });
 }
+
 /**
  * Reads whole lines of one transcript, in file order, into store events; the same lines give the same events and ids.
  * @param {string} author - `main` for the session transcript, else the agent id
