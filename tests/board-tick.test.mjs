@@ -203,7 +203,7 @@ test('--mark-tess writes the job marks file as { feature: { sha, at } } and the 
   const sha = headOf(repo);
   writeLedger(home, repo, [landedLine(repo, `lane/${PIECE}`)]);
   const before = lines(tick(home, ['--repo', repo, '--plan', plan])).find((line) => line.startsWith('features landed'));
-  assert.equal(before, `features landed, not checked: ${FEATURE} 1/1 (risk none) -> tess due now (last piece landed)`);
+  assert.equal(before, `features landed, not checked: ${FEATURE} 1/1 -> tess due now (last piece landed)`);
   const started = Date.now();
   const marked = tick(home, ['--repo', repo, '--plan', plan, '--mark-tess', FEATURE, '--sha', sha]);
   assert.equal(marked.status, EXIT_SHOWN, marked.stderr);

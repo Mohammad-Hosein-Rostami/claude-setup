@@ -27,7 +27,6 @@ const PARALLEL_MARKS = 8;
 const ROUNDS = 4;
 const FRESH_LOCK_MESSAGE = 'another --mark-tess or done is writing';
 const STALE_LOCK_AGE_S = 11; // the lock is stale after 10 s (STATE_LOCK_STALE_MS in tick-jobs.mjs)
-const RISKY = 'gate';
 
 const makeHome = () => realpathSync(makeTempDir('board-marks-home-'));
 const headOf = (dir) => git(dir, 'rev-parse', 'HEAD');
@@ -92,20 +91,20 @@ const doneOk = (home, repo, feature, sha) => spawnSync(process.execPath,
   [BOARD, 'done', '--repo', repo, '--job', JOB, '--tess', feature, '--sha', sha, '--verdict', 'ok'], { encoding: 'utf8', env: envOf(home) });
 const factsOf = (home, repo, plan) => JSON.parse(tick(home, ['--repo', repo, '--plan', plan, '--json']).stdout);
 
-test('a risky feature marked at its first piece\'s land is still due, and checked once marked at its last piece\'s land and done ok', () => {
+test('a feature marked at its first piece\'s land is still due, and checked once marked at its last piece\'s land and done ok', () => {
   const repo = makeRepo();
   const home = makeHome();
   const base = headOf(repo);
   const firstTo = commit(repo, 'p1.txt');
   const lastTo = commit(repo, 'p3.txt');
   writeLands(home, repo, [['p1', base, firstTo], ['p3', firstTo, lastTo]]);
-  const plan = writePlan(repo, [{ id: 'f', risk: RISKY }], [{ id: 'p1', feature: 'f' }, { id: 'p3', feature: 'f' }]);
+  const plan = writePlan(repo, [{ id: 'f', risk: 'none' }], [{ id: 'p1', feature: 'f' }, { id: 'p3', feature: 'f' }]);
 
   const markedFirst = tick(home, markArgs(repo, plan, 'f', firstTo));
   assert.equal(markedFirst.status, EXIT_SHOWN, markedFirst.stderr);
   const dueResult = tick(home, ['--repo', repo, '--plan', plan]);
   assert.equal(dueResult.status, EXIT_SHOWN, dueResult.stderr);
-  assert.equal(featuresLineOf(dueResult), `${FEATURES_LINE} f 2/2 (risk ${RISKY}) -> tess due now (risky f)`, dueResult.stdout);
+  assert.equal(featuresLineOf(dueResult), `${FEATURES_LINE} f 2/2 -> tess due now (last piece landed)`, dueResult.stdout);
 
   const markedLast = tick(home, markArgs(repo, plan, 'f', lastTo));
   assert.equal(markedLast.status, EXIT_SHOWN, markedLast.stderr);
@@ -217,7 +216,7 @@ test('a feature named after an Object.prototype key, with no piece landed, is no
   assert.equal(result.stderr, '');
   assert.equal(featuresLineOf(result), `${FEATURES_LINE} none -> tess due at 3 (now 0)`, result.stdout);
   const shown = factsOf(home, repo, plan).jobs[0].features;
-  assert.deepEqual(shown, PROTOTYPE_KEY_FEATURES.map((id) => ({ id, risk: 'none', landed: 0, pieces: 1, lands: [], verdict: null, isChecked: false, riskFound: null, tessOn: null })));
+  assert.deepEqual(shown, PROTOTYPE_KEY_FEATURES.map((id) => ({ id, landed: 0, pieces: 1, lands: [], verdict: null, isChecked: false, tessOn: null })));
 });
 
 test('a piece landed twice and marked at its first land only is due, with both ranges in the commits line, and checked once marked at the second and done ok', () => {
@@ -232,7 +231,7 @@ test('a piece landed twice and marked at its first land only is due, with both r
   assert.equal(marked.status, EXIT_SHOWN, marked.stderr);
 
   const result = tick(home, ['--repo', repo, '--plan', plan]);
-  assert.equal(featuresLineOf(result), `${FEATURES_LINE} f 1/1 (risk none) -> tess due now (last piece landed)`, result.stdout);
+  assert.equal(featuresLineOf(result), `${FEATURES_LINE} f 1/1 -> tess due now (last piece landed)`, result.stdout);
   assert.ok(lines(result).includes(`commits f: ${short(base)}..${short(firstTo)} ${short(firstTo)}..${short(secondTo)}`), result.stdout);
 
   const markedAgain = tick(home, markArgs(repo, plan, 'f', secondTo));

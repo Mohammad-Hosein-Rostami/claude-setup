@@ -160,7 +160,7 @@ test('a job whose pieces all landed and whose features are all checked prints jo
   writeLands(home, repo, [['a1', rootOf(repo), landed]]);
   const alpha = writePlan(repo, 'alpha', ['a1']);
   const due = tick(home, ['--repo', repo, '--plan', alpha]);
-  assert.ok(lines(due).includes('features landed, not checked: f 1/1 (risk none) -> tess due now (last piece landed)'), due.stdout);
+  assert.ok(lines(due).includes('features landed, not checked: f 1/1 -> tess due now (last piece landed)'), due.stdout);
   assert.ok(nextOf(due).includes(`do 1: start tess on f (job alpha; last piece landed): node ~/.claude/tools/board/board.mjs start --repo ${repo} --tess f`), nextOf(due));
   assert.equal(tick(home, ['--repo', repo, '--plan', alpha, '--mark-tess', 'f', '--sha', landed]).status, EXIT_SHOWN);
   assert.equal(spawnSync(process.execPath, [BOARD, 'done', '--repo', repo, '--job', 'alpha', '--tess', 'f', '--sha', landed, '--verdict', 'ok'], { encoding: 'utf8', env: envOf(home) }).status, EXIT_SHOWN);
@@ -245,7 +245,7 @@ test('readPlan keeps the base and the optional text fields, and refuses a bad ba
   });
   const plan = readPlan(path, { dir: repo });
   assert.equal(plan.base, root);
-  assert.deepEqual(plan.features, [{ id: 'f', risk: 'none', ...texts }]);
+  assert.deepEqual(plan.features, [{ id: 'f', ...texts }]);
   assert.deepEqual(plan.pieces, [{ id: 'a1', feature: 'f', files: ['a.txt'], after: [], branch: null, acceptance: 'a.txt exists' }]);
 
   const cases = [
