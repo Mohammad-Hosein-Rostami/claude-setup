@@ -13,7 +13,8 @@
 // The repositories (repos.mjs, owner decisions RC15 and RC19): the session folder's, then those holding a
 // folder this session used, newest use first: `used` = [{ dir, atMs }] (at most MAX_USED_DIRS) of the agents' edited folders,
 // isolation worktrees and cwds (live or done) and the lead's Edit/Write folders (`lead`: an agent-transcript.mjs cursor on the main
-// transcript that starts at its end, so only new bytes are read); each with the worktrees the repository records
+// transcript that starts at its end, so only new bytes are read; read before the agents, which take its `stopped`: an agent the
+// lead stopped reads done); each with the worktrees the repository records
 // (trusted-repos.mjs worktreeRecords, passed to git as `--git-dir=`/`--work-tree=`, never the used folder itself); agents are
 // matched to those worktrees by path prefix (repos.mjs placeAgents). One refresh at a time per session: an O_EXCL lock file
 // (disk-free/lib/lock-file.mjs, review L1), broken once it is LOCK_STALE_MS old (review SEC-2: a hung refresh must not be
@@ -78,7 +79,7 @@ function fitted(board) {
 const isUsableDir = (dir) => typeof dir === 'string' && isAbsolute(dir) && !REMOTE_PATH.test(dir);
 
 /**
- * The lead's cursor on the main transcript: a new one starts at the file's end (only Edit/Write calls from then on count, and a long
+ * The lead's cursor on the main transcript: a new one starts at the file's end (only Edit/Write calls and stops from then on count, and a long
  * transcript is never read from its start inside the refresh budget). null when there is no plain transcript file.
  */
 function leadCursor(cached, transcriptPath) {
@@ -126,9 +127,10 @@ function usedDirsOf(cachedUsed, uses) {
  */
 export function collectBoard({ session, transcriptPath, cwd }, { env = process.env, nowMs = Date.now(), cache = null, catchUp = false } = {}) {
   const sessionFolder = typeof transcriptPath === 'string' ? join(dirname(transcriptPath), basename(transcriptPath, '.jsonl')) : null;
-  const found = sessionFolder === null ? { agents: [], cursors: {}, behind: 0 }
-    : sessionAgents({ sessionFolder, cursors: cache?.cursors ?? {}, env, nowMs, catchUp });
+  // the lead first: its stops (TaskStop results) end the agents it stopped, whose own transcripts get no line for it
   const lead = leadCursor(cache?.lead ?? null, transcriptPath);
+  const found = sessionFolder === null ? { agents: [], cursors: {}, behind: 0 }
+    : sessionAgents({ sessionFolder, cursors: cache?.cursors ?? {}, env, nowMs, catchUp, stops: lead?.stopped ?? {} });
   const used = usedDirsOf(cache?.used, usesNow({ agents: found.agents, lead, oldLead: cache?.lead ?? null, nowMs }));
   const liveDirs = found.agents.filter((agent) => agent.state !== 'done')
     .flatMap((agent) => [...(agent.places?.changed ?? []), agent.places?.worktree, agent.places?.cwd]).filter(isUsableDir);

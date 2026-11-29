@@ -1,8 +1,8 @@
 // Purpose: the lane side of `board tick` (moved out of tick.mjs, which stays under its size cap): the pool's folders with their
 //   locks, each lane in flight with its commits and files against the base, the declared files of its plan piece and the holds on
-//   them, the lane's board agent (on its branch, or labelled as `board start` names its dev, started since the claim), and the
-//   live tess agents with the pool folders their names name.
-// Exports: devDescription(job, pieceId), agentOn(agents, branch, { claimedAtMs, name }), laneOf(repo, mainSha, slot, agents, piece),
+//   them, the lane's board agent (on its branch, or labelled as `board start` names its dev, started since the claim; a plan
+//   piece's lane with no lock time by label only), and the live main tess agents with the pool folders their names name.
+// Exports: devDescription(job, pieceId), agentOn(agents, branch, { claimedAtMs, name, byLabelOnly }), laneOf(repo, mainSha, slot, agents, piece),
 //   withDeclaredFiles(lane, pieces), heldLane(lane, holds), foldersOf(repo), liveTessOf(agents).
 // Invariants: reads git and the board's agents only, writes nothing; plumbing (diff-tree, status -z) only, so no textconv or
 //   external diff program the repository names runs, and a path's spaces are kept.
@@ -42,18 +42,20 @@ export const devDescription = (job, pieceId) => `dev ${job} ${pieceId}`;
 
 /**
  * The board agent on `branch`, or labelled exactly `name`, started at or after `claimedAtMs` (the folder's lock time), so an agent
- * of the folder's earlier use is not this one; with no lock time, the branch or label alone. A name of MAX_LABEL_CHARS or more
- * never matches: agents.mjs cuts every label there, so the cut one could be another piece's.
+ * of the folder's earlier use is not this one; with no lock time, the branch or label alone. With `byLabelOnly` only the label
+ * matches: placement goes by folder, so with no lock time the folder's earlier dev would read as this lane's. A name of
+ * MAX_LABEL_CHARS or more never matches: agents.mjs cuts every label there, so the cut one could be another piece's.
  * @param {object[]} agents the board's agents (refresh.mjs, placed by repos.mjs)
  * @param {string} branch the branch the agent works on
- * @param {{ claimedAtMs?: number | null, name?: string | null }} [match] the lock time and the label to match, each null for none
+ * @param {{ claimedAtMs?: number | null, name?: string | null, byLabelOnly?: boolean }} [match] the lock time and the label to
+ *   match, each null for none, and whether the branch is left out
  * @returns {{ id: string, type: string, state: string, quietMin: number, waiting: number, endedBy: string | null } | null} a live
  *   one first, else the first done one in the board's order; null when none is there
  */
-export function agentOn(agents, branch, { claimedAtMs = null, name = null } = {}) {
+export function agentOn(agents, branch, { claimedAtMs = null, name = null, byLabelOnly = false } = {}) {
   const isNamed = (agent) => name !== null && name.length < MAX_LABEL_CHARS && agent.name === name;
   const isSinceClaim = (agent) => claimedAtMs === null || agent.startMs >= claimedAtMs;
-  const own = agents.filter((agent) => (agent.branch === branch || isNamed(agent)) && isSinceClaim(agent));
+  const own = agents.filter((agent) => ((!byLabelOnly && agent.branch === branch) || isNamed(agent)) && isSinceClaim(agent));
   const agent = own.find((entry) => entry.state !== DONE) ?? own[0];
   // a board written before endedBy was kept has none: null, so its done agent never reads as a finished turn
   return agent === undefined ? null : { id: agent.id, type: agent.type, state: agent.state, quietMin: agent.quietMin, waiting: agent.waiting ?? 0, endedBy: agent.endedBy ?? null };
@@ -62,7 +64,7 @@ export function agentOn(agents, branch, { claimedAtMs = null, name = null } = {}
 /**
  * One lane in flight: a pool folder holding a branch, with its commits and files against the base, the base it was claimed on
  * (`claimedOn`, null for a lane with no record) and its agent (agentOn, with the folder's lock time and, for a plan piece, its dev's
- * description). Ready only with no agent or one whose turn ended (an interrupt, an API error or a refusal is no report).
+ * description, alone when the folder has no lock time). Ready only with no agent or one whose turn ended (an interrupt, an API error or a refusal is no report).
  * @param {object | null} piece the plan piece on the slot's branch with its plan's `job`, or null
  */
 export function laneOf(repo, mainSha, slot, agents, piece = null) {
@@ -73,7 +75,8 @@ export function laneOf(repo, mainSha, slot, agents, piece = null) {
   if (committed.status !== 0) throw new Error(`git diff-tree failed for ${clean(slot.branch)}: ${committed.stderr}`);
   const changed = slot.state === MISSING_FOLDER ? null : changedPaths(slot.folder);
   const name = piece === null ? null : devDescription(piece.job, piece.id);
-  const agent = agentOn(agents, slot.branch, { claimedAtMs: slot.lockedAtMs ?? null, name });
+  const claimedAtMs = slot.lockedAtMs ?? null;
+  const agent = agentOn(agents, slot.branch, { claimedAtMs, name, byLabelOnly: piece !== null && claimedAtMs === null });
   const commits = Number(gitText(repo.dir, ['rev-list', '--count', `${mainSha}..${ref}`]));
   const claimedOn = readLaneBase(repo.dir, slot.branch);
   const isOnBase = claimedOn === null || claimedOn === repo.base; // land refuses a lane claimed on another base
@@ -112,6 +115,9 @@ export function foldersOf(repo) {
   });
 }
 
-/** The live tess agents of the board, each with the pool folders its name names: a snapshot one of them names stays claimed. */
-export const liveTessOf = (agents) => agents.filter((agent) => agent.type === 'tess' && agent.state !== 'done')
+/**
+ * The live main tess agents of the board (agents.mjs `main`; a board from before the field counts every tess), each with the pool
+ * folders its name names: a snapshot one of them names stays claimed. A helper (tess's own tess-run, a Codex agent) never counts.
+ */
+export const liveTessOf = (agents) => agents.filter((agent) => agent.type === 'tess' && agent.main !== false && agent.state !== DONE)
   .map((agent) => ({ id: agent.id, name: agent.name, slots: [...agent.name.matchAll(LANE_NAME)].map((match) => `lane-${Number(match[1])}`) }));

@@ -3,11 +3,14 @@
 // whether a call is still waiting for its result, whether and how the agent ended its turn, and its open background tasks.
 // Exports: advanceCursor(cursor, file) -> cursor | null; emptyCursor(ino).
 // Cursor: { version, ino, offset, startMs, lastMs, mtimeMs, calls, reads, edits, writes, checks, commits, reports, steps, tokens,
-// lastTool: { name, text, atMs } | null, pending, endedMs, endedBy, openTasks, pendingStops, lastTextChars, cwd, changedDirs,
-// pendingDirs, shownPct, stepsSeen }; a cached cursor of another version is read again from offset 0.
-// endedBy: `turn` (end_turn), `api-error`, `refusal` or `interrupt` (a user text starting `[Request interrupted by user`; it
-// also clears pending and openTasks). openTasks (at most MAX_OPEN_TASKS, oldest dropped): opened only by a structured start
-// (`toolUseResult.backgroundTaskId`, `async_launched` `agentId`), closed by its non-interim ending notice or a stop without error.
+// lastTool: { name, text, atMs } | null, pending, endedMs, endedBy, reported, openTasks, pendingStops, stopped, lastTextChars, cwd,
+// changedDirs, pendingDirs, shownPct, stepsSeen }; a cached cursor of another version is read again from offset 0 (one cached
+// before `stopped` and `reported` reads as none of them, so the long lead transcript is not replayed).
+// endedBy: `turn` (end_turn), `api-error`, `refusal` or `interrupt` (a user text starting `[Request interrupted by user`; it also
+// clears pending and openTasks). reported: that turn's text holds a finished report line (REPORT_LINE). openTasks (at most
+// MAX_OPEN_TASKS, oldest dropped): opened only by a structured start (`toolUseResult.backgroundTaskId`, `async_launched` `agentId`),
+// closed by its non-interim ending notice, a stop without error or a stop answered that the task is gone (STOP_GONE). stopped:
+// { taskId: atMs } of the stops without error (at most MAX_STOPS, oldest dropped), only from a result to a stop call held here.
 // changedDirs: the folders (newest first, at most MAX_DIRS) of the files the agent changed (Edit, Write, MultiEdit, NotebookEdit;
 // not Bash: its cwd says nothing of where it writes, review C-1), counted only once the call's result came back without an error
 // (a denied or failed call names nothing); pendingDirs holds them until then. They only MATCH an agent to a worktree of a repository
@@ -36,9 +39,14 @@ const MAX_PATH_CHARS = 1024;
 const MAX_DIRS = 4;
 const MAX_PENDING = 16;
 const MAX_OPEN_TASKS = 16; // Bound the cache size per agent.
+const MAX_STOPS = 64; // Bound the cache size per cursor (the lead stops many agents in a long session).
 const TASK_ID = /^\w{1,64}$/;
 const INTERRUPTED = '[Request interrupted by user'; // Matches both plain and tool-use interrupts.
 const STOP_TOOLS = new Set(['TaskStop', 'KillShell']);
+// TaskStop's error for a task already ended or gone (observed 2.1.330); `cannot stop it` (the task still runs) is no such error.
+const STOP_GONE = /^<tool_use_error>(?:Task \w+ is not running|No task found)/;
+// A finished report (home/CLAUDE.md; it counts even while the agent waits on its own work): `verdict:`, `main:`, `done <f> at <sha>:`.
+const REPORT_LINE = /^(?:verdict:|main:|done (?:\S+ at [0-9a-f]{7,40}|failed):)/m;
 const ENDED_STATUSES = new Set(['completed', 'failed', 'killed']);
 const NOT_PLAIN_CODES = new Set(['ENOENT', 'ELOOP', 'ENOTDIR', 'EISDIR', NOT_PLAIN_FILE]); // not a plain file: no cursor
 const REMOTE_PATH = /^[\\/]{2}/; // UNC `\\host\share`, `//host/share` and the mixed `/\host`, `\/host` (review SEC-8): never a folder of this machine
@@ -57,7 +65,7 @@ const clean = (text) => String(text ?? '').replace(CONTROL_CHARS, ' ').trim().sl
 export const emptyCursor = (ino) => ({
   version: CURSOR_VERSION, ino, offset: 0, startMs: null, lastMs: null, mtimeMs: 0, calls: 0, reads: 0, edits: 0, writes: 0,
   checks: 0, commits: 0, reports: 0, steps: null, tokens: 0, lastTool: null, pending: false, endedMs: null, endedBy: null,
-  openTasks: [], pendingStops: {}, lastTextChars: 0, cwd: null, changedDirs: [], pendingDirs: {}, shownPct: 0, stepsSeen: 0,
+  reported: false, openTasks: [], pendingStops: {}, stopped: {}, lastTextChars: 0, cwd: null, changedDirs: [], pendingDirs: {}, shownPct: 0, stepsSeen: 0,
 });
 
 const USAGE_KEYS = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'];
@@ -109,6 +117,7 @@ function countCall(cursor, name, input, atMs) {
   cursor.pending = true;
   cursor.endedMs = null;
   cursor.endedBy = null;
+  cursor.reported = false;
 }
 
 /** @returns {string | null} a local absolute folder (not UNC, not too long), else null */
@@ -160,18 +169,32 @@ function holdStop(cursor, call) {
   cursor.pendingStops[call.id] = taskId;
 }
 
-/** Clear pending calls on their result, since edits and stops can fail. */
-function settleResults(cursor, content) {
-  for (const { tool_use_id: callId, is_error: isError } of content.filter((block) => block?.type === 'tool_result')) {
+/** Record a confirmed stop, newest last, so the oldest goes first past MAX_STOPS. */
+function recordStop(cursor, taskId, atMs) {
+  delete cursor.stopped[taskId];
+  const ids = Object.keys(cursor.stopped);
+  if (ids.length >= MAX_STOPS) delete cursor.stopped[ids[0]];
+  cursor.stopped[taskId] = atMs;
+}
+
+/** Clear pending calls on their result, since edits and stops can fail; a stop's result also says whether the task is gone. */
+function settleResults(cursor, content, atMs) {
+  for (const block of content.filter((part) => part?.type === 'tool_result')) {
+    const callId = block.tool_use_id;
     cursor.pending = false;
     if (typeof callId !== 'string') continue;
     const dir = cursor.pendingDirs[callId];
     const taskId = cursor.pendingStops[callId];
     delete cursor.pendingDirs[callId];
     delete cursor.pendingStops[callId];
-    if (isError === true) continue;
+    if (block.is_error === true) {
+      if (typeof taskId === 'string' && textsOf(block.content).some((text) => STOP_GONE.test(text))) closeTask(cursor, taskId);
+      continue;
+    }
     if (typeof dir === 'string') cursor.changedDirs = [dir, ...cursor.changedDirs.filter((held) => held !== dir)].slice(0, MAX_DIRS);
-    if (typeof taskId === 'string') closeTask(cursor, taskId);
+    if (typeof taskId !== 'string') continue;
+    closeTask(cursor, taskId);
+    if (Number.isFinite(atMs)) recordStop(cursor, taskId, atMs);
   }
 }
 
@@ -194,12 +217,12 @@ function endOf(line) {
 function foldUser(cursor, line, endMs) {
   const content = line.message?.content;
   if (typeof content === 'string' && cursor.steps === null) cursor.steps = stepsOf(content);
-  if (Array.isArray(content)) settleResults(cursor, content);
+  if (Array.isArray(content)) settleResults(cursor, content, endMs);
   openStarted(cursor, line.toolUseResult);
   const texts = textsOf(content);
   for (const text of texts) closeEndedTasks(cursor, text);
   if (!texts.some((text) => text.startsWith(INTERRUPTED))) return;
-  Object.assign(cursor, { endedMs: endMs, endedBy: 'interrupt', pending: false, openTasks: [], pendingStops: {} });
+  Object.assign(cursor, { endedMs: endMs, endedBy: 'interrupt', reported: false, pending: false, openTasks: [], pendingStops: {} });
 }
 
 /** Count assistant calls and record a turn ending when there is no tool call. */
@@ -213,10 +236,11 @@ function foldAssistant(cursor, line, endMs) {
     holdDir(cursor, call);
     holdStop(cursor, call);
   }
-  const textChars = textsOf(content).reduce((sum, text) => sum + text.length, 0);
+  const texts = textsOf(content);
+  const textChars = texts.reduce((sum, text) => sum + text.length, 0);
   if (textChars > 0) cursor.lastTextChars = textChars;
   const endedBy = calls.length === 0 ? endOf(line) : null;
-  if (endedBy !== null) Object.assign(cursor, { endedMs: endMs, endedBy });
+  if (endedBy !== null) Object.assign(cursor, { endedMs: endMs, endedBy, reported: endedBy === 'turn' && texts.some((text) => REPORT_LINE.test(text)) });
 }
 
 /** Read queued notices since other attachments can quote files. */
@@ -269,7 +293,8 @@ function advanceOpen(cursor, fd, info) {
   const base = fresh ? emptyCursor(info.ino) : cursor;
   // Copy the mutable collections so a cursor read from the cache is never changed in place.
   const next = { ...base, lastTool: fresh ? null : cursor.lastTool, mtimeMs: info.mtimeMs, changedDirs: [...(base.changedDirs ?? [])],
-    pendingDirs: { ...(base.pendingDirs ?? {}) }, openTasks: [...(base.openTasks ?? [])], pendingStops: { ...(base.pendingStops ?? {}) } };
+    pendingDirs: { ...(base.pendingDirs ?? {}) }, openTasks: [...(base.openTasks ?? [])], pendingStops: { ...(base.pendingStops ?? {}) },
+    stopped: { ...(base.stopped ?? {}) }, reported: base.reported === true };
   delete next.fileDir; // fields of older cursor shapes
   delete next.readDirs;
   if (info.size === next.offset) return next;

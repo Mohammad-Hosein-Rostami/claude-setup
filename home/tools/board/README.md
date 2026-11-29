@@ -110,10 +110,12 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   plumbing) plus the changed and untracked files in its folder, plus the declared `files` of the plan piece (of any job) on its
   branch, so a lane with no commit yet already counts its piece's files. Its agent is a board agent on that branch or labelled
   exactly `dev <job> <id>` (the description `board start` gives its dev, so a dev that has only run commands is found too),
-  started at or after the lane's claim (its folder's lock time; with no lock time, the branch or label alone): a done agent from
-  an earlier use of the folder is not its agent. A label of 60 characters or more is matched by branch only (the board cuts
-  labels there). A live one comes first. `done` is an agent whose turn ended; `stopped (<how>)` one whose turn ended by an
-  interrupt (`interrupt`), an API error (`api-error`) or a refusal (`refusal`), with no report. `ready to land`: the agent is
+  started at or after the lane's claim (its folder's lock time; with no lock time, the branch or label alone, and for a plan
+  piece the label alone, as the folder's earlier dev is on the same folder): a done agent from an earlier use of the folder is
+  not its agent. A label of 60 characters or more is matched by branch only (the board cuts
+  labels there). A live one comes first. `done` is an agent whose turn ended; `stopped (<how>)` one that ended by an
+  interrupt (`interrupt`), an API error (`api-error`), a refusal (`refusal`), a stop by another agent (`task-stop`) or a run
+  that ended mid-call (`run-ended`), with no report. `ready to land`: the agent is
   done (or none is on the board), the lane has commits and its folder is clean; `(behind <name>; land rebases it)` when the base has moved since it started.
   `behind <name>`: the base moved and the lane is not ready yet. `claimed on <base>: lands only there`: `lane claim` recorded
   another base for it (`branch.<lane>.cs-lane-base`) than the one checked out now; it is never ready here (land refuses it),
@@ -162,11 +164,16 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   each type with its count and its agents' names (the description they were started with), each with the minutes since it
   started (left out when the board does not know its start), or `quiet N min` while it is quiet; at most 6 names in all, then
   `; +<n> more`. An agent is done once its turn ended with no call after it: by its last answer, an API error, a refusal or
-  an interrupt (a stopped agent), so a stopped or failed agent no longer reads running for 30 min. One that ended its turn
-  while a background task it started still runs (a keep-alive, a helper) counts as running, never quiet or done, and its
-  `lane` and `tests not landed` text is `running, waiting on <n> background task(s)`, until each task's notice says it
+  an interrupt, so a failed agent no longer reads running for 30 min. It is done too (`task-stop`) once the main session or
+  another agent stopped it with TaskStop at or after its last line (a line after the stop, a revival, undoes it), and
+  (`run-ended`) when Claude Code marked its run finished (its meta's `finished`) while a call was still open. One that ended
+  its turn while a background task it started still runs (a keep-alive, a helper) counts as running, never quiet or done, and
+  its `lane` and `tests not landed` text is `running, waiting on <n> background task(s)`, until each task's notice says it
   completed, failed or was killed (an interim "waiting on its own background work" notice is not an end), a stop of it
-  succeeds, or its transcript has been silent 2 h. The tick reads the agents from one forced refresh that reads each transcript to
+  succeeds or answers that the task is gone, a helper it waits on is stopped or has been done and silent for 2 min, or its
+  transcript has been silent 2 h. One whose last answer holds a finished report (a line starting `verdict:`, `main:`, or
+  `done <feature> at <sha>:` or `done failed:`) is done though it still waits: the boss takes that report. The tess count
+  (`tess <n>/3`, the snapshot releases) takes only agents the main session started (meta `spawnDepth` 1); helpers never count. The tick reads the agents from one forced refresh that reads each transcript to
   its end (up to 64 MiB more per transcript than a normal refresh's 4 MiB, the whole read stopping after 10 s) and keeps what it
   read even over the status line's budget. When the status line's refresh holds the lock, the tick tries again every 200 ms for
   up to 5 s. If it still could not read them the line is `agents unknown (<why>)`, `<why>` one of `the board refresh did not run
@@ -197,12 +204,12 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   start tess, test branches, sync, report. `dev <n>/3` counts the lanes not on `test/*`. **land**: each ready lane not on `test/*`
   (never a held one), one in an overlap or a stray last, with the repository's suite as `--test` (copied as printed,
   `'<suite>'` fails and nothing lands). **resume**: a lane whose agent stopped (whatever its commits: it lands only after a report), or is done but left changes or no commit. **release**: a
-  snapshot whose lock is at least 1 h old, while every live tess of this session names its own folder (`lane-<n>`, as
+  snapshot whose lock is at least 1 h old, while every live main tess of this session names its own folder (`lane-<n>`, as
   `board start --tess` names it) and none names this one: a live tess whose name names no folder holds every release back. The
   release passes the lock reason as `--expect`, so a folder claimed again since the tick is never freed. **start dev**: the
   startable pieces of every job in plan order (none share a file, none is held or in a clash) while fewer than 3 dev lanes are
   in flight; `--job` when the tick reads two or more jobs. **start tess**: each feature listed for tess in a job with tess due,
-  while fewer than 3 tess run; `board start --tess` claims the snapshot and writes the mark. **test branches**: a ready pool
+  while fewer than 3 main tess run (helpers are not counted); `board start --tess` claims the snapshot and writes the mark. **test branches**: a ready pool
   lane on `test/*` (it never gets a plain land line), then each `test/*` branch with commits and no plan piece or live agent,
   at most 3. **sync**: in the setup's own repository, when its path is one sync takes, no sync runs and not every machine is
   at the base's tip; `sync failed` instead while the last runs failed. No sync `do` line while the last run was at the base's tip
@@ -415,7 +422,7 @@ bottom, at 100 columns:
 | session | `session Opus 5.5 high · context 29% · 5h 90% left, empty ~22:32 · 7d 47% left · acct mine` | the status input, the account's limit samples |
 
 The agents row (RC8) is one summary whatever the number of agents: running counts the quiet ones and those waiting on their
-own background tasks, done is finished in the last 10 min (an interrupted, failed or refused turn is finished too), and only
+own background tasks, done is finished in the last 10 min (an interrupted, failed, refused or stopped one is finished too; see **agents** under the tick command), and only
 the agents that need a look are named (quiet ones), as many as fit and then `+K more`.
 
 The git rows (RC15, RC19) come from the board's detached refresh only (render under 50 ms). In the session's repository: its name
