@@ -8,7 +8,7 @@
 // before `stopped` and `reported` reads as none of them, so the long lead transcript is not replayed).
 // endedBy: `turn` (end_turn), `api-error`, `refusal` or `interrupt` (a user text starting `[Request interrupted by user`; it also
 // clears pending and openTasks); a later call or task notice (it wakes the agent) clears it. reported: a `turn` end with a finished
-// report line (REPORT_LINE) and no call since. openTasks (at most MAX_OPEN_TASKS, oldest dropped): opened only by a structured
+// report line (REPORT_LINE) and no call since. openTasks (agent-tasks.mjs; at most MAX_OPEN_TASKS, oldest dropped): opened only by a structured
 // start (`toolUseResult.backgroundTaskId`, `async_launched` `agentId`), closed by its non-interim ending notice, a stop without error or a stop answered that the task is gone (STOP_GONE). stopped:
 // { taskId: atMs } of the stops without error (at most MAX_STOPS, oldest dropped), only from a result to a stop call held here.
 // changedDirs: the folders (newest first, at most MAX_DIRS) of the files the agent changed (Edit, Write, MultiEdit, NotebookEdit;
@@ -28,7 +28,7 @@
 import { fstatSync, readSync } from 'node:fs';
 import { basename, dirname, isAbsolute } from 'node:path';
 import { NOT_PLAIN_FILE, readPlainFileWith } from '../../../hooks/lib/plain-file.mjs';
-import { NOTICE_TAG, noticeOf } from '../../agent-tree/lib/notice.mjs';
+import { closeEndedTasks, closeTask, holdStop, openStarted, recordStop } from './agent-tasks.mjs';
 
 const CURSOR_VERSION = 2; // Replay from byte 0 to count task starts from before the upgrade.
 const MAX_READ_BYTES = 4 * 1024 * 1024;
@@ -38,17 +38,12 @@ const MAX_STEPS = 20;
 const MAX_PATH_CHARS = 1024;
 const MAX_DIRS = 4;
 const MAX_PENDING = 16;
-const MAX_OPEN_TASKS = 16; // Bound the cache size per agent.
-const MAX_STOPS = 64; // Bound the cache size per cursor (the lead stops many agents in a long session).
-const TASK_ID = /^\w{1,64}$/;
 const INTERRUPTED = '[Request interrupted by user'; // Matches both plain and tool-use interrupts.
-const STOP_TOOLS = new Set(['TaskStop', 'KillShell']);
 // TaskStop's error for a task already ended or gone (observed 2.1.330); `cannot stop it` (the task still runs) is no such error.
 const STOP_GONE = /^<tool_use_error>(?:Task \w+ is not running|No task found)/;
 // A finished report (home/CLAUDE.md; it counts even while the agent waits on its own work), by its values only, so a quoted helper
 // line (`verdict: pass`) is none: dev's `verdict:`, tess's `main:` and `done <feature> at <sha8>:` or `done failed:` (tess.md).
 const REPORT_LINE = /^(?:verdict: (?:done|partial|blocked)\b|main: (?:ok|must-fix)\b|done (?:\S+ at [0-9a-f]{7,40}|failed):)/m;
-const ENDED_STATUSES = new Set(['completed', 'failed', 'killed']);
 const NOT_PLAIN_CODES = new Set(['ENOENT', 'ELOOP', 'ENOTDIR', 'EISDIR', NOT_PLAIN_FILE]); // not a plain file: no cursor
 const REMOTE_PATH = /^[\\/]{2}/; // UNC `\\host\share`, `//host/share` and the mixed `/\host`, `\/host` (review SEC-8): never a folder of this machine
 const NEWLINE = 0x0a;
@@ -133,51 +128,6 @@ function holdDir(cursor, call) {
   const ids = Object.keys(cursor.pendingDirs);
   if (ids.length >= MAX_PENDING) delete cursor.pendingDirs[ids[0]];
   cursor.pendingDirs[call.id] = dir;
-}
-
-/** Keep the latest start for each task so repeats count once. */
-function openTask(cursor, id) {
-  if (typeof id !== 'string' || !TASK_ID.test(id)) return;
-  cursor.openTasks = [...cursor.openTasks.filter((task) => task !== id), id].slice(-MAX_OPEN_TASKS);
-}
-
-/** Remove the ended task while keeping the remaining order. */
-const closeTask = (cursor, id) => { cursor.openTasks = cursor.openTasks.filter((task) => task !== id); };
-
-/** Read each notice on its own because one text can carry several. */
-function closeEndedTasks(cursor, text) {
-  if (!text.includes(NOTICE_TAG)) return;
-  // Claude Code wakes the agent with the notice: its earlier turn end is over, so it never reads done before its next end
-  Object.assign(cursor, { endedMs: null, endedBy: null });
-  for (const part of text.split(NOTICE_TAG).slice(1)) {
-    const notice = noticeOf(NOTICE_TAG + part);
-    if (notice !== null && !notice.interim && ENDED_STATUSES.has(notice.status) && notice.childId !== null) closeTask(cursor, notice.childId);
-  }
-}
-
-/** Read starts from structured results since result text can quote a file. */
-function openStarted(cursor, result) {
-  if (result === null || typeof result !== 'object') return;
-  if (typeof result.backgroundTaskId === 'string') openTask(cursor, result.backgroundTaskId);
-  if (result.status === 'async_launched' && typeof result.agentId === 'string') openTask(cursor, result.agentId);
-}
-
-/** Hold a stop call until its result confirms it. */
-function holdStop(cursor, call) {
-  if (!STOP_TOOLS.has(String(call.name ?? '')) || typeof call.id !== 'string') return;
-  const taskId = call.input?.task_id ?? call.input?.shell_id;
-  if (typeof taskId !== 'string' || !TASK_ID.test(taskId)) return;
-  const ids = Object.keys(cursor.pendingStops);
-  if (ids.length >= MAX_PENDING) delete cursor.pendingStops[ids[0]];
-  cursor.pendingStops[call.id] = taskId;
-}
-
-/** Record a confirmed stop, newest last, so the oldest goes first past MAX_STOPS. */
-function recordStop(cursor, taskId, atMs) {
-  delete cursor.stopped[taskId];
-  const ids = Object.keys(cursor.stopped);
-  if (ids.length >= MAX_STOPS) delete cursor.stopped[ids[0]];
-  cursor.stopped[taskId] = atMs;
 }
 
 /** Clear pending calls on their result, since edits and stops can fail; a stop's result also says whether the task is gone. */
