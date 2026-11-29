@@ -1,16 +1,18 @@
 // Purpose: the plain lines `board tick` prints from its facts (tick.mjs tickFacts): the base (the branch checked out in the main
 //   checkout, by its own name), the side findings to tidy, the pool's folders, one line per lane, the test branches not landed,
 //   overlaps, strays, clashes, the plans that cannot be read, each job's lines (queue, features, commits, holds), the `agents`
-//   line and one `job` line per job (tick-pace.mjs), the `sync` line in the setup's own repository, and last the `next:` header
-//   with its numbered `do` lines (tick-do.mjs). With two or more jobs each job's own lines (queue, features, commits, holds, its
+//   line and one `job` line per job (tick-pace.mjs), the `sync` line in the setup's own repository, the `tree` line when the last
+//   agent-tree sync failed or its record cannot be read, and last the `next:` header with its numbered `do` lines (tick-do.mjs). With two or more jobs each job's own lines (queue, features, commits, holds, its
 //   part of the base line) start with `<job>: `; a `job` line names its job itself.
 // Exports: tickLines(tick) -> string[], clean(text), short(sha).
-// Invariants: pure apart from reading the clock for the snapshot age and the agents' ages (and tick-do.mjs's). Every branch
+// Invariants: pure apart from reading the clock for the snapshot age and the agents' ages, and the system time zone for the
+//   `tree` line's clock time (and tick-do.mjs's). Every branch
 //   name, path and agent name goes through cells.mjs cleanText, so no control character reaches the terminal, and through
 //   shellWord too inside a printed command. The `do` lines only suggest: the boss decides (tick-do.mjs says which steps print when).
 import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { cleanText } from './cells.mjs';
+import { clockText, systemTimeZone } from './local-clock.mjs';
 import { doSteps, isSnapshot, syncLine } from './tick-do.mjs';
 import { commitsLines, featuresLine } from './tick-features.mjs';
 import { agentsLine, jobLine } from './tick-pace.mjs';
@@ -134,6 +136,18 @@ function planProblemLine({ repo }, { path, problem }) {
 /** A done job's line: forgotten by this tick, or why it could not be. */
 const forgottenLine = ({ job, problem }) => `job ${job} done (${problem === null ? 'forgotten' : `not forgotten: ${clean(problem)}`})`;
 
+/**
+ * `tree: last sync failed at <HH:MM> (<problem>)` (the local clock time of the failed run) or `tree: sync record unreadable`, from
+ * tick.mjs's `treeSync`; null when the last agent-tree sync was ok or there is no record yet.
+ */
+function treeLine({ treeSync }) {
+  if (treeSync === null) return null;
+  if (treeSync.unreadable) return 'tree: sync record unreadable';
+  const atMs = Date.parse(treeSync.at ?? '');
+  const at = Number.isNaN(atMs) ? 'an unknown time' : clockText(atMs, systemTimeZone());
+  return `tree: last sync failed at ${at} (${treeSync.problem === null ? 'no problem recorded' : clean(treeSync.problem)})`;
+}
+
 /** The `next:` header, then one `do <n>: <what and why>[: <command>]` line per step, in the order to run them. */
 function doLines(tick) {
   const { header, steps } = doSteps(tick);
@@ -164,6 +178,7 @@ export function tickLines(tick) {
     agentsLine(tick.agents, Date.now()),
     ...tick.jobs.map(jobLine),
     ...[syncLine(tick)].filter((line) => line !== null),
+    ...[treeLine(tick)].filter((line) => line !== null),
     ...doLines(tick),
   ];
 }

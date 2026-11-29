@@ -52,8 +52,8 @@ printed once), or by `--forget-plan <abs>` (`forgot <path>`, or `<path> was not 
 The lines (`lib/tick.mjs`), every branch name, path and agent name cleaned of control characters; `queue` and `features` print
 for each job the tick reads (none before the first `--plan`), `tests not landed` only when a test branch is left, `ledger` only
 when the land ledger has lines it cannot parse or cannot be read at all, `hold` only for a held feature, `sync` only in the
-setup's own repository; `agents` always, and one `job` line per job (`lib/tick-pace.mjs`). With two or more jobs, each job's
-`queue`, `features`, `commits` and `hold` lines and its part of the `base` line start with `<job>: ` (a `job` line names its job
+setup's own repository, `tree` only when the last agent-tree sync failed or its record cannot be read; `agents` always, and
+one `job` line per job (`lib/tick-pace.mjs`). With two or more jobs, each job's `queue`, `features`, `commits` and `hold` lines and its part of the `base` line start with `<job>: ` (a `job` line names its job
 itself). The tick ends with the `next:` header and its numbered `do` lines (`lib/tick-do.mjs`):
 
 ```text
@@ -77,6 +77,7 @@ ledger unreadable (<why>): no piece counts as landed
 agents <n> running: <type> <n> (<name>[ <n> min]|<name> quiet N min, ...), ...[; +<n> more]|agents none running
 job <slug> (<abs pieces.json>): <n>/<n> landed, <n> in lanes, <n> waiting; <n>/<n> features checked; about <n> min per land (last <n>) -> about <n> h for <n> left|pace unknown (fewer than 2 lands)
 sync running|never|ok at <sha>|failed[ at <sha>]: <first problem> (<n> times since <HH:MM>)|incomplete at <sha>: <machine> behind, ...|incomplete at <sha>: <machine> unreachable, ... (wake it and turn on Remote Login, then sync)|record unreadable (<why>)|state unknown (<why>)
+tree: last sync failed at <HH:MM> (<problem>)|sync record unreadable
 next: <n> steps (dev <n>/3, tess <n>/3; these replace every earlier do line)
 next: nothing to do now; <n> agents running (dev <n>/3, tess <n>/3)
 next: fix <name> first (node ~/.claude/tools/git-tidy/git-tidy.mjs check <repo>), start no new piece; dev <n>/3, tess <n>/3[; <n> steps, these replace every earlier do line]
@@ -165,6 +166,11 @@ do <n>: sync failed <n> times since <HH:MM> (<first problem>): tell the owner on
   what to do, when every machine left behind was one ssh did not reach; else each one `behind`. No finding (the exit is
   unchanged). `land` starts the sync itself after each landing in this repository (`../land/README.md`, "The machine sync
   after a landing"), so its tick shows `sync running`; the `do` line is for a sync that did not start or failed.
+- **tree**: the record of the last agent-tree history sync (`<HOME>/.claude/state/agent-tree/v1/last-sync.json`, written by
+  `agent-tree.mjs sync`; `../agent-tree/README.md`), read only: the tick starts no sync (the history hook does). `last sync
+  failed at <HH:MM>` is the local clock time of the failed run, with its problem; `sync record unreadable` when the store or the
+  file cannot be read (a link, another owner, over 4 KiB) or is not such a record, never taken as ok. No line when the record
+  says ok or there is none yet. No finding (the exit is unchanged).
 - **next** and **do**: only suggestions: the boss runs each `do` line in order, as printed, and keeps every judgement; the
   lines of a new tick replace every earlier one (a land prints the next tick). The order is land, resume, release, start dev,
   start tess, test branches, sync. `dev <n>/3` counts the lanes not on `test/*`. **land**: each ready lane not on `test/*`
@@ -198,7 +204,7 @@ files and `held`, folders with why and `lockedAtMs`, `agents` (the session board
 its lands, or null, `isChecked`, `riskFound` and `tessOn`, the sha of that mark while tess has not returned on it), `tess`
 status (`features` listed, `underTess` tess is on, `fixing` waiting for a fix), `holds` (each `{ "feature", "why", "sha",
 "files" }`), `isDone`; `clashes`,
-`planProblems`, `listProblem`, `forgotten`); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
+`planProblems`, `listProblem`, `forgotten`, `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
 side ones, each `{ "kind", "subject" }`; `lanes[].claimedOn` is the base a lane was claimed on (null with no record); `tests` holds the
 test branches, each `{ "branch", "commits", "folder", "piece", "agent" }` (`folder`, `piece` and `agent` null when none).
 

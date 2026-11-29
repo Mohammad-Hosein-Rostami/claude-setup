@@ -19,7 +19,8 @@
 //   lands its sha holds) and holds; the live tess agents and the pool folders their names name (`lane-<n>`, as `board start`
 //   names them), and the board's agents (how many run, and for the agents line), from the board; each job's ledger lands
 //   (for its pace on the job line, tick-pace.mjs); in the setup's own repository (trusted-repos.mjs) with its sync
-//   script, the sync record and whether a sync runs (sync-record.mjs). Nothing comes from an agent's words.
+//   script, the sync record and whether a sync runs (sync-record.mjs); the last agent-tree sync record (agent-tree README), read
+//   only. Nothing comes from an agent's words.
 // Invariants: writes only the remembered plans list (an add, a forget, a done job; under its lock), with `--mark-tess` the job's
 //   marks file (under its lock), and openRepo's one-time mark of the checked-out base (git config `branch.<base>.cs-base`,
 //   repo.mjs), and nothing else. Every branch name, path and agent name is printed through cells.mjs cleanText, so no control
@@ -30,11 +31,13 @@
 //   must only ever mean findings). A hold is no finding.
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { storeRoot } from '../../agent-tree/lib/store.mjs';
 import { runCheck } from '../../git-tidy/lib/check.mjs';
 import { UsageError, gitText } from '../../git-tidy/lib/git.mjs';
 import { commonDirOf } from '../../git-tidy/lib/lane-slots.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
+import { readSessionFile } from '../../../hooks/lib/session-store.mjs';
 import { jsonText } from './cells.mjs';
 import { isSyncablePath, readSyncRecord, syncRunning } from './sync-record.mjs';
 import { planState } from './tick-features.mjs';
@@ -57,6 +60,8 @@ const VALUE_FLAGS = Object.freeze({
 const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/])/;
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const SYNC_SCRIPT = join('scripts', 'sync-machines.mjs'); // the setup's own sync: the tick shows its record only there
+const TREE_SYNC_RECORD = 'last-sync'; // `<agent-tree store>/last-sync.json`, written by agent-tree's sync (lib/sync.mjs)
+const TREE_SYNC_MAX_BYTES = 4096; // that record is one short JSON object: a bigger file was not written by it
 // git-tidy check kinds about other refs and folders, not main: a leftover there must not stop the round, so they go on the `tidy`
 // line. Every other kind (dirty-base, merge-commit, stale-checkout, and any kind check.mjs adds later) counts as main: fail safe.
 const SIDE_KINDS = new Set(['tangled-ref', 'merged-branch', 'merged-tag', 'merged-worktree', 'stale-worktree', 'superseded-copy', 'agent-leftover']);
@@ -131,6 +136,30 @@ export function syncFacts(repo) {
   }
 }
 
+/** The record's JSON, or undefined when the text is not JSON. */
+function parsedOrUndefined(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined; // not JSON: the caller reports the record as unreadable
+  }
+}
+
+/**
+ * The last agent-tree sync, read only (the hook starts the syncs, never the tick): null when there is no record yet or it says
+ * ok; `{ at, problem }` (each a string or null) when it says the sync failed; `{ unreadable: true }` when the store or the file
+ * cannot be read (a link, another owner, too big) or is not a record, so an error is never shown as ok.
+ */
+function treeSyncOf(env) {
+  const text = readSessionFile(storeRoot(env), TREE_SYNC_RECORD, TREE_SYNC_MAX_BYTES);
+  if (text === null) return null;
+  const record = text === undefined ? undefined : parsedOrUndefined(text);
+  if (record?.ok === true) return null;
+  if (record?.ok !== false) return { unreadable: true };
+  const stringOrNull = (value) => (typeof value === 'string' ? value : null);
+  return { at: stringOrNull(record.at), problem: stringOrNull(record.problem) };
+}
+
 /** The remembered list, after adding the plans given now: on a list that cannot be changed, those plans alone and why. */
 function rememberedPlans(repo, givenPaths) {
   if (givenPaths.length === 0) return readJobs(repo.dir);
@@ -186,7 +215,7 @@ function forgetDoneJobs(repo, jobs) {
   });
 }
 
-/** Every fact of one tick, as the `--json` output (`forgotten` is added by runTick). */
+/** Every fact of one tick, as the `--json` output (`forgotten` and `treeSync` are added by runTick). */
 function tickFacts(repo, { plans, problems, listProblem }, board) {
   const findings = runCheck(repo).findings.map(({ kind, subject }) => ({ kind, subject }));
   const main = { branch: repo.base, sha: gitText(repo.dir, ['rev-parse', repo.baseRef]), findings: findings.filter(({ kind }) => !SIDE_KINDS.has(kind)) };
@@ -246,7 +275,7 @@ export function runTick(args, loadBoard) {
       return EXIT.shown;
     }
     const facts = tickFacts(repo, openPlans(repo, given), loadBoard());
-    const tick = { ...facts, forgotten: forgetDoneJobs(repo, facts.jobs) };
+    const tick = { ...facts, forgotten: forgetDoneJobs(repo, facts.jobs), treeSync: treeSyncOf(process.env) };
     console.log(options.json ? jsonText(tick) : tickLines(tick).join('\n'));
     return findingsOf(tick) > 0 ? EXIT.findings : EXIT.shown;
   } catch (error) {
