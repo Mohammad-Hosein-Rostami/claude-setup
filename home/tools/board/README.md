@@ -713,11 +713,12 @@ it checks any proof: one printable line of 1 to 300 characters, and at most 2 co
 proof is set once, only on a fix piece, and only before its branch has landed. `set-proof` refuses (exit 1,
 `set-proof refused: <why>`):
 
-- `no piece <id> in the remembered plans`
+- `no piece <id> in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`
 - `<id> is in jobs <a> and <b>: add --job <slug>`
-- `<id> is a planned piece: its proofs are lex's`
-- `<id> has a proof already: keep it`, also for a fix started with `--proof-of`, which copied a proof
-- `<id> has landed: a proof is recorded before the build`
+- `<id> is a planned piece: its proofs are lex's; ask lex to change them in the plan`
+- `<id> has a proof already: keep it`, also for a fix started with `--proof-of`, which copied a proof. An empty `proof` or
+  `guard` list (`[]`) is no proof, so set-proof records over it.
+- `<id> has landed: a proof is recorded before the build; start a new fix with board start --fix and set its proof before its build`
 - `another board command is writing <plan path>; run it again`
 - the plan reader's own message for a command it does not accept; the plan is unchanged
 
