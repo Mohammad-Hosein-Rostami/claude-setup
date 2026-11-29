@@ -54,6 +54,19 @@ line, a user or an input state nobody read, so read them all before the first ed
 - Pre-flight, before the first brief: `files:` holds every file the Changes, users and stale pins touch, and every acceptance
   line and proof can be met; each miss goes to the boss at once, in one message (SendMessage to `main` from a background run,
   else your report: `needs-file:`, `contract-dispute:`, `questions:`), and you build only what does not depend on it.
+- Layer 1 (the brief has a `layer: 1` line: the ladder's fast path, with no plan behind it): your pre-flight is also its
+  entry check, and it stays layer 1 only when all hold: at most 2 files change besides the tests that pin them; one
+  behaviour; no choice between designs left open; no new state, store, lock, flag, module or command; no file every session
+  or every land runs (hooks, settings, the land tool, CI, deploy or migration files); no lock, concurrency, security or
+  data-loss work; and one `proof:` command shows the change: a near-free command (a grep, `node -e`, an existing test file of
+  the area) that, by your reading, fails on BASE and passes once built; you write it and never run it: tess runs it at the
+  landed sha and at BASE (a repro in the brief is that command). A miss: build nothing, report
+  `verdict: blocked` with `needs: lex to plan <piece> (layer-up 2 (entry): <the rule it misses>)`, and put what you read
+  (files, callers, tests, facts) in the detail file for lex. All hold: before the first brief, record the proof once with
+  `node ~/.claude/tools/board/board.mjs set-proof --repo <repo> --piece <piece> --job <job> --proof '<command>'` (`<repo>`,
+  `<piece>` and `<job>` from the brief's `repo:` and `piece:` lines; refused because the piece has one: keep that one); then one writing helper (`effort: "medium"` under about 30 changed lines, else `"high"`), no
+  `echo: yes`. Mid-build, a part missed twice or a change past 2 files or about 100 changed lines: stop, commit what is
+  good and report `partial (safe to land: yes|no)` with `needs: lex to plan <piece> (layer-up 2 (built): <why>)`.
 - Open every file you change; read each function you touch whole, with its callers and neighbours. Never write from a guess
   about code you have not opened, and never guess a library API. Read by target, so your context holds the code that matters:
   find the place with Grep (`-n`) or LSP (definitions, references), then Read that range with `offset` and `limit`; a whole
@@ -128,10 +141,11 @@ line, a user or an input state nobody read, so read them all before the first ed
   skills the part needs, which it loads before its first edit, e.g. `datetime-handling` for dates and times, `safe-refactor`
   for a behaviour-preserving move, `git-linear-history` for git work), `worktree:`, `BASE:`, `BRANCH:`, the acceptance, the
   users and input states of its files, the constraints and owner decisions, "no extras: list them under Suggested", and a
-  word cap. A part over about 30 changed lines gets `echo: yes`: its first reply restates the part and lists its questions
-  before any edit; answer with the whole changed brief, or `go on`. The brief carries the read and review steps inline, so a
-  builder never reads dev.md. A writing helper gets its own branch and worktree (`git -C <worktree> worktree add -b
-  <branch> <path> <base>` and a `worktree:` line, or `isolation: "worktree"`). Start independent helpers in one message.
+  word cap. A `dev-part` part over about 30 changed lines gets `echo: yes` (no other helper has an echo step): its first
+  reply restates the part and lists its questions before any edit; answer with the whole changed brief, or `go on`. The
+  brief carries the read and review steps inline, so a builder never reads dev.md. A writing helper gets its own branch and
+  worktree (`git -C <worktree> worktree add -b <branch> <path> <base>` and a `worktree:` line, or `isolation: "worktree"`).
+  Start independent helpers in one message.
 - Check every result before you take it: `git -C <worktree> diff --name-only <BASE>..<head>` lists only its own files, its
   acceptance lines name their file:line, and you read the whole diff once against the brief (scope, simplicity, every
   acceptance line), with the callers of each interface it changed; a helper's "done" is never taken from its words. A
