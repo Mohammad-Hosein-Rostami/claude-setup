@@ -1,7 +1,7 @@
 // Purpose: the per-repository trust log: one JSON line per event, read later by the trust view. `board start --fix` appends a
 //   `fix` event for each new fix piece; `board done --proof` appends a `proof` event; `board start --proof` a `proof-start`,
-//   `board tick --forget-plan` a `job` and `board trust --review` a `review` event.
-// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, PROOF_VERDICTS, appendTrust, readTrust, latestProof.
+//   `board tick --forget-plan` a `job`, `board trust --review` a `review` and `board ladder` a `layer` event.
+// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, PROOF_VERDICTS, LAYER_STAGES, appendTrust, readTrust, latestProof, currentLayer, runOf.
 // File: <repoStateDir>/trust.jsonl, that is <HOME>/.claude/state/board/repos/<repo-key>/trust.jsonl.
 // Line: {"v": 1, "at": "<ISO time>", "kind": "<kind>", ...}. The kinds:
 //   `fix` = { job, feature, piece, found, proofOf?, sha? }, written by `board start --fix` for a new fix piece (proofOf and sha,
@@ -12,7 +12,10 @@
 //   (latestProof reads it);
 //   `job` = { job, path, base, pieces }, written by `board tick --forget-plan` when it forgets a plan (job and pieces null when the
 //   plan could not be read; trust-view.mjs jobEvent);
-//   `review` = {}, written by `board trust --review` (trust-view.mjs).
+//   `review` = {}, written by `board trust --review` (trust-view.mjs);
+//   `layer` = { run, layer, stage, why, found? }, written by `board ladder --start` (stage `start`) and `--move` (stage `entry`,
+//   `built` or `landed`; `found`, one of FOUND, only from `--move --found`) (ladder.mjs);
+//   `ladder-open` = { why }, written by `board ladder --reopen` (ladder.mjs).
 // Invariants:
 // - Append only, no lock: one append of one line under 4 KB per event with O_APPEND, so two writers never interleave, as the land
 //   ledger (land/ledger.mjs) relies on. The file is opened without following a link or waiting on a FIFO, never through a second
@@ -32,6 +35,8 @@ export const FOUND = Object.freeze(['owner', 'tess', 'codex', 'other']);
 export const UNKNOWN_FOUND = 'unknown';
 /** The verdicts of `board done --proof`. */
 export const PROOF_VERDICTS = Object.freeze(['pass', 'fail', 'vacuous']);
+/** The stages of a `layer` event: `start` comes from `board ladder --start`, the others from `--move`. */
+export const LAYER_STAGES = Object.freeze(['start', 'entry', 'built', 'landed']);
 
 const PROOF_KINDS = Object.freeze(['proof', 'proof-start']);
 const VERSION = 1;
@@ -39,6 +44,8 @@ const FOLDER_MODE = 0o700;
 // One cap for the writer and the reader, so a read never fails on size; a line is about 150 bytes, so it holds some 200,000 events.
 const MAX_TRUST_BYTES = 32 * 1024 * 1024;
 const NEWLINE = '\n';
+// A proofOf chain is short; the cap makes a loop in hand-edited data end.
+const MAX_RUN_STEPS = 5;
 
 /** NEWLINE when the log's last byte is not one (a torn last line), else '' (also for an empty or missing file). */
 function lineBreakBefore(path) {
@@ -129,4 +136,48 @@ export function readTrust(repoDir, env = process.env) {
  */
 export function latestProof(events, job, piece, sha) {
   return events.findLast((event) => PROOF_KINDS.includes(event.kind) && event.job === job && event.piece === piece && event.sha === sha) ?? null;
+}
+
+/**
+ * The layer a run stands at now. Events are applied in file order: two `--move` at once may both append, and the reader applies
+ * the first and ignores the second (it is not above the first).
+ * @param {object[]} events readTrust's events
+ * @param {string} run the run id
+ * @returns {{ layer: number, stage: string, why: string, from: number | null, at: string } | null} null when the run has no
+ *   usable `start`; never throws
+ */
+export function currentLayer(events, run) {
+  let current = null;
+  let hasMoved = false;
+  for (const event of events) {
+    if (event.kind !== 'layer' || event.run !== run || typeof event.layer !== 'number' || typeof event.stage !== 'string') continue;
+    const { layer, stage, why, at } = event;
+    if (stage === 'start') {
+      if (!hasMoved) current = { layer, stage, why, from: null, at };
+    } else if (current !== null && layer > current.layer) {
+      current = { layer, stage, why, from: current.layer, at };
+      hasMoved = true;
+    }
+  }
+  return current;
+}
+
+/**
+ * The run a fix belongs to, for the tick: the job when it has a `layer` event, else the piece, else the piece the fix is a
+ * proof of (`proofOf`), followed at most MAX_RUN_STEPS times.
+ * @param {object[]} events readTrust's events
+ * @param {{ job: string, piece: string }} where the job's slug and the piece's id
+ * @returns {string | null} the run id, or null when no step has a `layer` event; never throws
+ */
+export function runOf(events, { job, piece }) {
+  const hasLayer = (run) => events.some((event) => event.kind === 'layer' && event.run === run);
+  if (hasLayer(job)) return job;
+  let step = piece;
+  for (let steps = 0; steps < MAX_RUN_STEPS; steps += 1) {
+    if (hasLayer(step)) return step;
+    const fix = events.findLast((event) => event.kind === 'fix' && event.piece === step);
+    if (typeof fix?.proofOf !== 'string') return null;
+    step = fix.proofOf;
+  }
+  return null;
 }
