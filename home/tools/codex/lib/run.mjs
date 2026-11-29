@@ -25,7 +25,7 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { TERM_GRACE_MS, endProcessTree, listDescendants, sweepDescendants } from '../../long-run/lib/process-tree.mjs';
+import { TERM_GRACE_MS, endProcessTree, listDescendants, sweepDescendants } from '../../land/process-tree.mjs';
 import { WRITE_NEEDS, changedPaths, checkWrite, headOf } from './after-write.mjs';
 import { readiness, reasonText } from './check.mjs';
 import { codexEnv, codexLaunch } from './launch.mjs';

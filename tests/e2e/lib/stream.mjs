@@ -1,17 +1,18 @@
 // Reads the stream-json output of one `claude -p` run. Exports: parseStream(text), readStream(file), sessionIdOf(events),
 // initOf(events), resultOf(events), limitOf(events, stderr), limitLine(event), resetText(limit).
-// Format (Claude Code 2.1.330, observed in long-run step logs): one JSON object per line; `{type: "system", subtype: "init",
+// Format (Claude Code 2.1.330, observed in `claude -p` stream logs): one JSON object per line; `{type: "system", subtype: "init",
 // session_id, model, apiKeySource, permissionMode, ...}`, `assistant` / `user` lines, `{type: "rate_limit_event", rate_limit_info:
 // {status: allowed | allowed_warning | rejected, resetsAt (epoch s), rateLimitType, isUsingOverage}}`, and one `{type: "result",
 // subtype, is_error, result, session_id, modelUsage, permission_denials, api_error_status}` per turn.
 // A usage limit (plan section 9: stop every scenario, print the reset time, never retry): a rate_limit_event whose status is
-// `rejected`, a result whose text or error matches long-run's LIMIT_TEXT (the printed `You've hit your ... limit · resets ...`), or
+// `rejected`, a result whose text or error matches LIMIT_TEXT (the printed `You've hit your ... limit · resets ...`), or
 // an api_error_status of 429. Usage credits in use (`isUsingOverage: true`) stop the run the same way: credits are off by the
 // owner's rule, so a run that spends them must not go on.
 // Invariants: a line that is not JSON is skipped (stderr text, a cut line); nothing here throws on bad input.
 import { readFileSync } from 'node:fs';
-import { LIMIT_TEXT } from '../../../home/tools/long-run/lib/limit-time.mjs';
 
+// Claude Code's printed usage-limit text (`You've hit your ... limit · resets ...`).
+const LIMIT_TEXT = /hit your (?:session |weekly |usage |opus |sonnet )?limit|usage limit (?:reached|hit)|limit reached[^.\n]{0,40}resets/i;
 const RATE_LIMITED_STATUS = 429;
 const MS_PER_S = 1000;
 

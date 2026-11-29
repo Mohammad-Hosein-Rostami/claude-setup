@@ -29,7 +29,7 @@ import { openPlainFile, readPlainFile } from '../../hooks/lib/plain-file.mjs';
 import { syncRunning } from '../board/lib/sync-record.mjs';
 import { syncFacts } from '../board/lib/tick.mjs';
 import { openRepo } from '../git-tidy/lib/repo.mjs';
-import { isPidAlive } from '../long-run/lib/run-store.mjs';
+import { isPidAlive } from './process-tree.mjs';
 import { firstLine } from './refusal.mjs';
 
 const WRITE_FLAGS = constants.O_WRONLY | constants.O_CREAT; // openPlainFile adds O_NOFOLLOW and O_NONBLOCK

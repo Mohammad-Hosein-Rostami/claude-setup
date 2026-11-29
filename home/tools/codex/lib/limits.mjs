@@ -12,7 +12,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { clockText, dayText, systemTimeZone } from '../../board/lib/local-clock.mjs';
-import { endProcessTree } from '../../long-run/lib/process-tree.mjs';
+import { endProcessTree } from '../../land/process-tree.mjs';
 import { codexEnv, codexLaunch } from './launch.mjs';
 
 /** Codex stops at 90% of any usage window, so a run never takes the plan to its limit and onto credits (owner, 2026-11-28). */

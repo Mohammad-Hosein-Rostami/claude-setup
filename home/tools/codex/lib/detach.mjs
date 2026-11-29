@@ -16,7 +16,7 @@
 // Platform facts: `git clone -q --shared --no-checkout <common dir> <dst>` then `checkout -q --detach <sha>`: under 1 s on this
 //   repo, the source's worktree list unchanged (plan F15; probed again 2026-11-29 with the hardened flags, git 2.54.0, a bare
 //   source included); `symbolic-ref --quiet` exits 1 on a detached HEAD (probed); a node child with `detached: true`, log fds
-//   and `unref()` outlives the Bash call that started it (F16; the pattern of long-run/lib/cli-common.mjs startDriver).
+//   and `unref()` outlives the Bash call that started it (F16).
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { closeSync, constants, copyFileSync, lstatSync, mkdirSync, openSync, realpathSync, rmSync, writeFileSync } from 'node:fs';

@@ -5,7 +5,7 @@
 // Platform facts (probed 2026-11-29, codex-cli 0.172.0 on macOS): `codex login status` prints `Logged in using ChatGPT` on
 //   stderr with an empty stdout and exits 0; a missing binary is ENOENT on POSIX, and a non-zero exit of the shell on win32.
 import { spawn } from 'node:child_process';
-import { endProcessTree } from '../../long-run/lib/process-tree.mjs';
+import { endProcessTree } from '../../land/process-tree.mjs';
 import { codexEnv, codexLaunch } from './launch.mjs';
 import { STOP_AT_PERCENT, limitVerdict, readUsage } from './limits.mjs';
 

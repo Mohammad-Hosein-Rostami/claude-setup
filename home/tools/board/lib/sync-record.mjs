@@ -28,7 +28,7 @@ import { readSessionFile, writeSessionFile } from '../../../hooks/lib/session-st
 import { readPlainFile } from '../../../hooks/lib/plain-file.mjs';
 import { runGit } from '../../git-tidy/lib/git.mjs';
 import { repoKey } from '../../land/ledger.mjs';
-import { isPidAlive } from '../../long-run/lib/run-store.mjs';
+import { isPidAlive } from '../../land/process-tree.mjs';
 
 // Absolute or ~/..., no space, quote, $, backtick or backslash: the path reaches sync's ssh and scp lines unquoted.
 const SYNCABLE_PATH = /^(\/|~\/)[A-Za-z0-9._/+@:~-]*$/;

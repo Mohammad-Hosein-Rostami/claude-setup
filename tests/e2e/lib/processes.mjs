@@ -1,14 +1,14 @@
 // Every process the e2e runner starts, so none outlives the run. Exports: KILL_GRACE_MS, TREE_POLL_MS, ProcessRegistry.
-// Why: a `claude -p` boss starts subagents whose Bash runs in process groups of their own (long-run's live test 2026-11-24), so
+// Why: a `claude -p` boss starts subagents whose Bash runs in process groups of their own (live test 2026-11-24), so
 // a group signal alone can leave a background shell running. The runner starts each child detached (a new group led by the
 // child), reads the child's process tree every TREE_POLL_MS while it runs (an orphan is re-parented to init once its parent ends,
 // so it must be seen before), and at the end, on a timeout, on a usage limit and on SIGINT/SIGTERM ends every group it started
 // and every descendant it saw (SIGTERM, then SIGKILL), then checks that none is left.
 // Invariants: only processes this registry started or saw descend from them are signalled (never a pid read from a file or a
-// transcript); a seen pid is signalled only while it still has the group it had when seen (a reused pid has another, long-run's
-// process-tree.mjs rule); on Windows `taskkill /T /F` ends the child's tree and no tree is read.
+// transcript); a seen pid is signalled only while it still has the group it had when seen (a reused pid has another, the rule of
+// land/process-tree.mjs); on Windows `taskkill /T /F` ends the child's tree and no tree is read.
 import { spawnSync } from 'node:child_process';
-import { listDescendants, sweepDescendants } from '../../../home/tools/long-run/lib/process-tree.mjs';
+import { listDescendants, sweepDescendants } from '../../../home/tools/land/process-tree.mjs';
 
 /** How long a group gets between SIGTERM and SIGKILL. */
 export const KILL_GRACE_MS = 10_000;

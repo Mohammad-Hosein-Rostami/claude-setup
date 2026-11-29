@@ -3,12 +3,12 @@
 // Invariants:
 // - The command is one string the caller typed, so it runs through the platform shell; stdin is closed.
 // - Nothing it starts outlives it: on POSIX it leads its own process group, and the whole group is ended (SIGTERM, then
-//   SIGKILL after a grace, `../long-run/lib/process-tree.mjs`) when the command ends (pass or fail), at the deadline and on a
+//   SIGKILL after a grace, `process-tree.mjs`) when the command ends (pass or fail), at the deadline and on a
 //   Ctrl-C of `land`; on Windows `taskkill /T /F` kills the process tree. The result comes once the group is gone. A second
 //   stop signal during the grace sends SIGKILL to the group at once, so pressing Ctrl-C twice still leaves nothing running.
 // - It resolves, never rejects, and keeps only the end of the output, so a test that prints gigabytes cannot exhaust memory.
 import { spawn } from 'node:child_process';
-import { endProcessTree, signalProcessTree } from '../long-run/lib/process-tree.mjs';
+import { endProcessTree, signalProcessTree } from './process-tree.mjs';
 
 // The output kept while the test runs; far more than the lines `land` prints, so the last lines are always whole.
 const OUTPUT_KEPT_BYTES = 1 << 20;

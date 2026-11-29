@@ -1,4 +1,4 @@
-// Tests for signalProcessTree and endProcessTree (home/tools/long-run/lib/process-tree.mjs), the one way land, suite and long-run
+// Tests for signalProcessTree and endProcessTree (home/tools/land/process-tree.mjs), the one way land, codex and the e2e runner
 // end a command's tree: SIGTERM to the whole group, SIGKILL to what is left after TERM_GRACE_MS, a group with nothing left is no
 // error, any other kill error is; on Windows taskkill /T (with /F for SIGKILL, and at once for endProcessTree).
 // The POSIX cases start real detached `sh` groups and SIGKILL them in a finally block; the error and Windows cases stand in for
@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { TERM_GRACE_MS, endProcessTree, signalProcessTree } from '../home/tools/long-run/lib/process-tree.mjs';
+import { TERM_GRACE_MS, endProcessTree, signalProcessTree } from '../home/tools/land/process-tree.mjs';
 import { POSIX_ONLY, elapsedSince, groupExists, isAlive, killGroupQuietly, waitUntil } from './process-group-helpers.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 
