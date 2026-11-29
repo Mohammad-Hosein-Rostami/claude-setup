@@ -107,7 +107,7 @@ only write is the sync above, the same one `agent-tree sync` makes.
 - A bad id gives 400, a session in neither the store nor the transcripts 404
   (`no session <id> in the store and no transcript for it`), and a store that cannot be read 500 (`store unusable: <path>`).
   Any other failure gives 500 `internal error`, and the server keeps running.
-- `/`, `/page.js` and `/page.css` are the page; any other path is 404 `not found`.
+- `/`, `/page.js`, `/filters.js` and `/page.css` are the page; any other path is 404 `not found`.
 
 ## The guards
 
@@ -115,7 +115,7 @@ only write is the sync above, the same one `agent-tree sync` makes.
 - The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`, else 403. A site that points its own name at your
   127.0.0.1 (DNS rebinding) cannot read the page.
 - It answers GET and HEAD only, else 405 `only GET and HEAD`.
-- It serves its three page files from a fixed map, so no path in a request reaches the file system.
+- It serves its four page files from a fixed map, so no path in a request reaches the file system.
 - Every answer carries a Content Security Policy (scripts, styles and requests only from the page itself, no inline script),
   `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, and never a CORS header.
 - Text from the transcripts is shown only as text, never as HTML, so agent text cannot run a script.
