@@ -37,11 +37,17 @@ the browser does not start, it prints `agent-page: could not start a browser; op
 
 ## What the page shows
 
-- **The session picker**: the sessions in the store, active ones first (a record in the last 5 minutes), then the newest. The
-  address names the shown session after `#` (`#<session id>`); without one, the page shows the first in the list.
+- **The session picker**: the sessions in the store, active ones first (a record in the last 5 minutes, marked `live now`),
+  then the newest. Each is named by its project folder, its start time and its first prompt (what you typed first); the
+  session id is the small line under the picker. The address names the shown session after `#` (`#<session id>`); without
+  one, the page shows the first in the list. The boss row shows the first prompt too.
 - **The tree**: the boss, the main agents (lex, dev, tess, max) and their helpers, each level collapsible. Each row shows the
-  state word with a colour, the type, the description, the model and effort, the rounds, the tokens and the age. A filter
-  shows "live only" or "all" (the default, so finished agents stay).
+  state in plain words with a colour, the type, the description, the model and effort, the reports it made, its tokens
+  (input, cache writes and output; cache reads are left out) and how long ago its last record is. `What the states mean`
+  above the tree is the legend.
+- **The filters**: state (any, live now, or one state), agent type, model, a text search over the description, type and id,
+  and a time window on the last record (last hour, 24 hours, 7 days). An agent shows when it matches all of them, with the
+  agents above it. The browser keeps them (local storage) for the next visit; `Clear filters` resets them.
 - **The node panel**: the agent you pick, with its brief, its facts (piece, job, branch), its manager's decision and its history
   with times.
 - **The timeline**: the hand-offs and messages of the session (`down`, `up`, `back`, `side`, `owner`, `stop`, `decision`), and a
@@ -49,18 +55,26 @@ the browser does not start, it prints `agent-page: could not start a browser; op
 - **The footer**: the store size, the last sync, the unknown-record count of the shown session (a rise means the transcript
   format changed), and `temporary page: plan agent-tree L1 removes it; the history stays`.
 
-The state words (the full rules: [How the tree is joined](../agent-tree/README.md#how-the-tree-is-joined)):
+The states (the page's words; the CLI's word in brackets; the full rules:
+[How the tree is joined](../agent-tree/README.md#how-the-tree-is-joined)):
 
 | State | Meaning |
 | ----- | ------- |
-| `running` | it works; `quiet <N> min` when it has had no record for over 3 minutes and waits on no call of its own |
-| `waiting` | it waits on its own background work |
-| `asking` | its last report asks a question or needs a decision |
-| `reporting` | it reported, and its manager has not decided yet |
-| `sent back` | its manager sent it back to work after its report |
-| `done` | its manager accepted it, or went on without a decision |
-| `taken over`, `dropped`, `stopped`, `failed` | final: its manager took the work over, dropped it, stopped it, or it failed |
-| `active`, `idle` | the boss: its last record is under 5 minutes old, or older |
+| working (`running`) | it works; `quiet <N> min` when it has had no record for over 3 minutes and waits on no call of its own |
+| waiting (`waiting`) | its turn ended while its helpers or a background command still run |
+| needs an answer (`asking`) | its last report asks a question or needs a decision from its manager or the owner |
+| reported (`reporting`) | it reported, and its manager has not decided yet |
+| sent back (`sent back`) | its manager sent it back to work after its report |
+| accepted (`done`) | its manager accepted it, or went on without a decision |
+| taken over, dropped, stopped, failed | final: its manager took the work over, dropped it, stopped it, or it failed |
+| stale | see below |
+| active, idle | the boss: its last record is under 5 minutes old, or older |
+
+**Stale**: an agent in one of the open states above (working, waiting, needs an answer, reported, sent back) with no record of
+its own or of any agent under it for over 3 hours. It most likely ended without a record that closes it: a session from before
+managers wrote their decisions, a closed terminal, a question nobody answered. 3 hours is above the 2 hours a background
+command may run, so an agent waiting on one is not marked stale. A stale agent is never `live now`; its badge's tooltip names
+its last state. Only the page marks it: `agent-tree tree` keeps the state word.
 
 With an empty store the page says `No sessions in the store yet. Run: node ~/.claude/tools/agent-tree/agent-tree.mjs sync --all`.
 
@@ -80,14 +94,16 @@ syncs that session itself, as `agent-tree sync --session <id> --skip-temp` would
 
 Other sessions show what the store has: `node ~/.claude/tools/agent-tree/agent-tree.mjs sync --all` brings them all up to date.
 
-Read-only: no control, nothing on the page changes anything. It has no form and no button that acts. Its only write is the sync
-above, the same one `agent-tree sync` makes.
+Read-only: nothing on the page changes anything. It has no form; its buttons and filters change only what the page shows. Its
+only write is the sync above, the same one `agent-tree sync` makes.
 
 ## Routes
 
-- `GET /api/sessions` gives `{ sessions: [{ session, project, cwd, firstAt, lastAt, active, nodes }], storeBytes, lastSync }`.
+- `GET /api/sessions` gives `{ sessions: [{ session, project, cwd, firstAt, lastAt, active, nodes, prompt }], storeBytes,
+  lastSync }`; `prompt` is the session's first owner message on one line (at most 120 characters), or null.
 - `GET /api/tree?session=<id>[&node=<id>]` gives `{ session, root, nodes, timeline, timelineTotal, counts, unreadable,
   selected }`: the tree without briefs and histories, and in `selected` the agent named by `node` (`main` or an agent id) in full.
+  Each node, the root and `selected` carry `stale` (true or false, the rule above).
 - A bad id gives 400, a session in neither the store nor the transcripts 404
   (`no session <id> in the store and no transcript for it`), and a store that cannot be read 500 (`store unusable: <path>`).
   Any other failure gives 500 `internal error`, and the server keeps running.
