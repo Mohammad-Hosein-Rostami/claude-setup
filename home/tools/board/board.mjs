@@ -25,7 +25,7 @@ import { isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isSessionId } from '../../hooks/lib/session-store.mjs';
 import { cleanText } from './lib/cells.mjs';
-import { findTranscript, readBoard, refreshBoard } from './lib/refresh.mjs';
+import { findTranscript, readBoard, refreshBoard, tickBoard } from './lib/refresh.mjs';
 import { showLines } from './lib/show.mjs';
 
 const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.mjs show [--session <id>] [--refresh] [--json]\n'
@@ -62,20 +62,13 @@ function show(session, args) {
   return 0;
 }
 
-/** The board `tick` reads: one forced refresh first, so a just-finished agent shows as done; null with no session id. */
-function freshBoard(session) {
-  if (!isSessionId(session)) return null;
-  refreshNow(session, true);
-  return readBoard(session);
-}
-
 /**
  * The `tick` command; returns the exit code. Imported only when run: tick reads the land ledger (../land/ledger.mjs), and
  * `refresh`, which the status line starts every few seconds, must never fail on a module only tick needs.
  */
 async function tick(session, args) {
   const { runTick } = await import('./lib/tick.mjs');
-  return runTick(args, () => freshBoard(session));
+  return runTick(args, () => tickBoard(session));
 }
 
 /**

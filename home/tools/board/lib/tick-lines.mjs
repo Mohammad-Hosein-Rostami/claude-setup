@@ -175,7 +175,7 @@ export function tickLines(tick) {
     ...tick.forgotten.map(forgottenLine),
     ...(tick.ledgerSkipped > 0 ? [`ledger ${plural(tick.ledgerSkipped, 'bad line')} skipped`] : []),
     ...(tick.ledgerUnreadable === null ? [] : [`ledger unreadable (${clean(tick.ledgerUnreadable)}): no piece counts as landed`]),
-    agentsLine(tick.agents, Date.now()),
+    agentsLine(tick.agents, Date.now(), tick.agentsProblem),
     ...tick.jobs.map(jobLine),
     ...[syncLine(tick)].filter((line) => line !== null),
     ...[treeLine(tick)].filter((line) => line !== null),

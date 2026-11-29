@@ -2,7 +2,7 @@
 //   the session's agents that run, by type, each with its name and age when known (or `quiet N min`), and one line per job with its
 //   progress and its measured pace: the median gap between the job's consecutive lands in the land ledger (the last MAX_GAPS)
 //   times the pieces not landed yet. The pace is never a guess: under MIN_LANDS lands it says it is unknown.
-// Exports: agentsLine(agents, nowMs) -> string, jobLine(job) -> string.
+// Exports: agentsLine(agents, nowMs, problem) -> string, jobLine(job) -> string.
 // Invariants: pure (the clock is passed in); every agent name, type and plan path goes through cells.mjs cleanText, so no
 //   control character reaches the terminal; at most MAX_NAMES agent names, so 100 agents still make one short line.
 import { cleanText } from './cells.mjs';
@@ -37,9 +37,12 @@ function agentText(agent, nowMs) {
  * @param {{ type: string, name: string, state: string, quietMin: number, startMs?: number }[]} agents the board's agents
  *   (agents.mjs sessionAgents: running first, then newest), done ones included; `startMs` absent when the start is unknown
  * @param {number} nowMs the time the ages are counted to
- * @returns {string} `agents <n> running: <type> <n> (<name>[ <n> min], ...), ...[; +<n> more]`, or `agents none running`
+ * @param {string | null} [problem] why the board's agents are unknown (refresh.mjs tickBoard), null when they are known
+ * @returns {string} `agents <n> running: <type> <n> (<name>[ <n> min], ...), ...[; +<n> more]`, `agents none running`, or
+ *   `agents unknown (<why>)`
  */
-export function agentsLine(agents, nowMs) {
+export function agentsLine(agents, nowMs, problem = null) {
+  if (problem !== null) return `agents unknown (${clean(problem)})`;
   const live = agents.filter((agent) => agent.state !== DONE);
   if (live.length === 0) return 'agents none running';
   const groups = [...new Set(live.map((agent) => agent.type))].map((type) => live.filter((agent) => agent.type === type));

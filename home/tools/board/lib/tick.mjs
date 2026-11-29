@@ -20,7 +20,8 @@
 //   names them), and the board's agents (how many run, and for the agents line), from the board; each job's ledger lands
 //   (for its pace on the job line, tick-pace.mjs); in the setup's own repository (trusted-repos.mjs) with its sync
 //   script, the sync record and whether a sync runs (sync-record.mjs); the last agent-tree sync record (agent-tree README), read
-//   only. Nothing comes from an agent's words.
+//   only. When the board could not be read whole (`agentsProblem`, refresh.mjs tickBoard), no lane is ready and tick-do.mjs
+//   prints only sync lines. Nothing comes from an agent's words.
 // Invariants: writes only the remembered plans list (an add, a forget, a done job; under its lock), with `--mark-tess` the job's
 //   marks file (under its lock), and openRepo's one-time mark of the checked-out base (git config `branch.<base>.cs-base`,
 //   repo.mjs), and nothing else. Every branch name, path and agent name is printed through cells.mjs cleanText, so no control
@@ -220,7 +221,7 @@ function forgetDoneJobs(repo, jobs) {
 }
 
 /** Every fact of one tick, as the `--json` output (`forgotten` and `treeSync` are added by runTick). */
-function tickFacts(repo, { plans, problems, listProblem }, board) {
+function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
   const findings = runCheck(repo).findings.map(({ kind, subject }) => ({ kind, subject }));
   const main = { branch: repo.base, sha: gitText(repo.dir, ['rev-parse', repo.baseRef]), findings: findings.filter(({ kind }) => !SIDE_KINDS.has(kind)) };
   const tidy = findings.filter(({ kind }) => SIDE_KINDS.has(kind));
@@ -240,10 +241,12 @@ function tickFacts(repo, { plans, problems, listProblem }, board) {
   const clashes = clashesOf(plans.map(({ plan }) => plan));
   const clashed = new Set(clashes.map(({ branch }) => branch));
   const { queues, overlaps } = queuesOf({ works, lanes, entries: ledger.entries, holds, clashed });
+  // a lane is never ready while the agents are unknown: its agent may still run
+  const readyLanes = lanes.map((lane) => heldLane(lane, holds)).map((lane) => (problem === null ? lane : { ...lane, isReady: false }));
   return {
-    repo: repo.dir, main, tidy, folders: slots, lanes: lanes.map((lane) => heldLane(lane, holds)), tests, overlaps,
+    repo: repo.dir, main, tidy, folders: slots, lanes: readyLanes, tests, overlaps,
     strays: straysOf(lanes, pieces), clashes, jobs: works.map((entry, at) => jobOf(entry, queues[at])), planProblems: problems, listProblem,
-    ledgerSkipped: ledger.skipped, ledgerUnreadable: ledger.unreadable, tessRunning, liveTess, agents,
+    ledgerSkipped: ledger.skipped, ledgerUnreadable: ledger.unreadable, tessRunning, liveTess, agents, agentsProblem: problem,
     agentsRunning: agents.filter((agent) => agent.state !== 'done').length, sync: syncFacts(repo),
   };
 }
@@ -258,8 +261,8 @@ function findingsOf(tick) {
 /**
  * Runs `board tick <args>` and prints its result.
  * @param {string[]} args the arguments after `tick`
- * @param {() => object | null} loadBoard the session's board (refreshed), null with no session; called only for a tick, after the
- *   arguments are checked
+ * @param {() => { board: object | null, problem: string | null }} loadBoard the session's board (refresh.mjs tickBoard) and why its
+ *   agents are unknown (null: read whole; no session: no board and no problem); called only for a tick, after the arguments are checked
  * @returns {number} the exit code (see the header)
  */
 export function runTick(args, loadBoard) {

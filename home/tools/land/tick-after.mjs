@@ -1,13 +1,12 @@
 // Purpose: the tick land prints after a landing (land.mjs): `board tick` of the base checkout with the plans its ticks remember
 //   (../board/lib/tick.mjs runTick, run in this process), on the session's board after one forced refresh, so the boss sees the
 //   next round without a second call.
-// Exports: sessionBoard(env) -> board | null, tickAfterLand(repoDir, env) -> { lines, error }, printTickAfterLand(checkout).
+// Exports: tickAfterLand(repoDir, env) -> { lines, error }, printTickAfterLand(checkout).
 // Invariants: the tick writes only what `board tick` writes (the remembered plans list); it never sets land's exit code. A tick
 //   that fails (runTick's exit 2) returns its first stderr line as `error` and no lines; a tick with findings (exit 1) is a tick.
 //   It runs only when the base that moved is the base the tick reads, so it never shows another branch's round as this one's.
 import { format } from 'node:util';
-import { isSessionId } from '../../hooks/lib/session-store.mjs';
-import { findTranscript, readBoard, refreshBoard } from '../board/lib/refresh.mjs';
+import { tickBoard } from '../board/lib/refresh.mjs';
 import { runTick } from '../board/lib/tick.mjs';
 import { openRepo } from '../git-tidy/lib/repo.mjs';
 import { firstLine } from './refusal.mjs';
@@ -15,21 +14,9 @@ import { firstLine } from './refusal.mjs';
 const TICK_FAILED = 2; // runTick: 2 is usage or an unexpected failure; 1 means findings, which still prints a whole tick
 
 /**
- * The board a tick reads: one forced refresh first, so a just-finished agent shows as done (the same as board.mjs freshBoard).
- * @param {Record<string, string | undefined>} [env] CLAUDE_CODE_SESSION_ID, and HOME for the board folder
- * @returns {object | null} the session's board, or null with no session id or no board file
- */
-export function sessionBoard(env = process.env) {
-  const session = env.CLAUDE_CODE_SESSION_ID;
-  if (!isSessionId(session)) return null;
-  refreshBoard({ session, transcriptPath: findTranscript(session), cwd: process.cwd() }, { env, force: true });
-  return readBoard(session, env);
-}
-
-/**
  * Runs `board tick --repo <repoDir>` in this process and returns what it printed, so land can print it after its own lines.
  * @param {string} repoDir the absolute base checkout the land moved
- * @param {Record<string, string | undefined>} [env] passed to sessionBoard
+ * @param {Record<string, string | undefined>} [env] CLAUDE_CODE_SESSION_ID and HOME, passed to refresh.mjs tickBoard
  * @returns {{ lines: string[], error: string | null }} the tick's stdout lines; or no lines and the first line of its error
  */
 export function tickAfterLand(repoDir, env = process.env) {
@@ -40,7 +27,7 @@ export function tickAfterLand(repoDir, env = process.env) {
   console.error = (...args) => printed.err.push(format(...args));
   let code;
   try {
-    code = runTick(['--repo', repoDir], () => sessionBoard(env));
+    code = runTick(['--repo', repoDir], () => tickBoard(env.CLAUDE_CODE_SESSION_ID, { env }));
   } finally {
     console.log = log;
     console.error = error;

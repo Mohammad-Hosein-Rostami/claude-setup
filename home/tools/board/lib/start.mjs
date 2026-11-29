@@ -13,7 +13,8 @@
 //   on its files, its `BASE:` the commit the lane's branch is on (its fork point), not the base's tip now. `--tess` claims the
 //   snapshot first, then writes the mark, so a crash between leaves a spare snapshot (released by its printed command), never a
 //   mark with no folder. Two `--tess` starts of one feature at once may both claim and mark (TODO(F3): the due check is not under
-//   the marks lock). Every name and path printed goes through cleanText, and every path through
+//   the marks lock). While the tick reads the agents as unknown (`agentsProblem`), a claimed piece's brief again and `--tess` are
+//   refused (`start refused: agents unknown (<why>); run it again`). Every name and path printed goes through cleanText, and every path through
 //   shellWord. Exit 0 started or brief again, 1 refused (`start refused: <why>` on stderr; a fix start refused after its add says
 //   it is queued), 2 usage (a bad flag, an unknown or ambiguous id, no remembered plan, a tick that failed) and any unexpected failure.
 import { spawnSync } from 'node:child_process';
@@ -55,6 +56,8 @@ const DEV_RULES = Object.freeze([
 
 const firstLine = (text) => clean(text.split('\n')[0]);
 const refused = (why) => ({ lines: [`start refused: ${why}`], exit: EXIT.refused });
+/** The refusal while the tick could not read the session's agents (tick.mjs agentsProblem), or null. */
+const agentsUnknown = (tick) => (tick.agentsProblem === null ? null : refused(`agents unknown (${clean(tick.agentsProblem)}); run it again`));
 const releaseCommand = (repo, folder) => `node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo ${shellWord(clean(repo.dir))} --folder ${shellWord(clean(folder))}`;
 
 /** `--qa`'s words (spaces or commas between them) as one space-joined level; `quick` when it is not given. */
@@ -166,6 +169,8 @@ function pieceBlock(tick, entry, piece) {
 
 /** A piece whose branch a pool lane holds: refused while a live agent or a hold is on it, else its brief again (no second claim). */
 function briefAgain(repo, tick, { plan, piece, lane }) {
+  const unknown = agentsUnknown(tick);
+  if (unknown !== null) return unknown;
   if (lane.agent !== null && lane.agent.state !== DONE) return refused(`${clean(lane.agent.type)} ${clean(lane.agent.id).slice(0, AGENT_ID_CHARS)} is on it (${lane.slot})`);
   if (lane.held.length > 0) return refused(`${piece.id} is in ${lane.slot} and held by ${lane.held.join(', ')}: it starts again once tess returns`);
   // the pool records only the base branch a lane was claimed on (cs-lane-base), not its sha: the fork point is the claim's sha
@@ -260,6 +265,8 @@ function tessBrief(repo, { plan, feature, state, claimed, qa, suite }) {
  */
 export function startTess({ repo, tick, featureId, job, qa }) {
   const { entry, plan, item: feature } = jobWith(repo, tick, { id: featureId, job, kind: 'feature' });
+  const unknown = agentsUnknown(tick);
+  if (unknown !== null) return unknown;
   const state = entry.features.find((each) => each.id === feature.id);
   const why = notDueWhy(entry, state, { marks: readMarks(repo, entry.job), qa, isRolling: plan.rolling });
   if (why !== null) return refused(why);

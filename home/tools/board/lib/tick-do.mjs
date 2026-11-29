@@ -7,7 +7,9 @@
 //   boss runs each line and keeps every judgement (a land only on its report's verdict). Every name printed goes through
 //   cells.mjs cleanText, and every word of a command through shellWord. While the base has a finding of its own, or the land
 //   ledger cannot be read (it hides every land, so every hold), only resume, release and sync lines print; a report line prints
-//   only for a job this tick forgot as done, last. A snapshot is offered
+//   only for a job this tick forgot as done, last. While the tick could not read the session's agents (`agentsProblem`) only
+//   sync lines print (no land, resume, release, start or test-branch line: each depends on which agents run) and the `next:`
+//   header ends `; agents unknown: land nothing until a tick reads them`. A snapshot is offered
 //   for release only when its lock is at least an hour old, every live tess names its own folder (`lane-<n>`) and none names
 //   this one (plan section 5.7), and the release carries `--expect` with its lock reason, so a folder claimed again since is
 //   never freed. Start lines are the tick's startable pieces (tick-queue.mjs: file-disjoint, never held or clashing).
@@ -18,6 +20,7 @@ import { clockText, systemTimeZone } from './local-clock.mjs';
 
 const MAX_DEV = 3;
 const MAX_TESS = 3;
+const AGENTS_UNKNOWN_TAIL = '; agents unknown: land nothing until a tick reads them';
 const SHORT_SHA = 8;
 const AGENT_ID_CHARS = 7;
 const NAMED_TESTS = 3; // test branches offered per tick: each land prints the next tick, which offers the next ones
@@ -226,10 +229,11 @@ function headerOf(tick, count) {
  */
 export function doSteps(tick) {
   const nowMs = Date.now();
+  const isAgentsUnknown = tick.agentsProblem !== null;
   const isHeld = tick.main.findings.length > 0 || tick.ledgerUnreadable !== null;
-  const steps = isHeld
+  const steps = isAgentsUnknown ? syncSteps(tick) : isHeld
     ? [...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...syncSteps(tick)]
     : [...landSteps(tick), ...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...startDevSteps(tick), ...startTessSteps(tick), ...testSteps(tick), ...syncSteps(tick),
       ...reportSteps(tick)];
-  return { header: headerOf(tick, steps.length), steps };
+  return { header: headerOf(tick, steps.length) + (isAgentsUnknown ? AGENTS_UNKNOWN_TAIL : ''), steps };
 }
