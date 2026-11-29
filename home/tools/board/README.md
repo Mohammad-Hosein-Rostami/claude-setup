@@ -319,7 +319,8 @@ review, and dev's writing helpers once before their report. It replaces a progre
 node ~/.claude/tools/board/board.mjs peers --repo <abs main checkout> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]
 ```
 
-`--piece` names the piece you work on, and `--job` narrows it to one job when two remembered plans share the piece id.
+`--piece` names the piece you work on, and `--job` narrows it to one job when two remembered plans share the piece id; `--job`
+also narrows the proofs line to that job.
 `--since` sets the point the lands are counted from, with or without `--piece` (tess passes its `main:`). `--session` defaults
 to `CLAUDE_CODE_SESSION_ID`; a subagent inherits the boss's, so it reads the boss's board file.
 

@@ -28,7 +28,7 @@ const LAND_LINES = 3;
 const TOUCH_LINES = 2;
 const MAX_DIFFED_LANDS = 20;
 const LAND_TIME_CHARS = 16; // ISO time through minutes
-const PROOF_STALE_MS = 20 * 60 * 1000; // age after which a proof run with no verdict reads as dead
+const PROOF_STALE_MS = 20 * 60 * 1000; // age after which a proof run with no verdict reads as dead; v3-pf3 adds the tick's own constant of the same value
 
 function parsePeersArgs(args) {
   const options = { repo: null, job: null, piece: null, since: null };
@@ -98,10 +98,11 @@ function resolveYourPiece(repoDir, mainSha, { piece, since }, lanes) {
   if (piece === null) return { yours: null, since };
   const { job, id, branch, files, base } = piece;
   const lane = lanes.find((entry) => entry.branch === branch);
+  const yours = { job, id, branch, files: lane?.files ?? files };
+  if (since !== null) return { yours, since };
   const ref = `refs/heads/${branch}`;
   const hasBranch = runGit(repoDir, ['rev-parse', '--verify', '--quiet', ref]).status === 0;
-  const sinceYours = hasBranch ? gitText(repoDir, ['merge-base', mainSha, ref]) : base;
-  return { yours: { job, id, branch, files: lane?.files ?? files }, since: since ?? sinceYours };
+  return { yours, since: hasBranch ? gitText(repoDir, ['merge-base', mainSha, ref]) : base };
 }
 
 /** Whether a land is under `since`: true, false, or null when git cannot say (a gone commit). */
