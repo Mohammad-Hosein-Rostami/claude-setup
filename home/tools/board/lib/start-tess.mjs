@@ -24,8 +24,8 @@ export function notDueWhy(entry, feature, { marks, qa, isRolling }) {
   // tick-features.mjs drops a must-fix once a commit on the feature's files lands after it, a plan piece or not
   if (feature.verdict !== null) return `${feature.id} waits for its fix (${clean(feature.verdict)} at ${short(marks[feature.id].sha)}): it is due again once a commit on its files lands on the base`;
   if (feature.tessOn !== null) return `tess is on ${feature.id} at ${short(feature.tessOn)}`;
-  if (isRolling) return `${feature.id} is not due yet (fixes get tess three at a time, or at once when risky)`;
-  return `${feature.id} is not due yet (${feature.landed}/${feature.pieces} pieces landed, risk none): tess comes once it has fully landed`;
+  if (isRolling) return `${feature.id} is not due yet (fixes get tess three at a time)`;
+  return `${feature.id} is not due yet (${feature.landed}/${feature.pieces} pieces landed): tess comes once it has fully landed`;
 }
 
 /** Whether this is the first `full` tess at the base's tip: only that one runs the full suite (tess.md `suite: yes`). */
@@ -68,7 +68,6 @@ export function tessBrief(repo, { plan, feature, state, claimed, markedAt, qa, s
     `suite: ${suite ? 'yes' : 'no'}`,
     `spec: ${feature.spec === undefined ? NO_SPEC : clean(feature.spec)}`,
     `acceptance: ${tessAcceptance(plan, feature, state)}`,
-    `risk: ${clean(feature.risk)}${state.riskFound === null ? '' : ` -> ${clean(state.riskFound)}`}`,
     `job: ${job}`,
     `done: node ~/.claude/tools/board/board.mjs done --repo ${repoWord} --job ${job} --tess ${feature.id} --sha ${claimed.base} --at ${markedAt} --verdict <ok|must-fix>`,
     `release: ${releaseCommand(repo, claimed.folder)}`,

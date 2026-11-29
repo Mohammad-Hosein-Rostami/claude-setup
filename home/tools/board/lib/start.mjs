@@ -4,14 +4,14 @@
 //   start-tess.mjs builds the brief for tess.
 // Exports: START_USAGE, runStart(args, session) -> exit code, startPiece({ repo, tick, pieceId, job }) and startTess({ repo, tick,
 //   featureId, job, qa }) -> { lines, exit }.
-// Facts: the tick's own: `board tick --json` runs as a child process, so the queue, the holds, the lanes and their agents are the
+// Facts: the tick's own: `board tick --json` runs as a child process, so the queue, the lanes and their agents are the
 //   ones the tick prints, from the one tick code; the pieces and features of the job's plan from tick-plan.mjs readPlan. The claim
 //   is git-tidy's (lane-cli.mjs claimPrepared: claimLane under the pool lock, then the deps prep), at the base's tip: the base is
 //   the branch checked out in the main checkout, so no `--base` is given.
-// Invariants: a piece is claimed only when the tick calls it startable (after, waits, overlap, held, clash), the base has no finding
-//   of its own and the ledger reads (an unread ledger hides every hold); the pool lock lets two starts of one piece make one claim.
-//   A piece whose branch a pool lane holds gets no second claim: its brief prints again when no live agent is on it and no hold is
-//   on its files, its `BASE:` the commit the lane's branch is on (its fork point), not the base's tip now. `--tess` claims the
+// Invariants: a piece is claimed only when the tick calls it startable (after, waits, overlap, clash), the base has no finding
+//   of its own and the ledger reads (an unread ledger hides every land); the pool lock lets two starts of one piece make one claim.
+//   A piece whose branch a pool lane holds gets no second claim: its brief prints again when no live agent is on it, its
+//   `BASE:` the commit the lane's branch is on (its fork point), not the base's tip now. `--tess` claims the
 //   snapshot first, then writes the mark, so a crash between leaves a spare snapshot (released by its printed command), never a
 //   mark with no folder. Two `--tess` starts of one feature at once may both claim and mark (TODO(F3): the due check is not under
 //   the marks lock). While the tick reads the agents as unknown (`agentsProblem`), a claimed piece's brief again and `--tess` are
@@ -43,7 +43,7 @@ const VALUE_FLAGS = Object.freeze({ '--repo': 'repo', '--piece': 'piece', '--tes
 const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/])/;
 const BOARD_SCRIPT = fileURLToPath(new URL('../board.mjs', import.meta.url));
 const TICK_SHOWN = new Set([0, 1]); // tick.mjs: 0 shown, 1 findings (still the whole tick); 2 usage or a failure
-const TICK_TIMEOUT_MS = 10 * 60 * 1000; // a tick takes seconds; the risk tool may take up to a minute on each unchecked land
+const TICK_TIMEOUT_MS = 10 * 60 * 1000; // a tick takes seconds; git on a large repository may take longer
 const TICK_MAX_BYTES = 64 * 1024 * 1024;
 // tess's qa levels (tess.md Brief, qa-plan's smoke row); quick is the quick look, the default
 const QA_LEVELS = new Set(['quick', 'smoke', 'checks', 'full', 'review', 'tests', 'edge', 'deps', 'ui', 'repro', 'e2e']);
@@ -134,7 +134,7 @@ function devBrief(repo, { plan, piece, folder, base }) {
     `BRANCH: ${clean(pieceBranch(piece))}`,
     `BASE: ${base}`,
     `repo: ${shellWord(clean(repo.dir))}`,
-    `piece: ${piece.id} (feature ${feature.id}, risk ${clean(feature.risk)}, job ${plan.job})`,
+    `piece: ${piece.id} (feature ${feature.id}, job ${plan.job})`,
     `spec: ${pieceSpec(plan, feature, piece)}`,
     `files: ${piece.files.map((file) => shellWord(clean(file))).join(', ')}`,
     ...DEV_RULES,
@@ -163,16 +163,15 @@ function pieceBlock(tick, entry, piece) {
   // planState's queue holds every piece not landed and not in a lane: one missing from it has landed
   if (queued === undefined) return `${piece.id} has landed (job ${entry.job})`;
   if (tick.main.findings.length > 0) return `fix ${clean(tick.main.branch)} first (node ~/.claude/tools/git-tidy/git-tidy.mjs check ${shellWord(clean(tick.repo))}): start no new piece`;
-  if (tick.ledgerUnreadable !== null) return `the land ledger cannot be read (${clean(tick.ledgerUnreadable)}): it hides every land, so every hold; start no new piece`;
+  if (tick.ledgerUnreadable !== null) return `the land ledger cannot be read (${clean(tick.ledgerUnreadable)}): it hides every land; start no new piece`;
   return queued.isStartable ? null : queueLine([queued]).slice('queue '.length);
 }
 
-/** A piece whose branch a pool lane holds: refused while a live agent or a hold is on it, else its brief again (no second claim). */
+/** A piece whose branch a pool lane holds: refused while a live agent is on it, else its brief again (no second claim). */
 function briefAgain(repo, tick, { plan, piece, lane }) {
   const unknown = agentsUnknown(tick);
   if (unknown !== null) return unknown;
   if (lane.agent !== null && lane.agent.state !== DONE) return refused(`${clean(lane.agent.type)} ${clean(lane.agent.id).slice(0, AGENT_ID_CHARS)} is on it (${lane.slot})`);
-  if (lane.held.length > 0) return refused(`${piece.id} is in ${lane.slot} and held by ${lane.held.join(', ')}: it starts again once tess returns`);
   // the pool records only the base branch a lane was claimed on (cs-lane-base), not its sha: the fork point is the claim's sha
   // until dev rebases, then the sha dev rebased onto, so BASE is the commit the branch is on, not the base's tip now
   const base = gitText(repo.dir, ['merge-base', tick.main.sha, `refs/heads/${lane.branch}`]);

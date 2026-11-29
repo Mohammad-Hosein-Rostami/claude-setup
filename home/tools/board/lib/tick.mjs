@@ -1,8 +1,7 @@
 // Purpose: `board tick`, the boss's sync after every agent report and every land (boss-integrator design, section 3): the base's
 //   state, the side findings to tidy, one line per lane in flight, the test branches not landed (tick-tests.mjs), the overlaps and
-//   strays among their files, each open job's queue (tick-queue.mjs), features waiting for tess and holds (a risky landed
-//   feature's files wait for tess, across every job: tick-features.mjs), and the steps to run next (tick-do.mjs; the lines:
-//   tick-lines.mjs).
+//   strays among their files, each open job's queue (tick-queue.mjs), features waiting for tess (tick-features.mjs), and the
+//   steps to run next (tick-do.mjs; the lines: tick-lines.mjs).
 //   The jobs are every plan the repository's ticks remember (tick-jobs.mjs): each `--plan` is added to that list,
 //   `--forget-plan` removes one, and a job whose pieces all landed and whose features are all checked leaves it. `--mark-tess`
 //   records that tess was started on a feature.
@@ -12,11 +11,11 @@
 //   its findings from git-tidy check (runCheck), split by kind: the base's own findings block new work, the side ones (other refs and
 //   folders, SIDE_KINDS) only go on the `tidy` line; the lanes are the lane pool's folders that hold a branch (tick-lanes.mjs), each with
 //   its commits and files against the base (git) plus the declared files of the plan piece on its branch, the base it was
-//   claimed on (base-record.mjs readLaneBase; a lane of another base is never ready: land refuses it here, nor is a held one) and
+//   claimed on (base-record.mjs readLaneBase; a lane of another base is never ready: land refuses it here) and
 //   its agent from the session's board (tick-lanes.mjs agentOn: by branch or its dev's label, since the claim); landed pieces from the
 //   land ledger (a land of the piece's branch made after the plan's base, tick-jobs.mjs landsOfPlan; an unreadable ledger is one
 //   line, never exit 2); tess marks from tick-marks.mjs; features and tess status judged in tick-features.mjs (a mark covers the
-//   lands its sha holds) and holds; the live tess agents and the pool folders their names name (`lane-<n>`, as `board start`
+//   lands its sha holds); the live tess agents and the pool folders their names name (`lane-<n>`, as `board start`
 //   names them), and the board's agents (how many run, and for the agents line), from the board; each job's ledger lands
 //   (for its pace on the job line, tick-pace.mjs); in the setup's own repository (trusted-repos.mjs) with its sync
 //   script, the sync record and whether a sync runs (sync-record.mjs); the last agent-tree sync record (agent-tree README), read
@@ -29,7 +28,7 @@
 //   cannot be read, or a list that cannot be read, is a line and the rest still prints; a `--plan` given now is checked first.
 //   Exit 0 shown, 1 findings (an overlap, a stray, a clash, a git-tidy check finding on the base or on the side, a plan or the
 //   list that cannot be read, a done job that could not be forgotten), 2 usage (a bad flag, no repository, a bad `--plan` or marks file) and any unexpected failure (1
-//   must only ever mean findings). A hold is no finding.
+//   must only ever mean findings).
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { storeRoot } from '../../agent-tree/lib/store.mjs';
@@ -43,7 +42,7 @@ import { jsonText } from './clean-text.mjs';
 import { isSyncablePath, readSyncRecord, syncRunning } from './sync-record.mjs';
 import { pieceBranch, planState } from './tick-features.mjs';
 import { clashesOf, forgetPlan, landsOfPlan, readJobs, rememberPlans } from './tick-jobs.mjs';
-import { agentOn, foldersOf, heldLane, laneOf, liveTessOf, withDeclaredFiles } from './tick-lanes.mjs';
+import { agentOn, foldersOf, laneOf, liveTessOf, withDeclaredFiles } from './tick-lanes.mjs';
 import { clean, short, tickLines } from './tick-lines.mjs';
 import { readMarks, writeMark } from './tick-marks.mjs';
 import { readPlan } from './tick-plan.mjs';
@@ -194,12 +193,12 @@ function openPlans(repo, given) {
 }
 
 /**
- * One job's facts: its queue, features, tess status, holds and ledger lands (`lands`), and whether it is done (every piece
+ * One job's facts: its queue, features, tess status and ledger lands (`lands`), and whether it is done (every piece
  * landed, every feature checked).
  */
 function jobOf({ path, plan, work, entries }, queue) {
   return {
-    job: plan.job, path, queue, features: work.features, tess: work.tess, holds: work.holds, lands: entries,
+    job: plan.job, path, queue, features: work.features, tess: work.tess, lands: entries,
     lastTessSha: work.lastTessSha, landedSince: work.landedSince,
     isDone: work.features.every((feature) => feature.landed === feature.pieces && feature.isChecked),
   };
@@ -239,12 +238,11 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
     const entries = landsOfPlan(repo, plan, ledger.entries);
     return { path, plan, entries, work: planState(repo, plan, { lanes, entries, marks: readMarks(repo, plan.job), isTessRunning: tessRunning > 0 }) };
   });
-  const holds = works.flatMap(({ work }) => work.holds); // pooled: one job's risky land holds every job's pieces on its files
   const clashes = clashesOf(plans.map(({ plan }) => plan));
   const clashed = new Set(clashes.map(({ branch }) => branch));
-  const { queues, overlaps } = queuesOf({ works, lanes, entries: ledger.entries, holds, clashed });
+  const { queues, overlaps } = queuesOf({ works, lanes, entries: ledger.entries, clashed });
   // a lane is never ready while the agents are unknown: its agent may still run
-  const readyLanes = lanes.map((lane) => heldLane(lane, holds)).map((lane) => (problem === null ? lane : { ...lane, isReady: false }));
+  const readyLanes = lanes.map((lane) => (problem === null ? lane : { ...lane, isReady: false }));
   return {
     repo: repo.dir, main, tidy, folders: slots, lanes: readyLanes, tests, overlaps,
     strays: straysOf(lanes, pieces), clashes, jobs: works.map((entry, at) => jobOf(entry, queues[at])), planProblems: problems, listProblem,

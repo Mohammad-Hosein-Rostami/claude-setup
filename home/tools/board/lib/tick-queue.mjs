@@ -1,13 +1,13 @@
 // Purpose: the queue side of `board tick` (plan-core-best cb-hold-1): which waiting pieces of every job the tick reads can start
-//   now and what holds each other one back, the overlaps among lanes and pieces, the strays among the lanes' files, and the
+//   now and what keeps each other one back, the overlaps among lanes and pieces, the strays among the lanes' files, and the
 //   `queue` line.
-// Exports: queuesOf({ works, lanes, entries, holds, clashed }) -> { queues, overlaps }, straysOf(lanes, pieces), queueLine(queue).
+// Exports: queuesOf({ works, lanes, entries, clashed }) -> { queues, overlaps }, straysOf(lanes, pieces), queueLine(queue).
 // Invariants: a piece is startable only when its `after` pieces have landed, each branch of its `waits` has a land in the ledger,
-//   no plan names its branch twice (clash), no lane shares a file with it, no hold (tick-features.mjs) is on one of its files, and
-//   no startable piece before it (plan order, then piece order, across every job) shares a file with it: so the pieces `next:`
-//   claims never meet each other. Pure: the lanes, ledger entries and holds come from tick.mjs.
+//   no plan names its branch twice (clash), no lane shares a file with it, and no startable piece before it (plan order, then
+//   piece order, across every job) shares a file with it: so the pieces `next:` claims never meet each other. Pure: the lanes and
+//   ledger entries come from tick.mjs.
 import { cleanText } from './clean-text.mjs';
-import { heldBy, pieceBranch } from './tick-features.mjs';
+import { pieceBranch } from './tick-features.mjs';
 
 // cleanText reads only `ascii` from a look: these lines keep non-ASCII names as they are and carry no colour
 const PLAIN_LOOK = { ascii: false };
@@ -27,15 +27,14 @@ function overlapsOf(lanes, candidates) {
 
 /**
  * One waiting piece in its job's queue: the branch it names (null for `lane/<id>`), its files, the pieces it is after, the
- * branches it waits on that have not landed, the lanes its files touch, the holds on its files, whether another plan names its
+ * branches it waits on that have not landed, the lanes its files touch, whether another plan names its
  * branch too (isClash), and whether it can start now.
  */
-function queueEntry(piece, { overlaps, holds, clashed }) {
+function queueEntry(piece, { overlaps, clashed }) {
   const touched = overlaps.filter((pair) => pair.isPiece && pair.job === piece.job && pair.first === piece.id).map((pair) => pair.second);
-  const held = heldBy(holds, piece.files);
   const isClash = clashed.has(pieceBranch(piece));
-  const isStartable = piece.after.length === 0 && piece.waits.length === 0 && touched.length === 0 && held.length === 0 && !isClash;
-  return { id: piece.id, branch: piece.branch, files: piece.files, after: piece.after, waits: piece.waits, overlaps: touched, held, isClash, isStartable };
+  const isStartable = piece.after.length === 0 && piece.waits.length === 0 && touched.length === 0 && !isClash;
+  return { id: piece.id, branch: piece.branch, files: piece.files, after: piece.after, waits: piece.waits, overlaps: touched, isClash, isStartable };
 }
 
 /**
@@ -62,17 +61,16 @@ function keepDisjoint(queues) {
  * @param {{ plan: object, work: { waiting: object[] } }[]} facts.works each plan with its planState, in the list's order
  * @param {{ branch: string, files: string[] }[]} facts.lanes the lanes in flight, with the declared files of their pieces
  * @param {{ branch: string }[]} facts.entries the whole land ledger: a `waits` branch counts once it has a land there
- * @param {{ feature: string, files: string[] }[]} facts.holds the holds of every plan
  * @param {Set<string>} facts.clashed the branches two plans both name
  * @returns {{ queues: object[][], overlaps: object[] }} one queue per work (queueEntry's fields), and the lane pairs, the pieces
  *   that touch a lane and the startable pieces that share a file
  */
-export function queuesOf({ works, lanes, entries, holds, clashed }) {
+export function queuesOf({ works, lanes, entries, clashed }) {
   const landedBranches = new Set(entries.map(({ branch }) => branch));
   const waiting = works.map(({ plan, work }) => work.waiting.map((piece) => ({ ...piece, job: plan.job, waits: (piece.waits ?? []).filter((branch) => !landedBranches.has(branch)) })));
   const candidates = waiting.flat().filter((piece) => piece.after.length === 0 && piece.waits.length === 0);
   const laneOverlaps = overlapsOf(lanes, candidates);
-  const { queues, pairs } = keepDisjoint(waiting.map((pieces) => pieces.map((piece) => queueEntry(piece, { overlaps: laneOverlaps, holds, clashed }))));
+  const { queues, pairs } = keepDisjoint(waiting.map((pieces) => pieces.map((piece) => queueEntry(piece, { overlaps: laneOverlaps, clashed }))));
   return { queues, overlaps: [...laneOverlaps, ...pairs] };
 }
 
@@ -93,7 +91,6 @@ function pieceState(piece) {
     piece.after.length > 0 ? `after ${piece.after.join(', ')}` : '',
     piece.waits.length > 0 ? `waits ${piece.waits.map(clean).join(', ')}` : '',
     piece.overlaps.length > 0 ? `overlaps ${piece.overlaps.map(clean).join(', ')}` : '',
-    piece.held.length > 0 ? `held by ${piece.held.join(', ')}` : '',
   ].filter((text) => text !== '').join('; ');
 }
 

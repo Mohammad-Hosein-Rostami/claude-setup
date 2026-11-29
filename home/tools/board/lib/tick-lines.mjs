@@ -1,9 +1,9 @@
 // Purpose: the plain lines `board tick` prints from its facts (tick.mjs tickFacts): the base (the branch checked out in the main
 //   checkout, by its own name), the side findings to tidy, the pool's folders, one line per lane, the test branches not landed,
-//   overlaps, strays, clashes, the plans that cannot be read, each job's lines (queue, features, commits, holds), the `agents`
+//   overlaps, strays, clashes, the plans that cannot be read, each job's lines (queue, features, commits), the `agents`
 //   line and one `job` line per job (tick-pace.mjs), the `sync` line in the setup's own repository, the `tree` line when the last
 //   agent-tree sync failed or its record cannot be read, and last the `next:` header with its numbered `do` lines (tick-do.mjs).
-//   With two or more jobs each job's own lines (queue, features, commits, holds, its part of the base line) start with
+//   With two or more jobs each job's own lines (queue, features, commits, its part of the base line) start with
 //   `<job>: `; a `job` line names its job itself.
 // Exports: tickLines(tick) -> string[], clean(text), short(sha).
 // Invariants: pure apart from reading the clock for the snapshot age and the agents' ages, and the system time zone for the
@@ -94,12 +94,11 @@ function foldersLine(slots) {
 }
 
 /**
- * A lane's verdict: a lane claimed on another base lands only there (land refuses it here); a held lane waits for tess on the
- * held features; a ready lane behind the base still lands (land rebases it); a lane not ready only says it is behind.
+ * A lane's verdict: a lane claimed on another base lands only there (land refuses it here); a ready lane behind the base still
+ * lands (land rebases it); a lane not ready only says it is behind.
  */
 function laneVerdict(lane, base) {
   if (lane.claimedOn !== null && lane.claimedOn !== base) return `claimed on ${clean(lane.claimedOn)}: lands only there`;
-  if (lane.held.length > 0) return `held by ${lane.held.join(', ')}`;
   if (lane.isReady) return lane.mainMoved ? `ready to land (behind ${clean(base)}; land rebases it)` : 'ready to land';
   return lane.mainMoved ? `behind ${clean(base)}` : '';
 }
@@ -123,11 +122,8 @@ function testsLine(tests) {
   return tests.length === 0 ? null : `tests not landed: ${firstOf(tests.map(testText), SHOWN_TESTS)}`;
 }
 
-/** `hold <feature> until tess returns (<why>[ at <sha8>]): <files>`: no piece or lane on those files starts or lands until then. */
-const holdLine = (hold) => `hold ${hold.feature} until tess returns (${hold.why}${hold.sha === null ? '' : ` at ${short(hold.sha)}`}): ${filesText(hold.files)}`;
-
-/** One job's lines: its queue, its features line, its commits lines and its holds. */
-const jobLines = (tick, job) => [queueLine(job.queue), featuresLine(job), ...commitsLines(job), ...job.holds.map(holdLine)].map((line) => `${jobPrefix(tick, job)}${line}`);
+/** One job's lines: its queue, its features line and its commits lines. */
+const jobLines = (tick, job) => [queueLine(job.queue), featuresLine(job), ...commitsLines(job)].map((line) => `${jobPrefix(tick, job)}${line}`);
 
 /** `clash <branch>: piece <a> of <job1>, piece <b> of <job2>`: two plans name one branch. */
 const clashLine = ({ branch, owners }) => `clash ${clean(branch)}: ${owners.map(({ job, piece }) => `piece ${piece} of ${job}`).join(', ')}`;

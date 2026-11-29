@@ -8,7 +8,7 @@
 //   lane-release.mjs baseNames) and no two pieces share a branch. A piece's `files` is never empty, its `after` lists make no
 //   cycle (no piece of one could ever start), and each of its `waits` (another job's branches that land first, at most MAX_WAITS)
 //   passes the same branch-name check. A plan's optional `rolling` (only true or false; `board start --fix` writes it for the
-//   fixes job, whose pieces are added over time) reads false when absent.
+//   fixes job, whose pieces are added over time) reads false when absent. An old plan's feature `risk` is read and ignored.
 import { UsageError, runGit } from '../../git-tidy/lib/git.mjs';
 import { checkBranchName } from '../../git-tidy/lib/lane-pool.mjs';
 import { baseNames } from '../../git-tidy/lib/lane-release.mjs';
@@ -40,7 +40,6 @@ const textsOf = (entry, names) => Object.fromEntries(names.filter((name) => entr
 /** The first thing wrong with one feature entry, or null. */
 function featureProblem(feature) {
   if (!isObject(feature) || !isName(feature.id)) return 'a feature needs an "id" of letters, digits, - and _';
-  if (typeof feature.risk !== 'string' || feature.risk === '') return `feature ${feature.id} needs a "risk" ("none", or the risk classes)`;
   const bad = badText(feature, FEATURE_TEXTS);
   return bad === undefined ? null : `feature ${feature.id} has a non-string "${bad}"`;
 }
@@ -139,7 +138,7 @@ function branchProblem(repo, pieces) {
  * @param {string} path the absolute path of the plan's pieces.json
  * @param {{ dir: string }} repo openRepo's result: a piece's `branch` and `waits` are checked against its git, `branch` also against
  *   its base branches
- * @returns {{ job: string, base: string, rolling: boolean, features: { id: string, risk: string, spec?: string, qa?: string, acceptance?: string }[],
+ * @returns {{ job: string, base: string, rolling: boolean, features: { id: string, spec?: string, qa?: string, acceptance?: string }[],
  *   pieces: { id: string, feature: string, files: string[], after: string[], branch: string | null, waits?: string[],
  *   acceptance?: string }[] }} the plan, files with `/` separators, `branch` null when the piece names none (it is then
  *   `lane/<id>`), `waits` and each optional text only when the plan gives them, `rolling` false when the plan gives none
@@ -165,7 +164,7 @@ export function readPlan(path, repo) {
     job: plan.job,
     base: plan.base,
     rolling: plan.rolling === true,
-    features: plan.features.map((feature) => ({ id: feature.id, risk: feature.risk, ...textsOf(feature, FEATURE_TEXTS) })),
+    features: plan.features.map((feature) => ({ id: feature.id, ...textsOf(feature, FEATURE_TEXTS) })),
     pieces: plan.pieces.map((piece) => ({
       id: piece.id,
       feature: piece.feature,

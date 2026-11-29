@@ -1,9 +1,9 @@
 // Purpose: the lane side of `board tick` (moved out of tick.mjs, which stays under its size cap): the pool's folders with their
-//   locks, each lane in flight with its commits and files against the base, the declared files of its plan piece and the holds on
-//   them, the lane's board agent (on its branch, or labelled as `board start` names its dev, started since the claim; a plan
+//   locks, each lane in flight with its commits and files against the base, the declared files of its plan piece, the
+//   lane's board agent (on its branch, or labelled as `board start` names its dev, started since the claim; a plan
 //   piece's lane with no lock time by label only), and the live main tess agents with the pool folders their names name.
 // Exports: devDescription(job, pieceId), agentOn(agents, branch, { claimedAtMs, name, byLabelOnly }), laneOf(repo, mainSha, slot, agents, piece),
-//   withDeclaredFiles(lane, pieces), heldLane(lane, holds), foldersOf(repo), liveTessOf(agents).
+//   withDeclaredFiles(lane, pieces), foldersOf(repo), liveTessOf(agents).
 // Invariants: reads git and the board's agents only, writes nothing; plumbing (diff-tree, status -z) only, so no textconv or
 //   external diff program the repository names runs, and a path's spaces are kept.
 import { readLaneBase } from '../../git-tidy/lib/base-record.mjs';
@@ -12,7 +12,7 @@ import { poolSlots } from '../../git-tidy/lib/lane-pool.mjs';
 import { slotKey } from '../../git-tidy/lib/lane-slots.mjs';
 import { listWorktrees } from '../../git-tidy/lib/repo.mjs';
 import { MAX_LABEL_CHARS } from './agents.mjs';
-import { heldBy, pieceBranch } from './tick-features.mjs';
+import { pieceBranch } from './tick-features.mjs';
 import { clean } from './tick-lines.mjs';
 
 const MISSING_FOLDER = 'missing'; // lane-slots.mjs: the folder is gone, so git cannot run in it
@@ -91,17 +91,11 @@ export function laneOf(repo, mainSha, slot, agents, piece = null) {
 
 /**
  * The lane with the declared files of the plan piece on its branch added (cb-hold-1 d): a lane with no commit yet already holds
- * the files its piece will change, for the overlaps and the holds.
+ * the files its piece will change, for the overlaps.
  */
 export function withDeclaredFiles(lane, pieces) {
   const piece = pieces.find((entry) => pieceBranch(entry) === lane.branch);
   return piece === undefined ? lane : { ...lane, files: [...new Set([...lane.files, ...piece.files])] };
-}
-
-/** The lane with the holds on its files (`held`): a held lane is never ready, so `next:` never lands it before tess returns. */
-export function heldLane(lane, holds) {
-  const held = heldBy(holds, lane.files);
-  return { ...lane, held, isReady: lane.isReady && held.length === 0 };
 }
 
 /**

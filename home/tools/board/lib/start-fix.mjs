@@ -1,10 +1,10 @@
 // Purpose: the plan side of `board start --fix` (plan lean-pass lp-fx2): adds an off-plan fix to a plan as a piece, so the tick's
-//   queue, holds, tess rounds and `board done` treat it as any plan piece and `start --piece` can claim it later.
+//   queue, its tess marks and `board done` treat it as any plan piece and `start --piece` can claim it later.
 // Exports: FIX_PREFIX, FixRefusal, addFix({ repo, tick, id, files, spec, branch, job, feature, env }) -> { job, planPath }.
 // Plans: without `job`, the repository's own fixes plan `<repoStateDir>/fixes.pieces.json` (job `fixes`, `rolling: true`, made on
-//   first use and remembered for the tick), with one feature (risk `none`: the tick's risk tool still finds a risky land) and one
-//   piece per fix; with `job` and `feature`, the remembered plan of that job gets a piece of that feature (the fix of a must-fix,
-//   so one tess re-checks the feature). Every fix piece carries `acceptance: "Fix: <spec>"`, the dev brief's first line (start.mjs).
+//   first use and remembered for the tick), with one feature and
+//   one piece per fix; with `job` and `feature`, the remembered plan of that job gets a piece of that feature (the fix of a
+//   must-fix, so one tess re-checks the feature). Every fix piece carries `acceptance: "Fix: <spec>"`, the dev brief's first line (start.mjs).
 // Invariants: a plan is only appended to, under `<plan>.lock` (tick-jobs.mjs withStateLock): re-read, append, write
 //   `<plan>.<pid>.tmp` beside it, check that with readPlan, rename it over the plan. A crash leaves the old plan and at most that
 //   temp file, which the next writer removes once its pid is gone. A fix's files are repository-relative (`/`, never absolute,
@@ -27,7 +27,6 @@ import { readPlan } from './tick-plan.mjs';
 export const FIX_PREFIX = 'Fix: ';
 const FIXES_JOB = 'fixes';
 const FIXES_FILE = 'fixes.pieces.json';
-const NO_RISK = 'none';
 const MAX_SPEC_CHARS = 500;
 const PLAN_MAX_BYTES = 1024 * 1024; // tick-plan.mjs MAX_PLAN_BYTES: the reader's cap, so a plan it reads is one this reads too
 const TEMP_SUFFIX = '.tmp';
@@ -157,7 +156,7 @@ export function addFix({ repo, tick, id, files, spec, branch, job, feature, env 
     const old = plan.checked.pieces.find((each) => each.id === id);
     if (old !== undefined && isSameFix(old, piece)) return;
     refuseTaken(repo, plan.checked, piece, env);
-    if (target.isOwn) plan.raw.features.push({ id, risk: NO_RISK, spec });
+    if (target.isOwn) plan.raw.features.push({ id, spec });
     plan.raw.pieces.push(piece);
     replacePlan(repo, target.planPath, plan);
   });

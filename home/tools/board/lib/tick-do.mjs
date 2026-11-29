@@ -6,13 +6,13 @@
 // Invariants: pure apart from reading the clock (a snapshot lock's age, the clock time a sync began to fail). Only suggests: the
 //   boss runs each line and keeps every judgement (a land only on its report's verdict). Every name printed goes through
 //   clean-text.mjs cleanText, and every word of a command through shellWord. While the base has a finding of its own, or the land
-//   ledger cannot be read (it hides every land, so every hold), only resume, release and sync lines print; a report line prints
+//   ledger cannot be read (it hides every land), only resume, release and sync lines print; a report line prints
 //   only for a job this tick forgot as done, last. While the tick could not read the session's agents (`agentsProblem`) only
 //   sync lines print (no land, resume, release, start or test-branch line: each depends on which agents run) and the `next:`
 //   header ends `; agents unknown: land nothing until a tick reads them`. A snapshot is offered
 //   for release only when its lock is at least an hour old, every live tess names its own folder (`lane-<n>`) and none names
 //   this one (plan section 5.7), and the release carries `--expect` with its lock reason, so a folder claimed again since is
-//   never freed. Start lines are the tick's startable pieces (tick-queue.mjs: file-disjoint, never held or clashing).
+//   never freed. Start lines are the tick's startable pieces (tick-queue.mjs: file-disjoint, never clashing).
 import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { cleanText } from './clean-text.mjs';
@@ -223,7 +223,7 @@ function headerOf(tick, count) {
   const slots = `dev ${devLanes(tick).length}/${MAX_DEV}, tess ${tick.tessRunning}/${MAX_TESS}`;
   const replaces = count === 0 ? '' : `; ${plural(count, 'step')}, these replace every earlier do line`;
   if (tick.main.findings.length > 0) return `next: fix ${clean(tick.main.branch)} first (${CHECK} ${word(tick.repo)}), start no new piece; ${slots}${replaces}`;
-  if (tick.ledgerUnreadable !== null) return `next: the land ledger cannot be read, so every hold is hidden: land nothing and start no new piece until it reads; ${slots}${replaces}`;
+  if (tick.ledgerUnreadable !== null) return `next: the land ledger cannot be read, so every land is hidden: land nothing and start no new piece until it reads; ${slots}${replaces}`;
   if (count === 0) return `next: nothing to do now; ${plural(tick.agentsRunning, 'agent')} running (${slots})`;
   return `next: ${plural(count, 'step')} (${slots}; these replace every earlier do line)`;
 }
@@ -238,8 +238,8 @@ function headerOf(tick, count) {
 export function doSteps(tick) {
   const nowMs = Date.now();
   const isAgentsUnknown = tick.agentsProblem !== null;
-  const isHeld = tick.main.findings.length > 0 || tick.ledgerUnreadable !== null;
-  const steps = isAgentsUnknown ? syncSteps(tick) : isHeld
+  const isStopped = tick.main.findings.length > 0 || tick.ledgerUnreadable !== null;
+  const steps = isAgentsUnknown ? syncSteps(tick) : isStopped
     ? [...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...syncSteps(tick)]
     : [...landSteps(tick), ...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...startDevSteps(tick), ...startTessSteps(tick), ...testSteps(tick), ...syncSteps(tick),
       ...reportSteps(tick)];
