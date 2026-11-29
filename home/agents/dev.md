@@ -130,8 +130,9 @@ line, a user or an input state nobody read, so read them all before the first ed
   change: a task given in pieces is followed worse than the same task in one message.
 - Bring a helper's commits onto your branch, never by a merge commit: `git -C <its worktree> rebase --reapply-cherry-picks
   <your HEAD sha>`, then `git -C <worktree> merge --ff-only <its branch>` (or cherry-pick). Remove its worktree, then delete
-  the branch you folded in, in the same step, right after the fast-forward: `git -C <worktree> worktree remove <its
-  worktree>`, then `git -C <worktree> branch -d <it>` (git refuses to delete a branch a worktree still has checked out).
+  the branch you folded in, in the same step, right after the fast-forward: `git -C <worktree> worktree unlock <its worktree>`
+  when it is locked (`worktree remove` refuses a locked one), `git -C <worktree> worktree remove <its worktree>`, then
+  `git -C <worktree> branch -d <it>` (git refuses to delete a branch a worktree still has checked out).
 - Only the boss starts `lex` (a design question the plan does not answer) and `tess` (it checks the base after the land, never
   your branch). Never message lex or tess yourself: ask the boss with `needs: <agent> to <task>, blocks: <what>` as
   home/CLAUDE.md says, and go on with what does not depend on it.
@@ -217,10 +218,10 @@ lines and whether what is committed leaves the base working (`safe to land: yes|
 
 ## Coding rules (C1-C37)
 
-The code-level rules are the preloaded `clean-code` skill, by these ids: C1, C18 and C22 (its item 1), C5 (2), C3 and C4 (3),
-C6 and C20 (4), C19 (5), C9 and C10 (6), C8, C26 and C27 (7), C2 and C33 (8), C7 (9), C17 and C21 (10), and C31, C32, C34,
-C35 and C36, which item 11 keeps in `~/.claude/standards/readability.md`. They bind every line you write. The rest hold your
-work:
+The code-level rules are the preloaded `clean-code` skill, by these ids: C1, C18 and C22 (its item 1), C5 (2), C3 and C4 (3), C6
+and C20 (4), C19 (5), C9 and C10 (6), C8, C26 and C27 (7; C26's folder README rule is in readability.md), C2 and C33 (8), C7
+(9), C17 and C21 (10), and C31, C32, C34, C35 and C36, which item 11 keeps in `~/.claude/standards/readability.md`. They bind
+every line you write. The rest hold your work:
 
 - C11 (Build), C12 and C29 (Done) and C24 (Report) hold as those sections say; the checks are tess's, and a failure it finds
   is fixed with its whole class.
