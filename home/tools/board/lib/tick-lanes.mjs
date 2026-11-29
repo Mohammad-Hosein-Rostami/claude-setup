@@ -1,8 +1,9 @@
 // Purpose: the lane side of `board tick` (moved out of tick.mjs, which stays under its size cap): the pool's folders with their
 //   locks, each lane in flight with its commits and files against the base, the declared files of its plan piece and the holds on
-//   them, the board agent on a branch, and the live tess agents with the pool folders their names name.
-// Exports: agentOn(agents, branch), laneOf(repo, mainSha, slot, agents), withDeclaredFiles(lane, pieces), heldLane(lane, holds),
-//   foldersOf(repo), liveTessOf(agents).
+//   them, the lane's board agent (on its branch, or labelled as `board start` names its dev, started since the claim), and the
+//   live tess agents with the pool folders their names name.
+// Exports: devDescription(job, pieceId), agentOn(agents, branch, { claimedAtMs, name }), laneOf(repo, mainSha, slot, agents, piece),
+//   withDeclaredFiles(lane, pieces), heldLane(lane, holds), foldersOf(repo), liveTessOf(agents).
 // Invariants: reads git and the board's agents only, writes nothing; plumbing (diff-tree, status -z) only, so no textconv or
 //   external diff program the repository names runs, and a path's spaces are kept.
 import { readLaneBase } from '../../git-tidy/lib/base-record.mjs';
@@ -10,6 +11,7 @@ import { gitText, runGit } from '../../git-tidy/lib/git.mjs';
 import { poolSlots } from '../../git-tidy/lib/lane-pool.mjs';
 import { slotKey } from '../../git-tidy/lib/lane-slots.mjs';
 import { listWorktrees } from '../../git-tidy/lib/repo.mjs';
+import { MAX_LABEL_CHARS } from './agents.mjs';
 import { heldBy, pieceBranch } from './tick-features.mjs';
 import { clean } from './tick-lines.mjs';
 
@@ -17,6 +19,8 @@ const MISSING_FOLDER = 'missing'; // lane-slots.mjs: the folder is gone, so git 
 const STATUS_CODE_CHARS = 3; // `XY ` before each path in `git status --porcelain -z`
 const RENAMED = /^(?:[RC]|.[RC])/; // a rename or copy (staged or in the folder): -z puts its old path in the next field
 const LANE_NAME = /\blane-(\d+)\b/gi; // a pool folder in an agent's name, as a whole word (`tess lane-5 <feature>`: start.mjs)
+const DONE = 'done'; // a board agent's state when its turn ended (agents.mjs)
+const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn: the only end after which a lane lands
 
 const nulList = (text) => text.split('\0').filter((path) => path !== '');
 
@@ -33,25 +37,43 @@ function changedPaths(folder) {
   return paths;
 }
 
-/** The board agent on `branch`: a live one first, else the first done one in the board's order; null when none is there. */
-export function agentOn(agents, branch) {
-  const own = agents.filter((agent) => agent.branch === branch);
-  const agent = own.find((entry) => entry.state !== 'done') ?? own[0];
-  return agent === undefined ? null : { id: agent.id, type: agent.type, state: agent.state, quietMin: agent.quietMin, waiting: agent.waiting ?? 0 };
+/** The description `board start` gives the dev of a piece: with the job, as two jobs may share a piece id. */
+export const devDescription = (job, pieceId) => `dev ${job} ${pieceId}`;
+
+/**
+ * The board agent on `branch`, or labelled exactly `name`, started at or after `claimedAtMs` (the folder's lock time), so an agent
+ * of the folder's earlier use is not this one; with no lock time, the branch or label alone. A name of MAX_LABEL_CHARS or more
+ * never matches: agents.mjs cuts every label there, so the cut one could be another piece's.
+ * @param {object[]} agents the board's agents (refresh.mjs, placed by repos.mjs)
+ * @param {string} branch the branch the agent works on
+ * @param {{ claimedAtMs?: number | null, name?: string | null }} [match] the lock time and the label to match, each null for none
+ * @returns {{ id: string, type: string, state: string, quietMin: number, waiting: number, endedBy: string | null } | null} a live
+ *   one first, else the first done one in the board's order; null when none is there
+ */
+export function agentOn(agents, branch, { claimedAtMs = null, name = null } = {}) {
+  const isNamed = (agent) => name !== null && name.length < MAX_LABEL_CHARS && agent.name === name;
+  const isSinceClaim = (agent) => claimedAtMs === null || agent.startMs >= claimedAtMs;
+  const own = agents.filter((agent) => (agent.branch === branch || isNamed(agent)) && isSinceClaim(agent));
+  const agent = own.find((entry) => entry.state !== DONE) ?? own[0];
+  // a board written before endedBy was kept has none: null, so its done agent never reads as a finished turn
+  return agent === undefined ? null : { id: agent.id, type: agent.type, state: agent.state, quietMin: agent.quietMin, waiting: agent.waiting ?? 0, endedBy: agent.endedBy ?? null };
 }
 
 /**
  * One lane in flight: a pool folder holding a branch, with its commits and files against the base, the base it was claimed on
- * (`claimedOn`, null for a lane with no record) and its agent.
+ * (`claimedOn`, null for a lane with no record) and its agent (agentOn, with the folder's lock time and, for a plan piece, its dev's
+ * description). Ready only with no agent or one whose turn ended (an interrupt, an API error or a refusal is no report).
+ * @param {object | null} piece the plan piece on the slot's branch with its plan's `job`, or null
  */
-export function laneOf(repo, mainSha, slot, agents) {
+export function laneOf(repo, mainSha, slot, agents, piece = null) {
   const ref = `refs/heads/${slot.branch}`;
   const forkPoint = gitText(repo.dir, ['merge-base', mainSha, ref]);
   // plumbing (diff-tree), not `diff`: plumbing never runs a textconv or external diff program the repository names
   const committed = runGit(repo.dir, ['diff-tree', '-r', '--name-only', '-z', forkPoint, ref]); // runGit: gitText's trim would cut a path's spaces
   if (committed.status !== 0) throw new Error(`git diff-tree failed for ${clean(slot.branch)}: ${committed.stderr}`);
   const changed = slot.state === MISSING_FOLDER ? null : changedPaths(slot.folder);
-  const agent = agentOn(agents, slot.branch);
+  const name = piece === null ? null : devDescription(piece.job, piece.id);
+  const agent = agentOn(agents, slot.branch, { claimedAtMs: slot.lockedAtMs ?? null, name });
   const commits = Number(gitText(repo.dir, ['rev-list', '--count', `${mainSha}..${ref}`]));
   const claimedOn = readLaneBase(repo.dir, slot.branch);
   const isOnBase = claimedOn === null || claimedOn === repo.base; // land refuses a lane claimed on another base
@@ -59,7 +81,7 @@ export function laneOf(repo, mainSha, slot, agents) {
     branch: slot.branch, slot: slot.slot, folder: slot.folder, folderState: slot.state, agent, commits, changed, claimedOn,
     files: [...new Set([...nulList(committed.stdout), ...(changed ?? [])])],
     mainMoved: forkPoint !== mainSha,
-    isReady: (agent === null || agent.state === 'done') && commits > 0 && changed?.length === 0 && isOnBase,
+    isReady: (agent === null || (agent.state === DONE && agent.endedBy === TURN_END)) && commits > 0 && changed?.length === 0 && isOnBase,
   };
 }
 

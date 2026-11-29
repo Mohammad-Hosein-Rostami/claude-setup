@@ -1,6 +1,6 @@
 // The subagents of a session for the board (spec-tui rows 3 and 4): every agent, each with its type, what it is on, its folder (for
 // the git rows) and what it does now. No progress estimate (plan 2026-11-24: estimates removed).
-// Exports: sessionAgents({ sessionFolder, cursors, env, nowMs, catchUp }) -> { agents, cursors, behind }.
+// Exports: sessionAgents({ sessionFolder, cursors, env, nowMs, catchUp }) -> { agents, cursors, behind }; MAX_LABEL_CHARS.
 // An agent's `places` ({ worktree: its meta.worktreePath, else null; changed: the folders of the files it edited (agent-transcript.mjs);
 // isolated: whether worktree is meta.worktreePath; cwd }) only match it to a trusted worktree by path prefix (repos.mjs placeAgents).
 // Sources (Claude Code internal, observed 2.1.329; every parser fails soft): <session>/subagents/agent-<id>.jsonl and .meta.json
@@ -12,7 +12,7 @@
 // waiting for its result and no open task.
 // With catchUp, the tick reads toward each transcript's starting size. Between extra reads it checks MAX_CATCH_UP_BYTES per
 // transcript and CATCH_UP_DEADLINE_MS across them all. `behind` counts transcripts left before their end by a limit or error.
-// An entry's `name` is the shown label (the description cut to MAX_LABEL_CHARS).
+// An entry's `name` is the shown label (the description cut to MAX_LABEL_CHARS); `endedBy` is how its turn ended (agent-transcript.mjs).
 // Invariants: never throws; reads only plain files, capped; every name kept is stripped of control characters and cut.
 import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,7 +28,7 @@ const QUIET_MS = 3 * MS_PER_MIN;
 const MAX_AGENTS = 40;
 const META_BYTES = 4096;
 const MAX_NAME_CHARS = 24;
-const MAX_LABEL_CHARS = 60; // the description whole enough for the render to cut it at a word (cells.mjs cutWords), not mid-word here
+export const MAX_LABEL_CHARS = 60; // the description whole enough for the render to cut it at a word (cells.mjs cutWords), not mid-word here
 const MAX_CATCH_UP_BYTES = 64 * 1024 * 1024; // past the first read per transcript. Subagent transcripts reach 13 MB.
 const CATCH_UP_DEADLINE_MS = 10_000; // half refresh.mjs LOCK_STALE_MS (20 s), so no other refresh breaks the lock meanwhile
 const TRANSCRIPT = /^agent-([A-Za-z0-9]{1,40})\.jsonl$/;
@@ -107,7 +107,7 @@ function agentEntry({ id, cursor, meta, env, nowMs }) {
       state, waiting, writer, doing: cursor.lastTool?.text ?? null, calls: cursor.calls,
       tokens: Number.isFinite(cursor.tokens) && cursor.tokens > 0 ? cursor.tokens : null,
       quietMin: state === 'quiet' ? minutes(silentMs) : 0, pendingMin: cursor.pending && cursor.lastTool ? minutes(nowMs - cursor.lastTool.atMs) : 0,
-      doneMs, startMs: cursor.startMs,
+      doneMs, endedBy: cursor.endedBy, startMs: cursor.startMs,
     },
     cursor,
   };

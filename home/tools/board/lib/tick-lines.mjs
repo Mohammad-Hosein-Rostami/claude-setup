@@ -24,6 +24,7 @@ const SHOWN_FILES = 3;
 const SHOWN_TESTS = 5; // test branches on the `tests not landed` line
 const MS_PER_HOUR = 60 * 60 * 1000;
 const BUSY = 'busy';
+const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn
 // cleanText reads only `ascii` from a look: these lines keep non-ASCII names as they are and carry no colour
 const PLAIN_LOOK = { ascii: false };
 
@@ -42,11 +43,14 @@ const kindsOf = (findings) => [...new Set(findings.map(({ kind }) => kind))];
 const jobPrefix = (tick, job) => (tick.jobs.length > 1 ? `${job.job}: ` : '');
 const TICK_COMMAND = 'node ~/.claude/tools/board/board.mjs tick';
 
-/** `running` (`running, waiting on <n> background task(s)` while it waits on its own background tasks), `done`, or `quiet N min`, as `board show` prints an agent's state. */
+/**
+ * `running` (`running, waiting on <n> background task(s)` while it waits on its own background tasks), `done`, or `quiet N min`, as
+ * `board show` prints an agent's state; `stopped (<how>)` when its turn ended by an interrupt, an API error or a refusal (no report).
+ */
 function agentStateText(agent) {
   if (agent.state === 'run') return agent.waiting > 0 ? `running, waiting on ${plural(agent.waiting, 'background task')}` : 'running';
   if (agent.state === 'quiet') return `quiet ${agent.quietMin} min`;
-  return 'done';
+  return agent.endedBy === TURN_END ? 'done' : `stopped (${clean(agent.endedBy ?? 'unknown')})`;
 }
 
 /** A job's tess part of the base line: its pieces landed since its newest tess mark. */

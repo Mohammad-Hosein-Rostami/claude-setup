@@ -25,6 +25,7 @@ import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { FIX_PREFIX, FixRefusal, addFix } from './start-fix.mjs';
 import { pieceBranch } from './tick-features.mjs';
+import { devDescription } from './tick-lanes.mjs';
 import { clean, short } from './tick-lines.mjs';
 import { readMarks, readPlan, writeMark } from './tick-plan.mjs';
 import { queueLine } from './tick-queue.mjs';
@@ -128,7 +129,7 @@ function devBrief(repo, { plan, piece, folder, base }) {
   const feature = plan.features.find((entry) => entry.id === piece.feature);
   const fix = piece.acceptance?.startsWith(FIX_PREFIX) ? [clean(piece.acceptance)] : [];
   return [
-    `start dev with description "dev ${piece.id}" and this brief, whole:`,
+    `start dev with description "${devDescription(plan.job, piece.id)}" and this brief, whole:`, // the tick finds the lane's dev by it
     ...fix,
     `worktree: ${shellWord(clean(folder))}`,
     `BRANCH: ${clean(pieceBranch(piece))}`,

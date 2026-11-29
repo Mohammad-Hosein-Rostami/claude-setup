@@ -60,8 +60,8 @@ lines and its part of the `base` line start with `<job>: ` (a `job` line names i
 base <name> <sha> <clean|dirty>, <one line|not one line> (git-tidy check 0|1: <count> <kind>, ...)[, <n> landed since tess round at <sha>]
 tidy <n> <kind> (<subject>[, +<n> more]), ... -> node ~/.claude/tools/git-tidy/git-tidy.mjs prune <repo>
 folders <n> <state>, ...[ (oldest <n> h)]
-lane <branch> <type> <agent id> <running|running, waiting on <n> background task(s)|done|quiet N min>|no agent +<n> commits <clean|~<n> changed|changes ?> [claimed on <base>: lands only there|held by <feature>, ...|ready to land|ready to land (behind <name>; land rebases it)|behind <name>] [folder <state>]
-tests not landed: <branch> +<n>[ (piece <piece>)][ (<type> <running|running, waiting on <n> background task(s)|done|quiet N min>)], <branch> no commit (in <folder>), ..., +<n> more
+lane <branch> <type> <agent id> <running|running, waiting on <n> background task(s)|done|stopped (<how>)|quiet N min>|no agent +<n> commits <clean|~<n> changed|changes ?> [claimed on <base>: lands only there|held by <feature>, ...|ready to land|ready to land (behind <name>; land rebases it)|behind <name>] [folder <state>]
+tests not landed: <branch> +<n>[ (piece <piece>)][ (<type> <running|running, waiting on <n> background task(s)|done|stopped (<how>)|quiet N min>)], <branch> no commit (in <folder>), ..., +<n> more
 overlap <lane or piece> x <lane or piece>: <file>, <file>, <file>, +<n> more
 stray <lane>: <files> (not in its files)
 clash <branch>: piece <a> of <job1>, piece <b> of <job2>
@@ -86,6 +86,7 @@ next: <any variant above>; agents unknown: land nothing until a tick reads them
 do <n>: land <lane> (<type> <id> done|no agent, +<n> commits) if its report says done, or partial with safe to land: yes (re-queue its open lines as a piece); a partial with safe to land: no, or a blocked one once answered, goes back to it (SendMessage: its open lines as its whole remaining task): node ~/.claude/tools/land/land.mjs <lane> --repo <repo>
 do <n>: land <lane> last (...; in an overlap or a stray: put the repository's whole test command for <suite>) if its report says done, ...: node ~/.claude/tools/land/land.mjs <lane> --repo <repo> --test '<suite>'
 do <n>: resume <type> <id> (done; <lane> ~<n> changed|+0 commits): SendMessage it to finish and report
+do <n>: resume <type> <id> (stopped: <how>; <lane>): SendMessage it to finish and report
 do <n>: release lane-<n> (snapshot <sha>, <n> h, no tess on it): node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder> --expect '<lock reason>'
 do <n>: start dev on <piece> (job <slug>[, branch <branch>]): node ~/.claude/tools/board/board.mjs start --repo <repo> --piece <piece>[ --job <slug>]
 do <n>: start tess on <feature> (job <slug>; <why tess is due>): node ~/.claude/tools/board/board.mjs start --repo <repo> --tess <feature>[ --job <slug>]
@@ -107,8 +108,13 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   the age of the oldest snapshot lock in whole hours (left out when git cannot say); `folders none` with no pool folder.
 - **lane**: each lane pool folder that holds a branch. Its files are `git diff --name-only <base>...<branch>` (as
   plumbing) plus the changed and untracked files in its folder, plus the declared `files` of the plan piece (of any job) on its
-  branch, so a lane with no commit yet already counts its piece's files; its agent is the board agent on that branch. `ready to land`: the agent is done (or none is on the board),
-  the lane has commits and its folder is clean; `(behind <name>; land rebases it)` when the base has moved since it started.
+  branch, so a lane with no commit yet already counts its piece's files. Its agent is a board agent on that branch or labelled
+  exactly `dev <job> <id>` (the description `board start` gives its dev, so a dev that has only run commands is found too),
+  started at or after the lane's claim (its folder's lock time; with no lock time, the branch or label alone): a done agent from
+  an earlier use of the folder is not its agent. A label of 60 characters or more is matched by branch only (the board cuts
+  labels there). A live one comes first. `done` is an agent whose turn ended; `stopped (<how>)` one whose turn ended by an
+  interrupt (`interrupt`), an API error (`api-error`) or a refusal (`refusal`), with no report. `ready to land`: the agent is
+  done (or none is on the board), the lane has commits and its folder is clean; `(behind <name>; land rebases it)` when the base has moved since it started.
   `behind <name>`: the base moved and the lane is not ready yet. `claimed on <base>: lands only there`: `lane claim` recorded
   another base for it (`branch.<lane>.cs-lane-base`) than the one checked out now; it is never ready here (land refuses it),
   so `next:` never lands it. `held by <feature>`: a **hold** is on one of its files; it is not ready either. A lane with no
@@ -190,7 +196,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   lines of a new tick replace every earlier one (a land prints the next tick). The order is land, resume, release, start dev,
   start tess, test branches, sync, report. `dev <n>/3` counts the lanes not on `test/*`. **land**: each ready lane not on `test/*`
   (never a held one), one in an overlap or a stray last, with the repository's suite as `--test` (copied as printed,
-  `'<suite>'` fails and nothing lands). **resume**: a lane whose agent is done but left changes or no commit. **release**: a
+  `'<suite>'` fails and nothing lands). **resume**: a lane whose agent stopped (whatever its commits: it lands only after a report), or is done but left changes or no commit. **release**: a
   snapshot whose lock is at least 1 h old, while every live tess of this session names its own folder (`lane-<n>`, as
   `board start --tess` names it) and none names this one: a live tess whose name names no folder holds every release back. The
   release passes the lock reason as `--expect`, so a folder claimed again since the tick is never freed. **start dev**: the
@@ -295,7 +301,7 @@ plans share needs `--job`. Neither takes `--base`: the base is the branch checke
 
 ```text
 started lane/<id> in lane-<n> at <sha8> (job <slug>)
-start dev with description "dev <id>" and this brief, whole:
+start dev with description "dev <job> <id>" and this brief, whole:
 worktree: <abs lane folder>
 BRANCH: lane/<id>
 BASE: <40-hex>

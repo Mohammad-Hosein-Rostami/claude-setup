@@ -13,7 +13,7 @@
 //   folders, SIDE_KINDS) only go on the `tidy` line; the lanes are the lane pool's folders that hold a branch (tick-lanes.mjs), each with
 //   its commits and files against the base (git) plus the declared files of the plan piece on its branch, the base it was
 //   claimed on (base-record.mjs readLaneBase; a lane of another base is never ready: land refuses it here, nor is a held one) and
-//   its agent from the session's board (matched by branch); landed pieces from the
+//   its agent from the session's board (tick-lanes.mjs agentOn: by branch or its dev's label, since the claim); landed pieces from the
 //   land ledger (a land of the piece's branch made after the plan's base, tick-jobs.mjs landsOfPlan; an unreadable ledger is one
 //   line, never exit 2); tess marks from tick-plan.mjs; features and tess status judged in tick-features.mjs (a mark covers the
 //   lands its sha holds) and holds; the live tess agents and the pool folders their names name (`lane-<n>`, as `board start`
@@ -41,7 +41,7 @@ import { readLandEntries } from '../../land/ledger.mjs';
 import { readSessionFile } from '../../../hooks/lib/session-store.mjs';
 import { jsonText } from './cells.mjs';
 import { isSyncablePath, readSyncRecord, syncRunning } from './sync-record.mjs';
-import { planState } from './tick-features.mjs';
+import { pieceBranch, planState } from './tick-features.mjs';
 import { clashesOf, forgetPlan, landsOfPlan, readJobs, rememberPlans } from './tick-jobs.mjs';
 import { agentOn, foldersOf, heldLane, laneOf, liveTessOf, withDeclaredFiles } from './tick-lanes.mjs';
 import { clean, short, tickLines } from './tick-lines.mjs';
@@ -227,8 +227,9 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
   const tidy = findings.filter(({ kind }) => SIDE_KINDS.has(kind));
   const slots = foldersOf(repo);
   const agents = board?.agents ?? [];
-  const pieces = plans.flatMap(({ plan }) => plan.pieces);
-  const lanes = slots.filter((slot) => slot.branch !== null).map((slot) => withDeclaredFiles(laneOf(repo, main.sha, slot, agents), pieces));
+  const pieces = plans.flatMap(({ plan }) => plan.pieces.map((piece) => ({ ...piece, job: plan.job }))); // job: for laneOf's dev label
+  const pieceOn = (branch) => pieces.find((piece) => pieceBranch(piece) === branch) ?? null;
+  const lanes = slots.filter((slot) => slot.branch !== null).map((slot) => withDeclaredFiles(laneOf(repo, main.sha, slot, agents, pieceOn(slot.branch)), pieces));
   const tests = testBranches(repo, main.sha, { lanes, tidy, plan: plans.length === 0 ? null : { pieces } }).map((test) => ({ ...test, agent: agentOn(agents, test.branch) }));
   const ledger = landLedger(repo.dir);
   const liveTess = liveTessOf(agents);

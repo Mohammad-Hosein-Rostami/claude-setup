@@ -29,6 +29,7 @@ const MS_PER_HOUR = 60 * 60 * 1000;
 const MIN_RELEASE_AGE_MS = MS_PER_HOUR;
 const TEST_PREFIX = 'test/'; // tess-write's branches (home/agents/tess.md): they land as test branches, never as a dev lane
 const DONE = 'done'; // a board agent's state when its turn ended
+const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn; any other end (interrupt, api-error, refusal) is a stop
 const BUSY = 'busy';
 const SNAPSHOT_WHY = `${SNAPSHOT_LABEL} `; // lane-slots.mjs: a snapshot claim's busy why is `snapshot <8 of its sha>`
 const LAND = 'node ~/.claude/tools/land/land.mjs';
@@ -76,11 +77,18 @@ function landSteps(tick) {
   });
 }
 
-/** One resume line per dev lane whose agent is done but left changes uncommitted or made no commit. */
+/**
+ * One resume line per dev lane whose agent stopped (its turn ended by an interrupt, an API error or a refusal: no report yet,
+ * whatever its commits), or is done but left changes uncommitted or made no commit.
+ */
 function resumeSteps(tick) {
-  return devLanes(tick).filter((lane) => lane.agent?.state === DONE && (lane.changed?.length > 0 || lane.commits === 0)).map((lane) => {
+  const isStopped = (lane) => lane.agent?.state === DONE && lane.agent.endedBy !== TURN_END;
+  const isLeftOpen = (lane) => lane.agent?.state === DONE && (lane.changed?.length > 0 || lane.commits === 0);
+  return devLanes(tick).filter((lane) => isStopped(lane) || isLeftOpen(lane)).map((lane) => {
+    const agent = `${clean(lane.agent.type)} ${agentId(lane.agent)}`;
+    if (isStopped(lane)) return step('resume', `resume ${agent} (stopped: ${clean(lane.agent.endedBy ?? 'unknown')}; ${clean(lane.branch)}): SendMessage it to finish and report`);
     const left = lane.changed?.length > 0 ? `~${lane.changed.length} changed` : '+0 commits';
-    return step('resume', `resume ${clean(lane.agent.type)} ${agentId(lane.agent)} (done; ${clean(lane.branch)} ${left}): SendMessage it to finish and report`);
+    return step('resume', `resume ${agent} (done; ${clean(lane.branch)} ${left}): SendMessage it to finish and report`);
   });
 }
 
