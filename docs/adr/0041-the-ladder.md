@@ -46,10 +46,10 @@ Option B. Plan ladder's Decisions 1-15 are the full source; this is the short fo
 - 5. Scores come only from proofs, fixes after a land (`--found`) and moves. Send-backs and self-reports are not scored
   (default).
 - 6. A run settles 72 h after its last land. A fix on one of its files within 72 h counts against it (default).
-- 7. Narrowing is automatic: an area closes for layer 1 at 2 layer-1 fails or 1 owner-found fail among its newest 5 settled
-  attempts. Layer 1 pauses at 3 fails or 2 owner-found among its last 10 (default; no source gives these numbers).
+- 7. Narrowing is automatic: an area closes at 2 fails or 1 owner-found among its newest 5 settled layer-1 attempts. Layer 1
+  pauses at 3 fails or 2 owner-found among its last 10; only `board ladder --reopen` resumes it (default; no source numbers).
 - 8. Widening only by the evidence review with the owner's yes, one step at a time, when layer 1's last 10 settled attempts
-  hold at least 9 pass and no fail (owner).
+  hold at least 9 pass and no fail (Codex's automatic widening rejected: it lowers a check without the owner).
 - 9. Moves are one-way, at most to layer 3. A fail at layer 3 stops for the owner (default).
 - 10. A layer-1 fail moves to layer 2 at once, with no layer-1 fix rounds. Layers 2 and 3 keep two dev fix rounds. Round 3
   moves 2 to 3 and stops 3 for the owner (default).
