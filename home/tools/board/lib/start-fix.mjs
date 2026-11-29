@@ -2,9 +2,9 @@
 //   queue, its tess marks and `board done` treat it as any plan piece and `start --piece` can claim it later.
 // Exports: FIX_PREFIX, FixRefusal, addFix({ repo, tick, id, files, spec, branch, job, feature, env }) -> { job, planPath }.
 // Plans: without `job`, the repository's own fixes plan `<repoStateDir>/fixes.pieces.json` (job `fixes`, `rolling: true`, made on
-//   first use and remembered for the tick), with one feature and
-//   one piece per fix; with `job` and `feature`, the remembered plan of that job gets a piece of that feature (the fix of a
-//   must-fix, so one tess re-checks the feature). Every fix piece carries `acceptance: "Fix: <spec>"`, the dev brief's first line (start.mjs).
+//   first use and remembered for the tick), with one feature and one piece per fix; with `job` and `feature`, the remembered plan
+//   of that job gets a piece of that feature (the fix of a must-fix, so one tess re-checks the feature). Every fix piece carries
+//   `acceptance: "Fix: <spec>"`, the dev brief's first line (start.mjs).
 // Invariants: a plan is only appended to, under `<plan>.lock` (tick-jobs.mjs withStateLock): re-read, append, write
 //   `<plan>.<pid>.tmp` beside it, check that with readPlan, rename it over the plan. A crash leaves the old plan and at most that
 //   temp file, which the next writer removes once its pid is gone. A fix's files are repository-relative (`/`, never absolute,
