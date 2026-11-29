@@ -1,6 +1,7 @@
 # 0007: long-run's run lock: one holder rule, and the account as data
 
-- Status: accepted. Date: 2026-11-25.
+- Status: superseded by [0033](0033-remove-long-run.md) (2026-11-29), which removes long-run. It read: accepted.
+  Date: 2026-11-25.
 
 ## Context
 

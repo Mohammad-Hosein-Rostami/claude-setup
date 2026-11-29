@@ -25,11 +25,11 @@ test('home/CLAUDE.md names user-language replies and the outward-action confirm;
   assert.match(text, /No secrets in code, logs, commits or command lines/);
 });
 
-// Owner decisions on max (ship agent ADR 0003): the boss routes shipping to it, never from a long-run step, and starts it like the
+// Owner decisions on max (ship agent ADR 0003): the boss routes shipping to it and starts it like the
 // three main agents.
-test('home/CLAUDE.md routes shipping to max, never from a long-run step, and only the boss starts lex, dev, tess and max', () => {
+test('home/CLAUDE.md routes shipping to max, and only the boss starts lex, dev, tess and max', () => {
   const text = read('home/CLAUDE.md').replace(/\s+/g, ' ');
-  assert.ok(text.includes('Shipping to real users (release, deploy, showcase, incident) -> `max` on the owner\'s call, or after a job\'s last land only if lex\'s plan names a `ship:` target or the owner asked for one; never from a long-run step.'), 'the max routing sentence');
+  assert.ok(text.includes('Shipping to real users (release, deploy, showcase, incident) -> `max` on the owner\'s call, or after a job\'s last land only if lex\'s plan names a `ship:` target or the owner asked for one.'), 'the max routing sentence');
   assert.ok(text.includes('- Only the boss starts `lex`, `dev`, `tess` and `max`, never a helper.'), 'the boss-starts line');
 });
 

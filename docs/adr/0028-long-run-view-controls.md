@@ -1,6 +1,7 @@
 # 0028: the long-run view takes control actions behind a per-launch key
 
-- Status: accepted. Date: 2026-11-29. Supersedes in part 0015 (driver 4, "read-only").
+- Status: superseded by [0033](0033-remove-long-run.md) (2026-11-29), which removes long-run. It read: accepted.
+  Date: 2026-11-29. Supersedes in part 0015 (driver 4, "read-only").
 
 ## Context
 

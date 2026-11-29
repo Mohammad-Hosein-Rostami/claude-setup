@@ -34,7 +34,7 @@ Update, roll back, remove, sync:
 `scripts/install.sh --dry-run` previews any of these. The sync targets, the phase's CLI pin and the values the sync copies
 to every machine live in the git-ignored `settings/local.json` under `claudeSetup` (see `settings/local.json.example`).
 
-Day-to-day use (starting a session, long runs, limits, another machine): [docs/daily-use.md](docs/daily-use.md).
+Day-to-day use (starting a session, limits, another machine): [docs/daily-use.md](docs/daily-use.md).
 
 Start a session: `claude --model <m> --effort <e>`, for example `claude --model opus --effort high` (see [docs/daily-use.md](docs/daily-use.md)).
 

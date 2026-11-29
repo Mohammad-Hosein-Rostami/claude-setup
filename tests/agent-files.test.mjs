@@ -290,11 +290,11 @@ test('lex-web and lex-scout cap their reply at the brief\'s word cap, else 250 a
   assert.ok(flat(agent('lex-scout')).includes('Over the cap, drop the least important findings, never a finding\'s `path:line`.'), 'lex-scout: the drop rule');
 });
 
-test('max\'s description stays short with its triggers, and its Never list names starting claude or a long-run', () => {
+test('max\'s description stays short with its triggers, and its Never list names starting claude', () => {
   const description = field('max', 'description');
   assert.ok(description.split(/\s+/).length <= MAX_DESCRIPTION_WORDS, `${description.split(/\s+/).length} words`);
   for (const trigger of ['release', 'deploy', 'publish', 'showcase', 'readiness review', 'incident', 'owner asks', '`ship:`']) {
     assert.ok(description.includes(trigger), `description keeps the trigger ${trigger}`);
   }
-  assert.ok(flat(agent('max')).includes('Start a Claude session (`claude`) or a long-run: the command goes into the commands file.'), 'the Never line');
+  assert.ok(flat(agent('max')).includes('Start a Claude session (`claude`): the command goes into the commands file.'), 'the Never line');
 });

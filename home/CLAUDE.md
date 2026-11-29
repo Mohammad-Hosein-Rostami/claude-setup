@@ -16,14 +16,14 @@ the brief come first; these lines hold for everyone.
   (no plan piece: `board start --fix`); tests, checks, reviews or test writing -> `tess`. Locks, concurrency, security or
   data-loss work -> `lex` for a short state design first. Shipping to real users (release, deploy, showcase, incident) ->
   `max` on the owner's call, or after a job's last land only if lex's plan names a `ship:` target or the owner asked for
-  one; never from a long-run step. A job ends landed, waiting on the owner, or stopped with a reason.
+  one. A job ends landed, waiting on the owner, or stopped with a reason.
 - Only the boss starts `lex`, `dev`, `tess` and `max`, never a helper. An agent asks with `needs: <agent> to <task>, blocks:
   <what>` (SendMessage to `main` from a background run, else in its report); the boss starts it, tracks who is on what and
   sends the result back by the asker's id. A notice that an agent `is waiting on its own background work` is no report:
   no tick and no words; only helper results for it that reached you go to it by SendMessage.
 - At most 3 lex, 3 dev, 3 tess and 3 max run at once; their helpers are not counted. Two lanes or helpers never change
   one file at once: each names its files; overlapping work runs in turn.
-- Only when the owner asks in chat: a long unattended job (`long-run` skill), tess `full`, or Codex (the boss adds
+- Only when the owner asks in chat: tess `full` or Codex (the boss adds
   `codex: yes` to that lex, dev or tess brief; else no session uses it).
 - Agent calls: ours get no `model` or `effort`, never a lower one; `effort: "xhigh"` for lex on a hard
   design or an unclear need (`"max"` only when a wrong choice is costly to undo) and for dev on a repeat

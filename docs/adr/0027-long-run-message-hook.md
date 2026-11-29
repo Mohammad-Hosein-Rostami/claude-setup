@@ -1,6 +1,7 @@
 # 0027: a long-run step reads the owner's messages through a hook
 
-- Status: accepted. Date: 2026-11-29.
+- Status: superseded by [0033](0033-remove-long-run.md) (2026-11-29), which removes long-run. It read: accepted.
+  Date: 2026-11-29.
 
 ## Context
 
