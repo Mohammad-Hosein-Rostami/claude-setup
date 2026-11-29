@@ -7,7 +7,8 @@
 //   boss runs each line and keeps every judgement (a land only on its report's verdict). Every name printed goes through
 //   clean-text.mjs cleanText, and every word of a command through shellWord. While the base has a finding of its own, or the land
 //   ledger cannot be read (it hides every land), only resume, release and sync lines print. A report line prints for every job
-//   whose pieces have all landed (tick.mjs jobOf isDone), last, every tick, carrying the job's proof and fix numbers, with the command that forgets the job; never while the
+//   whose pieces have all landed (tick.mjs jobOf isDone), last, every tick, carrying the job's proof and fix numbers,
+//   with the command that forgets the job; never while the
 //   base has a finding or the ledger cannot be read. While the tick could not read the session's agents (`agentsProblem`) only
 //   sync lines print (no land, resume, release, start or test-branch line: each depends on which agents run) and the `next:`
 //   header ends `; agents unknown: land nothing until a tick reads them`. A snapshot is offered
