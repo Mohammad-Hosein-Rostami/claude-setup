@@ -88,7 +88,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        fix piece that carries the same proof and lands like any piece; from the third round the line says to start lex to
        redesign the piece, with no command. To switch proofs off, set `BOARD_PROOFS=off` where the boss runs: export it in
        the shell you start Claude from, or put it under `env` in `settings/local.json` and re-run `scripts/install.sh`. A
-       running session keeps the environment it started with, and lands without a proof then count as `unproved`.
+       running session keeps the environment it started with. While it is off, a land of a piece with a proof counts as
+       `unproved`.
      - `resume`: an agent that ended with work left; the boss sends it what it needs by SendMessage. A notice that an agent
        only waits on its own background work is no report: no tick and no words (helper results for it that reached the
        boss go to it by SendMessage). A waiting notice whose result holds a finished report (a `verdict:`, `main:` or
