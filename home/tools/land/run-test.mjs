@@ -60,6 +60,9 @@ function failureReason(status, signal) {
  */
 export function runTestCommand(command, cwd, timeoutSeconds) {
   return new Promise((resolve) => {
+    // Listening starts before the command does: a stop signal that came in between would kill `land` by its default action and
+    // leave the command's tree, a process group of its own, running. A listener runs only after this function has returned.
+    for (const signal of STOP_SIGNALS) process.on(signal, stopOnSignal);
     const child = spawn(command, {
       cwd, shell: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
@@ -107,7 +110,6 @@ export function runTestCommand(command, cwd, timeoutSeconds) {
     }
 
     deadline = setTimeout(() => stop(`did not finish within ${timeoutSeconds} s; its processes were killed`), timeoutSeconds * MS_PER_SECOND);
-    for (const signal of STOP_SIGNALS) process.on(signal, stopOnSignal);
     child.on('error', (error) => finish(`could not start: ${error.message}`));
     child.on('exit', (status, signal) => {
       if (ending) return; // a stop is already ending the tree and settles the test
