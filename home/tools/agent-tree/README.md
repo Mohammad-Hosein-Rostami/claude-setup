@@ -161,7 +161,7 @@ An agent's state follows its events and its parent's events about it, in time or
 | ----- | ---- |
 | `running` | it started, or it has new records after a report; `quiet <N> min` in the text form when it has had no record for over 3 minutes and waits on no call of its own |
 | `waiting` | its parent got a notice that it waits on its own background work |
-| `asking` | its last report has a line that starts with `questions:`, `needs-judgement:`, `contract-dispute:`, `needs:` (not `needs: none`), `verdict: blocked` or `partial (checkpoint:` |
+| `asking` | its last report has a line that starts with `questions:`, `needs-judgement:`, `contract-dispute:`, `verdict: blocked` or `partial (checkpoint:` and does not go on with `none` (`questions: none` asks nothing); a `needs: <agent> to <task>` hand-off never makes it asking |
 | `reporting` | it reported, and its parent has not decided yet |
 | `sent back` | its parent sent it a message after its report, or wrote a `send-back` decision |
 | `done` | its parent wrote an `accept` decision, or reported itself later with no decision about it (`implicit`); an `asking` agent stays `asking` |
