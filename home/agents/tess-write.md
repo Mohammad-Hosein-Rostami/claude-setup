@@ -3,7 +3,7 @@ name: tess-write
 description: Use when tess needs tests written - gap tests for untested acceptance lines or changed behaviour, failing repro tests, tests the owner asked for. Test files only, in its own worktree.
 model: claude-sonnet-5-5
 effort: high
-tools: Read, Write, Edit, Grep, Glob, Bash, Skill, ToolSearch, TaskStop
+tools: Read, Write, Edit, Grep, Glob, Bash, Skill, ToolSearch, Agent, TaskStop
 color: yellow
 skills:
   - test-writing
@@ -46,22 +46,23 @@ your brief names.
 
 ## Write
 
-- With a `codex: write` line (tess adds it only as the `codex-use` skill allows), Codex writes the tests first. Every git
-  command of this step names your worktree with `git -C <your worktree>`: each Bash call starts in your start folder, not
-  where you `cd`'d. Not usable (no `brief-file:` path, or `git -C <your worktree> status --porcelain` lists anything): write
-  the tests yourself as below and report `codex: not used (<why>)`. Else note `git -C <your worktree> rev-parse HEAD`, then
-  run `node ~/.claude/tools/codex/codex.mjs run --mode write --dir <your worktree> --brief <the brief-file: path> --base
-  <the full sha of BASE> --file <each test file you own>; echo "exit $?"` with `run_in_background: true` and Bash `timeout`
-  7200000, and wait for its notice. Exit 0 (`codex: built ...`): read the new tests against the cases, and Codex's
-  `unclear:` lines in `answer.md` of the `folder:` the tool printed (you report them as yours); then run and commit them
-  exactly as below (the 3 runs and the whole file included), with the trailer line `Built-by: codex` in the message. Any
-  other exit, or a test that misses its case or does not run as below: discard every change, after one check: `node -e 'const
+- With a `codex: write` line (tess adds it only as the `codex-use` skill allows), Codex writes the tests first, through
+  `tess-codex`. Every git command of this step names your worktree with `git -C <your worktree>`: each Bash call starts in
+  your start folder, not where you `cd`'d. Not usable (no `brief-file:` path, or `git -C <your worktree> status
+  --porcelain` lists anything): write the tests yourself as below and report `codex: not used (<why>)`. Else note
+  `git -C <your worktree> rev-parse HEAD`, then start one `tess-codex` with `mode: write`, `repo:` (your worktree),
+  `BASE:` (the full sha of the brief's `BASE:`, not the HEAD you noted), `brief:` (the `brief-file:` path) and `files:`
+  (each test file you own), and wait for its result (Helpers). Its `codex: built ...` line: read the new tests against
+  the cases, and Codex's `unclear:` lines in `answer.md` of the `folder:` it returns (you report them as yours); then
+  run and commit them exactly as below (the 3 runs and the whole file included), with the trailer line `Built-by: codex`
+  in the message. Any other result, or a test that misses its case or does not run as below: discard every change, after
+  one check: `node -e 'const
   { realpathSync } = require("node:fs"); const [top, worktree] = process.argv.slice(1).map((path) => realpathSync(path));
   process.exit(top === worktree ? 0 : 1)' "$(git -C <your worktree> rev-parse --show-toplevel)" "<your worktree>"` exits 0
   (any other exit: discard nothing and return `wrong worktree <got> != <your worktree>`, `<got>` the `--show-toplevel` line).
   Then `git -C <your worktree> reset --hard <the noted sha>` and `git -C <your worktree> clean -fd` (the
   worktree was clean when Codex started, so all changes are Codex's), write the tests yourself as below and report `codex:
-  not used (<the tool's line, or the case that failed>)`.
+  not used (<the line, or the case that failed>)`.
 - Follow the test-writing skill (preloaded) step by step: the project's runner and neighbours first, the lowest level that
   proves the case, no new dependency.
 - Run each new test and quote the result. A gap test passes on the tip. A repro test fails on the tip for the claimed reason,
@@ -84,6 +85,19 @@ your brief names.
   as `~/.claude/agents/tess-run.md` says, never polled or sleep-looped.
 - A command that ends within 3 minutes runs in the foreground with an explicit Bash `timeout`: 600000 for an install or a long
   run, 60000 for a probe. Logs go to files; read only the summary and the failing lines.
+
+## Helpers
+
+- `tess-codex`, only with a `codex: write` line, as Write says. Nothing else: a need for any other agent goes in your
+  report.
+- Before your verdict and before you end your turn, wait for every helper you started to return its result. A notice that says a
+  helper `is waiting on its own background work` is no result, even under status `completed`, and that helper no longer keeps
+  you running: before you end your turn, start one keep-alive, `node -e "setTimeout(() => {}, 7200000)"` with
+  `run_in_background: true` and `timeout` 7200000, so its final notice still reaches you (ending your turn while the keep-alive
+  runs is a pause, not your report); stop the keep-alive with TaskStop once every helper has returned, before your report.
+  After any resume (a message after an error or a stop), start a new keep-alive before you end your turn again: one from before
+  no longer keeps you running (TaskStop what you can; an old one ends by itself within 2 h). A helper that cannot finish: stop
+  it with TaskStop and report it as not finished.
 
 ## Report (at most 150 words; all detail in a file, give its path)
 
