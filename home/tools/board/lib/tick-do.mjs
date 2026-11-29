@@ -1,5 +1,5 @@
 // Purpose: the steps `board tick` ends with (plan-core-best cb-do-1): a `next:` header and numbered `do` lines, each one exact step
-//   in the order to run it (land, resume, release, start dev, test branches, sync, report), worked out from the tick's facts
+//   in the order to run it (land, resume, release, proof, start dev, test branches, sync, report), worked out from the tick's facts
 //   (tick.mjs tickFacts), so the boss runs printed steps and writes no claim, release or sync command by hand. Also the `sync`
 //   status line, so all of the sync's words live here.
 // Exports: doSteps(tick) -> { header, steps: { kind, text, command }[] }, syncLine(tick) -> string | null, isSnapshot(slot).
@@ -14,10 +14,13 @@
 //   for release only when its lock is at least an hour old, every live tess names its own folder (`lane-<n>`) and none names
 //   this one (plan section 5.7), and the release carries `--expect` with its lock reason, so a folder claimed again since is
 //   never freed. Start lines are the tick's startable pieces (tick-queue.mjs: file-disjoint, never clashing).
+//   On the normal path, landed pieces' proof runs and failed proofs' fixes print independently of land and dev starts, with
+//   proof starts capped by free tess slots and all proof lines hidden when `BOARD_PROOFS=off` (tick.mjs's `isProofsOn`).
 import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { cleanText } from './clean-text.mjs';
 import { clockText, systemTimeZone } from './local-clock.mjs';
+import { PROOF_VERDICTS } from './trust-log.mjs';
 
 const MAX_DEV = 3;
 const MAX_TESS = 3;
@@ -28,6 +31,12 @@ const NAMED_TESTS = 3; // test branches offered per tick: each land prints the n
 const MS_PER_HOUR = 60 * 60 * 1000;
 // plan section 5.7: a younger snapshot may be one whose tess the boss is starting now, or another session's tess (not on this board)
 const MIN_RELEASE_AGE_MS = MS_PER_HOUR;
+// A proof-start without a verdict may still have a live tess. Use the same window as start-proof.mjs.
+const PROOF_STALE_MS = 20 * 60 * 1000;
+// Plan v3 Decision 3 and home/CLAUDE.md route the third failed round to lex.
+const REDESIGN_ROUND = 3;
+// A proof detail path can be up to 1024 characters, beyond the --spec limit in start-fix.mjs.
+const MAX_FIX_SPEC_CHARS = 500;
 const TEST_PREFIX = 'test/'; // tess-write's branches (home/agents/tess.md): they land as test branches, never as a dev lane
 const DONE = 'done'; // a board agent's state when its turn ended
 const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn; any other end (interrupt, api-error, refusal) is a stop
@@ -105,6 +114,51 @@ function releaseSteps(tick, nowMs) {
     const command = `${RELEASE} --repo ${word(tick.repo)} --folder ${word(slot.folder)} --expect ${word(slot.lockReason)}`;
     return step('release', `release ${slot.slot} (${clean(slot.why)}, ${hours} h, no tess on it)`, command);
   });
+}
+
+/** Give tess time to return a verdict, and run again when a hand-edited verdict is unrecognized. */
+function isProofDue({ record }, nowMs) {
+  if (record === null) return true;
+  if (record.kind === 'proof-start') return nowMs - Date.parse(record.at) >= PROOF_STALE_MS;
+  return !PROOF_VERDICTS.includes(record.verdict);
+}
+
+const isProofFailed = ({ record, fix }) => record?.kind === 'proof' && record.verdict === 'fail' && fix === null;
+const isSpecDetail = (detail) => typeof detail === 'string' && detail.length <= MAX_FIX_SPEC_CHARS;
+
+/** Keep fixes in the original piece's chain so repeated failures reach lex for redesign. */
+function proofFixStep(tick, job, proof) {
+  if (proof.round >= REDESIGN_ROUND) {
+    return step('proof-fix', `proof of ${proof.root} failed ${proof.round} times: start lex to redesign it`);
+  }
+  const spec = isSpecDetail(proof.record.detail)
+    ? proof.record.detail
+    : `proof of ${proof.piece} failed at ${short(proof.sha)}: tess's report has the failing output`;
+  const command = `${START} --repo ${word(tick.repo)} --fix ${proof.root}-f${proof.round} --files ${word(proof.files.join(','))}`
+    + ` --spec ${word(spec)} --found tess --proof-of ${proof.piece} --job ${job.job} --feature ${proof.feature}`;
+  const text = `proof failed on ${proof.piece} at ${short(proof.sha)} (round ${proof.round}): start its fix`;
+  return step('proof-fix', text, command);
+}
+
+/** Plan v3's proof lines print alongside lands and starts, unless BOARD_PROOFS=off. */
+function proofSteps(tick, nowMs) {
+  if (!tick.isProofsOn) return [];
+  if (tick.trustUnreadable !== null) {
+    const text = `proof unknown: the trust log cannot be read (${clean(tick.trustUnreadable)}), `
+      + 'so no proof line prints and no job with a proof is done; tell the owner';
+    return [step('proof', text)];
+  }
+  const proofs = tick.jobs.flatMap((job) => job.proofs.map((proof) => ({ job, proof })));
+  const starts = proofs.filter(({ proof }) => isProofDue(proof, nowMs))
+    .slice(0, Math.max(0, MAX_TESS - tick.tessRunning))
+    .map(({ job, proof }) => {
+      const again = proof.record === null ? '' : ', again';
+      const text = `start tess proof on ${proof.piece} (landed ${short(proof.sha)}${again})`;
+      const command = `${START} --repo ${word(tick.repo)} --proof ${proof.piece}${jobFlag(tick, job)}`;
+      return step('proof', text, command);
+    });
+  const fixes = proofs.filter(({ proof }) => isProofFailed(proof)).map(({ job, proof }) => proofFixStep(tick, job, proof));
+  return [...starts, ...fixes];
 }
 
 /** One start line per startable piece, every job in plan order, while fewer than MAX_DEV dev lanes are in flight. */
@@ -225,9 +279,9 @@ function headerOf(tick, count) {
 /**
  * The steps to run now, in the order to run them.
  * @param {object} tick tick.mjs tickFacts's result
- * @returns {{ header: string, steps: { kind: 'land'|'resume'|'release'|'start-dev'|'test-branch'|'sync'|'sync-failed'
- *   |'report', text: string, command: string|null }[] }} the `next:` line and each step: what it is and why, and the command to
- *   run as printed (null for a step with no command: resume)
+ * @returns {{ header: string, steps: { kind: 'land'|'resume'|'release'|'proof'|'proof-fix'|'start-dev'|'test-branch'|'sync'
+ *   |'sync-failed'|'report', text: string, command: string|null }[] }} the `next:` line and each step's text and command
+ *   (null for resume, `proof unknown` and the lex line)
  */
 export function doSteps(tick) {
   const nowMs = Date.now();
@@ -235,7 +289,7 @@ export function doSteps(tick) {
   const isStopped = tick.main.findings.length > 0 || tick.ledgerUnreadable !== null;
   const steps = isAgentsUnknown ? syncSteps(tick) : isStopped
     ? [...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...syncSteps(tick)]
-    : [...landSteps(tick), ...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...startDevSteps(tick), ...testSteps(tick), ...syncSteps(tick),
-      ...reportSteps(tick)];
+    : [...landSteps(tick), ...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...proofSteps(tick, nowMs),
+      ...startDevSteps(tick), ...testSteps(tick), ...syncSteps(tick), ...reportSteps(tick)];
   return { header: headerOf(tick, steps.length) + (isAgentsUnknown ? AGENTS_UNKNOWN_TAIL : ''), steps };
 }
