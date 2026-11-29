@@ -203,11 +203,15 @@ function jobOf({ path, plan, work, entries }, queue) {
   };
 }
 
-/** Forgets each done job's plan; `{ job, problem }` for each one this tick forgot (problem null) or could not (why). */
+/**
+ * Forgets each done job's plan; `{ job, problem }` for each one this tick could not forget (why), and `{ job, problem: null,
+ * pieces, features }` for each one it forgot: its piece and feature counts, for the owner report step (tick-do.mjs).
+ */
 function forgetDoneJobs(repo, jobs) {
   return jobs.filter((job) => job.isDone).flatMap((job) => {
     try {
-      return forgetPlan(repo.dir, job.path) ? [{ job: job.job, problem: null }] : []; // another tick forgot it first
+      const counts = { pieces: job.features.reduce((sum, feature) => sum + feature.pieces, 0), features: job.features.length };
+      return forgetPlan(repo.dir, job.path) ? [{ job: job.job, problem: null, ...counts }] : []; // another tick forgot it first
     } catch (error) {
       if (!(error instanceof UsageError)) throw error;
       return [{ job: job.job, problem: error.message }];

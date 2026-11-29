@@ -1,12 +1,13 @@
 // Purpose: the steps `board tick` ends with (plan-core-best cb-do-1): a `next:` header and numbered `do` lines, each one exact step
-//   in the order to run it (land, resume, release, start dev, start tess, test branches, sync), worked out from the tick's facts
+//   in the order to run it (land, resume, release, start dev, start tess, test branches, sync, report), worked out from the tick's facts
 //   (tick.mjs tickFacts), so the boss runs printed steps and writes no claim, release or sync command by hand. Also the `sync`
 //   status line, so all of the sync's words live here.
 // Exports: doSteps(tick) -> { header, steps: { kind, text, command }[] }, syncLine(tick) -> string | null, isSnapshot(slot).
 // Invariants: pure apart from reading the clock (a snapshot lock's age, the clock time a sync began to fail). Only suggests: the
 //   boss runs each line and keeps every judgement (a land only on its report's verdict). Every name printed goes through
 //   cells.mjs cleanText, and every word of a command through shellWord. While the base has a finding of its own, or the land
-//   ledger cannot be read (it hides every land, so every hold), only resume, release and sync lines print. A snapshot is offered
+//   ledger cannot be read (it hides every land, so every hold), only resume, release and sync lines print; a report line prints
+//   only for a job this tick forgot as done, last. A snapshot is offered
 //   for release only when its lock is at least an hour old, every live tess names its own folder (`lane-<n>`) and none names
 //   this one (plan section 5.7), and the release carries `--expect` with its lock reason, so a folder claimed again since is
 //   never freed. Start lines are the tick's startable pieces (tick-queue.mjs: file-disjoint, never held or clashing).
@@ -32,7 +33,8 @@ const RELEASE = 'node ~/.claude/tools/git-tidy/git-tidy.mjs lane release';
 const START = 'node ~/.claude/tools/board/board.mjs start';
 const CHECK = 'node ~/.claude/tools/git-tidy/git-tidy.mjs check';
 // home/CLAUDE.md and plan section 18 N7: what the boss lands; the line names it, so the rule is in front of the boss at the land
-const LAND_IF = 'if its report says done, or partial with safe to land: yes (re-queue its open lines as a piece); never a blocked one';
+const LAND_IF = 'if its report says done, or partial with safe to land: yes (re-queue its open lines as a piece); a partial with safe to land: no, '
+  + 'or a blocked one once answered, goes back to it (SendMessage: its open lines as its whole remaining task)';
 // the tick does not know a repository's test command: copied as printed, land runs `<suite>`, which fails, so it lands nothing
 const SUITE_PLACEHOLDER = "'<suite>'";
 // sync-record.mjs: a target ssh did not reach has the problem `unreachable: ...`, or `<machine>: unreachable: ...`
@@ -191,6 +193,20 @@ export function syncLine({ sync }) {
   return `sync incomplete${at}: ${namesOf(behind, 'behind')}`;
 }
 
+/**
+ * One report line per job this tick forgot as done (tick.mjs forgetDoneJobs): the boxes checked before the owner report, and
+ * what the boss adds from the agents' reports. No command: the boss writes the report.
+ */
+function reportSteps(tick) {
+  const sync = syncLine(tick);
+  const syncPart = sync === null ? '' : `, ${sync}`;
+  return tick.forgotten.filter(({ problem }) => problem === null).map(({ job, pieces, features }) => step(
+    'report',
+    `report job ${clean(job)} to the owner: ${pieces}/${pieces} pieces landed, ${features}/${features} features checked ok, `
+      + `base ${clean(tick.main.branch)} with no finding${syncPart}; add from the reports the open questions, follow-ups and what was not run`,
+  ));
+}
+
 /** The `next:` header: what holds the steps back, or how many there are; `nothing to do now` only with none. */
 function headerOf(tick, count) {
   const slots = `dev ${devLanes(tick).length}/${MAX_DEV}, tess ${tick.tessRunning}/${MAX_TESS}`;
@@ -204,15 +220,16 @@ function headerOf(tick, count) {
 /**
  * The steps to run now, in the order to run them.
  * @param {object} tick tick.mjs tickFacts's result
- * @returns {{ header: string, steps: { kind: 'land'|'resume'|'release'|'start-dev'|'start-tess'|'test-branch'|'sync'|'sync-failed',
- *   text: string, command: string|null }[] }} the `next:` line and each step: what it is and why, and the command to run as
- *   printed (null for a step with no command: resume)
+ * @returns {{ header: string, steps: { kind: 'land'|'resume'|'release'|'start-dev'|'start-tess'|'test-branch'|'sync'|'sync-failed'
+ *   |'report', text: string, command: string|null }[] }} the `next:` line and each step: what it is and why, and the command to
+ *   run as printed (null for a step with no command: resume, report)
  */
 export function doSteps(tick) {
   const nowMs = Date.now();
   const isHeld = tick.main.findings.length > 0 || tick.ledgerUnreadable !== null;
   const steps = isHeld
     ? [...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...syncSteps(tick)]
-    : [...landSteps(tick), ...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...startDevSteps(tick), ...startTessSteps(tick), ...testSteps(tick), ...syncSteps(tick)];
+    : [...landSteps(tick), ...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...startDevSteps(tick), ...startTessSteps(tick), ...testSteps(tick), ...syncSteps(tick),
+      ...reportSteps(tick)];
   return { header: headerOf(tick, steps.length), steps };
 }

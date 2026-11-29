@@ -82,7 +82,7 @@ next: <n> steps (dev <n>/3, tess <n>/3; these replace every earlier do line)
 next: nothing to do now; <n> agents running (dev <n>/3, tess <n>/3)
 next: fix <name> first (node ~/.claude/tools/git-tidy/git-tidy.mjs check <repo>), start no new piece; dev <n>/3, tess <n>/3[; <n> steps, these replace every earlier do line]
 next: the land ledger cannot be read, so every hold is hidden: land nothing and start no new piece until it reads; dev <n>/3, tess <n>/3[; <n> steps, ...]
-do <n>: land <lane> (<type> <id> done|no agent, +<n> commits) if its report says done, or partial with safe to land: yes (re-queue its open lines as a piece); never a blocked one: node ~/.claude/tools/land/land.mjs <lane> --repo <repo>
+do <n>: land <lane> (<type> <id> done|no agent, +<n> commits) if its report says done, or partial with safe to land: yes (re-queue its open lines as a piece); a partial with safe to land: no, or a blocked one once answered, goes back to it (SendMessage: its open lines as its whole remaining task): node ~/.claude/tools/land/land.mjs <lane> --repo <repo>
 do <n>: land <lane> last (...; in an overlap or a stray: put the repository's whole test command for <suite>) if its report says done, ...: node ~/.claude/tools/land/land.mjs <lane> --repo <repo> --test '<suite>'
 do <n>: resume <type> <id> (done; <lane> ~<n> changed|+0 commits): SendMessage it to finish and report
 do <n>: release lane-<n> (snapshot <sha>, <n> h, no tess on it): node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder> --expect '<lock reason>'
@@ -91,6 +91,7 @@ do <n>: start tess on <feature> (job <slug>; <why tess is due>): node ~/.claude/
 do <n>: land <test branch> if tess passed it (a failing repro gets a Fix: piece on its branch): node ~/.claude/tools/land/land.mjs <test branch> --repo <repo>
 do <n>: sync in the background (base <sha>, synced <sha>|never|unknown[; <machine> behind, ...]): node <repo>/scripts/sync-machines.mjs --repo <repo>
 do <n>: sync failed <n> times since <HH:MM> (<first problem>): tell the owner once, then a Fix piece; retry: node <repo>/scripts/sync-machines.mjs --repo <repo>
+do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features checked ok, base <name> with no finding[, <sync line>]; add from the reports the open questions, follow-ups and what was not run
 ```
 
 - **base**: the branch checked out in the main checkout of `--repo`, by its own name (`git-tidy`'s base, never assumed to be
@@ -173,7 +174,7 @@ do <n>: sync failed <n> times since <HH:MM> (<first problem>): tell the owner on
   says ok or there is none yet. No finding (the exit is unchanged).
 - **next** and **do**: only suggestions: the boss runs each `do` line in order, as printed, and keeps every judgement; the
   lines of a new tick replace every earlier one (a land prints the next tick). The order is land, resume, release, start dev,
-  start tess, test branches, sync. `dev <n>/3` counts the lanes not on `test/*`. **land**: each ready lane not on `test/*`
+  start tess, test branches, sync, report. `dev <n>/3` counts the lanes not on `test/*`. **land**: each ready lane not on `test/*`
   (never a held one), one in an overlap or a stray last, with the repository's suite as `--test` (copied as printed,
   `'<suite>'` fails and nothing lands). **resume**: a lane whose agent is done but left changes or no commit. **release**: a
   snapshot whose lock is at least 1 h old, while every live tess of this session names its own folder (`lane-<n>`, as
@@ -189,6 +190,10 @@ do <n>: sync failed <n> times since <HH:MM> (<first problem>): tell the owner on
   says `unreachable` and to wake it, since a sync again would only fail on it again. While the base has a finding of its own the header says
   `fix <name> first`, and while the land ledger cannot be read (it hides every land, so every hold) it says to land nothing
   and start no new piece: then only resume, release and sync lines print. A `tidy` finding never holds a step back.
+  **report**: one per job this tick forgot as done (its `job <slug> done (forgotten)` line), last, with the `sync` status line
+  when there is one: every box checked before the boss reports the job to the owner, which adds the open questions, follow-ups
+  and what was not run from the agents' reports. It has no command. A job that could not be forgotten gets none (its `not
+  forgotten` line is exit 1), and neither does one while the base has a finding or the ledger cannot be read.
 
 `--mark-tess <feature> --sha <40-hex>` (with exactly one `--plan`, which it does not add to the list) records that tess was
 started on that feature at that sha (it must be on the base), and prints `marked <feature> for tess at <sha>`. The marks are per
