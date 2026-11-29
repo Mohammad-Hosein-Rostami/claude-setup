@@ -42,8 +42,8 @@ running it (the Pieces section tells dev so).
   `proof:` exits 0 once landed, non-zero before; `guard:` existing test files of the area that must stay green. Each under 2
   min, no network, secret or write outside its folder and TMPDIR; `Proof: none (<why>)` only when nothing runnable shows it.
 - Cases: each input and state it meets (empty, missing, huge or hostile input, two runs at once, existing state, a crash midway)
-  with the result expected; the P-ids of `~/.claude/rules/principles.md` that fit; `helpers:` and their files; `hard: <why>` on
-  the one part only Opus should build (dev raises just that part).
+  with the result expected; the P-ids of `~/.claude/rules/principles.md` that fit; `helpers:` and their files;
+  `hard: <files or function>: <why>` on the one part only Opus should build (dev raises just that part, never to Codex).
 
 One outcome per piece. An interface lands with its callers, tests and docs in the same piece, never in a later docs piece;
 one too big for that goes expand, migrate, contract: add the new form, move the callers, then remove the old, each a piece.
