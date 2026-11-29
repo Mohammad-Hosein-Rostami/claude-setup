@@ -13,10 +13,11 @@
 //   or a wired hook with no file, a settings/base.json key with no settings/README.md row.
 // Exports: buildCatalog(repo) -> { text, problems }, main(argv) -> exit code.
 // Invariants: the text depends on the files only (every list sorted by name); read-only except `write`.
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { code, read, readFrontmatter, section, sortedNames, table } from './catalog/text.mjs';
 
 const EXIT = { clean: 0, problem: 1, usage: 2, error: 2 };
 const USAGE = 'usage: node scripts/catalog.mjs check|write [--repo <dir>]';
@@ -30,46 +31,6 @@ const HOOK_IN_COMMAND = /hooks\/([\w.-]+\.mjs)/;
 const PURPOSE_LINE = /^(?:\/\/|#)\s*Purpose:\s*(.+)$/;
 const RULE_ID = /^([A-Z]+)(\d+) \|/;
 const SKILL_MODEL_DEFAULT = 'session model';
-
-/**
- * Reads the frontmatter between the first two `---` lines: top-level `key: value` scalars (outer quotes dropped) and top-level
- * `key:` lists of `  - item` lines. Nested maps (such as `mcpServers`) are skipped.
- * @param {string} text the whole file
- * @returns {{ fields: Record<string, string>, lists: Record<string, string[]> }} empty when the file has no frontmatter
- */
-function readFrontmatter(text) {
-  const fields = {};
-  const lists = {};
-  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  if (!match) return { fields, lists };
-  let listKey = null;
-  for (const line of match[1].split(/\r?\n/)) {
-    const top = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
-    if (top) {
-      listKey = top[2] === '' ? top[1] : null;
-      if (listKey) lists[listKey] = [];
-      else fields[top[1]] = top[2].replace(/^(["'])(.*)\1$/, '$2');
-      continue;
-    }
-    const item = /^\s+- (.+)$/.exec(line);
-    if (listKey && item) lists[listKey].push(item[1].trim());
-  }
-  return { fields, lists };
-}
-
-/** A table cell: a `|` inside the text is escaped so it stays one cell. */
-const cell = (text) => text.replace(/(?<!\\)\|/g, '\\|');
-const code = (text) => `\`${text}\``;
-const read = (repo, ...parts) => readFileSync(join(repo, ...parts), 'utf8');
-// Hidden entries (`.DS_Store`) are never part of the catalog.
-const sortedNames = (folder, keep) => readdirSync(folder).filter((name) => !name.startsWith('.') && keep(name)).sort();
-
-/** A markdown table: the header cells, then one row per cell list. */
-const table = (header, rows) => [
-  `| ${header.join(' | ')} |`,
-  `| ${header.map(() => '---').join(' | ')} |`,
-  ...rows.map((cells) => `| ${cells.map(cell).join(' | ')} |`),
-];
 
 /** The model cell: the pinned model (or the default) and the effort in brackets when one is pinned. */
 const modelCell = (fields, fallback) => `${fields.model ?? fallback}${fields.effort ? ` (${fields.effort})` : ''}`;
@@ -220,9 +181,6 @@ function pluginLines(repo) {
     `- Marketplaces: ${list(plugins.marketplaces.map((market) => market.name))}.`,
   ];
 }
-
-/** One `## ` section: its heading, an optional intro line and its body lines. */
-const section = (heading, intro, body) => [`## ${heading}`, '', ...(intro ? [intro, ''] : []), ...body, ''];
 
 /**
  * Builds the catalog text from the repo's files.
