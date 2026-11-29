@@ -132,8 +132,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   A change made after step 1 starts again at step 1.
   1. `git -C <your worktree> add -- <paths>` (only your own paths).
   2. `git -C <your worktree> diff --cached --name-only`: it lists only those paths.
-  3. The project's secret scan on the index, when it names one (in this setup's own repo:
-     `cd <your worktree> && gitleaks git --staged --redact --verbose`).
+  3. `cd <your worktree> && gitleaks git --staged --redact --verbose` in this setup's own repo; elsewhere the project's
+     secret scan on the index, when it names one.
   4. Write the message to a file in your scratchpad, then the project's other checks, on the index and on the message (in
      this setup's own repo: `cd <your worktree> && node scripts/share-check.mjs --staged` and
      `cd <your worktree> && node scripts/share-check.mjs --commit-msg <message file>`; share-check's `not run` line, exit 0
