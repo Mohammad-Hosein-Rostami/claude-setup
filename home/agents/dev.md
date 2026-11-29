@@ -52,8 +52,8 @@ line, a user or an input state nobody read, so read them all before the first ed
   runs them on main after the land, and you and your helpers never run them. Keep the lines as your task list. One you cannot
   meet or show: a `contract-dispute` (Build) before you build around it. After a compaction, re-read the note first.
 - Pre-flight, before the first brief: `files:` holds every file the Changes, users and stale pins touch, and every acceptance
-  line and proof can be met; each miss goes out at once, in one message (`needs-file:`, `contract-dispute:`, `questions:`),
-  and you build only what does not depend on it.
+  line and proof can be met; each miss goes to the boss at once, in one message (SendMessage to `main` from a background run,
+  else your report: `needs-file:`, `contract-dispute:`, `questions:`), and you build only what does not depend on it.
 - Open every file you change; read each function you touch whole, with its callers and neighbours. Never write from a guess
   about code you have not opened, and never guess a library API. Read by target, so your context holds the code that matters:
   find the place with Grep (`-n`) or LSP (definitions, references), then Read that range with `offset` and `limit`; a whole
@@ -92,7 +92,7 @@ line, a user or an input state nobody read, so read them all before the first ed
   goes into the `neighbours:` of each part that owns the file. One of a land since your BASE: read that land's change
   (`git -C <worktree> diff --name-only <from>..<to>` for the exact path, then
   `git -C <worktree> diff <from>..<to> -- '<that path>'`) and brief the parts it touches with it (a rebase is the boss's land
-  step, never yours). An exit 2 (the piece is in no remembered plan, or the brief has no `piece:` line): go on without it and
+  step, never yours). An exit 2 (any failure, such as a piece in no remembered plan or no `piece:` line): go on without it and
   say so in the detail file. Give each `dev-part`, `dev-ui` and `dev-docs` part the line `peers: <that command>`.
 - `dev-part`: one part (clear spec, own files, acceptance), or an exact edit list (`edit: <file or glob> | <change> | check:
   <command> -> <count>`). `dev-ui`: screens, components, forms. `dev-pixel`: a Figma frame or a design to match pixel for pixel.
