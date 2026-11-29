@@ -221,7 +221,8 @@ started on that feature at that sha (it must be on the base), and prints `marked
 repository and job, in `~/.claude/state/board/repos/<repo-key>/marks-<job>.json` as
 `{ "<feature>": { "sha": "<40-hex>", "at": "<ISO>", "qa": "<level>", "by": "done", "done": { "verdict": "ok|must-fix", "at": "<ISO>" } } }`
 (`qa` only when the mark was given one, `done` only once tess recorded its verdict, `by` only on a mark `done` wrote for a
-feature with none; a new mark of a feature replaces its old one, `done` included), written through a temp file and a rename under a lock file; delete the file to forget them. An older
+feature with none; a new mark of a feature replaces its old one, `done` included), written through a temp file and a rename
+under a lock file; delete the file to forget them. An older
 `~/.claude/state/board/jobs/<job>.json` is read while the new file is not there yet, and never written: the next mark copies its
 marks into the new file. `--json` prints every fact as one JSON object (lanes with their
 files and `held`, folders with why and `lockedAtMs`, `agents` (the session board's agents), `agentsProblem` (null, or why the agents are unknown), `jobs`: each with `job`, `path`,
@@ -284,8 +285,9 @@ existing mark needs no remembered plan (`tick --mark-tess` writes a mark without
 
 A feature with no mark in the job gets one with the verdict in one write (`by: "done"`, no `qa`), when the job is a remembered
 plan, the feature is in it and the sha is on the base; it prints
-`done <feature> at <sha8>: <verdict> (marked now: no tess mark was there)`. A tess the boss started without `board start --tess` has no `done:` line: the boss runs `done` after its report,
-with the sha tess checked. Like any mark, it checks the feature only when that sha holds all its lands.
+`done <feature> at <sha8>: <verdict> (marked now: no tess mark was there)`. A tess the boss started without
+`board start --tess` has no `done:` line: the boss runs `done` after its report, with the sha tess checked. Like any mark, it
+checks the feature only when that sha holds all its lands.
 
 Exit 0 recorded; 1 the feature's mark is not the one named, nothing written: `no tess mark for <feature> at <sha8>: its mark is at
 <mark sha8>`, or `no tess mark for <feature> at <sha8>: it was marked again at <mark at> (a later tess)` when `--at` differs; 2
