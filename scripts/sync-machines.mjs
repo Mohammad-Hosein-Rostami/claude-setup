@@ -36,7 +36,7 @@ import { lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isSyncablePath, nextSyncRecord, readSyncRecord, syncLockPath, writeSyncRecord } from '../home/tools/board/lib/sync-record.mjs';
+import { isSyncablePath, nextSyncRecord, pastTipProblem, readSyncRecord, syncLockPath, writeSyncRecord } from '../home/tools/board/lib/sync-record.mjs';
 import { releaseLock, takeLock } from '../home/tools/disk-free/lib/lock-file.mjs';
 import { isWorkBranch } from '../home/tools/git-tidy/lib/base-record.mjs';
 import { readLocal, sharedPart, syncConfig } from './install/local-settings.mjs';
@@ -261,7 +261,7 @@ async function syncMachine(ctx, name, target, before) {
     if (row.problem) return row;
     const tip = target ? ctx.tips.target : ctx.tips.local;
     if (row.sha !== tip) {
-      row.problem = `${name}: at ${row.sha || 'an unreadable sha'} after the install, not the tip ${tip}`;
+      row.problem = pastTipProblem(name, row.sha || 'an unreadable sha', tip);
       return row;
     }
     row.synced = true;

@@ -2,7 +2,7 @@
 //   verify, so the boss's tick can show a machine that is behind or a sync that keeps failing, instead of the failure scrolling
 //   away in a background log. Also sync's repo-path check and its run lock, so sync and the tick share one definition of each.
 // Exports: isSyncablePath(path), syncLockPath(env), syncRunning(env), syncRecordPath(repoDir, env), readSyncRecord(repoDir, env),
-//   writeSyncRecord(repoDir, record, env), nextSyncRecord(previous, run).
+//   writeSyncRecord(repoDir, record, env), nextSyncRecord(previous, run), pastTipProblem(machine, sha, tip).
 // File: <HOME>/.claude/state/sync/<repo-key>.json, <repo-key> the land ledger's (land/ledger.mjs repoKey), so every worktree of
 //   one repository shares one record. Record:
 //   { at, repo, sha, ok, problem, failures, failedSince, machines: [{ machine, sha, ok, at, problem }] }
@@ -140,6 +140,16 @@ export function writeSyncRecord(repoDir, record, env = process.env) {
 const capped = (problem) => problem.slice(0, MAX_PROBLEM_CHARS);
 
 /**
+ * The problem sync writes for a machine at another sha than the tip after its install; isMovedPastTip matches it whole, so the
+ * writer (sync-machines.mjs syncMachine) and this reader share one text.
+ * @param {string} machine the machine's name
+ * @param {string} sha the sha the machine is at (sync passes 'an unreadable sha' when it read none)
+ * @param {string} tip the base tip the run synced to
+ * @returns {string} the problem text
+ */
+export const pastTipProblem = (machine, sha, tip) => `${machine}: at ${sha} after the install, not the tip ${tip}`;
+
+/**
  * Whether a land moved the base on during the run and the machine's install ended at that newer commit: sync reads the tip at its
  * start, so its check after the install (sync-machines.mjs syncMachine) finds the machine at a sha past it. That machine is
  * ahead, not broken, so it is no failure: the land queued one more sync after this one (land/sync-after.mjs), which checks the
@@ -149,9 +159,7 @@ const capped = (problem) => problem.slice(0, MAX_PROBLEM_CHARS);
  * @returns {boolean} true when the row's only problem is the tip it passed
  */
 function isMovedPastTip(row, { repo, sha }) {
-  // the problem sync-machines.mjs syncMachine writes for a machine at another sha than the tip: keep the two texts the same
-  const pastTip = `${row.machine}: at ${row.sha} after the install, not the tip ${sha}`;
-  if (row.synced || row.sha === '' || row.problem !== pastTip) return false;
+  if (row.synced || row.sha === '' || row.problem !== pastTipProblem(row.machine, row.sha, sha)) return false;
   // exit 0: the tip is an ancestor of the machine's sha; 1 (it is not) and 128 (a sha this checkout lacks) are a real mismatch
   return runGit(repo, ['merge-base', '--is-ancestor', sha, row.sha]).status === 0;
 }
