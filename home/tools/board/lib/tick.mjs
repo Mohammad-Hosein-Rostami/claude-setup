@@ -23,7 +23,8 @@
 //   The trust log (tick-proofs.mjs) gives the latest proof record and fix for each landed piece that has a proof.
 //   An unreadable log feeds one `proof unknown` line and the rest of the tick prints.
 //   `BOARD_PROOFS=off` disables proof lines and the job-done hold.
-// Invariants: writes only the remembered plans list (an add or a forget; under its lock), with `--mark-tess` the job's
+// Invariants: writes only the remembered plans list (an add or a forget; under its lock; a forget that removed a plan also appends
+//   one `job` event to the trust log), with `--mark-tess` the job's
 //   marks file (under its lock), and openRepo's one-time mark of the checked-out base (git config `branch.<base>.cs-base`,
 //   repo.mjs), and nothing else. Every branch name, path and agent name is printed through clean-text.mjs cleanText, so no
 //   control character reaches the terminal. `next:` only suggests: the boss decides. A remembered plan that
@@ -51,7 +52,9 @@ import { readPlan } from './tick-plan.mjs';
 import { isProofOpen, proofsOf, readTrustLog } from './tick-proofs.mjs';
 import { queuesOf, straysOf } from './tick-queue.mjs';
 import { testBranches } from './tick-tests.mjs';
+import { appendTrust } from './trust-log.mjs';
 import { trustedRepos } from './trusted-repos.mjs';
+import { jobEvent, jobPieces, trustCounts } from './trust-view.mjs';
 
 export const TICK_USAGE = 'usage: board.mjs tick --repo <abs main checkout> [--plan <abs pieces.json>]... [--session <id>] [--json]\n'
   + '       board.mjs tick --repo <abs> --plan <abs> --mark-tess <feature> --sha <40-hex>\n'
@@ -202,13 +205,13 @@ function openPlans(repo, given) {
  * vacuous, or fail with its fix started) unless `BOARD_PROOFS=off`. A done job stays remembered until the boss forgets it
  * (`--forget-plan`). A tess that started and has not returned only holds the job while one runs: with none running, it died.
  */
-function jobOf({ path, plan, work, entries, proofs }, queue, tessRunning, isProofsOn) {
+function jobOf({ path, plan, work, entries, proofs, counts }, queue, tessRunning, isProofsOn) {
   const isEveryPieceLanded = work.features.every((feature) => feature.landed === feature.pieces);
   const isTessWorking = work.features.some((feature) => feature.tessOn !== null && tessRunning > 0);
   const isFixWaiting = work.features.some((feature) => feature.verdict !== null && !feature.isChecked);
   const hasOpenProof = isProofsOn && proofs.some(isProofOpen);
   const isDone = isEveryPieceLanded && !isTessWorking && !isFixWaiting && !hasOpenProof;
-  return { job: plan.job, path, queue, features: work.features, lands: entries, isDone, proofs, isProofOpen: hasOpenProof };
+  return { job: plan.job, path, queue, features: work.features, lands: entries, isDone, proofs, counts, isProofOpen: hasOpenProof };
 }
 
 /** Every fact of one tick, as the `--json` output (`treeSync` is added by runTick). */
@@ -232,6 +235,7 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
     return {
       path, plan, entries, work: planState(repo, plan, { lanes, entries, marks: readMarks(repo, plan.job) }),
       proofs: proofsOf(plan, entries, trust.events),
+      counts: trustCounts({ job: plan.job, pieces: jobPieces(plan), entries, events: trust.events, isPending: isProofsOn }),
     };
   });
   const clashes = clashesOf(plans.map(({ plan }) => plan));
@@ -267,7 +271,11 @@ export function runTick(args, loadBoard) {
     const options = parseTickArgs(args);
     const repo = openRepo(options.repo, null);
     if (options.forgetPlan !== null) {
+      const event = jobEvent(options.forgetPlan, repo); // read before the plan leaves the list
       const isForgotten = forgetPlan(repo.dir, options.forgetPlan);
+      if (isForgotten && !appendTrust(repo.dir, event)) {
+        console.error(`board tick: trust record not written for the forget of ${clean(options.forgetPlan)}; the forget stands`);
+      }
       console.log(isForgotten ? `forgot ${clean(options.forgetPlan)}` : `${clean(options.forgetPlan)} was not remembered`);
       return EXIT.shown;
     }
