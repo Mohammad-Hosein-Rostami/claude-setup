@@ -1,6 +1,6 @@
 // Reads the session transcripts a scenario's `claude` runs left under `<home>/.claude/projects/`. Exports: projectKey(dir),
 // readJsonl(file), findSessionFile(projectsDir, sessionId), loadSession(projectsDir, sessionId), toolCalls(lines),
-// sessionsInFolder(projectsDir, dir), assistantTexts(lines), finalText(lines), userTexts(lines), agentStarts(calls).
+// assistantTexts(lines), finalText(lines), userTexts(lines), agentStarts(calls).
 // Format (Claude Code 2.1.330, internal, observed; the board's agent-transcript.mjs reads the same lines incrementally): one JSON
 // object per line, `type` user | assistant | system, `timestamp`, `message.content` (a string, or blocks `text`, `tool_use` {id,
 // name, input}, `tool_result` {tool_use_id, is_error, content}), and on a user line `toolUseResult` (Bash: `backgroundTaskId`;
@@ -64,15 +64,6 @@ export function loadSession(projectsDir, sessionId) {
     return [{ id, type: String(meta.agentType ?? '?'), description: String(meta.description ?? ''), lines: readJsonl(join(folder, name)) }];
   });
   return { id: sessionId, key: found.key, lines: readJsonl(found.file), agents };
-}
-
-/**
- * Every session Claude Code kept for one working folder (E9: the sessions a long-run driver started, whose ids no stream of
- * the runner names).
- * @returns {ReturnType<typeof loadSession>[]}
- */
-export function sessionsInFolder(projectsDir, dir) {
-  return namesIn(join(projectsDir, projectKey(dir))).flatMap((name) => (name.endsWith('.jsonl') ? [loadSession(projectsDir, name.slice(0, -'.jsonl'.length))] : []));
 }
 
 const blocksOf = (line) => (Array.isArray(line?.message?.content) ? line.message.content : []);

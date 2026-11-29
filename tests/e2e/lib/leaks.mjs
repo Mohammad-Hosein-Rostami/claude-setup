@@ -1,11 +1,9 @@
 // What E11 compares before and after a run, so nothing of the run reached the owner's real setup. Exports: WATCHED_TOOLS,
-// realRepoOf(realHome, fallback), leakSnapshot({realHome, realRepo}), resolveTools(env, tools).
-// Why (plan section 9): the real checkout's `git status --porcelain` and the real `~/.claude/state/long-run` listing must be the
-// same after the run; the note and sound tools must resolve to the run's shims on the children's PATH (so the real ones cannot have run).
-// Invariants: reads only (git status, a folder listing); a part that cannot be read is recorded as such: a git status
-// that failed starts with GIT_FAILED, so E11 counts it as a FAIL even when both snapshots failed the same way; a long-run folder
-// that does not exist is the same before and after.
-import { readdirSync, realpathSync } from 'node:fs';
+// realRepoOf(realHome, fallback), leakSnapshot({realRepo}), resolveTools(env, tools).
+// Why (plan section 9): the real checkout's `git status --porcelain` must be the same after the run; the note and sound tools must resolve to the run's shims on the children's PATH (so the real ones cannot have run).
+// Invariants: reads only (git status); a git status that failed starts with GIT_FAILED,
+// so E11 counts it as a FAIL even when both snapshots failed the same way.
+import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { GIT_FAILED } from './common.mjs';
 import { runQuick } from './spawn.mjs';
@@ -23,16 +21,13 @@ export function realRepoOf(realHome, fallback) {
 }
 
 /**
- * @param {{realHome: string, realRepo: string}} where
- * @returns {{gitStatus: string, longRun: string}} the state E11 compares
+ * @param {{realRepo: string}} where
+ * @returns {{gitStatus: string}} the state E11 compares
  */
-export function leakSnapshot({ realHome, realRepo }) {
+export function leakSnapshot({ realRepo }) {
   const status = runQuick('git', ['-C', realRepo, 'status', '--porcelain']);
-  let longRun;
-  try { longRun = readdirSync(join(realHome, '.claude', 'state', 'long-run')).sort().join('\n'); } catch (error) { longRun = `(unreadable: ${error.code})`; }
   return {
     gitStatus: status.code === 0 ? status.stdout : `${GIT_FAILED}: git status: exit ${status.code ?? 'none'} ${status.stderr.trim().slice(0, 120)})`,
-    longRun,
   };
 }
 

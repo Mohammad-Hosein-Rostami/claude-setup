@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The real-Claude end-to-end runner (plan Lane C and section 9): scenarios E0, E1, E6, E7, E9 and E11 drive real `claude -p` sessions of the setup
+// The real-Claude end-to-end runner (plan Lane C and section 9): scenarios E0, E1, E6, E7 and E11 drive real `claude -p` sessions of the setup
 // under test in throwaway repos and a temp HOME, then check their transcripts, logs and git state. One line per check:
 // `<scenario> <check> | <expected> | <observed> | PASS|FAIL|NOT RUN`, and `<out>/results.json`. Usage: `--help` (lib/cli.mjs).
 // Exit: 0 every check passed, 1 a check failed or did not run, 2 usage error, no CS_E2E_LIVE=1 or not logged in, 3 stopped at
@@ -13,9 +13,8 @@
 // child gets childEnv (no API key, no auth token, no base URL); every write is inside the run root; the only remote is a bare
 // repo in it; every printed or kept text is redacted; at a usage limit every scenario stops, the reset time is printed and
 // nothing is retried; in a finally block and on SIGINT/SIGTERM every process group of the run is ended and checked gone; the
-// root is removed only when this run made it. `--real-home` gives the real HOME only to a scenario that needs it (E9,
-// `needsRealHome`); the others keep the temp HOME, and the dry run prints each scenario's HOME. E0(a) sets the answer mode
-// the later jobs run in (lib/jobs.mjs, R8): once, or with `--resume` rounds until done.
+// root is removed only when this run made it. E0(a) sets the answer mode the later jobs run in (lib/jobs.mjs, R8): once, or with
+// `--resume` rounds until done.
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +26,7 @@ import { liveAllowed, LIVE_SWITCH, loadScenarios, parseArgs, USAGE, UsageError }
 import { commonLines } from './lib/common.mjs';
 import { makeContext, makeOps, makeRunState } from './lib/context.mjs';
 import { childEnv, useLogin } from './lib/env.mjs';
-import { buildHome, homePaths } from './lib/home.mjs';
+import { buildHome } from './lib/home.mjs';
 import { ANSWER_MODES, answerModeOf } from './lib/jobs.mjs';
 import { leakSnapshot, realRepoOf } from './lib/leaks.mjs';
 import { LOGIN_LINE, loginPreflight, PREFLIGHT_ARGS } from './lib/login.mjs';
@@ -35,7 +34,7 @@ import { ALLOWED_MODELS, modelOfArgs } from './lib/models.mjs';
 import { ProcessRegistry } from './lib/processes.mjs';
 import { redact } from './lib/redact.mjs';
 import { EXIT, exitCodeOf, formatLine, notRunLine, statusOf, writeResults } from './lib/report.mjs';
-import { makeRunRoot, removeProjectFolders, removeRunRoot, removeStaleRoots, RUN_PREFIX } from './lib/scratch.mjs';
+import { makeRunRoot, removeRunRoot, removeStaleRoots, RUN_PREFIX } from './lib/scratch.mjs';
 import { childPath, installShims } from './lib/shims.mjs';
 import { resetText } from './lib/stream.mjs';
 import { resolveLogin } from './lib/stored-login.mjs';
@@ -58,12 +57,11 @@ async function dryRun(options, scenarios) {
   const homeSteps = [];
   const ops = makeOps({ dry: true, root, record: (text) => homeSteps.push(text) });
   const paths = buildHome(ops, { root, setupFrom: options.setupFrom, realHome });
-  const realPaths = options.realHomeMode ? homePaths(root, realHome, true) : null;
   installShims(ops, files);
-  say(`e2e dry run: nothing is made or started. run root ${root}; HOME ${paths.home}${realPaths ? ` (the real HOME ${realPaths.home} only for a scenario that needs it)` : ''}; checkout ${options.setupFrom}`);
+  say(`e2e dry run: nothing is made or started. run root ${root}; HOME ${paths.home}; checkout ${options.setupFrom}`);
   for (const text of homeSteps) say(`home setup: ${text}`);
   say(`preflight: claude ${PREFLIGHT_ARGS.join(' ')} with the child env and HOME ${paths.home} (skipped in a dry run)`);
-  const run = makeRunState({ dry: true, root, setupFrom: options.setupFrom, realHome, realHomeMode: options.realHomeMode, paths, realPaths,
+  const run = makeRunState({ dry: true, root, setupFrom: options.setupFrom, realHome, paths,
     childPath: '<run bin>:<quiet tools>:$PATH', ...files, realRepo: realRepoOf(realHome, options.setupFrom), shimDirs: [] });
   const claudeSteps = [];
   for (const scenario of scenarios) {
@@ -167,21 +165,19 @@ async function liveRun(options, scenarios) {
   try {
     const ops = makeOps({ dry: false, root, record: () => {} });
     const paths = buildHome(ops, { root, setupFrom: options.setupFrom, realHome });
-    const realPaths = options.realHomeMode ? homePaths(root, realHome, true) : null;
     const quietDir = quietToolsDir();
     const login = loginPreflight({ cwd: root, env: childEnv({ home: paths.home, tmp: paths.tmp, path: childPath(files.bin, quietDir),
-      quietLog: files.quietLog, longRunState: paths.longRunState }) });
+      quietLog: files.quietLog }) });
     if (!login.loggedIn) {
       loginMissing = true;
       say(LOGIN_LINE);
     } else {
       say(`e2e live run: root ${root}; results ${outDir}${stale.length ? `; removed ${stale.length} stale root(s)` : ''}; ${found.line}, ${login.detail}`);
-      if (realPaths) say(`e2e: --real-home: only a scenario that needs it (E9) uses the real HOME ${realPaths.home} (owner opt-in); the rest keep the temp HOME`);
       installShims(ops, files);
       const realRepo = realRepoOf(realHome, options.setupFrom);
-      run = makeRunState({ dry: false, root, setupFrom: options.setupFrom, realHome, realHomeMode: options.realHomeMode, paths, realPaths,
+      run = makeRunState({ dry: false, root, setupFrom: options.setupFrom, realHome, paths,
         childPath: childPath(files.bin, quietDir), ...files, registry, realRepo, shimDirs: [files.bin, quietDir].filter(Boolean) });
-      run.before = leakSnapshot({ realHome, realRepo });
+      run.before = leakSnapshot({ realRepo });
       await runEach(run, scenarios, { print, records, outDir });
     }
   } catch (error) {
@@ -190,14 +186,8 @@ async function liveRun(options, scenarios) {
     const left = await registry.endAll();
     print('run', checkLine('no process of the run is left', 'none', left.join(', ') || 'none', left.length === 0));
     if (run) {
-      keepTranscripts(run.paths.projectsDir, root, join(outDir, 'transcripts'), false);
+      keepTranscripts(run.paths.projectsDir, join(outDir, 'transcripts'));
       copyRedacted(run.paths.logsDir, join(outDir, 'home-logs'));
-      copyRedacted(join(root, 'long-run-state'), join(outDir, 'long-run-state'));
-      if (run.realPaths) {
-        // the real HOME: only the project folders of this run's root are kept, then removed
-        keepTranscripts(run.realPaths.projectsDir, root, join(outDir, 'transcripts-real-home'), true);
-        removeProjectFolders(run.realPaths.projectsDir, root);
-      }
     }
     const removal = removeRunRoot(root, madeRoots);
     print('run', checkLine('the run root was removed', 'removed', removal.reason, removal.removed));
@@ -207,7 +197,7 @@ async function liveRun(options, scenarios) {
   const limit = run?.limit ?? null;
   const login = loginMissing ? { name: 'preflight', text: LOGIN_LINE } : run?.login ?? null;
   const code = exitCodeOf({ lines: all, limit, login });
-  writeResults(outDir, { root, setupFrom: options.setupFrom, realHomeMode: options.realHomeMode, loginFrom, limit, login, exit: code, scenarios: records,
+  writeResults(outDir, { root, setupFrom: options.setupFrom, loginFrom, limit, login, exit: code, scenarios: records,
     run: all.filter((line) => !records.some((record) => record.lines.includes(line))) });
   if (loginMissing) return code;
   if (run?.login) say(`e2e: stopped: ${run.login.scenario} ${run.login.name} was refused its login (${run.login.text}); ${LOGIN_LINE}. Nothing was retried.`);

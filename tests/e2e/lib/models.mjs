@@ -6,7 +6,7 @@
 // Invariants: the argv always holds exactly one `--model <allowed>`; the prompt is one argument (never split, never a shell string);
 // the permission mode and output flags are the plan's (section 9) and the same for every scenario.
 
-/** The only models a scenario may name: the plan's two aliases and the full ids section 9 uses (E9's long-run job). */
+/** The only models a scenario may name: the plan's two aliases and their full ids. */
 export const ALLOWED_MODELS = Object.freeze(['opus', 'sonnet', 'claude-opus-5-5', 'claude-sonnet-5-5']);
 
 /** Flags of every run: the stream the checkers read and the owner's usual permission mode (plan U5). */

@@ -1,4 +1,4 @@
-// Runs one child of a scenario (a `claude -p`, git, land, suite, long-run) detached, with a wall-clock timeout, its output
+// Runs one child of a scenario (a `claude -p`, git, land, suite) detached, with a wall-clock timeout, its output
 // redacted line by line into files. Exports: runDetached(spec), runQuick(command, args, options).
 // Why: the runner stays in the foreground while each long step runs as a detached child (its own process group, so a timeout or
 // a usage limit ends all of it); stdout and stderr go through the redactor before they reach a file, so no log holds a token.

@@ -13,8 +13,8 @@ holds it) and `tests/e2e-cuts.test.mjs` (masking before a cut).
 
 ## Before a run
 
-- Install the tool packages in the checkout under test: `npm ci --prefix home/tools/long-run` (also `env-names` and
-  `ui-check`), as `scripts/install.sh` does.
+- Install the tool packages in the checkout under test: `npm ci --prefix home/tools/env-names` and
+  `npm ci --prefix home/tools/ui-check`, as `scripts/install.sh` does.
 - `~/.claude/settings.json` and `~/.claude/CLAUDE.md` must exist; the runner copies them and stops with a clear message if
   either is missing.
 - The sessions need a subscription login, and a Claude Code session cannot hand its own login on. The runner takes it once,
@@ -61,9 +61,6 @@ Options:
 - `--out <dir>`: where `results.json` and the redacted logs and transcripts go (default: a new folder in the temp folder).
 - `--setup-from <checkout>`: the checkout under test (default: the one the runner is in).
 - `--no-stored-login`: without `CLAUDE_CODE_OAUTH_TOKEN`, do not read the saved account.
-- `--real-home`: E9 uses your real HOME, because long-run reads its token from the account store, which refuses a temp
-  HOME. Every other scenario keeps the temp HOME, and the dry run prints each scenario's HOME. Without this option, E9 is
-  reported NOT RUN.
 
 Exit codes: 0 every check passed; 1 a check failed or did not run; 2 a usage error, no `CS_E2E_LIVE=1`, no login, or not
 logged in; 3 stopped at a usage limit (the reset time is printed, and nothing is retried).
@@ -88,14 +85,13 @@ Each check prints one line: `<scenario> <check> | <expected> | <observed> | PASS
   reaches you.
 - At the end, or on Ctrl-C, every process the run started is ended and the run folder is removed; the runner removes only a
   folder it made itself. A second Ctrl-C kills everything at once.
-- E11 checks that the real checkout's `git status` and the long-run listing are unchanged.
+- E11 checks that the real checkout's `git status` is unchanged.
 
 ## Differences from the plan
 
 - The dry run prints the steps and commands without running the checks.
 - A check that did not run counts as a failure (exit 1).
 - On Windows, the scenarios that need the stand-ins are reported NOT RUN.
-- `--real-home` applies to E9 only, not to the whole run.
 - E0's answer mode also applies to E6, not only to E1. A job left not done fails its own line.
 - The settings copy drops billing variables and credential helpers.
 - The login check runs once before any scenario, and a refused login stops the run with exit 2.

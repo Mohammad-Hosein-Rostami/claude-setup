@@ -1,5 +1,5 @@
 // The child HOME of an e2e run: the setup under test, linked in, and copies of the owner's own settings. Exports: LINKED,
-// GIT_IDENTITY, homePaths(root, realHome, realHomeMode), settingsCopy(text, realHome, home), claudeMdCopy(text, realSetup,
+// GIT_IDENTITY, homePaths(root), settingsCopy(text, realHome, home), claudeMdCopy(text, realSetup,
 // setupFrom), buildHome(ops, {root, setupFrom, realHome}).
 // Why: a run must use the agents, hooks, rules, skills and tools of the checkout under test (`--setup-from`) with the owner's
 // real settings, while writing nothing into the real ~/.claude (its logs, state and session transcripts go to the temp HOME).
@@ -33,17 +33,14 @@ export const CREDENTIAL_KEYS = Object.freeze(['apiKeyHelper', 'awsAuthRefresh', 
 
 /**
  * @param {string} root the run root
- * @param {string} realHome the owner's HOME
- * @param {boolean} realHomeMode `--real-home`: the children use the real HOME (the owner's opt-in fallback)
- * @returns {{home: string, claudeDir: string, logsDir: string, stateDir: string, projectsDir: string,
- *   longRunState: string, tmp: string}}
+ * @returns {{home: string, claudeDir: string, logsDir: string, stateDir: string, projectsDir: string, tmp: string}}
  */
-export function homePaths(root, realHome, realHomeMode = false) {
-  const home = realHomeMode ? realHome : join(root, 'home');
+export function homePaths(root) {
+  const home = join(root, 'home');
   const claudeDir = join(home, '.claude');
   return {
     home, claudeDir, logsDir: join(claudeDir, 'logs'), stateDir: join(claudeDir, 'state'), projectsDir: join(claudeDir, 'projects'),
-    longRunState: join(root, 'long-run-state'), tmp: join(root, 'tmp'),
+    tmp: join(root, 'tmp'),
   };
 }
 
@@ -95,8 +92,8 @@ function realSetupOf(realHome) {
  * @throws {Error} when the real settings.json or CLAUDE.md, or a linked part of the checkout, is missing
  */
 export function buildHome(ops, { root, setupFrom, realHome }) {
-  const paths = homePaths(root, realHome);
-  for (const dir of [paths.claudeDir, paths.logsDir, paths.stateDir, paths.projectsDir, paths.longRunState, paths.tmp]) ops.mkdir(dir);
+  const paths = homePaths(root);
+  for (const dir of [paths.claudeDir, paths.logsDir, paths.stateDir, paths.projectsDir, paths.tmp]) ops.mkdir(dir);
   for (const name of LINKED) ops.symlink(join(setupFrom, 'home', name), join(paths.claudeDir, name), { mustExist: true });
   const realSettings = join(realHome, '.claude', 'settings.json');
   const realClaudeMd = join(realHome, '.claude', 'CLAUDE.md');

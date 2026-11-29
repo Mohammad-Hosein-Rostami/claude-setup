@@ -1,5 +1,5 @@
-// The environment of every child the e2e harness starts (`claude`, git, land, suite, long-run). Exports: REMOVED_ENV, LOGIN_ENV,
-// SCENARIO_MAY_SET, BG_WAIT_CEILING_MS, useLogin(token), childEnv({home, tmp, path, quietLog, longRunState, extra}).
+// The environment of every child the e2e harness starts (`claude`, git, land, suite). Exports: REMOVED_ENV, LOGIN_ENV,
+// SCENARIO_MAY_SET, BG_WAIT_CEILING_MS, useLogin(token), childEnv({home, tmp, path, quietLog, extra}).
 // Why: a child must run on the logged-in subscription, never on an API key (an `ANTHROPIC_API_KEY` in the env is
 // always used and billed as API, plan section 5), and never with a switch of the session that started the runner (cleanEnv drops
 // every CLAUDE_* and CLAUDECODE). A scenario adds only what it tests.
@@ -40,12 +40,12 @@ export function useLogin(token) {
 }
 
 /**
- * @param {{home: string, tmp: string, path: string, quietLog: string, longRunState: string, extra?: Record<string, string>}} spec
- *   the child's HOME and TMPDIR, its PATH (shims first), the quiet tools' log, long-run's state folder, the scenario's own names
+ * @param {{home: string, tmp: string, path: string, quietLog: string, extra?: Record<string, string>}} spec
+ *   the child's HOME and TMPDIR, its PATH (shims first), the quiet tools' log, the scenario's own names
  * @returns {Record<string, string>} the environment, with LOGIN_ENV from the runner's env, else the useLogin token, when one is set
  * @throws {Error} when `extra` names a billing variable other than an alias target, CLAUDE_CONFIG_DIR or LOGIN_ENV
  */
-export function childEnv({ home, tmp, path, quietLog, longRunState, extra = {} }) {
+export function childEnv({ home, tmp, path, quietLog, extra = {} }) {
   for (const name of Object.keys(extra)) {
     if ((BILLING_ENV.test(name) && !SCENARIO_MAY_SET.test(name)) || name === CONFIG_DIR_ENV || name === LOGIN_ENV) {
       throw new Error(`e2e: a scenario may not set ${name} (subscription only; the keychain login must stay in use)`);
@@ -53,7 +53,7 @@ export function childEnv({ home, tmp, path, quietLog, longRunState, extra = {} }
   }
   const env = cleanEnv({
     HOME: home, USERPROFILE: home, TMPDIR: tmp, PATH: path, [QUIET_TOOLS_LOG_ENV]: quietLog,
-    LONG_RUN_STATE_DIR: longRunState, [BG_WAIT_ENV]: String(BG_WAIT_CEILING_MS),
+    [BG_WAIT_ENV]: String(BG_WAIT_CEILING_MS),
   });
   for (const name of Object.keys(env)) {
     if (REMOVED_ENV.includes(name) || BILLING_ENV.test(name) || NO_GUI_MARKERS.includes(name)) delete env[name];

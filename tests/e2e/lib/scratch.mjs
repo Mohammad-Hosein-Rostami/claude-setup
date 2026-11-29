@@ -1,17 +1,15 @@
 // The e2e run's scratch root and its safe removal. Exports: RUN_PREFIX, MARKER_FILE, STALE_AFTER_MS, makeRunRoot(tempRoot),
-// assertInside(path, root), removeRunRoot(root, madeRoots), removeProjectFolders(projectsDir, root), staleRoots(tempRoot, nowMs),
+// assertInside(path, root), removeRunRoot(root, madeRoots), staleRoots(tempRoot, nowMs),
 // removeStaleRoots(tempRoot, nowMs).
-// Why: every throwaway repo, the child HOME and long-run's state live under one `<temp>/cs-test-e2e-<stamp>-XXXXXX/` root
+// Why: every throwaway repo and the child HOME live under one `<temp>/cs-test-e2e-<stamp>-XXXXXX/` root
 // (`cs-test-` is the prefix the guard and disk-clean already treat as test scratch, temp-dir-helpers.mjs), so one removal ends
 // the run and nothing else can be hit.
 // Invariants: a root is removed only when this process made it (the `madeRoots` set), its real path is the one recorded, its name
-// starts with RUN_PREFIX and its marker file names this user; a project folder (real-HOME mode) only when its name is the project
-// key of a folder inside the root and it is a direct child of the projects folder; a stale root (a killed run) only with a marker
+// starts with RUN_PREFIX and its marker file names this user; a stale root (a killed run) only with a marker
 // of this user older than STALE_AFTER_MS. Anything else is refused with a reason, never removed.
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
 import { TEST_TEMP_PREFIX, testTempRoot } from '../../temp-dir-helpers.mjs';
-import { projectKey } from './transcripts.mjs';
 
 export const RUN_PREFIX = `${TEST_TEMP_PREFIX}e2e-`;
 export const MARKER_FILE = '.cs-e2e-run.json';
@@ -60,32 +58,6 @@ export function removeRunRoot(root, madeRoots) {
   if (marker === null || marker.uid !== uid()) return { removed: false, reason: `refused: ${root} has no marker of this user` };
   rmSync(real, { recursive: true, force: true });
   return { removed: true, reason: 'removed' };
-}
-
-/**
- * Real-HOME mode: the project folders Claude Code made for folders inside the root (their key starts with the root's key).
- * @param {string} projectsDir `~/.claude/projects`
- * @param {string} root the run root
- * @returns {{removed: string[], refused: string[]}}
- */
-export function removeProjectFolders(projectsDir, root) {
-  const rootKey = projectKey(root);
-  const removed = [];
-  const refused = [];
-  if (!basename(root).startsWith(RUN_PREFIX)) return { removed, refused: [`${root} does not start with ${RUN_PREFIX}`] };
-  let names = [];
-  try { names = readdirSync(projectsDir); } catch { return { removed, refused }; }
-  for (const name of names.filter((one) => one === rootKey || one.startsWith(`${rootKey}-`))) {
-    const folder = join(projectsDir, name);
-    const real = realOrNull(folder);
-    if (real === null || dirname(real) !== realOrNull(projectsDir) || lstatSync(folder).isSymbolicLink()) {
-      refused.push(folder);
-      continue;
-    }
-    rmSync(real, { recursive: true, force: true });
-    removed.push(folder);
-  }
-  return { removed, refused };
 }
 
 /** @returns {string[]} roots of earlier runs of this user, older than STALE_AFTER_MS (a killed runner leaves its root) */

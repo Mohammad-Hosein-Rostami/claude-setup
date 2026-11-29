@@ -1,7 +1,7 @@
 // How the runner prints its check lines and writes results.json. Exports: OBSERVED_MAX_CHARS, EXIT, statusOf(line),
 // notRunLine(check, reason), formatLine(scenarioId, line), exitCodeOf({lines, limit, login}), writeResults(outDir, results).
 // Line format (plan Lane C): `<scenario> <check> | <expected> | <observed> | PASS|FAIL|NOT RUN`, one per check, redacted.
-// NOT RUN (a scenario that cannot run here: Windows, E9 without --real-home, the E0(e) gate) is never a pass: it counts like a
+// NOT RUN (a scenario that cannot run here: Windows, the E0(e) gate) is never a pass: it counts like a
 // FAIL for the exit code (plan section 10: empty is not clean), and the line says why.
 // Invariants: every printed or written text goes through the redactor first; results.json is owner-only (0600).
 import { mkdirSync, writeFileSync } from 'node:fs';

@@ -1,13 +1,12 @@
 // What a live run keeps after its root is removed: the scenario logs, the transcripts, redacted, in the out
 // folder, and one plain record per scenario for results.json. Exports: DROPPED_KEYS, plain(value), copyRedacted(from, to),
-// keepTranscripts(projectsDir, root, to, realHomeMode), scenarioRecord(scenario, ctx, lines).
+// keepTranscripts(projectsDir, to), scenarioRecord(scenario, ctx, lines).
 // Why: the run root (temp HOME, repos, transcripts) is removed at the end, but a FAIL must stay readable afterwards; and nothing
 // kept may hold a token (owner rule), so every file is read as text and redacted before it is written (owner-only, 0600).
-// Invariants: reads only from the run root and, in real-HOME mode, the project folders of folders inside it; writes only in `to`.
+// Invariants: reads only from the run root; writes only in `to`.
 import { copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { redact } from './redact.mjs';
-import { projectKey } from './transcripts.mjs';
 
 /** Keys left out of results.json: whole event lists and loaded transcripts (they are in the kept files). */
 export const DROPPED_KEYS = Object.freeze(['events', 'loaded', 'lines', 'agents']);
@@ -46,15 +45,13 @@ export function copyRedacted(from, to) {
 }
 
 /**
- * The transcripts of the run: every project folder in the temp HOME, or in real-HOME mode only those of folders inside the root.
+ * The transcripts of the run: every project folder in the temp HOME.
  * @returns {number} the files copied
  */
-export function keepTranscripts(projectsDir, root, to, realHomeMode) {
-  const rootKey = projectKey(root);
+export function keepTranscripts(projectsDir, to) {
   let names = [];
   try { names = readdirSync(projectsDir); } catch { return 0; }
-  const ours = realHomeMode ? names.filter((name) => name === rootKey || name.startsWith(`${rootKey}-`)) : names;
-  return ours.reduce((sum, name) => sum + copyRedacted(join(projectsDir, name), join(to, name)), 0);
+  return names.reduce((sum, name) => sum + copyRedacted(join(projectsDir, name), join(to, name)), 0);
 }
 
 /** @returns {object} one scenario's entry of results.json */
