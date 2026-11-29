@@ -35,7 +35,7 @@ where it has one; tess runs it, and whoever writes reads the diff against them.
 
 Before finishing, check the smells agents leave behind:
 
-| Smell | Find it with |
+| Smell | tess finds it with |
 | ----- | ------------ |
 | Giant file/function | `max-lines`, `max-lines-per-function`, `complexity` |
 | Copy-paste | `jscpd` |
