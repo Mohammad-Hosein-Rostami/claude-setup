@@ -793,7 +793,7 @@ layer of its attempt and its age in whole hours.
 
 ```
 ladder fix-login: layer 2 (planned) from layer 1: the fix touched two areas -> pass so far, settles in 40 h; landed 3/3, proofs first try 2/3 (vacuous 0), fixes after land 1 (owner 0); layer 2 last 4: pass 3, fail 1
-ladder fix-login: layer 1 -> open (proof not run yet); landed 1/1, proofs first try 0/1 (vacuous 0), fixes after land 0 (owner 0); layer 1 last 6: pass 4, fail 2
+ladder fix-typo: layer 1 (fast) -> open (proof not run yet); landed 1/1, proofs first try 0/1 (vacuous 0), fixes after land 0 (owner 0); layer 1 last 6: pass 4, fail 2
 ```
 
 It names the layer the run is at now and, when the run has moved, `from layer <n>:` and the why of that move. Then come the verdict
