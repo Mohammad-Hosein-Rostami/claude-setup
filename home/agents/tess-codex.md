@@ -45,7 +45,7 @@ that started you (the `codex-use` skill's table names it) checks it; you add no 
    (`cat > <folder>/brief.md <<'BRIEF'`), the brief's values filled in:
 
    ```
-   <commits>
+   commits: <commits>
    The plan: the file <plan>.
    ```
 
