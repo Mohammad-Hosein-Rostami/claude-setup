@@ -17,6 +17,8 @@
 //   never freed. Start lines are the tick's startable pieces (tick-queue.mjs: file-disjoint, never clashing).
 //   On the normal path, landed pieces' proof runs and failed proofs' fixes print independently of land and dev starts, with
 //   proof starts capped by free tess slots and all proof lines hidden when `BOARD_PROOFS=off` (tick.mjs's `isProofsOn`).
+//   A failed proof whose run (trust-log.mjs runOf) is on the ladder prints the ladder's `--move` (layer 1 at once, layer 2 at
+//   round 3) or, at round 3 of layer 3, a stop for the owner with no command. Once the run has moved, that fail prints no line.
 import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { cleanText } from './clean-text.mjs';
@@ -46,6 +48,7 @@ const SNAPSHOT_WHY = `${SNAPSHOT_LABEL} `; // lane-slots.mjs: a snapshot claim's
 const LAND = 'node ~/.claude/tools/land/land.mjs';
 const RELEASE = 'node ~/.claude/tools/git-tidy/git-tidy.mjs lane release';
 const START = 'node ~/.claude/tools/board/board.mjs start';
+const LADDER = 'node ~/.claude/tools/board/board.mjs ladder';
 const TICK = 'node ~/.claude/tools/board/board.mjs tick';
 const CHECK = 'node ~/.claude/tools/git-tidy/git-tidy.mjs check';
 // home/CLAUDE.md and plan section 18 N7: what the boss lands; the line names it, so the rule is in front of the boss at the land
@@ -122,13 +125,29 @@ function isProofDue({ record }, nowMs) {
   return !PROOF_VERDICTS.includes(record.verdict);
 }
 
-const isProofFailed = ({ record, fix }) => record?.kind === 'proof' && record.verdict === 'fail' && fix === null;
+const isProofFailed = ({ record, fix, movedAfter }) => record?.kind === 'proof' && record.verdict === 'fail' && fix === null && !movedAfter;
 const isSpecDetail = (detail) => typeof detail === 'string' && detail.length <= MAX_FIX_SPEC_CHARS;
 
-/** Keep fixes in the original piece's chain so repeated failures reach lex for redesign. */
+/** The `board ladder --move` command that moves a run up to `layer`, landed, found by tess. */
+const moveCommand = (tick, run, layer, why) => `${LADDER} --repo ${word(tick.repo)} --move ${word(run)} --layer ${layer} --stage landed --found tess --why ${word(why)}`;
+
+/**
+ * Keep fixes in the original piece's chain so repeated failures reach lex for redesign. On the ladder, a layer-1 fail moves its
+ * run up at once, round 3 moves layer 2 to 3 and stops layer 3 for the owner (plan ladder Decisions 9 and 10).
+ */
 function proofFixStep(tick, job, proof) {
+  const at = short(proof.sha);
+  if (proof.layer === 1) {
+    const detail = typeof proof.record.detail === 'string' ? clean(proof.record.detail) : "the proof's detail (none recorded)";
+    const text = `proof failed on ${clean(proof.piece)} at ${at} (layer 1): move it up to layer 2, then start lex with Job: ${clean(proof.run)} and ${detail}`;
+    return step('proof-fix', text, moveCommand(tick, proof.run, 2, `proof failed on ${proof.piece} at ${at}`));
+  }
+  if (proof.round >= REDESIGN_ROUND && proof.layer === 3) {
+    return step('proof-fix', `proof of ${clean(proof.root)} failed ${proof.round} times at layer 3, the top: stop and ask the owner`);
+  }
   if (proof.round >= REDESIGN_ROUND) {
-    return step('proof-fix', `proof of ${proof.root} failed ${proof.round} times: start lex to redesign it`);
+    const command = proof.layer === 2 ? moveCommand(tick, proof.run, 3, `proof of ${proof.root} failed ${proof.round} times`) : null;
+    return step('proof-fix', `proof of ${proof.root} failed ${proof.round} times: start lex to redesign it`, command);
   }
   const spec = isSpecDetail(proof.record.detail)
     ? proof.record.detail
@@ -218,7 +237,7 @@ function headerOf(tick, count) {
  * @param {object} tick tick.mjs tickFacts's result
  * @returns {{ header: string, steps: { kind: 'land'|'resume'|'release'|'proof'|'proof-fix'|'start-dev'|'test-branch'|'sync'
  *   |'sync-failed'|'report', text: string, command: string|null }[] }} the `next:` line and each step: what it is and why, and the command
- *   to run as printed (null for a step with no command: resume, `proof unknown` and the lex line)
+ *   to run as printed (null for a step with no command: resume, `proof unknown`, the lex line of a run not at layer 2, and the layer-3 stop)
  */
 export function doSteps(tick) {
   const nowMs = Date.now();
