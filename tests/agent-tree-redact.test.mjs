@@ -1,7 +1,7 @@
 // Tests for redact() of home/tools/agent-tree/lib/redact.mjs (ADR 0036), through events.mjs, the callers' interface: private key
-// blocks masked as spans, the token rows, Bearer/Basic and `Authorization: token`, JSON fields, NAME=value, prose and public keys
-// kept, redact(redact(x)) === redact(x), and linear time on hostile 256K inputs. Pure text in, text out: every key body and token
-// below is fake, and nothing reads the disk, the environment or the network.
+// blocks masked as spans, the token rows, Bearer/Basic and `Authorization: token`, JSON fields, NAME=value, header lines, prose
+// and public keys kept, redact(redact(x)) === redact(x), and linear time on hostile 256K inputs. Pure text in, text out: every
+// key body and token below is fake, and nothing reads the disk, the environment or the network.
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { describe, test } from 'node:test';
@@ -134,11 +134,11 @@ const JSON_FIELD_CASES = [
 
 const NAME_VALUE_CASES = [
   maskedCase('a quoted capital NAME=value keeps the text after it', 'TOKEN="x", next',
-    ['"x"'], ['next'], `TOKEN=${REDACTED}, next`),
+    ['"x"'], ['next'], `TOKEN="${REDACTED}", next`),
   maskedCase('a capital NAME=value', 'API_KEY=fakefakefake run', ['fakefake'], ['run'], `API_KEY=${REDACTED} run`),
   maskedCase('a lower-case api_key=', 'api_key=fakefakefake', ['fakefake'], ['api_key='], `api_key=${REDACTED}`),
   maskedCase('a mixed-case Api_Key=', 'Api_Key=fakefakefake', ['fakefake'], ['Api_Key=']),
-  maskedCase('a single-quoted value with a space keeps the word after it', "api_key='q w' z", ['q w'], ['z'], `api_key=${REDACTED} z`),
+  maskedCase('a single-quoted value with a space keeps the word after it', "api_key='q w' z", ['q w'], ['z'], `api_key='${REDACTED}' z`),
   maskedCase('a lower-case password=', 'password=fakepass99 and more', ['fakepass99'], ['and more']),
 ];
 
@@ -162,9 +162,7 @@ describe('JSON fields', () => defineMaskedTests(JSON_FIELD_CASES));
 describe('NAME=value', () => defineMaskedTests(NAME_VALUE_CASES));
 
 describe('header lines', () => {
-  // ADR 0036 (Consequences, leaks left): a plain `name: value` header line is not read, because prose such as `tokens: 12k` would
-  // be masked. The test states the wanted result, so it reports as todo until the leak is closed.
-  test('an x-api-key header line has its value masked', { todo: 'ADR 0036: name: value header lines are not read' }, () => {
+  test('an x-api-key header line has its value masked', () => {
     const out = redact('x-api-key: fakeheadervalue');
     assert.ok(!out.includes('fakeheadervalue'), `the value is still in ${JSON.stringify(out)}`);
   });

@@ -1,9 +1,10 @@
 // Masks the secrets a transcript may quote, before agent-tree stores its text (ADR 0036): private key blocks as whole spans,
 // then a table of named values and token shapes. Best effort: a secret in no shape on the list is kept.
 // Exports: SECRET_SHAPES ([pattern, replacement] rows, applied in order after the key blocks), redact(text) -> string.
-// Invariants: pure (no fs, no env, no clock). redact(redact(x)) === redact(x): every value row is guarded by
-// `(?!<redacted>)`, and no token row matches inside `<redacted>`. Linear on hostile text: every quantifier a row can repeat
-// on is bounded or a single class run, and the key-block loop searches for a missing END line only once.
+// Invariants: pure (no fs, no env, no clock). redact(redact(x)) === redact(x): a value row skips a value that is `<redacted>`
+// whole (a quoted value is masked inside its quotes, so the mask's end shows), and masks one that only starts with
+// `<redacted>`; no token row matches inside `<redacted>`. Linear on hostile text: every quantifier a row can repeat on is
+// bounded or a single class run, and the key-block loop searches for a missing END line only once.
 
 const REDACTED = '<redacted>';
 const KEY_BEGIN = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/gi;
@@ -56,21 +57,33 @@ function maskKeyBlocks(text) {
 // say where a key came from, not hold one.
 const SECRET_NAME = '[A-Za-z0-9_-]{0,64}(?:token|secret|password|passwd|api[_-]?key|private_?key|authorization)'
   + '[A-Za-z0-9_-]{0,64}(?<!source)';
-// The value of `NAME=value`: quoted up to its quote on the same line, else up to a space or quote.
-const ASSIGNED_VALUE = String.raw`("[^"\n]*"|'[^'\n]*'|[^\s"']+)`;
+// The value of `NAME=value` or a header line: quoted up to its quote on the same line, else up to a space or quote. It is
+// skipped only when it is `<redacted>` whole, so `PASSWORD=<redacted>hunter2` is masked. Its quote is captured (group 2 or
+// 3; the name is group 1) and kept around the mask (VALUE_MASK): `TOKEN="x", next` becomes `TOKEN="<redacted>", next`, which a
+// second pass skips, where `TOKEN=<redacted>, next` would be read as the value `<redacted>,`.
+const ASSIGNED_VALUE = String.raw`(?:(")(?!<redacted>")[^"\n]*"|(')(?!<redacted>')[^'\n]*'|(?!<redacted>(?![^\s"']))[^\s"']+)`;
+const VALUE_MASK = `$2$3${REDACTED}$2$3`;
+// An HTTP header line's name (`x-api-key:`, `Authorization:`), at the start of a name, so a match never starts inside one;
+// the set is narrow, so prose such as `tokens: 12k` is kept.
+const HEADER_NAME = String.raw`(?<![\w-])[\w-]{0,64}(?:api[_-]?key|authorization)`;
+const AUTH_SCHEME = '(?:bearer|basic|token)';
 
-// The rows that mask a whole value come first: a token row masks only a token's known start (`ghp_...` stops at a `_`), and a
-// value row after it would see `<redacted>` at the value's start, skip the value and keep its tail in clear.
+// The rows that mask a whole value come first, so a value is masked whole before a token row can mask only its known start
+// (`ghp_...` stops at a `_`).
 export const SECRET_SHAPES = [
-  // A token of 8 or more characters with at least one digit or symbol, so prose such as "bearer of bad news" is kept.
-  [/\b(Bearer|Basic)\s+(?!<redacted>)(?=[A-Za-z0-9._~+/=-]{0,512}[0-9._~+/=-])[A-Za-z0-9._~+/=-]{8,}/gi, `$1 ${REDACTED}`],
-  // GitHub's `Authorization: token <t>` header; its token may hold `_` (`ghp_...`), unlike a bearer token.
-  [/\b(Authorization:\s{0,8}token)\s+(?!<redacted>)[\w.~+/=-]{8,}/gi, `$1 ${REDACTED}`],
+  // A token of 8 or more characters with at least one digit or symbol, so prose such as "bearer of bad news" is kept; one that
+  // starts with `<redacted>` is masked whole.
+  [/\b(Bearer|Basic)\s+(?:<redacted>)?(?=[A-Za-z0-9._~+/=-]{0,512}[0-9._~+/=-])[A-Za-z0-9._~+/=-]{8,}/gi, `$1 ${REDACTED}`],
+  // GitHub's `Authorization: token <t>` header; its token may hold `_` (`ghp_...`).
+  [/\b(Authorization:\s{0,8}token)\s+(?:<redacted>)?[\w.~+/=-]{8,}/gi, `$1 ${REDACTED}`],
+  // A header line's value, after its scheme word if any: one the rows above kept (a raw key, a bearer token of letters only).
+  [new RegExp(String.raw`(${HEADER_NAME}:[ \t]{0,8}(?:${AUTH_SCHEME}[ \t]+)?)(?!${AUTH_SCHEME}\s)${ASSIGNED_VALUE}`, 'gi'),
+    `$1${VALUE_MASK}`],
   // A JSON field, also inside JSON quoted again (up to 8 backslashes before each quote); its value up to a quote or line end.
-  [new RegExp(String.raw`(\\{0,8}"${SECRET_NAME}\\{0,8}"\s*:\s*\\{0,8}")(?!<redacted>)[^"\n]*`, 'gi'), `$1${REDACTED}`],
-  [new RegExp(String.raw`\b([A-Z0-9_]{0,64}(?:TOKEN|SECRET|PASSWORD|KEY)[A-Z0-9_]{0,64})=(?!<redacted>)${ASSIGNED_VALUE}`, 'g'),
-    `$1=${REDACTED}`],
-  [new RegExp(String.raw`\b(${SECRET_NAME})=(?!<redacted>)${ASSIGNED_VALUE}`, 'gi'), `$1=${REDACTED}`],
+  [new RegExp(String.raw`(\\{0,8}"${SECRET_NAME}\\{0,8}"\s*:\s*\\{0,8}")(?!<redacted>(?![^"\n]))[^"\n]*`, 'gi'), `$1${REDACTED}`],
+  [new RegExp(String.raw`\b([A-Z0-9_]{0,64}(?:TOKEN|SECRET|PASSWORD|KEY)[A-Z0-9_]{0,64})=${ASSIGNED_VALUE}`, 'g'),
+    `$1=${VALUE_MASK}`],
+  [new RegExp(String.raw`\b(${SECRET_NAME})=${ASSIGNED_VALUE}`, 'gi'), `$1=${VALUE_MASK}`],
   [/sk-ant-[A-Za-z0-9_-]*/g, REDACTED],
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, REDACTED],
   [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, REDACTED],
