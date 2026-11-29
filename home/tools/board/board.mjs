@@ -144,7 +144,7 @@ function proofDoneProblem(args, flags, { FULL_SHA, isName, isPrintableLine, PROO
   if (!isAbsolute(repoDir ?? '')) return 'done needs --repo <absolute path of the main checkout>';
   if (args.includes('--tess') || args.includes('--at')) return 'done --proof takes no --tess or --at';
   if (!isName(job) || !isName(piece)) return '--job and --proof need names of letters, digits, - and _';
-  if (!FULL_SHA.test(sha ?? '')) return '--sha needs the full 40-hex sha of the lane tip';
+  if (!FULL_SHA.test(sha ?? '')) return '--sha needs the full 40-hex sha the proof ran on (the landed commit)';
   if (!PROOF_VERDICTS.includes(verdict)) return `--verdict takes ${PROOF_VERDICTS.join(', ')}`;
   if (args.includes('--detail') && !(isAbsolute(detail ?? '') && isPrintableLine(detail, MAX_DETAIL_CHARS))) {
     return `--detail needs an absolute path of one line, at most ${MAX_DETAIL_CHARS} characters`;
