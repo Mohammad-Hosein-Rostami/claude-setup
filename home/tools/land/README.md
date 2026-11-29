@@ -22,7 +22,9 @@ land again`).
 
 `--test` runs the command (through the shell, in the lane's worktree, at the rebased tip) before the base moves, for example
 `land lane/x --repo ~/code/app --test "node --test tests/*.test.mjs"`. `--test-timeout` is its deadline in seconds (default
-1800, 30 minutes; at most 2147483, about 24 days, the longest a Node timer holds).
+1800, 30 minutes; at most 2147483, about 24 days, the longest a Node timer holds). A land refused because its test failed
+must be run again with the same `--test`, as its refusal says (`Once fixed, run the same land command again,
+with the same --test.`): a run without `--test` would land the lane untested.
 
 With no `--test`, `land` always rebases and lands, also when the base and the lane changed the same files. When both sides
 changed the same files, run the full suite on the rebased tip (`land --test`) before landing: a rebase without a conflict
