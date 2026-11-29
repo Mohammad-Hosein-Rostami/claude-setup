@@ -409,8 +409,8 @@ today, `fix`:
 
 `start --fix` writes it when it adds a new fix piece to a plan, before the piece starts; `found` is the `--found` value, or
 `unknown` without one. The same `--fix` again adds nothing to the plan and writes no second record, so a fix counts once. A start
-killed between adding the piece and writing the record leaves that fix unrecorded, and so are the fixes started before the log
-existed.
+killed between adding the piece and writing the record leaves that fix unrecorded; fixes started before the log existed have
+no record either.
 
 The file is append-only and has no lock: each event is one line written in one append (`O_APPEND`), so two writers never mix
 their lines. It is owner-only (file `0600`, folder `0700`, made when missing), opened without following a link and never
