@@ -55,16 +55,15 @@ Done-gate: the plan names every check with its command or `not run (why)`, the a
 |---|---|---|---|
 | docs, comments or text only, `risk: none` | none | - | lands |
 | code, `risk: none` (dependency and non-pixel UI too) | the quick look | in the next tess round on main: 3 features landed and not checked, or the job's last piece landed; nothing waits | lands at once |
-| risky: security, data, money, concurrency, gate (hooks, gate tools, CI, settings, agent files; skill, rule and CLAUDE.md text alone is `none`), large | the quick look; the boss names the risk to the owner in one line, so the owner can ask for `full` | on main at once after the risky piece lands; no new piece touches its feature's files until tess returns | lands first, then tess |
+| risky: security, data, money, concurrency, gate (hooks, gate tools, CI, settings, agent files), large; skill, rule and CLAUDE.md text is never `gate`, but the words of its file and folder names can class it and it counts for `large` | the quick look; the boss names the risk to the owner in one line, so the owner can ask for `full` | on main at once after the risky piece lands; no new piece touches its feature's files until tess returns | lands first, then tess |
 | the owner asks in chat (`full`, review, write tests, edge cases, check X) | what was asked, on main | at once | as asked |
 | a Claude-facing feature first works (dev's `smoke:` line) | `qa: smoke`: 1-3 real Claude tries, recorded | at once | nothing waits |
 | pixel work | none: dev-pixel and pixel-qa; its logic code follows the rows above | - | - |
 
 The boss routes on the higher of dev's report `risk:` and lex's plan `risk:` and `qa:` for the feature (`risk: unknown` is
-risky). tess checks only the base branch, one feature per tess, started only by the boss with `board start --tess <feature>`:
-a snapshot lane at the base's tip first, then the feature's tess mark, then the brief: `qa:`, `repo:`, `main: <sha>`,
-`worktree:` (that snapshot), `feature:`, `commits:` (the tick's `commits <feature>:` line, one `<from>..<to>` range per land),
-`suite: yes|no` (`yes` only for the first `full` tess at that sha; the others reuse its result), `spec:`, `risk:`, `job:`,
-`done:`, `release:`. tess replies `main: ok` or `main: must-fix <n>`, records it with `done:` and releases its snapshot with
-`release:`; the tick names a snapshot left over and holds a risky feature's files until tess records `done`. The boss
-re-checks a must-fix's repro in a snapshot lane of the newest base before it becomes the next piece.
+risky). tess checks only the base branch, one feature per tess, started only by the boss with `board start --tess <feature>`,
+which claims a snapshot lane at the base's tip, writes the feature's tess mark and prints the brief (`commits:` is the tick's
+`commits <feature>:` line; `suite: yes` only for the first `full` tess at that sha). tess replies `main: ok` or `main: must-fix
+<n>`, records it with `done:` (for a tess started otherwise the boss runs `board done` with the sha it checked) and releases
+its snapshot with `release:`; the tick names a snapshot left over and holds a risky feature's files until tess records `done`.
+The boss re-checks a must-fix's repro in a snapshot lane of the newest base before it becomes the next piece.
