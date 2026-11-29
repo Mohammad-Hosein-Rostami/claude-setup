@@ -8,11 +8,12 @@
 // - Append only, no lock: one append of one line under 4 KB per event with O_APPEND, so two writers never interleave, as the land
 //   ledger (land/ledger.mjs) relies on. The file is opened without following a link or waiting on a FIFO, never through a second
 //   hard link, and never grows past MAX_TRUST_BYTES, the most a read takes too (hooks/lib/plain-file.mjs).
+//   A last line with no newline (a torn write) gets one before the new line, so it never swallows the next event.
 // - An append never throws.
 // - A read skips, and counts, every line that does not parse or lacks v, at or kind, so it is never read as a pass.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
-import { appendPlainFile, readPlainFile } from '../../../hooks/lib/plain-file.mjs';
+import { appendPlainFile, readPlainFile, readPlainFileWith } from '../../../hooks/lib/plain-file.mjs';
 import { repoStateDir } from './tick-jobs.mjs';
 
 export const TRUST_FILE = 'trust.jsonl';
@@ -25,6 +26,22 @@ const VERSION = 1;
 const FOLDER_MODE = 0o700;
 // One cap for the writer and the reader, so a read never fails on size; a line is about 150 bytes, so it holds some 200,000 events.
 const MAX_TRUST_BYTES = 32 * 1024 * 1024;
+const NEWLINE = '\n';
+
+/** NEWLINE when the log's last byte is not one (a torn last line), else '' (also for an empty or missing file). */
+function lineBreakBefore(path) {
+  try {
+    return readPlainFileWith(path, (fd, size) => {
+      if (size === 0) return '';
+      const last = Buffer.alloc(1);
+      readSync(fd, last, 0, 1, size - 1);
+      return last.toString() === NEWLINE ? '' : NEWLINE;
+    });
+  } catch (error) {
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  }
+}
 
 /**
  * Appends one event to the trust log of the repository that holds `repoDir`, creating the log's folder when missing.
@@ -38,7 +55,9 @@ export function appendTrust(repoDir, event, env = process.env) {
   try {
     const dir = repoStateDir(repoDir, env);
     mkdirSync(dir, { recursive: true, mode: FOLDER_MODE }); // appendPlainFile makes no folder
-    return appendPlainFile(join(dir, TRUST_FILE), `${JSON.stringify({ v: VERSION, at: new Date().toISOString(), ...event })}\n`, { maxBytes: MAX_TRUST_BYTES });
+    const path = join(dir, TRUST_FILE);
+    const line = `${lineBreakBefore(path)}${JSON.stringify({ v: VERSION, at: new Date().toISOString(), ...event })}${NEWLINE}`;
+    return appendPlainFile(path, line, { maxBytes: MAX_TRUST_BYTES });
   } catch {
     // a trust record never stops the command it records: the caller says on stderr that it was not written
     return false;
