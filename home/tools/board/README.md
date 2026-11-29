@@ -33,7 +33,7 @@ malformed session id, an unknown command).
 ## The tick command
 
 The boss runs `tick` after every agent report and after every land; nothing runs it by itself. It reads only, apart from one
-forced refresh of the session's board (for the agents), the list of remembered plans and `--mark-tess`:
+forced refresh of the session's board (for the agents: it reads every agent transcript to its end), the list of remembered plans and `--mark-tess`:
 
 ```sh
 node ~/.claude/tools/board/board.mjs tick --repo <abs main checkout> [--plan <abs pieces.json>]... [--session <id>] [--json]
@@ -74,12 +74,13 @@ plans list: <file> <problem>; delete it to start the list again
 job <slug> done (forgotten|not forgotten: <why>)
 ledger <n> bad lines skipped
 ledger unreadable (<why>): no piece counts as landed
-agents <n> running: <type> <n> (<name>[ <n> min]|<name> quiet N min, ...), ...[; +<n> more]|agents none running
+agents <n> running: <type> <n> (<name>[ <n> min]|<name> quiet N min, ...), ...[; +<n> more]|agents none running|agents unknown (<why>)
 job <slug> (<abs pieces.json>): <n>/<n> landed, <n> in lanes, <n> waiting; <n>/<n> features checked; about <n> min per land (last <n>) -> about <n> h for <n> left|pace unknown (fewer than 2 lands)
 sync running|never|ok at <sha>|failed[ at <sha>]: <first problem> (<n> times since <HH:MM>)|incomplete at <sha>: <machine> behind, ...|incomplete at <sha>: <machine> unreachable, ... (wake it and turn on Remote Login, then sync)|record unreadable (<why>)|state unknown (<why>)
 tree: last sync failed at <HH:MM> (<problem>)|sync record unreadable
 next: <n> steps (dev <n>/3, tess <n>/3; these replace every earlier do line)
 next: nothing to do now; <n> agents running (dev <n>/3, tess <n>/3)
+next: <any variant above>; agents unknown: land nothing until a tick reads them
 next: fix <name> first (node ~/.claude/tools/git-tidy/git-tidy.mjs check <repo>), start no new piece; dev <n>/3, tess <n>/3[; <n> steps, these replace every earlier do line]
 next: the land ledger cannot be read, so every hold is hidden: land nothing and start no new piece until it reads; dev <n>/3, tess <n>/3[; <n> steps, ...]
 do <n>: land <lane> (<type> <id> done|no agent, +<n> commits) if its report says done, or partial with safe to land: yes (re-queue its open lines as a piece); a partial with safe to land: no, or a blocked one once answered, goes back to it (SendMessage: its open lines as its whole remaining task): node ~/.claude/tools/land/land.mjs <lane> --repo <repo>
@@ -159,7 +160,15 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   while a background task it started still runs (a keep-alive, a helper) counts as running, never quiet or done, and its
   `lane` and `tests not landed` text is `running, waiting on <n> background task(s)`, until each task's notice says it
   completed, failed or was killed (an interim "waiting on its own background work" notice is not an end), a stop of it
-  succeeds, or its transcript has been silent 2 h.
+  succeeds, or its transcript has been silent 2 h. The tick reads the agents from one forced refresh that reads each transcript to
+  its end (up to 64 MiB more per transcript than a normal refresh's 4 MiB, the whole read stopping after 10 s) and keeps what it
+  read even over the status line's budget. When the status line's refresh holds the lock, the tick tries again every 200 ms for
+  up to 5 s. If it still could not read them the line is `agents unknown (<why>)`, `<why>` one of `the board refresh did not run
+  within 5 s`, `no board file was written`, `the agent transcripts could not be read` or `<n> transcripts not read to their end`.
+  Then no lane is ready (`--json`: every lane's `isReady` is false, and `agentsProblem` holds the why; it is null otherwise), and
+  the `next` and `do` lines hold back every step that depends on which agents run (below). A long transcript, or a cursor cached
+  by older code (read again from byte 0 once), may make one or two ticks print `<n> transcripts not read to their end`; later
+  ticks read only new bytes. With no session id the tick has no board: lanes are judged by git, `no agent`, `agents none running`.
 - **job**: each job the tick reads, with its plan file: its pieces landed, in a lane and waiting (in the queue), its features
   checked by tess, and its measured pace: the median gap between the job's consecutive lands in the land ledger (the newest 6
   gaps, `last <n>` says how many) times the pieces not landed yet (those in lanes included), in minutes, from an hour on in
@@ -194,7 +203,8 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   and every machine it left behind was out of ssh's reach (its problem starts with `unreachable:`): the `sync` status line
   says `unreachable` and to wake it, since a sync again would only fail on it again. While the base has a finding of its own the header says
   `fix <name> first`, and while the land ledger cannot be read (it hides every land, so every hold) it says to land nothing
-  and start no new piece: then only resume, release and sync lines print. A `tidy` finding never holds a step back.
+  and start no new piece: then only resume, release and sync lines print. While the agents are unknown (see **agents**) only the
+  sync lines print, and the header ends `; agents unknown: land nothing until a tick reads them`. A `tidy` finding never holds a step back.
   **report**: one per job this tick forgot as done (its `job <slug> done (forgotten)` line), last, with the `sync` status line
   when there is one: every box checked before the boss reports the job to the owner, which adds the open questions, follow-ups
   and what was not run from the agents' reports. It has no command. A job that could not be forgotten gets none (its `not
@@ -306,7 +316,9 @@ queue does not call `startable`, with its queue state as the reason (`<id> after
 second claim: with no live agent on it and no hold on its files it prints `already claimed in lane-<n>; brief again:` and the
 brief (exit 0, `BASE:` the commit the lane's branch is on: its fork point from the base, the claim's sha until dev rebases,
 never the base's tip now); a live agent is `<type> <id7> is on it (lane-<n>)`, a hold `held by <feature>`
-(exit 1).
+(exit 1). While the tick prints `agents unknown (<why>)` (see "The tick command", **agents**), the brief-again case and `--tess`
+are refused (exit 1, `start refused: agents unknown (<why>); run it again`), since each depends on which agents run; a start of
+an unclaimed piece is unchanged.
 
 `--tess` claims a snapshot at the tick's base sha, then marks the feature for tess at that sha (the `qa` level is kept in the
 mark), and prints tess's brief:
@@ -461,7 +473,7 @@ A refresh runs one at a time (a claim in the file), at most every 5 s while an a
   it, and no flag turns filters off): such a worktree gets refs only (`trust: refs`, no counts).
 
 A refresh over its budget (git's 4.5 s at most plus 300 ms) keeps the old board and marks it `stale N s` (the cursors it read are kept, so the next one
-reads only new bytes). Journals, transcripts and meta files are Claude Code's internal formats: an unreadable part shows
+reads only new bytes); the tick's refresh is the exception: it keeps what it read, so the tick never judges the agents by an old board. Journals, transcripts and meta files are Claude Code's internal formats: an unreadable part shows
 nothing, never a wrong line, and never throws.
 
 The board holds no job, step or estimate facts and no `where` tree (plan 2026-11-24).
