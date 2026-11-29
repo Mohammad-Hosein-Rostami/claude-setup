@@ -59,9 +59,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     only on an `owner-command:` line, from your own words in chat.
 - Main agents split wide: `lex`, `dev` and `tess` start their helpers at once, mostly on Sonnet or Haiku, each with an
   effort per call, and use Opus only for the parts their files name ([ADR 0040](adr/0040-split-wide-sonnet-first.md)).
-  They read `board peers` (`node ~/.claude/tools/board/board.mjs peers --repo <repo> --job <job> --piece <piece>`) at their
-  start, at their check points and before their report, to see the lanes, lands and proofs around their piece, instead of
-  sending progress messages.
+  They read `board peers` (`node ~/.claude/tools/board/board.mjs peers --repo <repo> ...`) instead of progress messages:
+  lex and tess once at their start, dev at its start, at each check point and before its review, to see the lanes, lands
+  and proofs around their work.
 - Only the boss starts `lex`, `dev`, `tess` and `max`. An agent that needs one asks the boss with a `needs:` line (by message
   while it runs in the background, else in its report); the boss starts it, keeps track of who is on what and sends the result
   back. A `needs: lex` always goes to the boss, which decides whether and when to wake lex.
@@ -84,7 +84,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        with it, in the background. tess runs the commands and records `pass`, `vacuous` (the proof passes before the land
        too; it counts as passed and is shown apart) or `fail` (`board done --proof`). A proof never holds a land or the next
        start; at most 3 minus the running tess print at once.
-     - `proof-fix`: a failed proof. Its command `board start --fix <piece>-f<n> ... --found tess --proof-of <piece>` adds a
+     - `proof-fix`: a failed proof. Its command `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the
+       first piece of its fix chain) adds a
        fix piece that carries the same proof and lands like any piece; from the third round the line says to start lex to
        redesign the piece, with no command. To switch proofs off, set `BOARD_PROOFS=off` where the boss runs: export it in
        the shell you start Claude from, or put it under `env` in `settings/local.json` and re-run `scripts/install.sh`. A

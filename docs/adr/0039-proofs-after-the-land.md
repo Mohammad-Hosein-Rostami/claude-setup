@@ -30,8 +30,8 @@ Option B.
    0038 item 1 ("A proof is bound to the lane tip sha; when main moved, the land line carries the same commands as
    `--test`"): no land line carries a proof. Proofs stay commands only (1-2 per piece, never the whole suite), run by tess;
    dev, dev-run and lex never run them.
-2. A failed proof: the tick prints a `proof-fix` line (`board start --fix <piece>-f<n> ... --found tess --proof-of
-   <piece>`). The fix piece carries the same proof and lands like any piece. At the third failed round of one piece the line
+2. A failed proof: the tick prints a `proof-fix` line (`board start --fix <root>-f<n> ... --found tess --proof-of
+   <piece>`, `<root>` the first piece of its fix chain). The fix piece carries the same proof and lands like any piece. At the third failed round of one piece the line
    says lex redesigns it, with no command (the round count is a default).
 3. A job's report and forget wait until each landed piece's proof has a result (pass, vacuous, or fail with its fix piece in
    the plan). Lands and starts never wait (default).

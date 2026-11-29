@@ -63,8 +63,8 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    and tess runs those one or two commands (never the whole suite) on the landed commit in a snapshot, in the background,
    and records `pass`, `vacuous` (it passes before the land too; counted as passed, shown apart) or `fail`
    (`board done --proof`). A proof run is its own short tess, apart from the feature checks, and a proof never holds a land
-   or the next start. A failed proof prints a `proof-fix` line (`board start --fix <piece>-f<n> ... --found tess
-   --proof-of <piece>`): the fix piece carries the same proof and lands like any piece; from the third round the line says
+   or the next start. A failed proof prints a `proof-fix` line (`board start --fix <root>-f<n> ... --found tess
+   --proof-of <piece>`, `<root>` the first piece of its fix chain): the fix piece carries the same proof and lands like any piece; from the third round the line says
    to start lex to redesign it, with no command. `BOARD_PROOFS=off` in the boss's environment stops both lines.
    Beyond the proofs, tests, type check, lint and reviews run on main, one feature at a time, only when the boss starts
    `tess` (you ask, or a check is really needed; the `qa-plan` skill, "When tess runs", and `home/CLAUDE.md`, "Quality
