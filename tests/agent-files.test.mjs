@@ -46,11 +46,11 @@ const PLAN = {
   'dev-run': { model: HAIKU, effort: 'high', skills: [] },
   // owner, 2026-11-25: tess's own copy of dev-run
   'tess-run': { model: HAIKU, effort: 'high', skills: [] },
-  // team-split plan: tess manages its helpers on Opus, and its test writer runs on Sonnet
-  tess: { model: OPUS, effort: 'high', skills: ['qa-plan'] },
-  'tess-review': { model: OPUS, effort: 'high', skills: ['review-checklist'] },
+  // owner, 2026-11-29 (setup-v3 re-plan 2, ADR 0040): tess and its helpers run on Sonnet and Haiku; tess only manages
+  tess: { model: SONNET, effort: 'high', skills: ['qa-plan'] },
+  'tess-review': { model: SONNET, effort: 'high', skills: ['review-checklist'] },
   'tess-write': { model: SONNET, effort: 'high', skills: ['test-writing'] },
-  // team-split plan, 5.1 and 5.6: dev's part builder (on its Sonnet pin, never raised per call, ADR 0037) and one of tess's helpers
+  // team-split plan, 5.1 and 5.6: dev's part builder (on its Sonnet pin; raised to Opus only for a part the plan marks `hard:`, ADR 0040) and one of tess's helpers
   'dev-part': { model: SONNET, effort: 'high', skills: ['clean-code'] },
   'tess-edge': { model: SONNET, effort: 'high', skills: [] },
   // owner decisions: dev-docs writes a job's docs on Sonnet, high; max ships on Opus, high

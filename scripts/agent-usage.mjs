@@ -62,7 +62,7 @@ function tableRows(agents) {
   }).sort((a, b) => b.runs - a.runs || a.type.localeCompare(b.type));
 }
 
-/** Rules M1-M5: helpers, tess-review not reviewed, boss file calls, raised lex, tess on Opus. */
+/** Rules M1-M5: helpers, tess-review not reviewed, boss file calls, raised lex, tess on its pin. */
 function rulesOneToFive(runsOf, boss) {
   const dev = runsOf('dev');
   const manyEdits = dev.filter((run) => run.edits > MANY_EDITS && !run.starts.some((start) => start.type === 'dev-part'));

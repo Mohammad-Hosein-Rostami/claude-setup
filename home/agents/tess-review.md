@@ -1,7 +1,7 @@
 ---
 name: tess-review
 description: Use when tess's qa plan or the owner asks for a review - reads a change against lex's spec, its acceptance lines and its threat model, and, when the brief says `simplicity: yes`, needless complexity. Read-only; findings with repros, and a verdict.
-model: claude-opus-5-5
+model: claude-sonnet-5-5
 effort: high
 tools: Read, Grep, Glob, Bash, ToolSearch, Agent, TaskStop
 color: orange
