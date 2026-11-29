@@ -10,6 +10,9 @@
 // format change shows. Ids `<author>:<line offset>:<block index>:<kind>` (+ `:<line>` for a decision) are unique and stable.
 import { Buffer } from 'node:buffer';
 import { noticeOf } from './notice.mjs';
+import { redact } from './redact.mjs';
+
+export { redact } from './redact.mjs';
 
 export const EVENT_MAX_BYTES = 64 * 1024;
 export const TEXT_MAX_BYTES = 16 * 1024;
@@ -35,31 +38,6 @@ const META_FIELDS = ['agentType', 'spawnDepth', 'parentAgentId', 'toolUseId', 'm
 const START_FIELDS = ['model', 'effort', 'isolation'];
 const USAGE_TOKENS = { input: 'input_tokens', cacheWrite: 'cache_creation_input_tokens', cacheRead: 'cache_read_input_tokens',
   output: 'output_tokens' };
-// A key body may sit in JSON text (a pasted service-account file), its line breaks and `/` written as `\n`, `\r`, `\/` (or with
-// more backslashes, quoted again); a body without an END line is masked up to its first other character, such as a closing quote.
-// An encrypted key's header lines right after BEGIN (`Proc-Type: 4,ENCRYPTED`, `DEK-Info: <cipher>,<iv>`; RFC 1421) are masked
-// with it: each is a line break, a name of up to 41 characters (the bound keeps a long body line from being re-scanned), `:`, and
-// its value up to the end of its line, a backslash or a quote.
-const PEM_HEADER_LINE = String.raw`(?:\s|\\+[nr])+[A-Za-z][A-Za-z0-9-]{0,40}:[^\r\n\\"]*`;
-const PRIVATE_KEY_BLOCK = new RegExp(String.raw`-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----(?:${PEM_HEADER_LINE})*`
-  + String.raw`(?:[A-Za-z0-9+/=\s]|\\+[nr/])*(?:-----END [A-Z ]{0,40}PRIVATE KEY-----)?`, 'g');
-const SECRET_SHAPES = [
-  [PRIVATE_KEY_BLOCK, '<redacted>'],
-  [/sk-ant-[A-Za-z0-9_-]*/g, '<redacted>'],
-  [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, '<redacted>'],
-  [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, '<redacted>'],
-  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, '<redacted>'],
-  [/\b([A-Z0-9_]{0,64}(?:TOKEN|SECRET|PASSWORD|KEY)[A-Z0-9_]{0,64})=("[^"\n]*"|'[^'\n]*'|[^\s"']+)/g, '$1=<redacted>'],
-];
-
-/**
- * Replaces each SECRET_SHAPES match with `<redacted>`, so no store line holds a secret a transcript quoted.
- * @param {unknown} text - any value; a non-string is read as its String form
- * @returns {string} the redacted text
- */
-export function redact(text) {
-  return SECRET_SHAPES.reduce((out, [shape, replacement]) => out.replace(shape, replacement), String(text));
-}
 
 const asObject = (value) => (value !== null && typeof value === 'object' ? value : {});
 const firstString = (...values) => values.find((value) => typeof value === 'string');

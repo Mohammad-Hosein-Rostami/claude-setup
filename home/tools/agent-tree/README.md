@@ -264,20 +264,30 @@ The id is `<author>:<line offset>:<block index>:<kind>`, with `:<n>` (the line i
 - Kept: briefs, messages, reports, decisions, states, models, efforts, tokens and times, and each agent's working folder.
 - Never kept: tool output, Bash commands and file contents. Of all tool calls only the Agent, Task, SendMessage and TaskStop inputs
   named above are read, and of their results only the fields above and a failed start's first 300 characters.
-- Every text field is redacted before it is stored. Six shapes become `<redacted>`:
-  1. a private key block, from its `-----BEGIN ... PRIVATE KEY-----` line to its `-----END ... PRIVATE KEY-----` line;
+- Every text field is redacted before it is stored (`lib/redact.mjs`, ADR 0036). These become `<redacted>`:
+  1. a private key block, as one span from its `-----BEGIN ... PRIVATE KEY-----` line (any case, `PRIVATE KEY BLOCK` too) to
+     its `-----END ... PRIVATE KEY-----` line, whatever lies between (headers, `\n` escapes, quoting); a block with no END line
+     is masked up to the quote that closes its JSON string, or to the end of the text when a line break comes first; a public
+     key or a certificate stays;
   2. an Anthropic key: `sk-ant-` and the letters, digits, `_` and `-` after it (the bare prefix too);
   3. a GitHub token: `ghp_`, `gho_`, `ghu_`, `ghs_` or `ghr_` and 20 or more letters or digits, or `github_pat_` and 20 or more letters, digits or `_`;
   4. an AWS key id: `AKIA` or `ASIA` and 16 capitals or digits;
   5. a Slack token: `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-` or `xoxs-` and 10 or more letters, digits or `-`;
-  6. the value in `NAME=value` when the name is in capitals and holds `TOKEN`, `SECRET`, `PASSWORD` or `KEY` (the name stays;
-     `sortKey=x` stays whole).
+  6. the token after `Bearer` or `Basic` (any case) when it has 8 or more characters and at least one digit or symbol, so
+     "the bearer of bad news" stays;
+  7. the value of a JSON field whose name holds `token`, `secret`, `password`, `passwd`, `api_key`, `apikey`, `private_key`,
+     `privatekey` or `authorization` (any case, also in JSON quoted again), up to its closing quote or the line end; a name
+     ending in `source`, such as `apiKeySource`, stays;
+  8. the value in `NAME=value` when the name is in capitals and holds `TOKEN`, `SECRET`, `PASSWORD` or `KEY`, or holds a name
+     of rule 7 in any case (the name stays; `sortKey=x` stays whole).
+- Redacting twice gives the same text as redacting once.
 - Files are 0600 in folders 0700. Before any write, sync checks the root, the project folder and the session folder; a link, a file
   or another user's folder stops it. No link is followed, and a file is opened for append only.
 - Nothing leaves the machine.
 - Redaction is best effort: a secret in another shape is kept. The source transcripts under `~/.claude/projects` hold the same text,
   also 0600, until Claude Code's cleanup.
-- The field list and the six shapes are defaults, unconfirmed.
+- The field list and the redaction rules are defaults, unconfirmed: over-masking is preferred to a leak. A key with no END line masks
+  the rest of its JSON string or message, and `Bearer` or `Basic` before a long word with a digit is masked.
 
 ## Retention
 

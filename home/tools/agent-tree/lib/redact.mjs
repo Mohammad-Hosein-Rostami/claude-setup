@@ -1,0 +1,83 @@
+// Masks the secrets a transcript may quote, before agent-tree stores its text (ADR 0036): private key blocks as whole spans,
+// then a table of token shapes. Best effort: a secret in no shape on the list is kept.
+// Exports: SECRET_SHAPES ([pattern, replacement] rows, applied in order after the key blocks), redact(text) -> string.
+// Invariants: pure (no fs, no env, no clock). redact(redact(x)) === redact(x): every value a row masks is guarded by
+// `(?!<redacted>)`. Linear on hostile text: every quantifier a row can repeat on is bounded or a single class run, and the
+// key-block loop searches for a missing END line only once.
+
+const REDACTED = '<redacted>';
+const KEY_BEGIN = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/gi;
+const KEY_END = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/gi;
+const STRING_END = /(?<!\\)"/g;
+const LINE_BREAK = /[\r\n]/;
+
+/**
+ * Finds where a key block that starts at `from` ends: past its END line, else at the closing quote of the JSON string it sits
+ * in (a JSON string holds no real line break, so a quote with none before it ends the string), else at the end of the text.
+ * @param {string} text - the whole text
+ * @param {number} from - the index right after the block's BEGIN line
+ * @param {{ hasNoEnd: boolean }} search - set once no END line follows, so later blocks skip that search
+ * @returns {number} the index right after the block
+ */
+function keyBlockEnd(text, from, search) {
+  if (!search.hasNoEnd) {
+    KEY_END.lastIndex = from;
+    const end = KEY_END.exec(text);
+    if (end) return end.index + end[0].length;
+    search.hasNoEnd = true;
+  }
+  STRING_END.lastIndex = from;
+  const quote = STRING_END.exec(text);
+  if (quote && !LINE_BREAK.test(text.slice(from, quote.index))) return quote.index;
+  return text.length;
+}
+
+/**
+ * Replaces each private key block with `<redacted>`, whatever lies between BEGIN and END (headers, escapes, quoting), so no
+ * header or escape form can end the mask early. A loop, not one regex, so each block costs one search.
+ * @param {string} text - the text to mask
+ * @returns {string} the text with every key block masked
+ */
+function maskKeyBlocks(text) {
+  const search = { hasNoEnd: false };
+  let masked = '';
+  let from = 0;
+  KEY_BEGIN.lastIndex = 0;
+  for (let begin = KEY_BEGIN.exec(text); begin; begin = KEY_BEGIN.exec(text)) {
+    const stop = keyBlockEnd(text, begin.index + begin[0].length, search);
+    masked += text.slice(from, begin.index) + REDACTED;
+    from = stop;
+    KEY_BEGIN.lastIndex = stop;
+  }
+  return masked + text.slice(from);
+}
+
+// A secret's field or variable name, any case; `...source` names (such as `apiKeySource`) say where a key came from, not hold one.
+const SECRET_NAME = '[A-Za-z0-9_-]{0,64}(?:token|secret|password|passwd|api_?key|private_?key|authorization)[A-Za-z0-9_-]{0,64}'
+  + '(?<!source)';
+// The value of `NAME=value`: quoted up to its quote on the same line, else up to a space or quote.
+const ASSIGNED_VALUE = String.raw`("[^"\n]*"|'[^'\n]*'|[^\s"']+)`;
+
+export const SECRET_SHAPES = [
+  [/sk-ant-[A-Za-z0-9_-]*/g, REDACTED],
+  [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, REDACTED],
+  [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, REDACTED],
+  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, REDACTED],
+  // A token of 8 or more characters with at least one digit or symbol, so prose such as "bearer of bad news" is kept.
+  [/\b(Bearer|Basic)\s+(?!<redacted>)(?=[A-Za-z0-9._~+/=-]{0,512}[0-9._~+/=-])[A-Za-z0-9._~+/=-]{8,}/gi, `$1 ${REDACTED}`],
+  // A JSON field, also inside JSON quoted again (up to 8 backslashes before each quote); its value up to a quote or line end.
+  [new RegExp(String.raw`(\\{0,8}"${SECRET_NAME}\\{0,8}"\s*:\s*\\{0,8}")(?!<redacted>)[^"\n]*`, 'gi'), `$1${REDACTED}`],
+  [new RegExp(String.raw`\b([A-Z0-9_]{0,64}(?:TOKEN|SECRET|PASSWORD|KEY)[A-Z0-9_]{0,64})=(?!<redacted>)${ASSIGNED_VALUE}`, 'g'),
+    `$1=${REDACTED}`],
+  [new RegExp(String.raw`\b(${SECRET_NAME})=(?!<redacted>)${ASSIGNED_VALUE}`, 'gi'), `$1=${REDACTED}`],
+];
+
+/**
+ * Masks every private key block, then each SECRET_SHAPES match, with `<redacted>`, so no store line holds a secret a
+ * transcript quoted. Over-masking beats a leak: a key block with no END line masks the rest of its JSON string or text.
+ * @param {unknown} text - any value; a non-string is read as its String form
+ * @returns {string} the redacted text
+ */
+export function redact(text) {
+  return SECRET_SHAPES.reduce((masked, [shape, replacement]) => masked.replace(shape, replacement), maskKeyBlocks(String(text)));
+}
