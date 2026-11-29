@@ -77,21 +77,26 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
 
 ## Build
 
-- With a `codex: build` line (dev adds it only as the `codex-use` skill allows), Codex builds the part first. Not usable (no
-  `brief-file:` path, a folder or glob in `files:`, or `git -C <your worktree> status --porcelain` lists anything): build the
-  part yourself as below and report `codex: not used (<why>)`. Else note `git -C <your worktree> rev-parse HEAD`, then run
-  `node ~/.claude/tools/codex/codex.mjs run --mode build --dir <your worktree> --brief <the brief-file: path> --base <the full
-  sha of BASE> --file <each file of files:>; echo "exit $?"` with `run_in_background: true` and Bash `timeout` 7200000, and wait
-  for its notice. Exit 0 (`codex: built ...`): run the parse check; clean -> commit, unchanged, the files
+- With a `codex: build` line (dev adds it only as the `codex-use` skill allows), Codex builds the part first, through
+  `dev-codex`. Not usable (no `brief-file:` path, a folder or glob in `files:`, or `git -C <your worktree> status --porcelain`
+  lists anything): build the part yourself as below and report `codex: not used (<why>)`. Else note
+  `git -C <your worktree> rev-parse HEAD`, then start one `dev-codex` with `mode: build`, `repo:` (your worktree), `BASE:` (the
+  full sha of the brief's `BASE:`, not the HEAD you noted: the tool's risk check covers the lane's whole change from it),
+  `brief:` (the `brief-file:` path) and `files:` (each file of `files:`), and wait for its result (Helpers). Its
+  `codex: built ...` line (the tool has checked scope, steering text and risk): check Codex's change before you take it:
+  Codex's answer (`answer.md` in the `folder:` it returns) names a file:line for each acceptance line, and you read each one
+  and confirm it meets that line; the parse check passes. All hold: commit, unchanged, the files
   `git -C <your worktree> status --porcelain` lists (stage, check, commit as below) with the trailer line `Built-by: codex` in
-  the message, and report `codex: built`; never edit Codex's lines first. Any other exit, a failed parse check or a hit of the
-  project's pre-commit checks: discard every change, after one check that git's top folder is your worktree, compared by real
+  the message, and report `codex: built (<n> acceptance lines confirmed)`; never edit Codex's lines first. Any other result
+  (another `codex:` line, no result, an acceptance line not met, a failed parse check or a hit of the project's pre-commit
+  checks): discard every change, after one check that git's top folder is your worktree, compared by real
   path so a symlink (/tmp is /private/tmp on macOS) or a trailing slash still matches: `node -e 'const { realpathSync } =
   require("node:fs"); const [top, worktree] = process.argv.slice(1).map((path) => realpathSync(path)); process.exit(top ===
   worktree ? 0 : 1)' "$(git -C <your worktree> rev-parse --show-toplevel)" "<your worktree>"` exits 0 (any other exit: discard
   nothing and return `wrong worktree <got> != <your worktree>`, `<got>` the `--show-toplevel` line). Then
   `git -C <your worktree> reset --hard <the noted sha>` and `git -C <your worktree> clean -fd` (the worktree was clean when
-  Codex started, so all changes are Codex's), build the part yourself as below and report `codex: not used (<the tool's line>)`.
+  Codex started, so all changes are Codex's), build the part yourself as below and report `codex: not used (<the line, or the
+  acceptance line not met>)`.
 - Read the code you change, its neighbours and the installed docs first, by line range (Grep `-n` or LSP first, then Read
   with `offset` and `limit`; a whole file only when it is short (under about 300 lines) or you change most of it;
   never `cat`, `sed` or `head` in Bash); never guess a library API. Before the first edit,
@@ -118,7 +123,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
 ## Helpers
 
 - `dev-run`: an install or another long command the part needs (never a test or a check). `lex-scout`: a lookup or a map of an
-  area (files, entry points, callers, with `path:line`). Nothing else: a need for any other agent goes in your report.
+  area (files, entry points, callers, with `path:line`). `dev-codex`: only with a `codex: build` line, as Build says. Nothing
+  else: a need for any other agent goes in your report.
 - Before your verdict and before you end your turn, wait for every helper you started to return its result. A notice that says a
   helper `is waiting on its own background work` is no result, even under status `completed`, and that helper no longer keeps
   you running: before you end your turn, start one keep-alive, `node -e "setTimeout(() => {}, 7200000)"` with
@@ -133,8 +139,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
 The verdict (done only when every acceptance line is shown by file:line; else partial, `partial (checkpoint: <step>)` or
 blocked), `branch:`, `head:` (full
 sha), the files you changed, `acceptance: <shown>/<total>`, `stale pins:` (each `<file:line> <old> -> <new>`, or none), each
-`check:` command and the parse check with its result, `model:` (the model you ran on), `codex:` (`built` or `not used
-(<why>)`, only with a `codex: build` line), `Suggested:` (or none), **Not run** and
+`check:` command and the parse check with its result, `model:` (the model you ran on), `codex:` (`built (<n> acceptance lines
+confirmed)` or `not used (<why>)`, only with a `codex: build` line), `Suggested:` (or none), **Not run** and
 **Caveats** (each "none" when empty), and any
 `needs-file:` or `contract-dispute:` line and each `needs-judgement:` block.
 
