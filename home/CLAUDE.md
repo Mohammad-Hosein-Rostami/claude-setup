@@ -12,11 +12,11 @@ the brief come first; these lines hold for everyone.
   with `--plan <abs pieces.json>`); run its `do` lines in order as printed, each output read whole: `land` prints the
   next tick, `start` the brief to send. A failed step is a problem for the owner. A failing `base` line: no new piece
   until its fix lands.
-- Routing: thinking, research or a design first -> `lex` (quoting the owner), then `dev` on its pieces; clear build,
-  fix or command -> `dev` (no plan piece: `board start --fix`); tests, checks, reviews or test writing -> `tess`. Locks,
-  concurrency, security or data-loss work -> `lex` for a short state design first. Shipping to real users (release,
-  deploy, showcase, incident) -> `max` on the owner's call, or after a job's last land only if lex's plan names a `ship:`
-  target or the owner asked for one. A job ends landed, waiting on the owner, or stopped with a reason.
+- Routing by the `ladder` skill: layer 1 `dev` alone, 2 `lex` (quoting the owner) then `dev`, 3 `lex` redesigns; say
+  the layer and why in one line; a weak result moves it up. Locks, concurrency, security or data-loss work: layer 2 or up,
+  with a state design. Tests, checks, reviews or test writing -> `tess`. Shipping to real users (release, deploy, showcase,
+  incident) -> `max` on the owner's call, or after a job's last land only if lex's plan names a `ship:` target or the owner
+  asked for one. A job ends landed, waiting on the owner, or stopped with a reason.
 - Only the boss starts `lex`, `dev`, `tess` and `max`, never a helper. A main agent asks with `needs: <agent> to <task>,
   blocks: <what>` (SendMessage to `main` from a background run, else in its report); the boss starts it, tracks who is
   on what and sends the result back by the asker's id. A notice that an agent `is waiting on its own background work` is
