@@ -544,6 +544,10 @@ never the base's tip now); a live agent is `<type> <id7> is on it (lane-<n>)`
 are refused (exit 1, `start refused: agents unknown (<why>); run it again`), since each depends on which agents run; a start of
 an unclaimed piece is unchanged.
 
+The brief has one more line, `layer: <n> (<fast|planned|deep>): <why>`, right after the `piece:` line, when [the trust
+log](#the-trust-log) has a `layer` record for the piece's job, else for the piece id. It shows the current layer and the why of
+its last move. With no record, or a trust log that cannot be read, there is no line and dev works as without the ladder.
+
 `--tess` claims a snapshot at the tick's base sha, then marks the feature for tess at that sha (the `qa` level is kept in the
 mark), and prints tess's brief:
 
@@ -652,6 +656,64 @@ started or brief again; 1 refused, or the claim failed (`start refused: lane cla
 or its `lane not ready` lines); 2 usage: a bad flag, not exactly one of `--piece`, `--tess`, `--fix` and `--proof`, a `--found` value that is not one of the four, a `--found` or `--proof-of` that goes with no `--fix`, a `--proof-of` value that is not a name, an unknown id, an id in two
 plans with no `--job`, no remembered plan (tick once with `--plan`), or a tick that failed.
 
+## The ladder commands
+
+The ladder gives a run one of three layers: 1 `fast`, 2 `planned`, 3 `deep`. `ladder` records the layer the boss picked and
+each move up; `set-proof` gives a layer-1 fix its own proof. A run is a job slug or a piece id. The ladder only records: the
+view forms of `ladder` come later (ldr-view).
+
+```sh
+node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --start <run> --layer <1|2|3> --why <text>
+node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|codex|other] --why <text>
+node ~/.claude/tools/board/board.mjs set-proof --repo <abs main checkout> --piece <id> [--job <slug>] --proof <command> [--guard <command>]
+```
+
+The order of use:
+
+- The boss runs `ladder --start` before `start --fix` (layer 1) or before it starts lex (layers 2 and 3).
+- The boss runs `ladder --move` when a run moves up. A move is one-way and goes to layer 2 or 3 only. A move from layer 3 is
+  refused: stop and ask the owner.
+- dev runs `set-proof` on a layer-1 fix before its first helper brief.
+
+`ladder --start` appends a `layer` event with stage `start` to [the trust log](#the-trust-log) and prints
+`ladder: <run> starts at layer <n>`. A run that has not moved can be started again: the newest start wins. `ladder --move`
+appends a `layer` event with the `--stage` given and prints `ladder: <run> moves up from layer <n> to <m> (<stage>)`.
+`--found` is for `--move` only. `--why` is one printable line of at most 300 characters.
+
+`ladder` refuses (exit 1, `ladder refused: <why>`):
+
+- `<run> has moved: its start is fixed`, for a `--start` after a move
+- `<run> has landed: its start is fixed`, for a `--start` after a land of the run's branch (`lane/<run>`, or the piece's own
+  `branch`), or of any piece of a job named `<run>`
+- `<run> has no start: run --start first`
+- `layer 3 is the top: stop and ask the owner`
+- `moves are one-way: <run> is at layer <n>`, for a `--layer` that is not above the current one
+- `the record was not written: <trust file>`
+
+The check and the append are not one step, so two `--move` at once may both append. The reader applies one of them (the
+first in the file that is above the current layer), so the layer stays right.
+
+`set-proof` records the `proof` (and the `guard`, when given) of a fix piece in its plan, through the same lock, temp file and
+checked rename as `start --fix`. It prints `set-proof: <id> of job <job> has its proof now`. The plan reader checks the command as
+it checks any proof: one printable line of 1 to 300 characters, and at most 2 commands for `proof` and `guard` together. A
+proof is set once, only on a fix piece, and only before its branch has landed. `set-proof` refuses (exit 1,
+`set-proof refused: <why>`):
+
+- `no piece <id> in the remembered plans`
+- `<id> is in jobs <a> and <b>: add --job <slug>`
+- `<id> is a planned piece: its proofs are lex's`
+- `<id> has a proof already: keep it`, also for a fix started with `--proof-of`, which copied a proof
+- `<id> has landed: a proof is recorded before the build`
+- `another board command is writing <plan path>; run it again`
+- the plan reader's own message for a command it does not accept; the plan is unchanged
+
+Exit 0 recorded, 1 refused, 2 usage. A usage error is on stderr and starts `board ladder: ` or `board set-proof: `, then the
+usage text. It is a flag that is unknown or has no value, a `--repo` that is not an absolute path, a run, piece or job that is
+not a name, a missing `--layer`, `--why` or `--proof`, a `--layer` outside the form's range, a `--stage` that is missing
+from `--move` or given with `--start`, a `--found` that is not one of the four values or is given with `--start`, and a `--why`
+that is not one printable line of 300 characters at most. `ladder` writes only the trust log (and the base housekeeping in git config that `openRepo` makes);
+`set-proof` writes only the plan.
+
 ## The trust log
 
 The trust log of a repository is `~/.claude/state/board/repos/<repo-key>/trust.jsonl`, in the same folder as the tess marks and
@@ -661,8 +723,8 @@ the fixes plan. It holds one JSON line per event (`lib/trust-log.mjs`):
 { "v": 1, "at": "<ISO time>", "kind": "<kind>" }
 ```
 
-`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are five
-kinds today, `fix`, `proof`, `proof-start`, `job` and `review`. The `fix` event:
+`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are seven
+kinds today, `fix`, `proof`, `proof-start`, `job`, `review`, `layer` and `ladder-open`. The `fix` event:
 
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "fix", "job": "<job>", "feature": "<feature>", "piece": "<id>", "found": "owner|tess|codex|other|unknown" }
@@ -709,6 +771,20 @@ from the newest one.
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "review" }
 ```
+
+`ladder --start` and `ladder --move` write the `layer` event (`lib/ladder.mjs`): the layer of a run (a job slug or a piece id), the
+stage it was recorded at and the why. `stage` is `start` from `--start`, and `entry`, `built` or `landed` from `--move`. `found` is
+there only when `--move --found` gave it.
+
+```json
+{ "v": 1, "at": "<ISO time>", "kind": "layer", "run": "<run>", "layer": 1, "stage": "start|entry|built|landed", "why": "<text>", "found": "owner|tess|codex|other" }
+```
+
+`currentLayer` (`lib/trust-log.mjs`) reads the layer of a run from these events in file order. A start counts only until the
+first move. A move counts only when its layer is above the current one; a move with no start before it, or not above, is ignored.
+
+The `ladder-open` event is `{ "v": 1, "at": "<ISO time>", "kind": "ladder-open", "why": "<text>" }`. `board ladder --reopen` will
+write it; that form is to come (ldr-view).
 
 `latestProof` (`lib/trust-log.mjs`) gives the newest `proof` or `proof-start` record of a job's piece at one sha. Each landed sha has its own
 records.
