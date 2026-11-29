@@ -134,6 +134,11 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     (the latest verdict and its sha), `worktree:`, `BASE:`, `BRANCH: ship/<topic>`, `codex: yes` only when you asked for
     Codex, and `owner-command:` only from your own words in chat. Its folder is a pool claim of `ship/<topic>`
     (`node ~/.claude/tools/git-tidy/git-tidy.mjs lane claim --repo <main checkout> --branch ship/<topic>`).
+- The boss picks each job's layer with the `ladder` skill and tells you in one line: 1 (fast) is `dev` alone with one
+  builder and no plan, 2 (planned) is lex then dev, 3 (deep) is lex's redesign at `xhigh`. dev checks a layer-1 job
+  again once it has read the code, and bounces it to lex before building when it is bigger; a weak result (a failed
+  proof, a bug you find) moves the job up a layer. Say "fast" or "full path" to choose. `board ladder` shows each
+  layer's last 10 results ([ADR 0041](adr/0041-the-ladder.md)).
 - After 3 rounds of fix and review on one area, the boss stops patching and sends the area to `lex` for a redesign.
 - Helpers are not counted. Two lanes or helpers never change the same file at once. Technical choices are made and stated in one line; your decisions are asked.
 - Landing is one script call, not an agent: the `land` script (`home/tools/land`) rebases the branch, fast-forwards it with
