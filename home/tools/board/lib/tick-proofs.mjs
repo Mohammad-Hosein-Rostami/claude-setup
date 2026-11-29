@@ -38,7 +38,7 @@ function rootOf(fixes, piece) {
   return current;
 }
 
-/** A move after a failed proof replaces its fix (plan ladder). */
+/** Whether the run moved up (a `layer` event other than its start) after this failed proof record: the move replaces its fix. */
 function isMovedAfter(events, run, record) {
   if (run === null || record?.kind !== 'proof' || record.verdict !== 'fail') return false;
   const failedAt = Date.parse(record.at);

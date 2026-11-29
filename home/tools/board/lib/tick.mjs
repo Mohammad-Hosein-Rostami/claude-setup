@@ -203,8 +203,9 @@ function openPlans(repo, given) {
 /**
  * One job's facts: its queue, features and ledger lands (`lands`), and whether it is done: every piece landed, no tess running on
  * a feature whose mark has no `done`, no must-fix waiting for its fix, and a result for each landed piece with a proof (pass,
- * vacuous, or fail with its fix started or its run moved up) unless `BOARD_PROOFS=off`. A done job stays until `--forget-plan`.
- * A tess that started and has not returned only holds the job while one runs: with none running, it died.
+ * vacuous, or fail with its fix started or its run moved up) unless `BOARD_PROOFS=off`.
+ * A done job stays remembered until the boss forgets it
+ * (`--forget-plan`). A tess that started and has not returned only holds the job while one runs: with none running, it died.
  */
 function jobOf({ path, plan, work, entries, proofs, counts }, queue, tessRunning, isProofsOn) {
   const isEveryPieceLanded = work.features.every((feature) => feature.landed === feature.pieces);
