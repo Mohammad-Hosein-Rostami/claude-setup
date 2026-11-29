@@ -8,7 +8,7 @@
 // time, or a value that is not a string, is the default) and only ever put in by value or textContent; storage that throws
 // (privacy mode) is never fatal; the filter controls are never redrawn, so typing keeps focus.
 
-const LIVE = new Set(['running', 'waiting', 'asking', 'reporting', 'sent back']);
+const LIVE = new Set(['running', 'waiting']); // reported, asking or sent back and not yet started again: its turn has ended
 const STATES = new Map([ // state word -> its label and meaning, in legend and filter order
   ['running', { label: 'working', meaning: 'It is working now. Shown as "quiet N min" when it has had no record for over 3 '
     + 'minutes and waits on no call of its own.' }],

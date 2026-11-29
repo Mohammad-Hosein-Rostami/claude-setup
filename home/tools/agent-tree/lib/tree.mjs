@@ -46,6 +46,7 @@ const AIMED_AT = new Map([['send', 'to'], ['notice', 'childId'], ['stop', 'child
 const ASKING_PREFIXES = ['questions:', 'needs-judgement:', 'contract-dispute:', 'verdict: blocked', 'partial (checkpoint:',
   'verdict: partial (checkpoint:'];
 const LINE_DECORATION = /^[\s\-*`]+/;
+const SAYS_NONE = /^[\s*`]*\(?none\b/; // the rest of `questions: none`, `**needs-judgement:** (none).`
 const PIECE = /^piece: (\S+)/m;
 const FEATURE = /^feature: (\S+)/m;
 const PIECE_FEATURE = /^piece: [^\n]*\(feature ([^\s,]+),/m;
@@ -139,11 +140,16 @@ function factsOf(brief) {
   };
 }
 
-/** @returns {boolean} true when a line of a report starts like a question or a blocker for the manager */
+/**
+ * A line that says none (`questions: none`) asks nothing, and a `needs: <agent> to <task>` line is a hand-off the boss acts on,
+ * not an open question, so neither makes an agent asking.
+ * @returns {boolean} true when a line of a report starts like a question or a blocker for the manager and does not say none
+ */
 function isAsking(text) {
   return str(text).split('\n').some((line) => {
     const head = line.replace(LINE_DECORATION, '').toLowerCase();
-    return ASKING_PREFIXES.some((prefix) => head.startsWith(prefix)) || (head.startsWith('needs: ') && !head.startsWith('needs: none'));
+    const prefix = ASKING_PREFIXES.find((one) => head.startsWith(one));
+    return prefix !== undefined && !SAYS_NONE.test(head.slice(prefix.length));
   });
 }
 
