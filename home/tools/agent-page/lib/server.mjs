@@ -1,4 +1,4 @@
-// The agent page's web server on 127.0.0.1: the three page files (web/) and the read-only JSON routes of lib/data.mjs, plus the
+// The agent page's web server on 127.0.0.1: the four page files (web/) and the read-only JSON routes of lib/data.mjs, plus the
 // start of the default browser at it.
 // Exports: startPageServer({ root, projectsDir, port }) -> Promise<{ url, close }>, openBrowser(url, { onError }).
 // Invariants (guards as in ADR 0028, sha 348223b9):
@@ -18,6 +18,7 @@ const WEB_DIR = new URL('../web/', import.meta.url);
 const PAGE_FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/page.js': ['page.js', 'text/javascript; charset=utf-8'],
+  '/filters.js': ['filters.js', 'text/javascript; charset=utf-8'],
   '/page.css': ['page.css', 'text/css; charset=utf-8'],
 };
 const JSON_TYPE = 'application/json; charset=utf-8';

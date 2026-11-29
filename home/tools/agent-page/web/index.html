@@ -1,8 +1,8 @@
 <!doctype html>
 <!-- The agent page: page.js fills it from /api/sessions (every 10 s) and /api/tree (every 2 s). Read-only: no form and no
      control that changes data (the filters change only what the page shows); no inline script or style and no outside file
-     (the CSP forbids them). The filter bar and the legend are never redrawn, so a control keeps its focus while the tree
-     changes under it. -->
+     (the CSP forbids them); page.js is an ES module that imports /filters.js (same origin). The filter bar and the legend are
+     never redrawn, so a control keeps its focus while the tree changes under it. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -10,7 +10,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Agents</title>
   <link rel="stylesheet" href="/page.css">
-  <script src="/page.js" defer></script>
+  <script type="module" src="/page.js"></script>
 </head>
 <body>
   <header class="top">
