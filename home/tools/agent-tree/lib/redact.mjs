@@ -1,9 +1,9 @@
 // Masks the secrets a transcript may quote, before agent-tree stores its text (ADR 0036): private key blocks as whole spans,
-// then a table of token shapes. Best effort: a secret in no shape on the list is kept.
+// then a table of named values and token shapes. Best effort: a secret in no shape on the list is kept.
 // Exports: SECRET_SHAPES ([pattern, replacement] rows, applied in order after the key blocks), redact(text) -> string.
-// Invariants: pure (no fs, no env, no clock). redact(redact(x)) === redact(x): every value a row masks is guarded by
-// `(?!<redacted>)`. Linear on hostile text: every quantifier a row can repeat on is bounded or a single class run, and the
-// key-block loop searches for a missing END line only once.
+// Invariants: pure (no fs, no env, no clock). redact(redact(x)) === redact(x): every value row is guarded by
+// `(?!<redacted>)`, and no token row matches inside `<redacted>`. Linear on hostile text: every quantifier a row can repeat
+// on is bounded or a single class run, and the key-block loop searches for a missing END line only once.
 
 const REDACTED = '<redacted>';
 const KEY_BEGIN = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/gi;
@@ -58,11 +58,9 @@ const SECRET_NAME = '[A-Za-z0-9_-]{0,64}(?:token|secret|password|passwd|api_?key
 // The value of `NAME=value`: quoted up to its quote on the same line, else up to a space or quote.
 const ASSIGNED_VALUE = String.raw`("[^"\n]*"|'[^'\n]*'|[^\s"']+)`;
 
+// The rows that mask a whole value come first: a token row masks only a token's known start (`ghp_...` stops at a `_`), and a
+// value row after it would see `<redacted>` at the value's start, skip the value and keep its tail in clear.
 export const SECRET_SHAPES = [
-  [/sk-ant-[A-Za-z0-9_-]*/g, REDACTED],
-  [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, REDACTED],
-  [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, REDACTED],
-  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, REDACTED],
   // A token of 8 or more characters with at least one digit or symbol, so prose such as "bearer of bad news" is kept.
   [/\b(Bearer|Basic)\s+(?!<redacted>)(?=[A-Za-z0-9._~+/=-]{0,512}[0-9._~+/=-])[A-Za-z0-9._~+/=-]{8,}/gi, `$1 ${REDACTED}`],
   // A JSON field, also inside JSON quoted again (up to 8 backslashes before each quote); its value up to a quote or line end.
@@ -70,6 +68,10 @@ export const SECRET_SHAPES = [
   [new RegExp(String.raw`\b([A-Z0-9_]{0,64}(?:TOKEN|SECRET|PASSWORD|KEY)[A-Z0-9_]{0,64})=(?!<redacted>)${ASSIGNED_VALUE}`, 'g'),
     `$1=${REDACTED}`],
   [new RegExp(String.raw`\b(${SECRET_NAME})=(?!<redacted>)${ASSIGNED_VALUE}`, 'gi'), `$1=${REDACTED}`],
+  [/sk-ant-[A-Za-z0-9_-]*/g, REDACTED],
+  [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, REDACTED],
+  [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, REDACTED],
+  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, REDACTED],
 ];
 
 /**

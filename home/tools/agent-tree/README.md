@@ -287,7 +287,7 @@ The id is `<author>:<line offset>:<block index>:<kind>`, with `:<n>` (the line i
 - Redaction is best effort: a secret in another shape is kept. The source transcripts under `~/.claude/projects` hold the same text,
   also 0600, until Claude Code's cleanup.
 - The field list and the redaction rules are defaults, unconfirmed: over-masking is preferred to a leak. A key with no END line masks
-  the rest of its JSON string or message, and `Bearer` or `Basic` before a long word with a digit is masked.
+  the rest of its JSON string or message, and rule 6 also masks a word such as `Basic home/tools/land`.
 
 ## Retention
 
