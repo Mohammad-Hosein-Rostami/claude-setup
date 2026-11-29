@@ -99,6 +99,7 @@ reads `answer.md` from it.
 | `build` | workspace-write | `--base`, `--file` | dev-part | one part of dev's change, edited in the part's worktree ([Write modes](#write-modes)) |
 | `review` | read-only | | tess-codex | a review of a change against its spec, as JSON findings (tess's Codex-first review) |
 | `write` | workspace-write | `--base`, `--file` | tess-write | tests for the cases of tess's brief, in tess-write's worktree ([Write modes](#write-modes)) |
+| `ship-opinion` | read-only | `--base`, `--tip` | max-codex | a second opinion on max's release readiness review |
 
 The three helpers (`lex-codex`, `dev-codex`, `tess-codex`) and dev-part and tess-write run Codex only through this tool. Each
 read-only prompt also asks Codex to list what it could not check or run.
