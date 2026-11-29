@@ -60,8 +60,8 @@ lines and its part of the `base` line start with `<job>: ` (a `job` line names i
 base <name> <sha> <clean|dirty>, <one line|not one line> (git-tidy check 0|1: <count> <kind>, ...)[, <n> landed since tess round at <sha>]
 tidy <n> <kind> (<subject>[, +<n> more]), ... -> node ~/.claude/tools/git-tidy/git-tidy.mjs prune <repo>
 folders <n> <state>, ...[ (oldest <n> h)]
-lane <branch> <type> <agent id> <running|done|quiet N min>|no agent +<n> commits <clean|~<n> changed|changes ?> [claimed on <base>: lands only there|held by <feature>, ...|ready to land|ready to land (behind <name>; land rebases it)|behind <name>] [folder <state>]
-tests not landed: <branch> +<n>[ (piece <piece>)][ (<type> <running|done|quiet N min>)], <branch> no commit (in <folder>), ..., +<n> more
+lane <branch> <type> <agent id> <running|running, waiting on <n> background task(s)|done|quiet N min>|no agent +<n> commits <clean|~<n> changed|changes ?> [claimed on <base>: lands only there|held by <feature>, ...|ready to land|ready to land (behind <name>; land rebases it)|behind <name>] [folder <state>]
+tests not landed: <branch> +<n>[ (piece <piece>)][ (<type> <running|running, waiting on <n> background task(s)|done|quiet N min>)], <branch> no commit (in <folder>), ..., +<n> more
 overlap <lane or piece> x <lane or piece>: <file>, <file>, <file>, +<n> more
 stray <lane>: <files> (not in its files)
 clash <branch>: piece <a> of <job1>, piece <b> of <job2>
@@ -154,7 +154,12 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
 - **agents**: the session's agents that run (quiet ones included; done ones are not counted), by type in the board's order,
   each type with its count and its agents' names (the description they were started with), each with the minutes since it
   started (left out when the board does not know its start), or `quiet N min` while it is quiet; at most 6 names in all, then
-  `; +<n> more`.
+  `; +<n> more`. An agent is done once its turn ended with no call after it: by its last answer, an API error, a refusal or
+  an interrupt (a stopped agent), so a stopped or failed agent no longer reads running for 30 min. One that ended its turn
+  while a background task it started still runs (a keep-alive, a helper) counts as running, never quiet or done, and its
+  `lane` and `tests not landed` text is `running, waiting on <n> background task(s)`, until each task's notice says it
+  completed, failed or was killed (an interim "waiting on its own background work" notice is not an end), a stop of it
+  succeeds, or its transcript has been silent 2 h.
 - **job**: each job the tick reads, with its plan file: its pieces landed, in a lane and waiting (in the queue), its features
   checked by tess, and its measured pace: the median gap between the job's consecutive lands in the land ledger (the newest 6
   gaps, `last <n>` says how many) times the pieces not landed yet (those in lanes included), in minutes, from an hour on in
@@ -377,8 +382,9 @@ bottom, at 100 columns:
 | git row 2: lanes or a second repository | `lanes   r18-git ↑2 ~3 dev · r18-est ↑4 ready to land · r17-col ↓5 behind · +2 more` | the same |
 | session | `session Opus 5.5 high · context 29% · 5h 90% left, empty ~22:32 · 7d 47% left · acct mine` | the status input, the account's limit samples |
 
-The agents row (RC8) is one summary whatever the number of agents: running counts the quiet ones, done is finished in the last
-10 min, and only the agents that need a look are named (quiet ones), as many as fit and then `+K more`.
+The agents row (RC8) is one summary whatever the number of agents: running counts the quiet ones and those waiting on their
+own background tasks, done is finished in the last 10 min (an interrupted, failed or refused turn is finished too), and only
+the agents that need a look are named (quiet ones), as many as fit and then `+K more`.
 
 The git rows (RC15, RC19) come from the board's detached refresh only (render under 50 ms). In the session's repository: its name
 (bold), the current branch, what to push and to pull (yellow), conflicts (red), an operation (`rebase 3/7`, yellow), staged,
