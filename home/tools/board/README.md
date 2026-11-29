@@ -2,7 +2,7 @@
 
 The status line's engine: a detached refresh writes each session's board file, `show` prints it as plain lines, `tick` is
 the boss's sync of the base (the branch checked out in the main checkout), its lanes and the plan, `done` is tess's record
-that it returned or of a proof run's verdict, and `start` claims a piece's lane or a tess snapshot (or first adds an off-plan fix as a piece) and prints
+that it returned or of a proof run's verdict, `peers` is a short read-only status of the other lanes, lands and proofs, and `start` claims a piece's lane or a tess snapshot (or first adds an off-plan fix as a piece) and prints
 the brief to send.
 
 The engine behind the status line: which agents run and the git state of the session's worktrees, in one small file the
@@ -308,6 +308,58 @@ Exit 0 recorded; 2 usage, nothing written: a `--repo` that is not an absolute pa
 given with `--proof`, a job or piece that is not a name, a sha that is not 40 lowercase hex characters, another verdict, a
 `--detail` that is not one absolute line of at most 1024 characters. It is also 2 when the record cannot be written:
 `board done: the proof record of <piece> at <sha8> was not written (the trust log cannot be made or written)`.
+
+## The peers command
+
+`peers` prints a short status of the other work around you: main, the lanes in flight, the newest lands, the proofs still open
+and, for one piece, what touches its files. lex, dev and tess run it at their start; dev also at each check point and before its
+review, and dev's writing helpers once before their report. It replaces a progress message to another agent.
+
+```sh
+node ~/.claude/tools/board/board.mjs peers --repo <abs main checkout> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]
+```
+
+`--piece` names the piece you work on, and `--job` narrows it to one job when two remembered plans share the piece id.
+`--since` sets the point the lands are counted from, with or without `--piece` (tess passes its `main:`). `--session` defaults
+to `CLAUDE_CODE_SESSION_ID`; a subagent inherits the boss's, so it reads the boss's board file.
+
+It prints at most 11 lines, in this order:
+
+1. `peers: main <branch> at <sha8>; <n> lanes; tess <n> running; jobs <job> <job>`: the tess agents of the board that run
+   (`tess ?` with no board; a tess snapshot holds no branch, so it is no lane), then the jobs of the remembered plans, at most
+   4, then ` +<k>` (`jobs none` when there are none).
+2. The lanes, at most 4 lines: up to 4 lanes, or 3 and `lanes: +<k> more`. Each reads
+   `lane <branch> <piece id|-> agent <type> <state>; commits <n>; files <list>`. The agent part is `agent none` when no agent is
+   on the lane and `agent ?` when there is no board file to ask. `files none` when the lane changed nothing. With `--piece`,
+   the lane of that piece comes first and ends with ` (yours)`. A lane git cannot read prints `lane <branch>: unreadable` in
+   its place.
+3. The newest lands, at most 3, newest first, each `landed <branch> <from8>..<to8> (<time to the minute>); files <list>`
+   (`files ?` when git cannot read a commit; ` (order ?)` at the end when git cannot say whether the land is after the
+   `since` point, such as a gone commit). With a `since` point, only the lands after it: `--since`, else with `--piece` the
+   merge base of main and the piece's branch, else the plan's base. With none, the last 3 of the land ledger.
+4. Only while some proof is open or the trust log has lines it cannot read:
+   `proofs: pending <n>, running <n>, stale <n>, failed <piece>@<sha8>, ...` (`failed none` when none failed), then
+   ` (<n> trust lines unreadable)` when there are such lines, as a torn line may hide a result. It counts the plan pieces that
+   have a `proof` or `guard` and a land. A `proof-start` with no verdict after 20 minutes is stale. A `pass` and a `vacuous`
+   verdict are not shown.
+5. With `--piece`, at most 2 lines: 2 hits, or 1 and `touches yours: +<k> more`. A hit reads
+   `touches yours: <file> <- <branch> (lane)` for a file another lane changes, or
+   `touches yours: <file> <- <branch> (landed <from8>..<to8>)` for a land since the `since` point.
+
+A list shows its first 3 items joined with `, `, then ` +<k>`. Each `+<k> more` line counts inside the cap of its block.
+
+Each source it cannot read adds one more line, outside the 11, and the rest still prints: `plans list: unreadable`,
+`plans: <n> unreadable`, `ledger: unreadable`, `ledger: <n> lines unreadable`, `trust log: unreadable`.
+
+Exit 0 shown; 2 usage, on stderr: a `--repo` that is missing, not an absolute path or not a git repository, a `--job` or
+`--piece` that is not a name, a `--job` no remembered plan has, a `--piece` that is in no remembered plan, or in two without
+`--job` (the message names the jobs), a `--since` that is not a full 40-hex sha.
+
+It writes nothing of its own: no board refresh, no remembered plan, no ledger, trust or mark line. The one write is the base
+housekeeping in git config (`markBase`: it marks the checked-out base once and clears stale base marks of work branches)
+that `openRepo` makes for `tick`, `start` and `done` too. It reads the lane pool, the land ledger, the remembered plans, the
+trust log and the session's board file. From a lane or a snapshot folder it sees the main checkout's records, because they
+are keyed by the git common dir.
 
 ## The start command
 
