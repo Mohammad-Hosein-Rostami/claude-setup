@@ -246,14 +246,15 @@ The tick knows these fields: `job`, `repo`, `base`, `rolling`; a feature's `id`,
 `feature`, `files`, `after`, `branch`, `waits`, `acceptance`, `proof` and `guard`. It ignores any other field (`test` included), so a plan may
 carry notes for lex or dev. An old plan's feature `risk` is read and ignored.
 
-A piece's `proof` lists commands that fail at the base and pass once the piece is built: they show it works. Its `guard` lists
-commands that must keep passing (the existing tests). tess runs them on the lane before the land, and `board done --proof`
-records its verdict. Each entry is one line of 1 to 300 printable characters (no line break, NUL or other control character,
-not blank), and `proof` and `guard` together hold at most 2 commands. An empty list or no field is no proof. Anything else
-makes the tick exit 2 and name the piece: `piece <id> needs "proof" and "guard" as lists of one-line commands (each 1 to 300
-printable characters, at most 2 in all)`, inside the usual `plan <path>: it is not a valid pieces.json: ...; see ...` message.
-The tick keeps both fields in the plan it reads, only when given. An older board ignores them, so a plan with proofs still
-reads there.
+A piece's `proof` lists commands that fail at the base and pass once the piece is built: they show it works. Its `guard`
+lists commands that must keep passing (the existing tests). tess runs them in the background on main after the piece lands,
+on the landed commit, and `board done --proof` records its verdict. A failed proof becomes a fix piece; a proof never holds a
+land. Each entry is one line of 1 to 300 printable characters (no line break, NUL or other control character, not blank), and
+`proof` and `guard` together hold at most 2 commands. An empty list or no field is no proof. Anything else makes the tick
+exit 2 and name the piece: `piece <id> needs "proof" and "guard" as lists of one-line commands (each 1 to 300 printable
+characters, at most 2 in all)`, inside the usual `plan <path>: it is not a valid pieces.json: ...; see ...` message. The tick
+keeps both fields in the plan it reads, only when given. An older board ignores them, so a plan with proofs still reads
+there.
 
 A piece's branch is its `branch`, else `lane/<piece id>`. A `Fix:` piece names tess-write's repro branch (`test/<topic>`), so
 it lands under that name and the tick counts it. A `branch` must be a name `lane claim --branch` takes and no base branch, and
@@ -292,16 +293,16 @@ characters, an `--at` that is no time, another verdict, no mark and a job that i
 remembered plan: tick once with --plan <its pieces.json>`), a feature not in it or a sha not on the base, marks that cannot be
 read or written, or the lock busy.
 
-A second form records a proof run's verdict. tess runs it after a proof run of a piece at the lane tip `<sha>`:
+A second form records a proof run's verdict. tess runs it after a proof run of a landed piece; `<sha>` is the landed commit the proof ran on:
 
 ```sh
 node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous [--detail <abs path>]
 ```
 
 It appends a `proof` event to the trust log (see below) and prints `done proof <piece> at <sha8>: <verdict>`. It needs no
-remembered plan and writes no tess mark. The verdicts: `pass` (every command passed at the tip and the proof failed at the
-base), `vacuous` (the proof passed at the base too, so it shows nothing) and `fail` (a command failed or timed out at the tip).
-`--detail` is the path of a file with the run's output.
+remembered plan and writes no tess mark. The verdicts: `pass` (every command passed at the landed commit and the proof failed
+at the base, main before the land), `vacuous` (the proof passed at the base too, so it shows nothing) and `fail` (a command
+failed or timed out at the landed commit). `--detail` is the path of a file with the run's output.
 
 Exit 0 recorded; 2 usage, nothing written: a `--repo` that is not an absolute path or a git repository, `--tess` or `--at`
 given with `--proof`, a job or piece that is not a name, a sha that is not 40 lowercase hex characters, another verdict, a
@@ -450,8 +451,8 @@ The `proof-start` event marks the start of a proof run:
 { "v": 1, "at": "<ISO time>", "kind": "proof-start", "job": "<job>", "piece": "<id>", "sha": "<40-hex>" }
 ```
 
-`latestProof` (`lib/trust-log.mjs`) gives the newest `proof` or `proof-start` record of a job's piece at one sha. A new commit on
-the lane is a new sha, with no record yet.
+`latestProof` (`lib/trust-log.mjs`) gives the newest `proof` or `proof-start` record of a job's piece at one sha. Each landed sha has its own
+records.
 
 The file is append-only and has no lock: each event is one line written in one append (`O_APPEND`), so two writers never mix
 their lines; a last line with no newline (a torn write) gets one before the next event, so it never swallows it. It is owner-only (file `0600`, folder `0700`, made when missing), opened without following a link and never
