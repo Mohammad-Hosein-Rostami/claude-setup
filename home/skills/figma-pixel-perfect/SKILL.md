@@ -40,7 +40,8 @@ long edge, never a full page at device pixel ratio 2; a crop explains a row, PAS
    against the reference. **Plateau** (`PLATEAU`: no gain in 2 rounds): change approach (`dev-debug` on that state; font
    files, hinting, subpixel layout, image sources; `ui-check attribute` for strict leftovers), keep working on other states,
    never lower the bar (`--max-diff`, the rule, the matrix), never mark it passed. Only a proven renderer-level cause is an open
-   item with evidence; stop early only for a blocker outside the code (missing font or asset, unclear design), then ask. Text 1px
+   item with evidence; stop early only for a blocker outside the code (missing font or asset, unclear design), then ask.
+   A Sonnet `dev-pixel` also hands a state still at PLATEAU after one change of approach to an Opus run (`agents/dev-pixel.md`). Text 1px
    high at some size/line-height pairs: shared `descent-override` and font smoothing, never per-element nudges (standard: "Text
    baseline and smoothing"). Exit 0 pass, 1 fail, 2 setup error (fix the setup, do not retry blindly).
 8. **Responsive.** The matrix widths run inside `run`; `responsive --url URL --widths <defaults>,<frame widths>` for a single

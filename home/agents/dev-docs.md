@@ -35,6 +35,8 @@ line you write. Your caller reads your whole diff against the final code before 
 - A file outside that list that the docs need: stop that step and return `needs-file: <path> <why>`.
 - A conflict between the brief and what the code does: return `contract-dispute: <step> <why>`; never redesign it yourself.
 - Names your caller renames during the build arrive by message: update every place you wrote them.
+- Stop and ask as `~/.claude/agents/dev-part.md` "Ask, don't guess" says: its stop list, its `needs-judgement:` block and
+  `checkpoint:` hold for you, and your caller answers.
 
 ## Write
 
@@ -61,7 +63,7 @@ line you write. Your caller reads your whole diff against the final code before 
 The verdict (done, partial or blocked), `branch:`, `head:` (full sha), the files you changed, `terms:` (the one word used per
 concept, and any clash with existing docs or UI), `examples:` (each command or snippet your docs contain, for tess to run), `stale pins:` (or none),
 `model:` (the model you ran on), `Suggested:` (or none), **Not run** and **Caveats** (each "none" when empty), and any
-`needs-file:` or `contract-dispute:` line.
+`needs-file:` or `contract-dispute:` line and each `needs-judgement:` block.
 
 The global CLAUDE.md does not load for you, so these rules from it hold here:
 

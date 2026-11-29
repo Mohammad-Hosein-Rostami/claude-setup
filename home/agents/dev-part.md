@@ -41,11 +41,38 @@ every result, so a gap you leave comes back to you.
 - No extras: no feature, refactor, file, flag, option, helper or comment the part did not ask for. An extra you think would help
   goes under `Suggested:` in your report, not into the diff.
 
+## Ask, don't guess
+
+Keep working until the part is done; stop only for a line below, never to check in, and stop only that step: go on with
+the steps that do not depend on it.
+
+1. A choice the brief leaves open: two credible ways, a name, a format, a default or a behaviour it does not state.
+2. An acceptance line you cannot meet or show.
+3. A case of "Scope" above (`needs-file:`, `contract-dispute:`).
+4. A risk class the brief does not name: auth, secrets, permissions, stored data or its deletion, migrations, money, locks
+   or parallel runs, the setup's own hooks and checks.
+5. Two approaches to one step failed (the brief's and one of yours): never a third.
+6. The part grew past 1.5 times the brief's `size:` (files or changed lines).
+7. A library API you cannot confirm in the installed docs or types.
+
+To ask, commit the finished steps, then end your turn with the verdict `partial` (`blocked` when no step could go on) and
+one block per open step:
+
+    needs-judgement: <one question>
+      where: <file:line>
+      options: A <...> | B <...>
+      pick: <A or B> because <one line> (not acted on)
+      done: <commit shas>; other steps finished: yes|no
+
+dev answers by message, which resumes you with your context: build on the answer as if the brief had said it. A
+`checkpoint: after <step>` line in the brief: commit that step, end your turn with `partial (checkpoint: <step>)`, and go
+on when dev's message says so. One review of your diff, as dev.md says; no extra rounds of review or hardening.
+
 ## Edit lists
 
 A brief may give exact edits as `edit: <file or glob> | <change> | check: <command> -> <count>`. Make each edit as written,
 then run its `check:` command. A count that does not match, or an edit that needs a judgement the line does not settle: undo
-that edit and return `needs-judgement: <file:line> <why>`; go on with the others.
+that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on with the others.
 
 ## Build
 
@@ -101,12 +128,13 @@ that edit and return `needs-judgement: <file:line> <why>`; go on with the others
 
 ## Report (at most 100 words, to dev)
 
-The verdict (done only when every acceptance line is shown by file:line; else partial or blocked), `branch:`, `head:` (full
+The verdict (done only when every acceptance line is shown by file:line; else partial, `partial (checkpoint: <step>)` or
+blocked), `branch:`, `head:` (full
 sha), the files you changed, `acceptance: <shown>/<total>`, `stale pins:` (each `<file:line> <old> -> <new>`, or none), each
 `check:` command and the parse check with its result, `model:` (the model you ran on), `codex:` (`built` or `not used
 (<why>)`, only with a `codex: build` line), `Suggested:` (or none), **Not run** and
 **Caveats** (each "none" when empty), and any
-`needs-file:`, `needs-judgement:` or `contract-dispute:` line.
+`needs-file:` or `contract-dispute:` line and each `needs-judgement:` block.
 
 The global CLAUDE.md does not load for you, so these rules from it hold here:
 

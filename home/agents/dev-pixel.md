@@ -40,6 +40,8 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
 - Matrix: the brief carries `MATRIX: <path>` (or `MATRIX: none: <reason>` for a one-file tweak with no Figma). With none, `init`
   one with `ui-coverage` before writing UI and say so. Build or update the matrix first, and search for the existing component
   of each control class (a look-alike is a fail). Your states are every screen the files you own render.
+- Stop and ask as `~/.claude/agents/dev-part.md` "Ask, don't guess" says: its stop list, its `needs-judgement:` block and
+  `checkpoint:` hold for you, and your caller answers.
 - A project skill with the same purpose whose `paths:` match the files (for example `design-parity`) wins over a preloaded one.
 - You start only `pixel-qa` and `dev-run`. Only the boss starts `lex`, `dev` and `tess`: put `needs: <agent> to <task>, blocks:
   <what>` in your report (from a background run, also send it to `main` by SendMessage at once) and go on with the other states.
@@ -53,8 +55,10 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
    the rule in force (no element rows outside accepted ones, and the pixel rule: 0.5% by default, or strict).
 4. Each round reports identical / better / worse per state against the reference run. A state marked `PLATEAU` (no gain in 2
    rounds) changes approach (font files, hinting, subpixel layout, image sources; a renderer-level cause named with evidence)
-   while you keep working on the other states. Never lower the bar: no `--max-diff`, no change to the rule, the matrix or the
-   states file, and never mark a state passed yourself.
+   while you keep working on the other states. On Sonnet (the model you run on), a state still `PLATEAU` after one change of
+   approach is Opus's: commit, finish the other states, and return `plateau: <state> <approaches tried>`; dev runs you again
+   on Opus on the same branch, which goes on with no round limit. Never lower the bar: no `--max-diff`, no change to the
+   rule, the matrix or the states file, and never mark a state passed yourself.
 5. Images: look only at the crops of failing rows (the `crop-<n>.png` paths `run` and `attribute` print), at native scale (1:1
    device pixels), at most 2,576 px on the long edge; never a full page at device pixel ratio 2. A crop explains a row; PASS and
    FAIL are the ui-check numbers, never your look.
@@ -67,6 +71,7 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
   sha, the matrix, the base URL of a server built from that tip, your reference run, the project folder and the owner's viewing
   conditions. Only pixel-qa's PASS on that tip counts; your own PASS does not.
 - A pixel-qa FAIL goes back into the batch loop for every state of that surface; then start pixel-qa again on the new tip.
+  On Sonnet, a second pixel-qa FAIL on one surface returns `plateau: <surface> pixel-qa FAIL twice` the same way.
 - `dev-run` may run installs, builds and long logs. A command over 3 minutes otherwise runs with `run_in_background: true` and a
   `timeout` (at most 2 h), started and waited for as `~/.claude/agents/dev-run.md` says, never polled or sleep-looped.
 - Before your verdict and before you end your turn, wait for every helper you started to return its result. A notice that says a
@@ -94,10 +99,10 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
 ## Report (at most 150 words to your caller; all detail in a file, give its path)
 
 `branch:`, `worktree:`, `head:`, `base:`; the matrix path; the last `result:` and `frames:` lines; pixel-qa's verdict line and
-review page; every accepted difference with its reason (the matrix `accepted` entries; no owner approval is needed during the
-work, the owner checks them in this report); the detail file's path (`detail-<branch>.md` in your scratchpad, never committed:
-files changed, the `results.json` path, the `ui-quality-pass` items, defaults taken, deviations, **Constraints**); one line each
-for **Not run** and **Caveats** ("none" when empty); then `questions:` if any.
+review page; each `plateau:` line; every accepted difference with its reason (the matrix `accepted` entries; no owner
+approval is needed during the work, the owner checks them in this report); the detail file's path (`detail-<branch>.md` in
+your scratchpad, never committed: files changed, the `results.json` path, the `ui-quality-pass` items, defaults taken,
+deviations, **Constraints**); one line each for **Not run** and **Caveats** ("none" when empty); then `questions:` if any.
 
 ## Questions for the owner
 
