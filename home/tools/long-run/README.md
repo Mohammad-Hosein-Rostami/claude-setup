@@ -222,6 +222,11 @@ When a run stops (a pause, a stop, a reboot, a crash or a killed driver) while a
   `long-run live` keeps every running run on screen, its steps, waits and account, redrawn every 2 s; Ctrl-C quits.
   `long-run view` shows the same in a browser page, with each job drawn as boxes and its recent events; click a step for its
   live output; Ctrl-C quits.
+- Or from the browser view: the page that `long-run view` opens has buttons on each step (Answer, Approve, Tell, Pause, Stop)
+  and on each run (Pause, Stop, Resume). They run the same commands as below. Stop and Resume ask first, and so does any
+  action that resumes a run with no live driver, because that spends usage. The result shows at the top of the page. The
+  buttons work only in the tab that `long-run view` opened (its URL carries the launch key); a new tab shows "Controls are
+  off".
 - Pause or stop: `long-run pause <run> [step]` stops the session cleanly and keeps it ready to continue; `long-run stop <run>
   [step]` ends it (nothing restarts it by itself). `long-run resume <run>` continues either. A parallel group's id pauses or
   stops each of its items that is not done.

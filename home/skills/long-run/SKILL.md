@@ -76,7 +76,7 @@ boss read the owner's message after a tool call), `resumed`, `account-switched` 
 | --- | --- |
 | how is it going / status | `LR status` (one line per run), `LR status <run>` (one line per step and session) |
 | what is step X doing | `LR log <run> <step> --tail 20` (not `watch`, unless the owner asks to watch) |
-| show me a live view | give the owner `node ~/.claude/tools/long-run/long-run.mjs live` to run in a terminal, from any folder (it redraws every 2 s; Ctrl-C quits); never run `live` yourself, it does not end; for a look in chat run `LR live --once`; or a browser screen: `node ~/.claude/tools/long-run/long-run.mjs view` (the owner runs it; it does not end) |
+| show me a live view | give the owner `node ~/.claude/tools/long-run/long-run.mjs live` to run in a terminal, from any folder (it redraws every 2 s; Ctrl-C quits); never run `live` yourself, it does not end; for a look in chat run `LR live --once`; or a browser screen: `node ~/.claude/tools/long-run/long-run.mjs view` (the owner runs it; it does not end; its page can answer, tell, approve, pause, stop and resume, in the tab it opens) |
 | pause step X / pause everything | `LR pause <run> <step>` / `LR pause <run>` |
 | stop step X / stop everything | `LR stop <run> <step>` / `LR stop <run>` |
 | pause, stop or tell a parallel group ("pause the pages group") | `LR pause <run> <group>` (or `stop`, or `tell <run> <group> "<message>"`): it acts on each item of the group that is not done |
