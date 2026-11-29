@@ -58,8 +58,8 @@ test('jobDone: a background agent needs its completed notice; an error result or
  */
 function stubbedContext(answerMode) {
   const root = makeTempDir('harness-jobs-run-');
-  const paths = homePaths(root, '/made-up/real-home');
-  const run = makeRunState({ dry: false, root, setupFrom: '/made-up/setup', realHome: '/made-up/real-home', realHomeMode: false, paths, answerMode });
+  const paths = homePaths(root);
+  const run = makeRunState({ dry: false, root, setupFrom: '/made-up/setup', realHome: '/made-up/user-home', paths, answerMode });
   const ctx = makeContext(run, { id: 'E2' });
   const calls = [];
   ctx.claude = async (spec) => {

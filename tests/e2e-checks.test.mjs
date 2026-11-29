@@ -9,8 +9,7 @@ import { agentCall, bash, briefLine, call, notice, result, say, writeSession } f
 import {
   backgroundShellsLeft, bossFileCalls, fableModels, LIMITS, longSleeps, reportWords, startsOf, testRunnerCommands, unmetNeeds,
 } from './e2e/lib/checks.mjs';
-import { eventsInOrder } from './e2e/lib/logs.mjs';
-import { loadSession, sessionsInFolder } from './e2e/lib/transcripts.mjs';
+import { loadSession } from './e2e/lib/transcripts.mjs';
 import * as E1 from './e2e/scenarios/E1.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 
@@ -89,22 +88,13 @@ test('unmetNeeds: a needs: line the boss followed with that agent is met; one it
   assert.deepEqual(unmetNeeds(tooEarly), ['lex: needs dev'], 'a start before the needs: line does not answer it');
 });
 
-test('eventsInOrder: the events in order pass (others between, alternatives allowed); a missing or late one fails', () => {
-  const order = ['run-started', ['driver-lost', 'run-stopped'], 'resumed', 'run-done'];
-  const events = (...kinds) => kinds.map((event) => ({ event }));
-  assert.equal(eventsInOrder(events('run-started', 'step-started', 'run-stopped', 'resumed', 'run-done'), order).ok, true);
-  assert.deepEqual(eventsInOrder(events('run-started', 'resumed', 'run-done'), order).missing, 'driver-lost or run-stopped');
-  assert.equal(eventsInOrder(events('run-started', 'resumed', 'driver-lost', 'run-done'), order).ok, false);
-});
-
-test('loadSession and sessionsInFolder: read a boss transcript and its typed subagents; a missing session is empty', () => {
+test('loadSession: read a boss transcript and its typed subagents; a missing session is empty', () => {
   const projects = join(makeTempDir('harness-projects-'), 'projects');
   writeSession(projects, REPO, { sessionId: 's1', lines: [say('hi')], agents: [{ id: 'abc', type: 'lex', lines: [say('ok')] }] });
   const session = loadSession(projects, 's1');
   assert.equal(session.lines.length, 1);
   assert.deepEqual(session.agents.map((agent) => [agent.id, agent.type]), [['abc', 'lex']]);
   assert.deepEqual(loadSession(projects, 'nope'), { id: 'nope', key: null, lines: [], agents: [] });
-  assert.deepEqual(sessionsInFolder(projects, REPO).map((one) => one.id), ['s1']);
 });
 
 /** E1's check lines over one boss session whose dev subagent ran `devLines`; git reads fail (no repo), so only the transcript

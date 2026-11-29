@@ -1,8 +1,7 @@
 // Tests of the e2e harness's safety parts (owner rules for Lane C): claudeArgs is the one argv builder and refuses a missing or
 // non-subscription model; the redactor masks every token shape in printed lines, results.json and child logs; the child env
 // drops API keys and refuses a scenario that sets one; cleanup removes only a root this run made; a usage limit gives exit 3;
-// the settings copy moves the real ~/.claude paths to the temp HOME; `--real-home` gives the real HOME to a scenario that
-// needs it (E9) and to no other. No real `claude` runs.
+// the settings copy moves the real ~/.claude paths to the temp HOME. No real `claude` runs.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,17 +10,14 @@ import { cleanEnv } from './clean-env.mjs';
 import { madeUpToken } from './e2e-fixtures.mjs';
 import { childEnv, LOGIN_ENV, REMOVED_ENV } from './e2e/lib/env.mjs';
 import { loginRefusal } from './e2e/lib/login.mjs';
-import { makeContext, makeRunState } from './e2e/lib/context.mjs';
-import { claudeMdCopy, homePaths, settingsCopy } from './e2e/lib/home.mjs';
+import { claudeMdCopy, settingsCopy } from './e2e/lib/home.mjs';
 import { ALLOWED_MODELS, claudeArgs, modelOfArgs } from './e2e/lib/models.mjs';
 import { ProcessRegistry } from './e2e/lib/processes.mjs';
 import { redact, REDACTED, redactJson } from './e2e/lib/redact.mjs';
 import { EXIT, exitCodeOf, formatLine, notRunLine, writeResults } from './e2e/lib/report.mjs';
-import { assertInside, makeRunRoot, MARKER_FILE, removeProjectFolders, removeRunRoot, RUN_PREFIX } from './e2e/lib/scratch.mjs';
+import { assertInside, makeRunRoot, MARKER_FILE, removeRunRoot, RUN_PREFIX } from './e2e/lib/scratch.mjs';
 import { runDetached } from './e2e/lib/spawn.mjs';
 import { limitOf, resetText } from './e2e/lib/stream.mjs';
-import { projectKey } from './e2e/lib/transcripts.mjs';
-import * as E9 from './e2e/scenarios/E9.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 
 const PROMPT = 'Reply ok.';
@@ -29,7 +25,7 @@ const RESETS_AT_S = 1_795_000_000; // a reset time in the stream's epoch seconds
 const PASS_LINE = { check: 'c', expected: 'e', observed: 'o', pass: true };
 const FAIL_LINE = { ...PASS_LINE, pass: false };
 const LOGIN_VALUE = 'made-up-login-value-0000'; // not sk-ant- shaped: only the value mask can catch it
-const SPEC = { home: '/h', tmp: '/t', path: '/bin', quietLog: '/q', longRunState: '/l' };
+const SPEC = { home: '/h', tmp: '/t', path: '/bin', quietLog: '/q' };
 
 /** Runs `body` with the runner env names set (undefined: unset), then puts the old values back. */
 function withRunnerEnv(values, body) {
@@ -90,13 +86,13 @@ test('childEnv: API key, auth token, base URL and model remaps of the runner are
   const kept = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   try {
     for (const name of names) process.env[name] = 'from-the-runner';
-    const env = childEnv({ home: '/h', tmp: '/t', path: '/bin', quietLog: '/q', longRunState: '/l' });
+    const env = childEnv({ home: '/h', tmp: '/t', path: '/bin', quietLog: '/q' });
     for (const name of names) assert.equal(env[name], undefined, name);
     assert.deepEqual([env.HOME, env.TMPDIR, env.PATH, env.CLAUDE_CONFIG_DIR], ['/h', '/t', '/bin', undefined]);
-    const remap = childEnv({ home: '/h', tmp: '/t', path: '/bin', quietLog: '/q', longRunState: '/l', extra: { ANTHROPIC_DEFAULT_OPUS_MODEL: 'x' } });
+    const remap = childEnv({ home: '/h', tmp: '/t', path: '/bin', quietLog: '/q', extra: { ANTHROPIC_DEFAULT_OPUS_MODEL: 'x' } });
     assert.equal(remap.ANTHROPIC_DEFAULT_OPUS_MODEL, 'x', 'E4 sets one alias target on purpose');
     for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CONFIG_DIR']) {
-      assert.throws(() => childEnv({ home: '/h', tmp: '/t', path: '/bin', quietLog: '/q', longRunState: '/l', extra: { [name]: 'x' } }), /may not set/, name);
+      assert.throws(() => childEnv({ home: '/h', tmp: '/t', path: '/bin', quietLog: '/q', extra: { [name]: 'x' } }), /may not set/, name);
     }
   } finally {
     for (const [name, value] of Object.entries(kept)) {
@@ -159,18 +155,6 @@ test('removeRunRoot: removes a root this run made; refuses one it did not make, 
   assert.equal(existsSync(root), false);
 });
 
-test('removeProjectFolders: only the project folders of folders inside the root are removed', () => {
-  const temp = makeTempDir('harness-projects-');
-  const root = makeRunRoot(temp);
-  const projects = join(temp, 'projects');
-  const ours = join(projects, `${projectKey(root)}-E0-repo`);
-  const theirs = join(projects, '-Users-someone-work');
-  for (const dir of [ours, theirs]) mkdirSync(dir, { recursive: true });
-  assert.deepEqual(removeProjectFolders(projects, root), { removed: [ours], refused: [] });
-  assert.equal(existsSync(ours), false);
-  assert.ok(existsSync(theirs));
-});
-
 test('a usage limit in the stream (rejected, 429, printed text or credits in use) is found, and gives exit 3', () => {
   const rejected = [{ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: RESETS_AT_S, rateLimitType: 'five_hour' } }];
   const limit = limitOf(rejected);
@@ -186,9 +170,9 @@ test('a usage limit in the stream (rejected, 429, printed text or credits in use
 test('exitCodeOf: 0 only when every line passed; a FAIL, a NOT RUN or no line at all gives 1', () => {
   assert.equal(exitCodeOf({ lines: [PASS_LINE], limit: null }), EXIT.pass);
   assert.equal(exitCodeOf({ lines: [PASS_LINE, FAIL_LINE], limit: null }), EXIT.fail);
-  assert.equal(exitCodeOf({ lines: [PASS_LINE, notRunLine('E9', 'needs --real-home')], limit: null }), EXIT.fail);
+  assert.equal(exitCodeOf({ lines: [PASS_LINE, notRunLine('land', 'not on Windows')], limit: null }), EXIT.fail);
   assert.equal(exitCodeOf({ lines: [], limit: null }), EXIT.fail);
-  assert.match(formatLine('E9', notRunLine('long-run', 'needs --real-home')), /\| NOT RUN$/);
+  assert.match(formatLine('E7', notRunLine('land', 'not on Windows')), /\| NOT RUN$/);
 });
 
 test('a login stop gives exit 2 before a limit; loginRefusal reads the error result or stderr, never a good result', () => {
@@ -224,26 +208,4 @@ test('settingsCopy: every billing variable, base URL, model remap, login token a
   for (const key of ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport']) assert.equal(key in copy, false, key);
   assert.equal(copy.model, 'opus');
   assert.deepEqual(JSON.parse(settingsCopy(JSON.stringify({ apiKeyHelper: 'x' }), '/Users/o', '/tmp/run/home')), { autoContinueAtUsageLimit: false }, 'no env: still no helper');
-});
-
-const RUN_ROOT = '/made-up/cs-test-e2e-run';
-const REAL_HOME = '/made-up/real-home';
-
-/** A dry run state with the temp HOME and, in `--real-home` mode, the real HOME's paths beside it. */
-const runState = (realHomeMode) => makeRunState({ dry: true, root: RUN_ROOT, setupFrom: '/made-up/setup', realHome: REAL_HOME, realHomeMode,
-  paths: homePaths(RUN_ROOT, REAL_HOME), realPaths: realHomeMode ? homePaths(RUN_ROOT, REAL_HOME, true) : null, childPath: '/bin' });
-
-test('makeContext: --real-home gives the real HOME only to a scenario with needsRealHome (E9); the rest keep the temp HOME', () => {
-  const tempHome = join(RUN_ROOT, 'home');
-  assert.equal(E9.needsRealHome, true);
-  const real = runState(true);
-  const e9 = makeContext(real, E9);
-  assert.equal(e9.paths.home, REAL_HOME);
-  assert.equal(e9.realHomeMode, true);
-  assert.equal(e9.env().HOME, REAL_HOME);
-  const other = makeContext(real, { id: 'E0' });
-  assert.equal(other.paths.home, tempHome);
-  assert.equal(other.realHomeMode, false);
-  assert.equal(other.env().HOME, tempHome);
-  assert.equal(makeContext(runState(false), E9).env().HOME, tempHome, 'without --real-home E9 keeps the temp HOME too');
 });

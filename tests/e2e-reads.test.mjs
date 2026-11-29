@@ -106,7 +106,7 @@ const E11_LINE = 'the real checkout git status is unchanged';
 
 test('E11: the real checkout status line FAILs when git status failed both times, and PASSes on two equal reads', () => {
   const home = makeTempDir('harness-reads-e11-');
-  const snapshot = () => leakSnapshot({ realHome: home, realRepo: join(home, 'not-a-repo') });
+  const snapshot = () => leakSnapshot({ realRepo: join(home, 'not-a-repo') });
   const line = (before, after) => E11.check({ run: { before, shimDirs: [] }, notes: { after, tools: {} } }).find((one) => one.check === E11_LINE);
   const [before, after] = [snapshot(), snapshot()];
   assert.ok(before.gitStatus.startsWith(GIT_FAILED), before.gitStatus);

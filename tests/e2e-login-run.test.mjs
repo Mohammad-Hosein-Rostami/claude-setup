@@ -2,7 +2,7 @@
 // reads the claude-account store once (the real account library, on a file store in the case's HOME, filled with a made-up
 // token); the token reaches every `claude` child's env and never its argv; the run prints only the account's name; and a scan
 // of every file the run wrote and of its stdout and stderr finds the token's value 0 times, though the fake `claude` echoes its
-// login into its stream, its stderr, a transcript, the guard log and long-run's state (each route the kept files come from), and
+// login into its stream, its stderr, a transcript, and the guard log (each route the kept files come from), and
 // a token of no known shape from the terminal is masked the same way. An empty store or an unreadable one
 // ends the run with exit 2 and one plain line before anything is made; `--no-stored-login` reads no store; the dry run reads
 // nothing. Safety: a real `claude`, the Keychain and the real HOME are never reached (fake `claude` first on PATH, temp HOME,
@@ -32,7 +32,7 @@ const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 // A fake `claude` (CommonJS): logs its argv and a hash of the login it got (never the login itself), then echoes the login into
 // every place a child can (as a session that runs `printenv` would): the preflight's (`auth status`) JSON and stderr, and for a
-// -p run a transcript under the HOME's projects, the guard log, long-run's state, a tool result in its stream, its stderr and
+// -p run a transcript under the HOME's projects, the guard log, a tool result in its stream, its stderr and
 // its result. It answers the preflight as logged in and every -p run with a good result at once.
 const ECHO_PROJECT = 'e2e-login-echo';
 const HASH_CLAUDE = `const { appendFileSync, mkdirSync, writeFileSync } = require('node:fs');
@@ -52,16 +52,14 @@ mkdirSync(join(claudeDir, 'projects', '${ECHO_PROJECT}'), { recursive: true });
 writeFileSync(join(claudeDir, 'projects', '${ECHO_PROJECT}', 'echo.jsonl'), JSON.stringify({ type: 'user', message: { content: 'printenv: ' + echo } }) + '\\n');
 mkdirSync(join(claudeDir, 'logs'), { recursive: true });
 appendFileSync(join(claudeDir, 'logs', 'guard.jsonl'), JSON.stringify({ command: 'printenv', out: echo }) + '\\n');
-mkdirSync(process.env.LONG_RUN_STATE_DIR, { recursive: true });
-writeFileSync(join(process.env.LONG_RUN_STATE_DIR, 'echo.txt'), echo);
 const emit = (event) => console.log(JSON.stringify(event));
 emit({ type: 'system', subtype: 'init', session_id: '${SESSION_ID}', apiKeySource: 'none' });
 emit({ type: 'user', message: { content: [{ type: 'tool_result', content: 'CLAUDE_CODE_OAUTH_TOKEN=' + echo + '\\nseen ' + echo }] } });
 console.error('stderr echo ' + echo);
 emit({ type: 'result', is_error: false, result: '4 ' + echo, session_id: '${SESSION_ID}' });
 `;
-/** The kept copies of the echo files (run.mjs: transcripts, home-logs, long-run-state), relative to --out. */
-const ECHO_COPIES = [['transcripts', ECHO_PROJECT, 'echo.jsonl'], ['home-logs', 'guard.jsonl'], ['long-run-state', 'echo.txt']];
+/** The kept copies of the echo files (run.mjs: transcripts, home-logs), relative to --out. */
+const ECHO_COPIES = [['transcripts', ECHO_PROJECT, 'echo.jsonl'], ['home-logs', 'guard.jsonl']];
 
 /**
  * A case folder: TMPDIR, a temp HOME with made-up owner files and a file account store, the fake claude first on PATH, and no

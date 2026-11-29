@@ -16,7 +16,7 @@ const TERMINAL_TOKEN = madeUpToken('ort01');
 const PLAIN_LOGIN = 'made-up-plain-login-value-0042'; // not sk-ant- shaped: only the registered-value mask can catch it
 const OTHER_PLAIN_LOGIN = 'made-up-other-login-value-0043'; // registered by one test only
 const SETUP_FROM = '/made-up/checkout';
-const SPEC = { home: '/h', tmp: '/t', path: '/bin', quietLog: '/q', longRunState: '/l' };
+const SPEC = { home: '/h', tmp: '/t', path: '/bin', quietLog: '/q' };
 
 /** A stub of the account module's loader: records each call and answers accountForCall with `answer` (a function may throw). */
 function stubLoad(answer) {

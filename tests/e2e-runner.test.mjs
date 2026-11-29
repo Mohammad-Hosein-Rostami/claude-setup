@@ -2,8 +2,8 @@
 // started), usage errors (exit 2), the dry run (C-2: exit 0, `--model` on every claude line, no Fable), a
 // usage limit (exit 3, the reset time printed, no retry), SIGINT (every process of the run ended), E7 run for real against
 // land in throwaway repos (exit 0), the login preflight (not logged in: one line, exit 2, no scenario), a login refusal (the
-// whole run stops, exit 2), no `--resume` after an error result, an E0 that throws closing the gate, `--real-home`
-// giving the real HOME to E9 only, and E0(a) setting the answer mode of the later jobs (R8).
+// whole run stops, exit 2), no `--resume` after an error result, an E0 that throws closing the gate, and E0(a) setting the
+// answer mode of the later jobs (R8).
 // Safety: a real `claude` never runs. Every runner gets a PATH whose first folder holds a fake `claude`, a temp HOME (with a
 // made-up settings.json and CLAUDE.md) and a temp TMPDIR, so its run root, results and the HOME it copies are all in the case.
 import assert from 'node:assert/strict';
@@ -136,7 +136,7 @@ test('usage errors exit 2 before anything starts: an unknown --only id, no selec
   assert.deepEqual(kase.runRoots(), []);
 });
 
-// E2-E5, E8 and E10 went with the guard and the popup; the six scenarios left print 6 claude lines in the dry run (E0, E1, E6, E9)
+// E2-E5, E8 and E10 went with the guard and the popup; the five scenarios left print 6 claude lines in the dry run (E0 2, E1 1, E6 3)
 const MIN_DRY_CLAUDE_LINES = 6;
 
 test('C-2: --dry-run --all exits 0, every claude line names an allowed --model, no line names Fable, nothing starts', async () => {
@@ -149,7 +149,7 @@ test('C-2: --dry-run --all exits 0, every claude line names an allowed --model, 
   for (const line of claudeLines) assert.match(line, / --model (?:opus|sonnet|claude-opus-5-5|claude-sonnet-5-5) /, line);
   assert.deepEqual(lines.filter((one) => /fable/i.test(one)), []);
   assert.ok(!/ANTHROPIC_API_KEY=/.test(stdout));
-  for (const id of ['E0', 'E1', 'E6', 'E7', 'E9', 'E11']) assert.match(stdout, new RegExp(`^# ${id} `, 'm'));
+  for (const id of ['E0', 'E1', 'E6', 'E7', 'E11']) assert.match(stdout, new RegExp(`^# ${id} `, 'm'));
   assert.deepEqual(kase.calls(), []);
   assert.deepEqual(kase.runRoots(), []);
 });
@@ -264,16 +264,6 @@ test('an E0 that throws (its git setup fails) closes the gate: the later scenari
   assert.match(stdout, /^E7 .* \| not run: E0 stopped with an error, so its probes say nothing \| NOT RUN$/m);
   assert.deepEqual(minusP(kase.calls()), []);
   assert.deepEqual(kase.runRoots(), []);
-});
-
-test('--real-home: the dry run gives the real HOME to E9 only; E0 keeps the temp HOME of the run root', async () => {
-  const kase = makeCase();
-  const { code, stdout } = await runRunner(['--dry-run', '--real-home', '--only', 'E0,E9'], kase.env);
-  assert.equal(code, 0, stdout);
-  const homeOf = (id) => new RegExp(`^# ${id} .*; HOME (\\S+)\\)$`, 'm').exec(stdout)?.[1];
-  assert.equal(homeOf('E9'), kase.env.HOME);
-  assert.ok(homeOf('E0').startsWith(join(kase.dir, RUN_PREFIX)) && homeOf('E0').endsWith('/home'), homeOf('E0'));
-  assert.ok(!/E9 run: not run/.test(stdout), 'E9 runs in this mode');
 });
 
 test("E0(a) sets the later jobs' answer mode: direct when it was done in one run, resume when it needed rounds", async () => {
