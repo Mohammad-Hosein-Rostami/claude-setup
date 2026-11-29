@@ -4,7 +4,7 @@
 // Invariants: a detached driver gets this process's environment (its own child env is built per start) and writes its output to
 //   `<run>/driver.log` (0600); folder claims of a run are all taken or none (a refusal releases what it took).
 import { spawn } from 'node:child_process';
-import { existsSync, openSync } from 'node:fs';
+import { closeSync, existsSync, openSync } from 'node:fs';
 import { PRIVATE_FILE_MODE } from '../../account/lib/private-fs.mjs';
 import { units } from './job.mjs';
 import { claimFolder, releaseFolder, runPaths } from './run-store.mjs';
@@ -80,7 +80,11 @@ export function driverDeps(env) {
 export async function startDriver(paths, { env, foreground }) {
   if (foreground) return drive(paths, driverDeps(env));
   const log = openSync(paths.driverLog, 'a', PRIVATE_FILE_MODE);
-  const child = spawn(process.execPath, [cliPath(), 'drive', paths.runId], { detached: true, stdio: ['ignore', log, log], env, windowsHide: true });
-  child.unref();
+  try {
+    const child = spawn(process.execPath, [cliPath(), 'drive', paths.runId], { detached: true, stdio: ['ignore', log, log], env, windowsHide: true });
+    child.unref();
+  } finally {
+    closeSync(log); // the child has its own copy; the long-lived view would keep one handle per start
+  }
   return 'started';
 }
