@@ -1,8 +1,9 @@
 // What E11 compares before and after a run, so nothing of the run reached the owner's real setup. Exports: WATCHED_TOOLS,
 // realRepoOf(realHome, fallback), leakSnapshot({realRepo}), resolveTools(env, tools).
-// Why (plan section 9): the real checkout's `git status --porcelain` must be the same after the run; the note and sound tools must resolve to the run's shims on the children's PATH (so the real ones cannot have run).
-// Invariants: reads only (git status); a git status that failed starts with GIT_FAILED,
-// so E11 counts it as a FAIL even when both snapshots failed the same way.
+// Why (plan section 9): the real checkout's `git status --porcelain` must be the same after the run; the note and sound tools
+// must resolve to the run's shims on the children's PATH (so the real ones cannot have run).
+// Invariants: reads only (git status); a git status that failed starts with GIT_FAILED, so E11 counts it as a FAIL even when
+// both snapshots failed the same way.
 import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { GIT_FAILED } from './common.mjs';
