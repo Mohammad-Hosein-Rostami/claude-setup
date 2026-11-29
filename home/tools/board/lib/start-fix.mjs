@@ -1,6 +1,6 @@
 // Purpose: the plan side of `board start --fix` (plan lean-pass lp-fx2): adds an off-plan fix to a plan as a piece, so the tick's
 //   queue, its tess marks and `board done` treat it as any plan piece and `start --piece` can claim it later.
-// Exports: FIX_PREFIX, FixRefusal, addFix({ repo, tick, id, files, spec, branch, job, feature, env }) -> { job, planPath }.
+// Exports: FIX_PREFIX, FixRefusal, addFix({ repo, tick, id, files, spec, branch, job, feature, env }) -> { job, planPath, feature, isNew }.
 // Plans: without `job`, the repository's own fixes plan `<repoStateDir>/fixes.pieces.json` (job `fixes`, `rolling: true`, made on
 //   first use and remembered for the tick), with one feature and one piece per fix; with `job` and `feature`, the remembered plan
 //   of that job gets a piece of that feature (the fix of a must-fix, so one tess re-checks the feature). Every fix piece carries
@@ -137,7 +137,8 @@ function replacePlan(repo, planPath, { raw, mode }) {
  * @param {{ repo: object, tick: object, id: string, files: string[], spec: string, branch: string | null, job: string | null,
  *   feature: string | null, env?: object }} fix openRepo's result, the tick's facts (`board tick --json`), the fix's id, files,
  *   one-line spec and optional branch (`test/<topic>`), the job and feature it belongs to (both or neither), the environment (HOME)
- * @returns {{ job: string, planPath: string }} the job the piece is in and its pieces.json
+ * @returns {{ job: string, planPath: string, feature: string, isNew: boolean }} the job the piece is in and its pieces.json, the
+ *   piece's feature, and `isNew` false when the same fix was there already (nothing written)
  * @throws {FixRefusal} a bad file or spec, an id or branch already taken, lex's own `fixes` job
  * @throws {UsageError} a bad id or branch name, an unknown job or feature, a plan that does not read, the lock busy
  */
@@ -150,16 +151,17 @@ export function addFix({ repo, tick, id, files, spec, branch, job, feature, env 
   if (target.isOwn && privateFolder(dirname(target.planPath)) === undefined) {
     throw new UsageError(`cannot write the fixes plan ${target.planPath}: its folder is not a plain one of yours`);
   }
-  withStateLock(`${target.planPath}.lock`, `another board start --fix is writing ${target.planPath}; run it again`, () => {
+  const isNew = withStateLock(`${target.planPath}.lock`, `another board start --fix is writing ${target.planPath}; run it again`, () => {
     removeDeadTemps(target.planPath);
     const plan = currentPlan(repo, tick, target);
     const old = plan.checked.pieces.find((each) => each.id === id);
-    if (old !== undefined && isSameFix(old, piece)) return;
+    if (old !== undefined && isSameFix(old, piece)) return false;
     refuseTaken(repo, plan.checked, piece, env);
     if (target.isOwn) plan.raw.features.push({ id, spec });
     plan.raw.pieces.push(piece);
     replacePlan(repo, target.planPath, plan);
+    return true;
   });
   if (target.isOwn) rememberPlans(repo.dir, [target.planPath], env);
-  return { job: target.job, planPath: target.planPath };
+  return { job: target.job, planPath: target.planPath, feature: piece.feature, isNew };
 }

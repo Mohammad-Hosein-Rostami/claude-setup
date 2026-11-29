@@ -1,0 +1,88 @@
+// Purpose: the per-repository trust log: one JSON line per event, read later by the trust view. `board start --fix` appends a
+//   `fix` event for each new fix piece.
+// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, appendTrust, readTrust.
+// File: <repoStateDir>/trust.jsonl, that is <HOME>/.claude/state/board/repos/<repo-key>/trust.jsonl.
+// Line: {"v": 1, "at": "<ISO time>", "kind": "<kind>", ...}. Today one kind: `fix` = { job, feature, piece, found }, written by
+//   `board start --fix` for a new fix piece.
+// Invariants:
+// - Append only, no lock: one append of one line under 4 KB per event with O_APPEND, so two writers never interleave, as the land
+//   ledger (land/ledger.mjs) relies on. The file is opened without following a link or waiting on a FIFO, never through a second
+//   hard link, and never grows past MAX_TRUST_BYTES, the most a read takes too (hooks/lib/plain-file.mjs).
+// - An append never throws.
+// - A read skips, and counts, every line that does not parse or lacks v, at or kind, so it is never read as a pass.
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { appendPlainFile, readPlainFile } from '../../../hooks/lib/plain-file.mjs';
+import { repoStateDir } from './tick-jobs.mjs';
+
+export const TRUST_FILE = 'trust.jsonl';
+/** Who found the defect a fix is for (`start --fix --found`). */
+export const FOUND = Object.freeze(['owner', 'tess', 'codex', 'other']);
+/** The `found` of a fix started without `--found`. */
+export const UNKNOWN_FOUND = 'unknown';
+
+const VERSION = 1;
+const FOLDER_MODE = 0o700;
+// One cap for the writer and the reader, so a read never fails on size; a line is about 150 bytes, so it holds some 200,000 events.
+const MAX_TRUST_BYTES = 32 * 1024 * 1024;
+
+/**
+ * Appends one event to the trust log of the repository that holds `repoDir`, creating the log's folder when missing.
+ * @param {string} repoDir any folder of the repository
+ * @param {{ kind: string }} event the event: `kind` and its fields (see the header)
+ * @param {Record<string, string | undefined>} [env] HOME
+ * @returns {boolean} true when the line was written, false when not (git cannot name the repository, the folder or file cannot be
+ *   made or opened, a link, FIFO or folder at the path, a second hard link, the cap); never throws
+ */
+export function appendTrust(repoDir, event, env = process.env) {
+  try {
+    const dir = repoStateDir(repoDir, env);
+    mkdirSync(dir, { recursive: true, mode: FOLDER_MODE }); // appendPlainFile makes no folder
+    return appendPlainFile(join(dir, TRUST_FILE), `${JSON.stringify({ v: VERSION, at: new Date().toISOString(), ...event })}\n`, { maxBytes: MAX_TRUST_BYTES });
+  } catch {
+    // a trust record never stops the command it records: the caller says on stderr that it was not written
+    return false;
+  }
+}
+
+/** The trust log's text; '' when the file does not exist yet. */
+function textOf(path) {
+  try {
+    return readPlainFile(path, MAX_TRUST_BYTES);
+  } catch (error) {
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  }
+}
+
+/** One log line as an event, or null when it does not parse or lacks v, at or kind. */
+function parseEvent(line) {
+  let value;
+  try {
+    value = JSON.parse(line);
+  } catch {
+    return null; // a torn or hand-edited line: the caller skips and counts it
+  }
+  const isEvent = value !== null && typeof value === 'object' && !Array.isArray(value) && typeof value.v === 'number'
+    && typeof value.at === 'string' && !Number.isNaN(Date.parse(value.at)) && typeof value.kind === 'string' && value.kind !== '';
+  return isEvent ? value : null;
+}
+
+/**
+ * The events in the trust log of the repository that holds `repoDir`, in file order.
+ * @param {string} repoDir any folder of the repository
+ * @param {Record<string, string | undefined>} [env] HOME
+ * @returns {{ events: object[], unreadable: number }} no events for a missing file; `unreadable` counts the lines that do not parse
+ *   or lack v, at or kind (blank lines are not counted)
+ * @throws {Error} when git cannot name the repository, or the file cannot be read (a link, FIFO or folder, past MAX_TRUST_BYTES)
+ */
+export function readTrust(repoDir, env = process.env) {
+  const events = [];
+  let unreadable = 0;
+  for (const line of textOf(join(repoStateDir(repoDir, env), TRUST_FILE)).split('\n').filter((text) => text.trim() !== '')) {
+    const event = parseEvent(line);
+    if (event === null) unreadable += 1;
+    else events.push(event);
+  }
+  return { events, unreadable };
+}

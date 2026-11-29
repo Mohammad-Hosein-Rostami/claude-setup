@@ -1,6 +1,8 @@
 // Purpose: `board start` (plan-core-best cb-start-1): claims the pool lane of a startable plan piece, or a snapshot for tess, and
 //   prints the brief to send whole, so the boss never writes a claim, a tess mark or a brief by hand. `--fix` first adds an
 //   off-plan fix to a plan as a piece (start-fix.mjs addFix), then starts that piece; a fix piece's brief starts `Fix: <spec>`.
+//   A new fix piece also gets a `fix` event in the trust log (trust-log.mjs), with `--found` (owner, tess, codex or other; unknown
+//   when not given).
 //   start-tess.mjs builds the brief for tess.
 // Exports: START_USAGE, runStart(args, session) -> exit code, startPiece({ repo, tick, pieceId, job }) and startTess({ repo, tick,
 //   featureId, job, qa }) -> { lines, exit }.
@@ -32,14 +34,15 @@ import { clean, short } from './tick-lines.mjs';
 import { writeMark } from './tick-marks.mjs';
 import { readPlan } from './tick-plan.mjs';
 import { queueLine } from './tick-queue.mjs';
+import { FOUND, UNKNOWN_FOUND, appendTrust } from './trust-log.mjs';
 
 export const START_USAGE = 'usage: board.mjs start --repo <abs main checkout> --piece <id> [--job <slug>] [--session <id>]\n'
   + '       board.mjs start --repo <abs main checkout> --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]\n'
-  + '       board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--session <id>]';
+  + '       board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other] [--session <id>]';
 const EXIT = Object.freeze({ started: 0, refused: 1, usage: 2 });
 // `--session` is the board the tick loads; board.mjs resolves it (the flag, else CLAUDE_CODE_SESSION_ID)
 const VALUE_FLAGS = Object.freeze({ '--repo': 'repo', '--piece': 'piece', '--tess': 'tess', '--fix': 'fix', '--files': 'files', '--spec': 'spec',
-  '--branch': 'branch', '--feature': 'feature', '--job': 'job', '--qa': 'qa', '--session': 'session' });
+  '--branch': 'branch', '--feature': 'feature', '--job': 'job', '--qa': 'qa', '--found': 'found', '--session': 'session' });
 const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/])/;
 const BOARD_SCRIPT = fileURLToPath(new URL('../board.mjs', import.meta.url));
 const TICK_SHOWN = new Set([0, 1]); // tick.mjs: 0 shown, 1 findings (still the whole tick); 2 usage or a failure
@@ -68,8 +71,15 @@ function qaLevel(value) {
   return words.join(' ');
 }
 
+/** `--found`'s value, `unknown` when it is not given. */
+function foundOf(value) {
+  if (value === null) return UNKNOWN_FOUND;
+  if (!FOUND.includes(value)) throw new UsageError(`--found takes ${FOUND.join(', ')}, got ${JSON.stringify(value)}. ${START_USAGE}`);
+  return value;
+}
+
 function parseStartArgs(args) {
-  const options = { repo: null, piece: null, tess: null, fix: null, files: null, spec: null, branch: null, feature: null, job: null, qa: null, session: null };
+  const options = { repo: null, piece: null, tess: null, fix: null, files: null, spec: null, branch: null, feature: null, job: null, qa: null, found: null, session: null };
   for (let at = 0; at < args.length; at++) {
     const name = VALUE_FLAGS[args[at]];
     if (name === undefined) throw new UsageError(`unknown argument ${JSON.stringify(args[at])} for start. ${START_USAGE}`);
@@ -82,9 +92,9 @@ function parseStartArgs(args) {
   if (options.qa !== null && options.tess === null) throw new UsageError(`--qa goes with --tess. ${START_USAGE}`);
   const isFix = options.fix !== null;
   if (isFix !== (options.files !== null) || isFix !== (options.spec !== null)) throw new UsageError(`--fix needs --files and --spec, and they go only with it. ${START_USAGE}`);
-  if (!isFix && (options.branch !== null || options.feature !== null)) throw new UsageError(`--branch and --feature go with --fix. ${START_USAGE}`);
+  if (!isFix && (options.branch !== null || options.feature !== null || options.found !== null)) throw new UsageError(`--branch, --feature and --found go with --fix. ${START_USAGE}`);
   if (isFix && (options.job === null) !== (options.feature === null)) throw new UsageError(`--fix takes --job and --feature together. ${START_USAGE}`);
-  return { ...options, qa: qaLevel(options.qa) };
+  return { ...options, qa: qaLevel(options.qa), found: foundOf(options.found) };
 }
 
 /** The tick's facts as `board tick --json` prints them (exit 0 or 1); a tick that fails is a UsageError with its first line. */
@@ -229,12 +239,16 @@ export function startTess({ repo, tick, featureId, job, qa }) {
 }
 
 /**
- * `board start --fix`: adds the fix to its plan (start-fix.mjs addFix), reads the tick again (the piece is in its queue now) and
+ * `board start --fix`: adds the fix to its plan (start-fix.mjs addFix; a new fix piece is recorded in the trust log first,
+ * trust-log.mjs, `found` from `--found`), reads the tick again (the piece is in its queue now) and
  * starts it as a piece; a start refused while the piece waits in the queue says so, with the command that starts it later.
  */
 function startFix(repo, session, { tick, options }) {
   const { fix: id, branch, job, feature } = options;
   const added = addFix({ repo, tick, id, files: options.files.split(','), spec: options.spec, branch, job, feature });
+  if (added.isNew && !appendTrust(repo.dir, { kind: 'fix', job: added.job, feature: added.feature, piece: id, found: options.found })) {
+    console.error(`trust record not written for fix ${id} (job ${added.job}); the start goes on`);
+  }
   const after = readTick(repo.dir, session);
   const result = startPiece({ repo, tick: after, pieceId: id, job: added.job });
   const isQueued = after.jobs.find((entry) => entry.job === added.job)?.queue.some((each) => each.id === id) === true;
