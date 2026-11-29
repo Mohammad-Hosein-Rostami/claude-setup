@@ -96,13 +96,14 @@ reads `answer.md` from it.
 | `diff-opinion` | read-only | `--base`, `--tip` | dev-codex | a review of dev's finished change against its brief |
 | `qa-opinion` | read-only | `--base`, `--tip` | tess-codex | a second opinion on tess's qa plan for a change |
 | `design` | read-only | | lex-codex | an independent design (at most 3 options and a pick) before lex picks one |
-| `build` | workspace-write | `--base`, `--file` | dev-part | one part of dev's change, edited in the part's worktree ([Write modes](#write-modes)) |
+| `build` | workspace-write | `--base`, `--file` | dev-codex (started by dev-part) | one part of dev's change, edited in the part's worktree ([Write modes](#write-modes)) |
 | `review` | read-only | | tess-codex | a review of a change against its spec, as JSON findings (tess's Codex-first review) |
-| `write` | workspace-write | `--base`, `--file` | tess-write | tests for the cases of tess's brief, in tess-write's worktree ([Write modes](#write-modes)) |
+| `write` | workspace-write | `--base`, `--file` | tess-codex (started by tess-write) | tests for the cases of tess's brief, in tess-write's worktree ([Write modes](#write-modes)) |
 | `ship-opinion` | read-only | `--base`, `--tip` | max-codex | a second opinion on max's release readiness review |
 
-The three helpers (`lex-codex`, `dev-codex`, `tess-codex`) and dev-part and tess-write run Codex only through this tool. Each
-read-only prompt also asks Codex to list what it could not check or run.
+Only the four Codex agents (`lex-codex`, `dev-codex`, `tess-codex`, `max-codex`) run this tool, each started by its Claude
+helper as the `codex-use` skill's table says; no main agent runs it. Each read-only prompt also asks Codex to list what it
+could not check or run.
 
 A template is `prompts/<mode>.md`: line 1 `sandbox: read-only` or `sandbox: workspace-write` (nothing else is accepted), an
 optional line `needs: <base tip file>` naming the options the mode cannot do without, a line `---`, then the prompt. The prompt
@@ -146,7 +147,7 @@ opinion: /Users/me/.claude/state/codex/opinions/3f2a9c0d1e4b5a67/20261129T081500
 ```
 
 or `codex: not run (<why>)` (exit 1; nothing is left behind). Only a read-only mode runs detached. Stopping the caller does
-not stop the opinion; its 60-minute deadline does. tess reads the answer in a later round.
+not stop the opinion; its 60-minute deadline does. tess's second-opinion helper reads it in a later round.
 
 The folder is `~/.claude/state/codex/opinions/<repository key>/<UTC start>-<mode>-<6 hex>/` (private, 0700; the key is the
 land ledger's, so every worktree of one repository shares it). It holds:
@@ -159,7 +160,7 @@ land ledger's, so every worktree of one repository shares it). It holds:
 | `prompt.md`, `events.jsonl`, `stderr.txt`, `answer.md` | as in a run that waits |
 | `child.log` | the background process's own output |
 | `result.txt` | the result line (`codex: done ...`, `codex: limit (...)`, ...), written last |
-| `claimed` | the time a tess claimed it |
+| `claimed` | the time tess's second-opinion claimed it |
 
 Without `--tip` the snapshot is the HEAD of `--dir`. The run's runs-log line names the repository by its git folder, so its
 `head` is the HEAD of the repository's main checkout at the end of the run, not the tip.
@@ -171,7 +172,7 @@ node ~/.claude/tools/codex/codex.mjs opinions --repo <abs>
 node ~/.claude/tools/codex/codex.mjs opinions --repo <abs> --claim <folder>
 ```
 
-`opinions` prints one line per opinion no tess has claimed, oldest first, or `opinions: none`:
+`opinions` prints one line per opinion not yet claimed by tess's second-opinion, oldest first, or `opinions: none`:
 
 ```text
 opinion: running not landed lane/cx-9 /Users/me/.claude/state/codex/opinions/3f2a9c0d1e4b5a67/20261129T081500Z-diff-opinion-a1b2c3

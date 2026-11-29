@@ -1,7 +1,9 @@
 # 0025: Codex works beside Claude through one tool, only on the owner's ask
 
-- Status: accepted. Date: 2026-11-28 (owner answers, re-plan 2 of the same day). Builds on 0022 (dev builds it right
-  without tests); keeps the `home/CLAUDE.md` rule "Only when the owner asks in chat: ... or Codex".
+- Status: superseded in part by [0034](0034-codex-under-claude-helpers.md) (2026-11-29): who starts each Codex pass and
+  who weighs it (decisions 3, 8, 14 and 17: dev's Codex entry point and "dev reports at once"); the rest stands. It read:
+  accepted. Date: 2026-11-28 (owner answers, re-plan 2 of the same day). Builds on 0022 (dev builds it right without
+  tests); keeps the `home/CLAUDE.md` rule "Only when the owner asks in chat: ... or Codex".
 
 ## Context
 
