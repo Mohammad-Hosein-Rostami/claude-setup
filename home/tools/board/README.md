@@ -659,12 +659,14 @@ plans with no `--job`, no remembered plan (tick once with `--plan`), or a tick t
 ## The ladder commands
 
 The ladder gives a run one of three layers: 1 `fast`, 2 `planned`, 3 `deep`. `ladder` records the layer the boss picked and
-each move up; `set-proof` gives a layer-1 fix its own proof. A run is a job slug or a piece id. The ladder only records: the
-view forms of `ladder` come later (ldr-view).
+each move up, and with none of `--start`, `--move` and `--reopen` it shows the scores of the runs ([the view](#the-ladder-view));
+`set-proof` gives a layer-1 fix its own proof. A run is a job slug or a piece id.
 
 ```sh
 node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --start <run> --layer <1|2|3> --why <text>
 node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|codex|other] --why <text>
+node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> [--files <path,...> | --run <id>]
+node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --reopen --why <text>
 node ~/.claude/tools/board/board.mjs set-proof --repo <abs main checkout> --piece <id> [--job <slug>] --proof <command> [--guard <command>]
 ```
 
@@ -707,12 +709,112 @@ proof is set once, only on a fix piece, and only before its branch has landed. `
 - `another board command is writing <plan path>; run it again`
 - the plan reader's own message for a command it does not accept; the plan is unchanged
 
-Exit 0 recorded, 1 refused, 2 usage. A usage error is on stderr and starts `board ladder: ` or `board set-proof: `, then the
+Exit 0 recorded or shown, 1 refused, 2 usage. A usage error is on stderr and starts `board ladder: ` or `board set-proof: `, then the
 usage text. It is a flag that is unknown or has no value, a `--repo` that is not an absolute path, a run, piece or job that is
 not a name, a missing `--layer`, `--why` or `--proof`, a `--layer` outside the form's range, a `--stage` that is missing
 from `--move` or given with `--start`, a `--found` that is not one of the four values or is given with `--start`, and a `--why`
-that is not one printable line of 300 characters at most. `ladder` writes only the trust log (and the base housekeeping in git config that `openRepo` makes);
-`set-proof` writes only the plan.
+that is not one printable line of 300 characters at most. The view forms add more: more than one of `--start`, `--move` and
+`--reopen`; `--layer`, `--why`, `--stage` or `--found` given to the view; `--files` with `--run`; `--files` or `--run` given with
+`--start` or `--move`; a `--files` path that is bad (see below); and an 11th `--files` path. `ladder` writes only the trust log
+(the `layer` and `ladder-open` events, and the base housekeeping in git config that `openRepo` makes); `set-proof` writes only the plan.
+
+### The ladder view
+
+`ladder` with none of `--start`, `--move` and `--reopen` shows how the runs did. It reads the trust log, the land ledger, the
+remembered plans and git, and writes nothing. It prints a few lines and exits 0.
+
+An attempt is the span of one run at one layer. The start opens the first attempt; each move that is applied (one that goes up)
+ends the attempt and opens the next at the new layer. A run with no start has no attempt and is not shown. An attempt holds the
+lands of the run's pieces that fall inside its span. The pieces of a run come from the remembered plans, or from the `job` event
+the trust log kept when the plan was forgotten; when neither has them, the pieces are unknown.
+
+Each attempt gets one of five verdicts, checked in this order:
+
+1. An attempt that a move ended is `bounce` when the move was at stage `entry`, else `fail`. A `--found owner` on that move makes
+   it owner-found.
+2. The last attempt (no move after it) is `fail` when a piece that landed in it had a first proof that failed. The first proof
+   is the first `proof` event of that piece at the sha it landed as.
+3. Else the last attempt is `open` when a piece that landed in it has a proof and no proof result yet, or when a piece of the
+   run has not landed or the attempt has no land, or when the pieces are unknown. The run line shows the first of these that
+   holds, in this order: `proof not run yet`, `not all landed`, `pieces unknown`.
+4. Else it is `unproved` when a piece that landed in it has no proof, or its first proof was `vacuous`.
+5. Else it is `pass`.
+
+Then a late fix can turn an attempt into `fail` (see the window below). `open` never counts as a pass. A `pass` or `unproved`
+that has not settled yet is counted as open, not as a pass.
+
+An attempt settles 72 hours after its newest land in it. Until then its `pass` or `unproved` is not settled. A `fix` event
+counts against an attempt when all of these hold:
+
+- it has a `--found` of `owner`, `tess`, `codex` or `other`; a fix with no `--found` never counts;
+- it has no `--proof-of`;
+- either its job is a run, and then it counts against the last attempt of that run; or one of its piece's files is in a land of
+  an attempt that came before the fix and no more than 72 hours before it, and then it counts against the attempt of the newest
+  such land. In this second way, a fix whose piece is in no remembered plan of its job is not matched; it is counted in the
+  `unattributed` line.
+
+The attempt becomes `fail` (owner-found when `--found` was `owner`) and is settled.
+
+The lines come in this order:
+
+- (a) The pause line: `ladder: L1 open`, or `ladder: L1 open (no runs recorded yet)` with no attempt at all, or
+  `ladder: L1 paused (3 fails, 1 owner-found in the last 8): start every job at layer 2 until the evidence review runs board ladder --reopen`.
+- (b) One line for each layer, 1 to 3: `L1 last 8: pass 3, unproved 1, fail 3 (owner 1), bounce 1; open 1`. It counts the last 10
+  settled attempts of the layer. `open` counts all its attempts that are not settled. With no settled attempt:
+  `L3: no settled runs; open 0`.
+- (c) The closed areas: `closed for L1: home/tools/board (2 fails, 0 owner-found in its last 4)`, or `closed for L1: none`. The
+  areas are sorted by name and joined by commas, 5 at most, then `, +2 more` for the rest.
+- (d) The detection line: `detection: 1 of the last 8 layer-1 starts bounced`. It counts the last 10 settled layer-1 attempts.
+- (e) Only when above 0, in this order: `trust: 2 unreadable lines` (lines of the trust log that did not parse),
+  `ledger: 1 unreadable lines` (the same for the land ledger) and `unattributed: 3 fixes`.
+- (f) With `--files`, one line for each path (below).
+
+The pause rule: layer 1 is paused when, among the last 10 settled layer-1 attempts since the newest `ladder-open` event, 3
+are `fail` or 2 are owner-found. A `bounce` is not a `fail`. While it is paused, the boss starts every job at layer 2.
+
+The area rule: the area of a file is its folder cut to its first 3 parts, so `home/tools/board/lib/x.mjs` is in
+`home/tools/board`, and a file with no folder is in `.`. An area is closed for layer 1 when, among its newest 5 settled
+attempts (any layer) that hold a file in it, 2 are layer-1 fails or 1 is a layer-1 owner-found. The files of an attempt are
+those of its lands, read from git. A land past the first 60 diffs of one view (newest runs first), or one git cannot read, has
+no files, and an attempt with such a land counts for no area.
+
+`--files <path,...>` is at most 10 paths relative to the repository, with `/` or `\` between the parts. A path that is empty, starts
+with `/`, starts with a drive letter, has a `..` part or has a null or line-break character is a usage error. After the lines above, each path
+gets a line, the open or closed state of its area for layer 1:
+
+```
+file home/tools/board/lib/x.mjs: home/tools/board closed for L1; repeat: run fix-login (layer 1) landed it 20 h ago
+```
+
+The repeat note is there when a land that holds the path is less than 72 hours old; it names the newest such land, its run, the
+layer of its attempt and its age in whole hours.
+
+`--run <id>` replaces all lines with one line for that run:
+
+```
+ladder fix-login: layer 2 (planned) from layer 1: the fix touched two areas -> pass so far, settles in 40 h; landed 3/3, proofs first try 2/3 (vacuous 0), fixes after land 1 (owner 0); layer 2 last 4: pass 3, fail 1
+ladder fix-login: layer 1 -> open (proof not run yet); landed 1/1, proofs first try 0/1 (vacuous 0), fixes after land 0 (owner 0); layer 1 last 6: pass 4, fail 2
+```
+
+It names the layer the run is at now and, when the run has moved, `from layer <n>:` and the why of that move. Then come the verdict
+of the last attempt (`so far, settles in <n> h` when it is a `pass` or `unproved` that has not settled, and the reason in
+brackets when it is `open`) and these counts:
+
+- `landed 3/3`: the pieces of the run that have landed, of all its pieces;
+- `proofs first try 2/3 (vacuous 0)`: of the landed pieces that have a proof, those whose first proof was `pass` or `vacuous`,
+  and how many of them were `vacuous`;
+- `fixes after land 1 (owner 0)`: the fixes counted against the run's attempts, plus its moves that had a `--found`, and how many
+  of them were found by the owner;
+- `layer 2 last 4: pass 3, fail 1`: the line (b) numbers of that layer.
+
+A `--run` with no layer record exits 2 with `no layer record for run <id>`.
+
+`--reopen --why <text>` ends a pause. It is refused (exit 1) with `ladder refused: layer 1 is not paused` when layer 1 is not
+paused. Else it appends a `ladder-open` event to [the trust log](#the-trust-log) and prints
+`ladder: L1 resumes; the pause counts only runs started after now`. From then on the pause rule counts only the attempts that
+started after that event. `--reopen` takes only `--repo` and `--why`; `--why` is one printable line of at most 300 characters.
+
+A trust log or land ledger that cannot be read gives exit 2 and `board ladder: unexpected failure: <why>`.
 
 ## The trust log
 
@@ -783,8 +885,8 @@ there only when `--move --found` gave it.
 `currentLayer` (`lib/trust-log.mjs`) reads the layer of a run from these events in file order. A start counts only until the
 first move. A move counts only when its layer is above the current one; a move with no start before it, or not above, is ignored.
 
-The `ladder-open` event is `{ "v": 1, "at": "<ISO time>", "kind": "ladder-open", "why": "<text>" }`. `board ladder --reopen` will
-write it; that form is to come (ldr-view).
+`board ladder --reopen` writes the `ladder-open` event, `{ "v": 1, "at": "<ISO time>", "kind": "ladder-open", "why": "<text>" }`
+(`lib/ladder.mjs`). The view reads the newest one to count the pause (see [the ladder view](#the-ladder-view)).
 
 `latestProof` (`lib/trust-log.mjs`) gives the newest `proof` or `proof-start` record of a job's piece at one sha. Each landed sha has its own
 records.

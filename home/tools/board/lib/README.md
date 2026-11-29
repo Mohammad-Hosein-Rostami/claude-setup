@@ -48,10 +48,10 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `tick-plan.mjs`: reads and checks a plan's pieces.json.
 - `tick-marks.mjs`: reads and writes the job's tess marks, kept per repository (one writer at a time, by a lock file).
 - `peers.mjs`: the `peers` command: the short read-only status of main, the lanes, the newest lands, the open proofs and what
-  touches a piece's files. It writes nothing.
+  touches a piece's files. It writes nothing. Its `filesOfLand` is also read by `ladder-facts.mjs`.
 - `trust-log.mjs`: the per-repository trust log, one JSON line per event: `fix` (from `start --fix`), `proof` (from
   `done --proof`), `proof-start` (from `start --proof`), `job` (from `tick --forget-plan`), `review` (from `trust --review`),
-  `layer` (from `ladder`) and `ladder-open` (to come). Append only, no lock; a read skips and counts the lines it cannot parse.
+  `layer` (from `ladder`) and `ladder-open` (from `ladder --reopen`). Append only, no lock; a read skips and counts the lines it cannot parse.
   `currentLayer` gives a run's layer from its `layer` events, and `runOf` the run a fix piece belongs to.
 - `trust-view.mjs`: the `trust` command: the per-job trust lines, the trust bar, the review-due line and the `--review` brief;
   also the `job` event and the counts the tick's report line uses.
@@ -67,8 +67,12 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   With `--proof-of` the new piece gets the `proof` and `guard` of the piece it names, and the `fix` record names that piece
   and its landed sha. `set-proof` records a layer-1 fix's own proof once, before the build, through the same lock and checked
   rename.
-- `ladder.mjs`: the `ladder` command: records a run's layer in the trust log (`--start`, `--move`), and the `layer:` line of
-  dev's brief.
+- `ladder.mjs`: the `ladder` command: records a run's layer in the trust log (`--start`, `--move`), shows the view (`--files`,
+  `--run`), ends a pause (`--reopen`), and makes the `layer:` line of dev's brief.
+- `ladder-facts.mjs`: the facts of the view: each run's attempts and their verdicts, and the fixes counted against them, from the
+  trust log, the land ledger, the remembered plans and git. It writes nothing.
+- `ladder-lines.mjs`: the text of the view from those facts (the pause, layer, area and detection lines, and the `--files` and
+  `--run` lines), and the pause check that `--reopen` uses.
 
 Drawing: the status line is 2 rows when calm and at most 4 when busy (agents summary, git, lanes and session). Colour
 marks a state only, never an agent or a branch.
