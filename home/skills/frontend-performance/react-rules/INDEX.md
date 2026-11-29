@@ -139,4 +139,4 @@ Each rule file contains:
 
 ## Full Compiled Document
 
-For the complete guide with all rules expanded: `AGENTS.md`
+The rules, one file each, are in `rules/`.
