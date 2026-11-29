@@ -12,6 +12,7 @@
 //   whose log is unsafe removes nothing. With `onlyOnBase` (land's sweep) copies are kept (their work is not on the base) and stale entries only listed.
 //   An apply pins the base to one commit once the candidates are found (pinned-base.mjs) and stops, keeping the rest, when
 //   the base branch moves: a branch delete verifies it in the same update-ref transaction, other removals check it first.
+import { writeConfig } from './base-record.mjs';
 import { branchState, isMerged } from './branches.mjs';
 import { copyCandidates, isStillCopy } from './copies.mjs';
 import { checkDeletionLog, recordDeletion } from './deletion-log.mjs';
@@ -34,6 +35,7 @@ const NOT_STARTED = `not started yet (no commit of its own), used in the last ${
 const NOT_A_COPY = 'it is no longer a copy of a newer branch';
 const item = (action, kind, subject, detail) => ({ action, kind, subject, detail });
 const HEADS = 'refs/heads/';
+const NO_SUCH_SECTION = 128; // `git config --remove-section` exits 128 when the section is not there (nothing to retry)
 const POOL_LOCK = `${LOCK_REASON_PREFIX} `; // a pool claim's lock reason: `cs-lane-pool <branch>` or `cs-lane-pool snapshot <8>`
 
 // Why a locked worktree stays. A pool folder is a lane in use: unlocking it by hand would let prune remove a folder an agent
@@ -199,7 +201,7 @@ export function deleteBranch(repo, name, tip) {
     const now = runGit(repo.dir, ['rev-parse', '--verify', '--quiet', ref]).stdout.trim();
     return now !== '' && now !== tip ? item('keep', 'merged-branch', name, `it moved since the check (was ${tip}, now ${now})`) : item('failed', 'merged-branch', name, deleted.stderr);
   }
-  const config = runGit(repo.dir, ['config', '--remove-section', `branch.${name}`]);
+  const config = writeConfig(repo.dir, ['--remove-section', `branch.${name}`], [0, NO_SUCH_SECTION]);
   const configFailed = config.status !== 0 && !config.stderr.includes('no such section');
   return item('deleted', 'merged-branch', name, `was ${tip}${configFailed ? `; its config section could not be removed: ${config.stderr}` : ''}`);
 }

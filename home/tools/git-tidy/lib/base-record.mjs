@@ -1,9 +1,10 @@
 // Purpose: the two git config keys that tie lanes to their base: the base a lane was claimed on
 //   (`branch.<lane>.cs-lane-base = <base>`) and the mark of a branch that served as a base (`branch.<base>.cs-base = true`).
-// Exports: LANE_BASE_KEY, BASE_MARK_KEY, isWorkBranch, readLaneBase, writeLaneBase, markBase, markedBases.
+// Exports: LANE_BASE_KEY, BASE_MARK_KEY, isWorkBranch, readLaneBase, writeLaneBase, writeConfig, markBase, markedBases.
 // Invariants: plumbing `git config` with argv only (no shell); the keys live in the branch's own config section, so git moves
 //   them on `branch -m` and drops them on `branch -d`. A read that fails for any reason but "not set" throws (never read as
-//   unset). A held `config.lock` fails a write at once (git does not wait), so writeLaneBase retries a few times.
+//   unset). A held `config.lock` fails a write at once (git does not wait), so every config write (prune's too) goes through
+//   writeConfig, which retries a few times; a mark another run wrote while this one waited counts as written.
 //   A work branch (isWorkBranch) is never a base: markBase never marks one and unsets a mark one got before, markedBases skips it.
 import { runGit } from './git.mjs';
 
@@ -46,13 +47,26 @@ export const readLaneBase = (dir, branch) => readKey(dir, keyOf(branch, LANE_BAS
  */
 export function writeLaneBase(dir, branch, base) {
   const key = keyOf(branch, LANE_BASE_KEY);
-  let written = runGit(dir, ['config', key, base]);
-  for (const pauseMs of WRITE_RETRY_MS) {
-    if (written.status === 0) return;
-    Atomics.wait(PAUSE, 0, 0, pauseMs);
-    written = runGit(dir, ['config', key, base]);
-  }
+  const written = writeConfig(dir, [key, base]);
   if (written.status !== 0) throw new Error(`git config ${key} failed: ${firstLine(written.stderr)}`);
+}
+
+/**
+ * Runs `git config <args>` (a write), 1 + 3 times (50, 100, 200 ms apart) until it exits with a status in `done`: a held
+ * config.lock fails a write at once with no wait, and any other failure is retried the same way, as it costs only the pauses.
+ * @param {string} dir the repository folder
+ * @param {string[]} args the arguments after `config`, e.g. `['--unset-all', key]`
+ * @param {number[]} done the exit statuses that end the tries (default [0]; e.g. 5 for an unset of a key that is not set)
+ * @returns {import('node:child_process').SpawnSyncReturns<string>} the last try's result, for the caller to judge and word
+ */
+export function writeConfig(dir, args, done = [0]) {
+  let written = runGit(dir, ['config', ...args]);
+  for (const pauseMs of WRITE_RETRY_MS) {
+    if (done.includes(written.status)) return written;
+    Atomics.wait(PAUSE, 0, 0, pauseMs);
+    written = runGit(dir, ['config', ...args]);
+  }
+  return written;
 }
 
 /**
@@ -66,16 +80,18 @@ export function markBase(dir, base) {
   return warnings.length > 0 ? warnings.join('; ') : null;
 }
 
-// Writes the mark of `base` unless it is set; null, or the warning line.
+// Writes the mark of `base` unless it is set; null, or the warning line. Two runs that both read "unset" both write; when this
+// write keeps failing, a re-read that finds the mark (the other run wrote it) is done too.
 function markOne(dir, base) {
   const key = keyOf(base, BASE_MARK_KEY);
   try {
     if (readKey(dir, key) === MARK_VALUE) return null;
+    const written = writeConfig(dir, [key, MARK_VALUE]);
+    if (written.status === 0 || readKey(dir, key) === MARK_VALUE) return null;
+    return `${base} not marked as a base: git config ${key} failed: ${firstLine(written.stderr)}`;
   } catch (error) {
     return `${base} not marked as a base: ${error.message}`;
   }
-  const written = runGit(dir, ['config', key, MARK_VALUE]);
-  return written.status === 0 ? null : `${base} not marked as a base: git config ${key} failed: ${firstLine(written.stderr)}`;
 }
 
 // Unsets every work branch's mark; null, or the warning line of the first that failed (markedBases skips such a mark anyway).
@@ -88,7 +104,7 @@ function unmarkWorkBranches(dir) {
   }
   for (const branch of marked.filter(isWorkBranch)) {
     const key = keyOf(branch, BASE_MARK_KEY);
-    const unset = runGit(dir, ['config', '--unset-all', key]);
+    const unset = writeConfig(dir, ['--unset-all', key], [0, UNSET_MISSING]);
     if (unset.status !== 0 && unset.status !== UNSET_MISSING) return `${branch} still marked as a base: git config --unset-all ${key} failed: ${firstLine(unset.stderr)}`;
   }
   return null;
