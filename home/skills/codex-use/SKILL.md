@@ -32,14 +32,15 @@ and then by its main agent, except dev's detached diff opinion: nobody waits for
    AGENTS.md, `.claude/`, `.codex/`, settings); max's work. There Codex never edits and gives only its read-only opinion,
    beside every Claude step and never in place of one: lex's and max's second opinion (items 3 and 6), dev's detached
    opinion (item 4) and tess's `qa` opinion (item 5).
-3. lex (read-only), waited for at most 20 minutes after the plan is done, then stopped: one `second-opinion` with
-   `for: lex`, `codex: yes`, `repo:` and `out:` (a scratchpad file) beside your own work. When two or more credible
-   options remain and a wrong pick is costly to undo, `mode: design` with `brief:` (a file of the request, the reuse
-   inventory and contract facts, the constraints and the owner decisions; never your options or pick) once those facts
-   are written; else `mode: opinion` with `plan:` (the plan and its `pieces.json`, or the analysis file) and `request:`
-   (one line) once the pieces (or the analysis) are written. Weigh each point again against the code or a source and end
-   the plan with a `## Second opinion` section, each point `took` or `rejected`, with why. Still running 20 minutes after
-   the plan is done: stop it with TaskStop, weigh what `out:` holds and report `codex: stopped (plan done first)`.
+3. lex (read-only), never waiting: one `second-opinion` with `for: lex`, `codex: yes`, `repo:` and `out:` (a
+   scratchpad file) beside your own work. When two or more credible options remain and a wrong pick is costly to undo,
+   `mode: design` with `brief:` (a file of the request, the reuse inventory and contract facts, the constraints and the
+   owner decisions; never your options or pick) once those facts are written; else `mode: opinion` with `plan:` (the plan
+   and its `pieces.json`, or the analysis file) and `request:` (one line) once the pieces (or the analysis) are written.
+   Weigh each point again against the code or a source and end the plan with a `## Second opinion` section, each point
+   `took`, `follow-up` or `rejected`, with why. Still running when your plan is done: hand the plan in, stop it with
+   TaskStop, list each point `out:` holds that the plan did not weigh as a follow-up (never a hold on the plan) and
+   report `codex: stopped (plan done first)`.
 4. dev, on a piece that is not important: each part that is plain code or config (not UI, pixel, docs, debugging, a new
    dependency or the network) goes to `dev-part`, on its Sonnet pin, with `codex: build` and `brief-file:` (the part's
    brief written to a file), at most 2 at once. dev-part's `dev-codex` builds the part, and dev-part checks it (scope, each
@@ -96,6 +97,6 @@ and then by its main agent, except dev's detached diff opinion: nobody waits for
 11. The stop line: `codex.mjs` refuses at 90% of any ChatGPT usage window (owner rule): past the limit OpenAI spends the
     account's credits automatically, and the setup never spends them.
 
-Done-gate: every Codex step has its Claude fallback, no main agent waits for Codex (lex at most 20 minutes after its plan,
-item 3), each Codex result is checked by its helper and its main agent (dev's detached opinion only by a tess the boss
-starts, else the boss's final answer lists it), and the report has its `codex:` line.
+Done-gate: every Codex step has its Claude fallback, no main agent waits for Codex, each Codex result is checked by its
+helper and its main agent (dev's detached opinion only by a tess the boss starts, else the boss's final answer lists it),
+and the report has its `codex:` line.
