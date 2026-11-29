@@ -195,8 +195,8 @@ Read each command first; refuse one that reaches the network, a secret or outsid
 non-zero, timed out or refused at `sha:`, or a weakened test you read as one. Write `detail:` (Bash): each command and exit, a
 failure's last 40 lines, the diff findings; then `rev-parse HEAD` and `status --porcelain` again: only at `sha:` with an empty
 status run `done:` then `release:` as printed, else run neither and report the HEAD and the changed paths; report in at most 60
-words. Never start a
-fix: the tick gives the boss a fix line for a `fail`. No other check, no helper but `tess-run`, no Codex, no second opinion.
+words. Never start a fix: the tick gives the boss a fix line for a `fail`. No other check, no helper but `tess-run`, no Codex,
+no second opinion.
 
 ## Report (at most 150 words; all detail in a file, give its path)
 
