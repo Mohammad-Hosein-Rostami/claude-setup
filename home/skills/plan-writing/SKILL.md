@@ -14,8 +14,8 @@ check that cannot fail. Ground each claim in a file you read or a command you ra
 2. Decision and why (at most 8 lines). Decisions: each owner answer and each default taken, numbered, as
    `<question>: <answer> (owner | UNCONFIRMED, default)`.
 3. Reuse inventory, Contract facts, the state design (locks, concurrency, security or data loss) and one `THREAT:` line per
-   risky feature: the boundary each input crosses, what can go wrong there, the answer (mitigate, remove or accept) and the
-   check that shows it.
+   feature whose input crosses a trust boundary: the boundary each input crosses, what can go wrong there, the answer (mitigate,
+   remove or accept) and the check that shows it.
 4. Unconfirmed: each fact not checked, why it could not be, the default taken and the signal that reverses it. A fact a
    command or the installed docs can settle is checked, not listed.
 5. Pieces, then Contact check, Pre-mortem, Risks, `needs-from-<owner>:` (changes only another plan or team may make), `ship:`.
@@ -26,7 +26,7 @@ A plan adds no tests: no new test case or file, no test-first piece and no `test
 them. An existing test that pins a rule a piece changes is in that piece (Stale pins), so dev updates it by reading, without
 running it (the Pieces section tells dev so).
 
-`### <id>: <outcome> (feature <f>, risk <classes or none>, qa <value>; after <ids>)`, then:
+`### <id>: <outcome> (feature <f>; after <ids>)`, then:
 - Files: every file it changes, new ones marked `(new)`, with the tests that pin its old rules and the docs, comments and help
   text it makes stale.
 - Rule: one `old -> new` line per behaviour it changes (output, exit code, default, flag, refusal, format); `none` if none.
@@ -34,9 +34,9 @@ running it (the Pieces section tells dev so).
 - Stale pins: each `file:line` of an existing test that pins an old rule, as `old -> new`, for dev to update by reading;
   `none: <search used>` when there is none.
 - Acceptance: each a line to read (what, where) or a near-free command (a grep, `ls`, git, `wc`, `node --check`) with the exit
-  it must return, never a test run; lex dry-runs them at the base, tess checks them after the land. Each fails on the base or
-  on a broken change.
-- Edge cases, the P-ids of `~/.claude/rules/principles.md` that fit, `helpers:` (`dev-part <part> [opus]`) and their files.
+  it must return, never a test run; lex dry-runs them at the base, and the boss, the owner or a tess the boss starts reads them
+  after the land. Each fails on the base or on a broken change.
+- Edge cases, the P-ids of `~/.claude/rules/principles.md` that fit, `helpers:` (`dev-part <part>`) and their files.
 
 One outcome per piece. An interface lands with its callers, tests and docs in the same piece, never in a later docs piece;
 one too big for that goes expand, migrate, contract: add the new form, move the callers, then remove the old, each a piece.
@@ -48,7 +48,7 @@ exits 2 when the plan it is given with `--plan` has an empty `files`, an `after`
 
 ```json
 { "job": "<slug>", "repo": "<abs>", "base": "<40-hex>",
-  "features": [{ "id": "login", "risk": "none | security,data,...", "qa": "<qa value>", "spec": "<plan path>#<section>" }],
+  "features": [{ "id": "login", "qa": "<qa value, only when the owner asked>", "spec": "<plan path>#<section>" }],
   "pieces": [{ "id": "lgn-1", "feature": "login", "files": ["<repo-relative path>"], "after": ["<piece id>"],
                "waits": ["<branch of another job>"], "acceptance": "plan section <piece id>" }] }
 ```

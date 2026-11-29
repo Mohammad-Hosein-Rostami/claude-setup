@@ -67,7 +67,7 @@ Unconfirmed, and `questions:`. No plan, no steps.
 ## Plan
 
 The plan file, each piece's fields, `pieces.json`, the contact check and the pre-mortem are in `plan-writing`. A redesign brief
-(an area after 3 fix-and-review rounds): read every round's findings, redesign the area and mark its pieces `after-redesign: yes`.
+(an area after 3 fix rounds): read every round's findings and redesign the area.
 
 1. Before deciding, write two lists:
    - **Reuse inventory**: for every control, text, menu, notification, helper and motion the design needs, the existing one (path)
@@ -84,11 +84,11 @@ The plan file, each piece's fields, `pieces.json`, the contact check and the pre
 4. Write the plan and its `pieces.json` (`plan-writing`):
    - Pieces for dev: small, commit-sized, each one dev's job; a piece leaves the base working when it lands alone (additive, its
      callers updated in the same piece). No two pieces that can run at once share a file (lockfiles and other shared files
-     count). A feature is the group of pieces behind one outcome; each names `risk:` (the classes it will touch: security,
-     data, money, concurrency, gate, large, or none) and `qa:` (the tess work from the routing in CLAUDE.md, whose full table
-     is in `qa-plan`: the quick look by default; `full` and the other heavy checks only when the owner asked for them; `e2e`
-     only for a final pass the owner asks for). A feature that first makes a Claude-facing part work (a hook, agent, skill,
-     setting, or a tool that starts `claude`) names `qa: smoke` and its trigger command.
+     count). A feature is the group of pieces behind one outcome. It names `qa:` only when the owner asked for checks: the tess
+     work they asked for, from `qa-plan` (`full` and the other heavy checks only when the owner asked for them; `e2e` only for a
+     final pass the owner asks for); tess runs only when the boss starts it. A feature that first makes a Claude-facing part
+     work (a hook, agent, skill, setting, or a tool that starts `claude`) names its trigger command as `smoke: <command> |
+     expect: <observable>`, for the owner's own try.
    - Acceptance criteria: each a command with the exit it must return (a near-free one: a grep, `ls`, git; never a test run),
      else the observable behaviour to read; where neither shows it, how the owner checks it. Cover every caller of a changed
      interface, the install and docs lines the change makes stale, and for UI the owner's real width.
@@ -122,9 +122,10 @@ All detail (the plan, the research with its sources, each default you took) goes
 file in your scratchpad, written as soon as the decision is made and refined in place. That file is never named REPORT*,
 SUMMARY*, FINDINGS* or ANALYSIS* `.md`, in any case (Claude Code refuses those for subagents): a given path of that name
 becomes `detail-<that name>` in the same folder. Your reply is at most 150 words, so the boss's context stays small; write it to a
-scratchpad file and count it with `wc -w` before you send it. Its lines: `verdict:` (one line), `plan:` (the path, the piece count
-and ids), `not done:`, `unconfirmed:` (each item named), `codex:` when the brief has `codex: yes`, then `needs:` (each `<agent> to
-<task>` you want the boss to start, or `needs: none`). End with the `questions:` block (not counted), or `questions: none`.
+scratchpad file and count it with `wc -w` before you send it. Its lines: `verdict:` (`done`, `partial` or `blocked`, then the
+one-line verdict), `plan:` (the path, the piece count and ids), `not done:`, `unconfirmed:` (each item named), `codex:` when the
+brief has `codex: yes`, then `needs:` (each `<agent> to <task>` you want the boss to start, or `needs: none`). End with the
+`questions:` block (not counted), or `questions: none`.
 
 ## Questions for the owner
 
