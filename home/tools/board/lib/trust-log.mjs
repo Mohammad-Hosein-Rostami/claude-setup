@@ -1,9 +1,12 @@
 // Purpose: the per-repository trust log: one JSON line per event, read later by the trust view. `board start --fix` appends a
-//   `fix` event for each new fix piece.
-// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, appendTrust, readTrust.
+//   `fix` event for each new fix piece; `board done --proof` appends a `proof` event.
+// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, PROOF_VERDICTS, appendTrust, readTrust, latestProof.
 // File: <repoStateDir>/trust.jsonl, that is <HOME>/.claude/state/board/repos/<repo-key>/trust.jsonl.
-// Line: {"v": 1, "at": "<ISO time>", "kind": "<kind>", ...}. Today one kind: `fix` = { job, feature, piece, found }, written by
-//   `board start --fix` for a new fix piece.
+// Line: {"v": 1, "at": "<ISO time>", "kind": "<kind>", ...}. The kinds:
+//   `fix` = { job, feature, piece, found }, written by `board start --fix` for a new fix piece;
+//   `proof` = { job, piece, sha, verdict, detail? }, written by `board done --proof` (verdict one of PROOF_VERDICTS, detail an
+//   absolute path, only when given);
+//   `proof-start` = { job, piece, sha }, a proof run's start (latestProof reads it; `board start --proof` will write it).
 // Invariants:
 // - Append only, no lock: one append of one line under 4 KB per event with O_APPEND, so two writers never interleave, as the land
 //   ledger (land/ledger.mjs) relies on. The file is opened without following a link or waiting on a FIFO, never through a second
@@ -21,7 +24,10 @@ export const TRUST_FILE = 'trust.jsonl';
 export const FOUND = Object.freeze(['owner', 'tess', 'codex', 'other']);
 /** The `found` of a fix started without `--found`. */
 export const UNKNOWN_FOUND = 'unknown';
+/** The verdicts of `board done --proof`. */
+export const PROOF_VERDICTS = Object.freeze(['pass', 'fail', 'vacuous']);
 
+const PROOF_KINDS = Object.freeze(['proof', 'proof-start']);
 const VERSION = 1;
 const FOLDER_MODE = 0o700;
 // One cap for the writer and the reader, so a read never fails on size; a line is about 150 bytes, so it holds some 200,000 events.
@@ -104,4 +110,17 @@ export function readTrust(repoDir, env = process.env) {
     else events.push(event);
   }
   return { events, unreadable };
+}
+
+/**
+ * The newest proof record of a piece at a sha: the log is append-only, so file order is time order. The caller reads its
+ * `kind` and `verdict`.
+ * @param {object[]} events readTrust's events
+ * @param {string} job the job's slug
+ * @param {string} piece the piece's id
+ * @param {string} sha the full 40-hex sha
+ * @returns {object | null} the newest `proof` or `proof-start` event of that job, piece and sha, or null
+ */
+export function latestProof(events, job, piece, sha) {
+  return events.findLast((event) => PROOF_KINDS.includes(event.kind) && event.job === job && event.piece === piece && event.sha === sha) ?? null;
 }

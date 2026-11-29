@@ -7,7 +7,8 @@
 // every land (lib/tick.mjs): main, the lanes in flight with their agents (from one forced refresh), overlaps, strays, the plan's
 // queue and the suggested next steps. `done` is tess's record that it returned: its verdict goes into the feature's tess mark at
 // that sha (lib/tick-marks.mjs writeDone; with `--at`, only the mark written then; a feature of a remembered plan with no mark
-// gets one), and only an `ok` there checks the feature. `start` claims the
+// gets one), and only an `ok` there checks the feature; with `--proof`, the verdict of a piece's proof run at that sha is
+// appended to the trust log (lib/trust-log.mjs), no plan needed. `start` claims the
 // lane of a startable plan piece, or a snapshot for tess (then its mark), and prints the brief to send (lib/start.mjs); `--fix`
 // first adds an off-plan fix to a plan as a piece (lib/start-fix.mjs).
 // Usage: node board.mjs refresh --session <id> [--force]
@@ -15,13 +16,14 @@
 //        node board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json]
 //        node board.mjs tick --repo <abs> --plan <abs> --mark-tess <feature> --sha <40-hex>
 //        node board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix
+//        node board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous [--detail <abs path>]
 //        node board.mjs start --repo <abs> --piece <id> [--job <slug>]   |   --tess <feature> [--job <slug>] [--qa <level>]
 //        node board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other]
 // Exit: refresh 0 after a refresh (written or not: a refresh never fails loudly); show 0 shown, 1 no board file for the session
 // (it prints the refresh command to run); tick 0 shown, 1 findings, 2 usage or a bad plan (lib/tick.mjs); done 0 recorded, 1 the
 // feature's mark is at another sha or `--at`, 2 usage (no mark and no remembered plan, a feature not in it, a sha not on the base)
-// or marks that cannot be read or written; start 0 started or brief again, 1
-// refused, 2 usage (lib/start.mjs); 2 usage.
+// or marks that cannot be read or written, done --proof 0 recorded, 2 usage (nothing written) or the record not written;
+// start 0 started or brief again, 1 refused, 2 usage (lib/start.mjs); 2 usage.
 import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -33,11 +35,13 @@ import { showLines } from './lib/show.mjs';
 const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.mjs show [--session <id>] [--refresh] [--json]\n'
   + '       board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json] (run `board.mjs tick` for all of it)\n'
   + '       board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix\n'
+  + '       board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous [--detail <abs path>]\n'
   + '       board.mjs start --repo <abs> --piece <id> [--job <slug>] | --tess <feature> [--job <slug>] [--qa <level>]\n'
   + '       board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other]';
 const SCRIPT = fileURLToPath(import.meta.url);
 const SHORT_SHA = 8;
 const DONE_EXIT = Object.freeze({ recorded: 0, noMark: 1, usage: 2 });
+const MAX_DETAIL_CHARS = 1024; // the detail path: macOS PATH_MAX; also keeps the trust line under 4 KB (one O_APPEND write)
 // cleanText reads only `ascii` from a look: plain lines keep non-ASCII names as they are and carry no colour
 const PLAIN_LOOK = { ascii: false };
 
@@ -92,6 +96,13 @@ async function rememberedPlan(repo, job) {
   return null;
 }
 
+/** What `done` prints for a failure, and its exit code; a git message may quote a path, so each line is cleaned, as tick does. */
+function doneFailure(error, UsageError) {
+  const why = error.message.split('\n').map((line) => cleanText(line, PLAIN_LOOK)).join('\n');
+  console.error(`board done: ${error instanceof UsageError ? '' : 'unexpected failure: '}${why}`);
+  return DONE_EXIT.usage;
+}
+
 /**
  * The `done` command, tess's record that it returned: writes tess's verdict into the job's tess mark of the feature at
  * that sha (tick-marks.mjs writeDone, under the marks lock) and prints `done <feature> at <sha8>: <verdict>`. A feature with no
@@ -101,6 +112,7 @@ async function rememberedPlan(repo, job) {
  * @returns {Promise<number>} the exit code (DONE_EXIT)
  */
 async function done(args) {
+  if (args.includes('--proof')) return doneProof(args);
   const [{ UsageError }, { openRepo }, { writeDone }] = await Promise.all([
     import('../git-tidy/lib/git.mjs'), import('../git-tidy/lib/repo.mjs'), import('./lib/tick-marks.mjs'),
   ]);
@@ -122,10 +134,49 @@ async function done(args) {
     console.log(`done ${feature} at ${sha8}: ${verdict}${result.markedNow ? ' (marked now: no tess mark was there)' : ''}`);
     return DONE_EXIT.recorded;
   } catch (error) {
-    // a git message may quote a path: clean each line, as tick does
-    const why = error.message.split('\n').map((line) => cleanText(line, PLAIN_LOOK)).join('\n');
-    console.error(`board done: ${error instanceof UsageError ? '' : 'unexpected failure: '}${why}`);
-    return DONE_EXIT.usage;
+    return doneFailure(error, UsageError);
+  }
+}
+
+/** The first problem with the arguments of `done --proof`, or null; `flags` are the values read by flagValue. */
+function proofDoneProblem(args, flags, { FULL_SHA, isName, isPrintableLine, PROOF_VERDICTS }) {
+  const { repoDir, job, piece, sha, verdict, detail } = flags;
+  if (!isAbsolute(repoDir ?? '')) return 'done needs --repo <absolute path of the main checkout>';
+  if (args.includes('--tess') || args.includes('--at')) return 'done --proof takes no --tess or --at';
+  if (!isName(job) || !isName(piece)) return '--job and --proof need names of letters, digits, - and _';
+  if (!FULL_SHA.test(sha ?? '')) return '--sha needs the full 40-hex sha of the lane tip';
+  if (!PROOF_VERDICTS.includes(verdict)) return `--verdict takes ${PROOF_VERDICTS.join(', ')}`;
+  if (args.includes('--detail') && !(isAbsolute(detail ?? '') && isPrintableLine(detail, MAX_DETAIL_CHARS))) {
+    return `--detail needs an absolute path of one line, at most ${MAX_DETAIL_CHARS} characters`;
+  }
+  return null;
+}
+
+/**
+ * The `done --proof` command: appends a `proof` event, the verdict of a piece's proof run at a sha, to the repository's trust
+ * log (trust-log.mjs) and prints `done proof <piece> at <sha8>: <verdict>`. It needs no plan.
+ * @param {string[]} args the arguments after `done`
+ * @returns {Promise<number>} the exit code (DONE_EXIT): recorded, or usage (nothing written, or the record not written)
+ */
+async function doneProof(args) {
+  const [{ UsageError }, { openRepo }, tickPlan, trustLog] = await Promise.all([
+    import('../git-tidy/lib/git.mjs'), import('../git-tidy/lib/repo.mjs'), import('./lib/tick-plan.mjs'), import('./lib/trust-log.mjs'),
+  ]);
+  const [repoDir, job, piece, sha, verdict, detail] = ['--repo', '--job', '--proof', '--sha', '--verdict', '--detail'].map((name) => flagValue(args, name));
+  try {
+    const problem = proofDoneProblem(args, { repoDir, job, piece, sha, verdict, detail }, { ...tickPlan, ...trustLog });
+    if (problem !== null) throw new UsageError(`${problem}. ${USAGE}`);
+    const repo = openRepo(repoDir, null);
+    const sha8 = sha.slice(0, SHORT_SHA);
+    const event = { kind: 'proof', job, piece, sha, verdict, ...(detail === undefined ? {} : { detail }) };
+    if (!trustLog.appendTrust(repo.dir, event)) {
+      console.error(`board done: the proof record of ${piece} at ${sha8} was not written (the trust log cannot be made or written)`);
+      return DONE_EXIT.usage;
+    }
+    console.log(`done proof ${piece} at ${sha8}: ${verdict}`);
+    return DONE_EXIT.recorded;
+  } catch (error) {
+    return doneFailure(error, UsageError);
   }
 }
 
