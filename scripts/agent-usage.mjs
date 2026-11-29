@@ -6,7 +6,8 @@
 //   --since    an ISO 8601 instant; transcripts last written before it are skipped (default: 7 days ago)
 //   --project  one folder name under <config dir>/projects, the project key (default: every project); a key that starts with
 //              `-` (every key of a macOS or Linux path) must be given as --project=<key>, else parseArgs takes it for a flag
-//   --repo     an absolute path in a git repository: adds its lands (C6) and tess marks (C5) since --since
+//   --repo     an absolute path in a git repository: adds its lands (C6), tess marks (C5) and the builders of its lands (C7)
+//              since --since
 //   --json     one JSON object { since, project, runs, rules, bossRules, cost, skippedLines, unreadable } instead of the text
 // Reads: <config dir>/projects/<key>/<session>/subagents/*.jsonl (the agent type from the .meta.json beside each) and
 //   <config dir>/projects/<key>/<session>.jsonl (the main session, the boss). <config dir> is CLAUDE_CONFIG_DIR, else ~/.claude.
@@ -16,14 +17,15 @@
 //   rule `M<n> <what>: <number>`, then one per boss rule `B<n> <what>: <number>` (plan-core-best.md cb-usage-1: B1-B6 how the
 //   boss runs the round loop, B7 effort and dev verdicts per plan), counted from main-session lines stamped since --since
 //   (B3's releases from every transcript), then one per cost line `C<n> <what>: <numbers>` (C1 the boss's tokens from its lines
-//   since --since, C2-C5 whole agent runs with helpers rolled up to their top-level agent, C6 the lands). A number with no runs
-//   behind it prints `no runs`, never 0%.
+//   since --since, C2-C5 whole agent runs with helpers rolled up to their top-level agent, C6 the lands, C7 the builders of
+//   the lands). A number with no runs behind it prints `no runs`, never 0%.
 // Exit: 0, also when nothing matched (a zero table and `no runs since <iso>`); 2 on a bad or unknown flag, an unknown project
 //   or a --repo that is not an absolute path in a git repository.
 // Exports: main(argv, env, nowMs) -> exit code.
 // Invariants: reads only and prints counts only, never transcript text (B7 names plan files: word characters only). A line
 //   that is not JSON is skipped and counted; a file that cannot be read is named on stderr and skipped. Reading the transcripts
-//   is agent-usage/transcripts.mjs; the boss rules B1-B7 agent-usage/boss-rules.mjs; the cost lines C1-C6 agent-usage/cost.mjs.
+//   is agent-usage/transcripts.mjs; the boss rules B1-B7 agent-usage/boss-rules.mjs; the cost lines C1-C7
+//   agent-usage/cost.mjs (C7 agent-usage/builders.mjs).
 import { readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';

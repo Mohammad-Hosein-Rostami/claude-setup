@@ -1,23 +1,22 @@
-// Purpose: the cost lines C1-C6 of scripts/agent-usage.mjs: C1 the boss's tokens from its lines since --since, C2-C5 whole
+// Purpose: the cost lines C1-C7 of scripts/agent-usage.mjs: C1 the boss's tokens from its lines since --since, C2-C5 whole
 //   agent runs with helpers rolled up to their top-level agent (tokens per run, helpers by parent, `board start` share, tess
-//   verdicts), C6 the repository's lands.
-// Exports: costFacts({ agents, boss, sinceMs, repo, env, tally }) -> { C1 .. C6: { label, text, ...numbers } }.
-// Invariants: reads only, and the land ledger and the board's tess marks only with a repo (repo null: C5 without marks, C6
-//   `no --repo`). A ledger or marks file that cannot be read is named on stderr and in tally.unreadable; the ledger's skipped
-//   lines add to tally.skippedLines.
+//   verdicts), C6 the repository's lands, C7 the builders of the lands (agent-usage/builders.mjs).
+// Exports: costFacts({ agents, boss, sinceMs, repo, env, tally }) -> { C1 .. C7: { label, text, ...numbers } }.
+// Invariants: reads only, and the land ledger, the board's tess marks and the landed commits only with a repo (repo null: C5
+//   without marks, C6 and C7 `no --repo`). A ledger or marks file that cannot be read is named on stderr and in
+//   tally.unreadable; the ledger's skipped lines add to tally.skippedLines.
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { readMarks } from '../../home/tools/board/lib/tick-plan.mjs';
 import { repoStateDir } from '../../home/tools/board/lib/tick-jobs.mjs';
 import { UsageError } from '../../home/tools/git-tidy/lib/git.mjs';
 import { landLedgerPath, readLandEntries } from '../../home/tools/land/ledger.mjs';
-import { BOSS_REPORTERS, MINUTE_MS, median, sum, tokens } from './shared.mjs';
+import { BUILDERS_LABEL, builderFacts } from './builders.mjs';
+import { BOSS_REPORTERS, MINUTE_MS, REPORT_MUST_FIX, REPORT_OK, median, sum, tokens } from './shared.mjs';
 
 // C4: the descriptions `board start` gives the agents it starts (home/tools/board/lib/start.mjs)
 const BOARD_DEV_START = /^dev [\w-]+$/;
 const BOARD_TESS_START = /^tess lane-\d+ [\w-]+$/;
-const REPORT_OK = /\bmain:\s*ok\b/; // C5: tess's verdict line, `main: ok` or `main: must-fix <n>`
-const REPORT_MUST_FIX = /\bmain:\s*must-fix\b/;
 const MARKS_FILE = /^marks-(.+)\.json$/; // C5: one job's tess marks in the repository's board state folder
 const UNKNOWN_PARENT = '<unknown>'; // C3: a helper whose caller's transcript was not read (older than --since)
 const LANE_PREFIX = 'lane/';
@@ -138,12 +137,17 @@ function landFacts(lands, tops) {
   };
 }
 
-/** Lines C1-C6: what the runs cost and how the work went; the marks (C5) and the lands (C6) only with --repo. */
+/**
+ * Lines C1-C7: what the runs cost and how the work went; the marks (C5), the lands (C6) and the builders of the lands (C7)
+ * only with --repo.
+ */
 export function costFacts({ agents, boss, sinceMs, repo, env, tally }) {
   const tops = agents.filter((agent) => !agent.isHelper);
   const marks = repo === null ? null : markCounts(repo, sinceMs, env, tally);
+  const lands = repo === null ? null : readLands(repo, sinceMs, env, tally);
   return {
     C1: bossCost(boss), C2: perRunCost(agents, tops), C3: helperCost(agents), C4: boardStartShare(tops), C5: tessVerdicts(tops, marks),
-    C6: repo === null ? { label: 'lands', text: 'no --repo' } : landFacts(readLands(repo, sinceMs, env, tally), tops),
+    C6: lands === null ? { label: 'lands', text: 'no --repo' } : landFacts(lands, tops),
+    C7: lands === null ? { label: BUILDERS_LABEL, text: 'no --repo' } : builderFacts({ lands, tops, repo, tally }),
   };
 }
