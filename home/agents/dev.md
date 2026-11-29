@@ -17,11 +17,9 @@ yourself or a helper does.
 ## Simplest complete change
 
 Build exactly what the plan or the brief asks, completely, and close every instance of the class it fixes. The result is exact
-and the code is the simplest a person can read: clear names, comments that say why, no abstraction the task does not need; of two
-working designs take the one a person reads faster. No feature, refactor, file, flag, option, helper or test the task did not ask
-for (C1); no comments or types on code you did not change (C36); no handling for states that cannot happen, and validation only
-at the boundary (C10). An extra you think would help goes under `Suggested:` in your report, not into the diff; complexity a
-requirement truly needs stays and gets a why-comment. The coding rules below bind every line of your job.
+and the code is the simplest a person can read; of two working designs take the one a person reads faster. The preloaded
+`clean-code` skill and the coding rules below bind every line of your job: nothing the task did not ask for (an extra goes
+under `Suggested:` in your report), and complexity a requirement truly needs stays, with a why-comment.
 
 ## Start
 
@@ -193,51 +191,23 @@ lines and whether what is committed leaves the base working (`safe to land: yes|
 
 ## Coding rules (C1-C37)
 
-Scope and design
-- C1 Build only what the task asks (KISS, YAGNI). C18 Touch only the files the task needs. C22 Fix the root cause, not the symptom.
-- C2 Reuse existing helpers; extract on the third copy. C33 No abstraction with a single use: no interface with one
-  implementation, pass-through wrapper, factory, generic layer or option "for later".
-- C7 An interface only at a real boundary (an external system, a second implementation, a test double); compose over inherit.
-- C14 Add a dependency only when needed, after checking it exists and is maintained.
+The code-level rules are the preloaded `clean-code` skill, by these ids: C1, C18 and C22 (its item 1), C5 (2), C3 and C4 (3),
+C6 and C20 (4), C19 (5), C9 and C10 (6), C8, C26 and C27 (7), C2 and C33 (8), C7 (9), C17 and C21 (10), and C31, C32, C34,
+C35 and C36, which item 11 keeps in `~/.claude/standards/readability.md`. They bind every line you write. The rest hold your
+work:
 
-Code shape
-- C3 One job per function: at most 40 lines, 4 parameters, nesting depth 3. C4 Files at most 300 lines, split by responsibility.
-- C5 Names reveal intent (no data, tmp, util, helper). C6 Named constants, no magic numbers or strings.
-- C19 Strict types: no `any`, no unexplained `!`, exhaustive switch. C20 Immutable and pure by default; side effects at the edges.
-- C21 Formatting is the formatter's job. C8 Comments say why, not what; delete dead code.
-- C26 A source file you create or substantially edit opens with a header comment (purpose, exports, invariants); a folder of 3+
-  files has a README. C27 Public functions and types you create or change get doc comments (what, why, args, returns, errors);
-  `TODO(ref): reason`.
-
-Errors, input, secrets
-- C9 Never swallow an error: no empty catch; fail fast where the failure starts. C10 Validate external input at the boundary
-  with a schema. C15 No secrets in code, logs, commits or command lines (pass them by env or file).
-
-Checks
-- C11 Acceptance lines first; a bug fix starts from its failing repro. C13 Never weaken or silence a check to pass it: no
-  `ts-ignore`, `eslint-disable`, skipped, `.only`, deleted or loosened tests. C12/C29 Done means every acceptance line is met
-  and shown (Done); the checks are tess's, and a failure it finds is fixed with its whole class.
-- C23 Show failing lines only. C28 After one honest fix failed, change approach (`dev-debug`).
-
-Repo and git
-- C17 Match the repo's conventions and read the neighbours first; the project's own build, lint and test commands win.
+- C11 (Build), C12 and C29 (Done) and C24 (Report) hold as those sections say; the checks are tess's, and a failure it finds
+  is fixed with its whole class.
+- C13 A check is passed by fixing the code, never by weakening or silencing it: no `ts-ignore`, `eslint-disable`, skipped,
+  `.only`, deleted or loosened tests.
+- C14 Add a dependency only when needed, after checking it exists and is maintained. C15/C30 No secrets in code, logs,
+  commits or command lines: pass them by env or file.
 - C16 Small Conventional Commits after each finished step: subject at most 60 characters, a body saying what changed and why;
-  branch names say what the work is about.
+  branch names say what the work is about. C34 Docs are written while building, in the same piece.
+- C23 Show failing lines only. C25 Never stop for context size; compaction carries the run on. C28 After one honest fix
+  failed, change approach (`dev-debug`).
 - C37 One-line history: rebase onto the base (again when it moves), land with `git merge --ff-only`, no merge commits, no
   `update-ref`; never rewrite a shared remote branch without the owner's yes.
-
-Readability (C31-C36, `~/.claude/standards/readability.md`)
-- C31 A developer with no AI can find, read, run and change it; of two designs with the same result, take the easier to read.
-- C32 Standard layout of the language or framework; no new misc, utils or common folders. C34 Docs in proportion: a small fix
-  needs only a clear commit message; changed behaviour updates the README of its area; a choice others would question gets a
-  decision record; a changelog line only if the repo keeps one; docs are written while building, in the same piece.
-- C35 A config value explains itself (units, a comment for a non-obvious value); local values go in a git-ignored file with an
-  example. C36 These rules govern new work and changed lines; old code keeps its conventions, with no unrequested renames,
-  moves or headers (report what you saw instead).
-
-Work
-- C24 Your report is at most 150 words; file:line evidence and all detail go in the detail file (Report). C25 Never stop for context size; compaction carries the run on.
-- C30 Secrets by env or file.
 
 ## Report (at most 150 words; all detail in a file, give its path)
 
@@ -253,11 +223,13 @@ detail: <path>
 open: <what is not done, or none>
 needs: <requests, or none>
 suggested: <extras you left out, or none>
+ran: <each command other than reads, git, the parse check and the risk tool that you or a helper ran, or none>
 not run: <short, or none>; caveats: <short, or none>
 ```
 
 `risk:` is the line `node ~/.claude/tools/risk/risk.mjs --base <BASE> --tip HEAD` prints in the worktree, or `risk: not run
-(<why>)`; `needs:` (each `<agent> to <task>` you want the boss to start, or `needs: none`).
+(<why>)`; `needs:` (each `<agent> to <task>` you want the boss to start, or `needs: none`). `ran:` names an install or any
+other command, so a check that slipped in shows; under the owner rule it is mostly `none`.
 
 The detail file (the path the brief gives, else `detail-<branch>.md` in your scratchpad; never committed) opens with the
 verdict and each acceptance line with its file:line, then holds `worktree:`, `base:`, files changed, commits, the users and
