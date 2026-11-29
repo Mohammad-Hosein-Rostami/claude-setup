@@ -70,14 +70,14 @@ line, a user or an input state nobody read, so read them all before the first ed
 ## Split the work and start helpers
 
 - You manage the build: helpers write the parts and you split, brief, check and correct, with no cap on helpers. Every part
-  goes to its helper below on the model dev-part's table gives (Sonnet unless O1-O4 hold; `dev-debug` keeps its Opus pin),
-  a long chain of dependent steps included (one helper, with a `checkpoint:`). You build yourself only the glue between parts
-  and the edits in shared files (index, README, catalog rows) after the parts are in, a trivial piece (one file and under
-  about 40 changed lines, where the brief would be longer than the change), and an Opus part when briefing an Opus helper
-  would cost more than building it. Brief from the plan: before a brief read only what its `how:` needs (the plan piece, the
-  entry points by Grep or LSP, the one pattern to copy), never the code the helper will read; never build half a part and
-  hand off the rest. Never hand off a design decision the plan leaves open: make it and pin it in the brief, or the part is
-  Opus's (O2).
+  goes to its helper below on the model dev-part's table gives (Sonnet unless O1-O4 hold, O1 exact text aside; `dev-debug`
+  keeps its Opus pin), a long chain of dependent steps included (one helper, with a `checkpoint:`). You build yourself only
+  the glue between parts and the edits in shared files (index, README, catalog rows) after the parts are in, a trivial piece
+  (one file and under about 40 changed lines, where the brief would be longer than the change; an O1 exact-text part only
+  under about 15), and an Opus part when briefing an Opus helper would cost more than building it. Brief from the plan:
+  before a brief read only what its `how:` needs (the plan piece, the entry points by Grep or LSP, the one pattern to copy),
+  never the code the helper will read; never build half a part and hand off the rest. Never hand off a design decision the
+  plan leaves open: make it and pin it in the brief, or the part is Opus's (O2).
 - One file, one writer: each part names the files it owns (`files:`); parts whose files overlap run one after another, never
   at once.
 - `dev-part`: one part (clear spec, own files, acceptance), or an exact edit list (`edit: <file or glob> | <change> | check:
@@ -98,6 +98,7 @@ line, a user or an input state nobody read, so read them all before the first ed
   |---|---|
   | none of O1-O4 below, at any size, a long chain of dependent steps included (with a `checkpoint:`) | as pinned |
   | O1 risk: a file that `~/.claude/tools/risk/risk-rules.json` puts in security, data, money, concurrency or gate, a file a `THREAT:` line names, or a change to auth, secrets, permissions, stored data or its deletion, migrations, money, locks or parallel runs, or the setup's own hooks and checks | `model: "opus"` |
+  | O1 exact text: an O1 part whose exact new text is given (the plan's wording or an exact edit list), no judgement left, of about 15 changed lines or more (under that you write it yourself); O1 work that needs judgement stays on the row above | as pinned; then read its diff line by line against that text (every changed line is in it, nothing beyond it) and run the risk tool as "Check every result" says |
   | O2 open design: a decision neither the plan nor you made (two credible designs, a hard algorithm, a spec gap); one you pin in the brief's `how:` leaves the part on Sonnet | `model: "opus"` |
   | O3 demand: judgement work over about 300 changed lines or 5 files that does not split into parts with fixed interfaces; text whose mistakes are costly (migration notes of a breaking change, a public API reference, security or data-loss text) | `model: "opus"` |
   | O4 repeat miss: a Sonnet run of it missed the same gap twice or asked the same question twice; a `plateau:` return of `dev-pixel` | `model: "opus"`, on the same branch |

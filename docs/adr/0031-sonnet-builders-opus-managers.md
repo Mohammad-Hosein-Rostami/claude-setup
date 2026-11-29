@@ -3,6 +3,7 @@
 - Status: accepted. Date: 2026-11-29. Owner decisions of 2026-11-29 (plan agent-roles, Decisions 1-6).
   Supersedes 0030 F1 (the long-or-wide line) and the owner's 2026-11-22 rule that code writers stay on Opus. Narrows 0002: dev
   may no longer write any part itself; it builds glue, shared-file edits, trivial pieces and Opus parts when cheaper.
+  Amended 2026-11-29 (owner): an O1 part whose exact new text is given goes to Sonnet (Decision, "O1 exact text").
 
 ## Context
 
@@ -33,13 +34,19 @@ and takes over on a second. Sonnet 5.5 at `high` builds every part unless one of
 - O3 demand: judgement work over about 300 changed lines or 5 files that does not split, or text whose mistakes are costly.
 - O4 repeat miss: a Sonnet run missed the same gap twice, or asked the same question twice.
 
+O1 exact text (owner, 2026-11-29): an O1 part whose exact new text is given (the plan's wording or an exact edit list), with
+no judgement left, goes to a Sonnet `dev-part`. dev then reads its diff line by line against that text and runs the risk
+tool. dev still writes such a part itself under about 15 changed lines, and O1 work that needs judgement stays on Opus.
+Why: most gate pieces of 2026-11-29 were short agent-text edits whose wording the plan already gave, and dev built them
+itself on Opus; typing given text needs no Opus, and checking it does.
+
 The UI builders `dev-ui` and `dev-pixel` run on Sonnet by the same lines. Every pixel check (`pixel-qa`'s numeric gate,
 `ui-check`, the matrix widths) and the effort stay as they were.
 
 ## Consequences
 
 - The manager reads more diffs and builds less.
-- In this repo most parts are gate, so they stay on Opus.
+- In this repo most parts are gate: those with their exact text given go to Sonnet, the rest stay on Opus.
 - The builder of each land comes from the `Co-Authored-By:` line Claude Code already writes. Line C7 of
   `scripts/agent-usage.mjs` compares the must-fix rate per builder.
 
