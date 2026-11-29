@@ -186,7 +186,8 @@ or `release:`. Then start one `tess-run` with `effort: "medium"` on the snapshot
 timeout each: every `proof:` and `guard:` at `sha:`; then each `proof:` at `base:` (`checkout -q --detach <base>` only when
 `status --porcelain` is empty, else `base: not run (tree changed)`); then `checkout -q --detach <sha>`. Same run, from
 `diff --name-status <base>..<sha>`: deleted or renamed test files, changed test config files, changes outside `files:`; from
-`diff -U0 <base>..<sha>`, added lines with `.skip(`, `.only(`, `xit(`, `test.todo`, `@pytest.mark.skip` or `t.Skip(`. Read each command first; refuse one that reaches the network, a secret or outside its folder (verdict `fail`). Verdict
+`diff -U0 <base>..<sha>`, added lines with `.skip(`, `.only(`, `xit(`, `test.todo`, `@pytest.mark.skip` or `t.Skip(`.
+Read each command first; refuse one that reaches the network, a secret or outside its folder (verdict `fail`). Verdict
 `pass`: every command exit 0 at `sha:`, every base `proof:` non-zero; `vacuous`: a base `proof:` also exit 0; `fail`: a command
 non-zero, timed out or refused at `sha:`, or a weakened test you read as one. Write `detail:` (Bash): each command and exit, a
 failure's last 40 lines, the diff findings; run `done:` then `release:` as printed, report in at most 60 words. Never start a
