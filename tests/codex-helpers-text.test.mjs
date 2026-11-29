@@ -1,6 +1,6 @@
 // Text pins for the Codex second-opinion helpers (lex-codex, dev-codex, tess-codex): each is read-only and runs Codex only through
-// home/tools/codex/codex.mjs, and its parent starts it only when the boss's brief has `codex: yes`. Each case asserts the rule,
-// not the sentence.
+// home/tools/codex/codex.mjs, and only a Claude helper starts it; its main agent starts that helper only when the boss's brief
+// has `codex: yes`. Each case asserts the rule, not the sentence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -60,23 +60,23 @@ for (const { helper, mode } of PARENTS) {
   });
 }
 
-for (const { helper, parent, heading } of PARENTS) {
-  test(`${parent}.md: starts ${helper} only when the brief has codex: yes`, () => {
+for (const { parent, heading } of PARENTS) {
+  test(`${parent}.md: starts second-opinion only when the brief has codex: yes`, () => {
     const text = read(`home/agents/${parent}.md`);
     const rule = flat(section(text, heading));
     assert.match(rule, new RegExp(`\`codex: yes\``), `no codex: yes in the "${heading}" section`);
-    assert.match(rule, new RegExp(`\`${helper}\``), `${helper} is not named in the "${heading}" section`);
+    assert.match(rule, new RegExp(`\`second-opinion\``), `second-opinion is not named in the "${heading}" section`);
     // without the line the helper is not started and no Codex is used
-    assert.match(rule, new RegExp(`without it you never start \`${helper}\` and use no Codex`));
+    assert.match(rule, new RegExp(`without it you never start \`second-opinion\` and use no Codex`));
   });
 }
 
-test('tess.md: tess-codex starts once the plan is in the detail file, in the same message as the other helpers', () => {
+test('tess.md: second-opinion starts once the plan is in the detail file, in the same message as the other helpers', () => {
   const text = read('home/agents/tess.md');
   const plan = flat(section(text, 'Plan'));
   assert.match(plan, /write the plan into the detail file before the first check runs/i);
-  assert.match(plan, /once the plan is in the detail file, start one `tess-codex` in the same message as the other helpers/);
-  // the plan section, where tess-codex starts, comes before the section that starts every other helper
+  assert.match(plan, /once the plan is in the detail file, start one `second-opinion` in the same message as the other helpers/);
+  // the plan section, where second-opinion starts, comes before the section that starts every other helper
   const headings = text.split('\n').filter((line) => line.startsWith('## '));
   assert.ok(headings.findIndex((h) => h.includes('Plan')) < headings.findIndex((h) => h.includes('Helpers, in one message')));
 });

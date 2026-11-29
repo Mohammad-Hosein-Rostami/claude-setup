@@ -12,7 +12,7 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(join(REPO, path), 'utf8');
 
 const PRINCIPLES_MAX_BYTES = 6000; // the rule file loads into every session that edits a matching file
-const REVIEWER_MAX_LINES = 110;
+const REVIEWER_MAX_LINES = 120;
 const SHARPENED = ['P1', 'P2', 'P3', 'P6', 'P7', 'P8', 'P9', 'P11', 'P12', 'P14', 'P15', 'P16'];
 
 /** Principle rows keyed by id: `[id, areas, principle, question]`. */

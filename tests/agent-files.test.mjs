@@ -68,7 +68,7 @@ const PLAN = {
   max: { model: OPUS, effort: 'high', skills: ['ship-readiness'] },
 };
 const NAMES = Object.keys(PLAN);
-const HELPER_STARTERS = ['lex', 'dev', 'dev-part', 'dev-ui', 'dev-pixel', 'dev-debug', 'tess', 'max', 'second-opinion'];
+const HELPER_STARTERS = ['lex', 'dev', 'dev-part', 'dev-ui', 'dev-pixel', 'dev-debug', 'tess', 'tess-review', 'tess-write', 'max', 'second-opinion'];
 const BROWSER_AGENTS = ['dev-ui', 'dev-pixel', 'pixel-qa'];
 const REMOVED_MACHINERY = /done-check|road\.mjs|status\.mjs|estimate|recall|ask\.mjs|ASK_QUEUE|land-lane|watch\.mjs|lead-rules|lead\.md/;
 
