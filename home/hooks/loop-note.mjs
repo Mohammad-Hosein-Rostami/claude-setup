@@ -11,9 +11,9 @@
 //   lib/session-store.mjs (no link or FIFO followed, files older than 7 days swept), read and written inside withSessionLock
 //   (lib/session-lock.mjs; at most 1 s wait, then nothing is stored or said). It keeps only sha256 hashes of the last 5 commands
 //   and the hash already noted, never a command's text. One note per run of repeats: a 6th identical call says nothing, a
-//   different command ends the run. Input over 64 KiB (a large tool_response or error) is cut there and counted when its
-//   command is whole before the cut (closeAtLastMember). Input that is not Bash hook JSON of these events, whose command is
-//   cut, or that is not closed within 2 s, and any error, print nothing.
+//   different command ends the run. Input up to 4 MiB (MAX_INPUT_BYTES; a large tool_response or error included) is parsed
+//   whole, so its fields may come in any order. Input over 4 MiB, input that is not Bash hook JSON of these events or that is
+//   not closed within 2 s, and any error, print nothing.
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -22,13 +22,13 @@ import { pathToFileURL } from 'node:url';
 import { withSessionLock } from './lib/session-lock.mjs';
 import { isSessionId, readSessionFile, writeSessionFile } from './lib/session-store.mjs';
 
-const MAX_INPUT_BYTES = 64 * 1024;
+// one hard cap on the whole input, so a huge one cannot stall the hook; over it, no note
+const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const READ_DEADLINE_MS = 2000; // below the 5 s timeout in settings/base.json, so a stdin that never closes ends here, silently
 const REPEAT_LIMIT = 5; // identical calls in a row that get the note (research: 3 gave notes on legitimate repeats)
 const MAX_STORE_BYTES = 4096; // 5 hashes and one more are about 420 bytes; a bigger file was not written here
 const HASH = /^[0-9a-f]{64}$/;
 const EVENTS = new Set(['PostToolUse', 'PostToolUseFailure']);
-const DEPTH_CHANGE = new Map([['{', 1], ['[', 1], ['}', -1], [']', -1]]);
 const NOTE_TEXT = `The same Bash command ran ${REPEAT_LIMIT} times in a row. Do not poll or retry it again: wait on the background `
   + "task's notice, use Monitor with an until-loop, change the approach, or report.";
 
@@ -84,8 +84,8 @@ function recordCall(dir, { key, hash }) {
 }
 
 /**
- * The stdin as text, cut to its first MAX_INPUT_BYTES when it is longer.
- * @returns {Promise<{text: string, isCut: boolean} | null>} null when stdin fails or does not close within READ_DEADLINE_MS
+ * The whole stdin as text.
+ * @returns {Promise<string | null>} null when stdin is over MAX_INPUT_BYTES, fails or does not close within READ_DEADLINE_MS
  */
 function readInput() {
   return new Promise((resolve) => {
@@ -100,51 +100,26 @@ function readInput() {
     process.stdin.on('data', (chunk) => {
       chunks.push(chunk);
       size += chunk.length;
-      if (size > MAX_INPUT_BYTES) {
-        finish({ text: Buffer.concat(chunks).subarray(0, MAX_INPUT_BYTES).toString('utf8'), isCut: true });
-      }
+      if (size > MAX_INPUT_BYTES) finish(null); // too big to parse whole: nothing to count
     });
-    process.stdin.on('end', () => finish({ text: Buffer.concat(chunks).toString('utf8'), isCut: false }));
+    process.stdin.on('end', () => finish(Buffer.concat(chunks).toString('utf8')));
     process.stdin.on('error', () => finish(null)); // an unreadable stdin is no hook input: nothing to count
   });
 }
 
-/**
- * A JSON object text that was cut, ended after its last whole top-level member and closed again.
- * Claude Code 2.1.330 writes the hook input as the common fields (session_id ... agent_id), hook_event_name, tool_name and
- * tool_input, then tool_response (PostToolUse) or error (PostToolUseFailure), so only that large field is lost in a cut input.
- * @param {string} text the first MAX_INPUT_BYTES of the input
- * @returns {string} the closed object text; '' (no JSON) when the text holds no whole member
- */
-function closeAtLastMember(text) {
-  let depth = 0;
-  let inString = false;
-  let lastComma = -1;
-  for (let at = 0; at < text.length; at += 1) {
-    const char = text[at];
-    if (inString) {
-      if (char === '\\') at += 1; // the escaped character cannot end the string
-      else if (char === '"') inString = false;
-    } else if (char === '"') inString = true;
-    else if (DEPTH_CHANGE.has(char)) depth += DEPTH_CHANGE.get(char);
-    else if (char === ',' && depth === 1) lastComma = at; // a comma between two top-level members
-  }
-  return lastComma === -1 ? '' : `${text.slice(0, lastComma)}}`;
-}
-
-/** The hook JSON of one read (a cut one closed by closeAtLastMember); null when it is not JSON. */
-function parseInput({ text, isCut }) {
+/** The hook JSON of one whole input; null when it is not JSON. */
+function parseInput(text) {
   try {
-    return JSON.parse(isCut ? closeAtLastMember(text) : text);
+    return JSON.parse(text);
   } catch {
     return null; // not hook JSON: nothing to count
   }
 }
 
 async function main() {
-  const read = await readInput();
-  if (read === null) return;
-  const call = callOf(parseInput(read));
+  const text = await readInput();
+  if (text === null) return;
+  const call = callOf(parseInput(text));
   if (call && recordCall(stateDir(process.env), call)) process.stdout.write(`${JSON.stringify(noteFor(call.event))}\n`);
 }
 
