@@ -1,21 +1,22 @@
-// Reads one subagent transcript from a stored byte offset (research-tui 3.4 and 3.5). Tracks times, call counts by kind, brief
-// steps, the last call in words, whether a result is pending, how the turn ended, and open background tasks.
+// What one subagent transcript shows so far, read incrementally from a stored byte offset (research-tui 3.4 and 3.5): times, tool
+// calls by kind (the milestones of the progress formula), the brief's numbered steps, the last tool call in words ("doing now"),
+// whether a call is still waiting for its result, whether and how the agent ended its turn, and its open background tasks.
 // Exports: advanceCursor(cursor, file) -> cursor | null; emptyCursor(ino).
 // Cursor: { version, ino, offset, startMs, lastMs, mtimeMs, calls, reads, edits, writes, checks, commits, reports, steps, tokens,
 // lastTool: { name, text, atMs } | null, pending, endedMs, endedBy, openTasks, pendingStops, lastTextChars, cwd, changedDirs,
-// pendingDirs, shownPct, stepsSeen }. A different cursor version replays from byte 0.
-// endedBy is `turn` (end_turn), `api-error` (isApiErrorMessage), `refusal` or `interrupt`. User text starting
-// `[Request interrupted by user` clears pending and open tasks. openTasks (oldest first, up to MAX_OPEN_TASKS) comes from
-// `toolUseResult.backgroundTaskId` or `status: 'async_launched'` with `agentId`. Non-interim ending notices on user or
-// `queued_command` lines close tasks. So do successful TaskStop/KillShell results. pendingStops holds those calls until then.
-// changedDirs holds up to MAX_DIRS edited folders, newest first (Edit, Write, MultiEdit, NotebookEdit). pendingDirs holds each
-// until its successful result. Bash's cwd can differ from its write paths (review C-1). The folders only match the agent to a
-// trusted worktree (refresh.mjs). Git never runs in them (review SEC-1 of 9ac483c3). UNC and device paths are never kept.
-// shownPct and stepsSeen travel with the cursor for progress.mjs.
-// Format read (Claude Code 2.1.330, internal, observed): JSON lines with `timestamp` and `cwd`. Reads user (`toolUseResult`,
-// `message.content` text or blocks including `tool_result`), assistant (`tool_use`, `message.stop_reason`, `message.usage`,
-// `isApiErrorMessage`) and `queued_command` attachment types. Other types give only times and cwd. Tokens (spec-tui-2 stat 3)
-// are the last call's input, cache-write, cache-read and output tokens, since summing would count the re-read context again.
+// pendingDirs, shownPct, stepsSeen }; a cached cursor of another version is read again from offset 0.
+// endedBy: `turn` (end_turn), `api-error`, `refusal` or `interrupt` (a user text starting `[Request interrupted by user`; it
+// also clears pending and openTasks). openTasks (at most MAX_OPEN_TASKS, oldest dropped): opened only by a structured start
+// (`toolUseResult.backgroundTaskId`, `async_launched` `agentId`), closed by its non-interim ending notice or a stop without error.
+// changedDirs: the folders (newest first, at most MAX_DIRS) of the files the agent changed (Edit, Write, MultiEdit, NotebookEdit;
+// not Bash: its cwd says nothing of where it writes, review C-1), counted only once the call's result came back without an error
+// (a denied or failed call names nothing); pendingDirs holds them until then. They only MATCH an agent to a worktree of a repository
+// the board already trusts (refresh.mjs); git never runs in them (review SEC-1 of 9ac483c3). A UNC or device path (`\\host`,
+// `//host`) is never kept, so nothing ever touches another host. shownPct and stepsSeen belong to progress.mjs (they travel here).
+// Format read (Claude Code 2.1.330, internal, observed): JSON lines with `timestamp`, `type` (user | assistant | attachment
+// `queued_command`; others give only time and cwd), `cwd`, `message.content` (a string for the brief; blocks `tool_use` {name,
+// input}, `text`, `tool_result`), user `toolUseResult`, assistant `message.stop_reason`, `message.usage`, `isApiErrorMessage`.
+// Tokens (spec-tui-2 stat 3) = the last call's input, cache-write, cache-read and output tokens: the context so far (no sum).
 // Invariants: never throws (a file gone or unreadable returns the old cursor); opens the transcript once, without waiting or
 // following a link, and reads it only when that open file is a plain file (hooks/lib/plain-file.mjs: no FIFO swapped in after a
 // look can block the refresh); reads at most MAX_READ_BYTES per call and only whole
@@ -138,8 +139,7 @@ function closeEndedTasks(cursor, text) {
   if (!text.includes(NOTICE_TAG)) return;
   for (const part of text.split(NOTICE_TAG).slice(1)) {
     const notice = noticeOf(NOTICE_TAG + part);
-    if (notice === null || notice.interim || !ENDED_STATUSES.has(notice.status)) continue;
-    if (notice.childId !== null) closeTask(cursor, notice.childId);
+    if (notice !== null && !notice.interim && ENDED_STATUSES.has(notice.status) && notice.childId !== null) closeTask(cursor, notice.childId);
   }
 }
 
