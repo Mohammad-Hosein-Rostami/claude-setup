@@ -3,7 +3,7 @@
 //   every folder is busy (no cap). Where the main checkout can be cloned (lane-fill.mjs cloneSupport), a claim fills the folder by
 //   cloning it. A snapshot claim is a lane with no branch: it stays detached at its commit, locked as `cs-lane-pool snapshot <8>`,
 //   until release. Release, land's `detachLandedSlot` and reclaim are in lane-release.mjs.
-// Exports: KEPT_DEPENDENCY_FOLDERS, claimLane, checkBranchName (board tick checks a plan piece's branch with it) (and, from lane-slots.mjs, POOL_FOLDER, poolSlots; from lane-release.mjs, RECLAIM_IDLE_MS,
+// Exports: claimLane, checkBranchName (board tick checks a plan piece's branch with it) (and, from lane-slots.mjs, POOL_FOLDER, poolSlots; from lane-release.mjs, RECLAIM_IDLE_MS,
 //   releaseLane, detachLandedSlot, reclaimLanes, so their callers import them from here).
 // Invariants:
 // - A claim runs under the one pool lock of the repository (pool-lock.mjs), the lock release and reclaim take too, so two sessions
@@ -33,7 +33,8 @@
 // - The clean is `git clean -fdx` (one -f): a git repository inside an ignored folder stays. A stale entry is removed only when its
 //   HEAD is on the base and its reflog holds nothing found nowhere else (lane-slots.mjs staleEntryLossWhy).
 // - Every claim writes a job-made record (disk-free/lib/job-made.mjs) when a session id is known.
-// - Imports lane-release.mjs, which imports nothing from this file (no import cycle).
+// - The steps on one slot (kept dependency folders, switch, lock) are in lane-slot-steps.mjs.
+// - Imports lane-release.mjs and lane-slot-steps.mjs, which import nothing from this file (no import cycle).
 import { gitFlag, gitText, runGit, UsageError } from './git.mjs';
 import { LANE_BASE_KEY, readLaneBase, writeLaneBase } from './base-record.mjs';
 import { listWorktrees } from './repo.mjs';
@@ -42,6 +43,7 @@ import { cloneSupport, FILL_ENV, fillFresh, fillIgnored } from './lane-fill.mjs'
 import { deleteFillFile, emptyForRefill, readFillFile, removeStaleIndexLock, startFillFile } from './lane-fill-state.mjs';
 import { commonDirOf, LOCK_REASON_PREFIX, poolFolderOf, poolSlots, readSlot, SNAPSHOT_LABEL, staleEntryLossWhy } from './lane-slots.mjs';
 import { baseNames, branchTip, recordFolder, slotTree } from './lane-release.mjs';
+import { enterLane, ignoredEntries, keptDependencies, lockSlot } from './lane-slot-steps.mjs';
 import { ignorePool } from './pool-ignore.mjs';
 import { shellWord } from './shell-word.mjs';
 import { mkdirSync } from 'node:fs';
@@ -50,13 +52,7 @@ import { join } from 'node:path';
 export { POOL_FOLDER, poolSlots } from './lane-slots.mjs';
 export { detachLandedSlot, RECLAIM_IDLE_MS, reclaimLanes, releaseLane } from './lane-release.mjs';
 
-/** Dependency folders a claim keeps (git clean -e) when none of their lockfiles differ between the folder's old HEAD and the new tip. */
-export const KEPT_DEPENDENCY_FOLDERS = Object.freeze([
-  Object.freeze({ folder: 'node_modules', lockfiles: Object.freeze(['pnpm-lock.yaml', 'yarn.lock', 'package-lock.json', 'bun.lock', 'bun.lockb', 'package.json']) }),
-  Object.freeze({ folder: '.venv', lockfiles: Object.freeze(['uv.lock', 'poetry.lock', 'Pipfile.lock', 'requirements*.txt', 'pyproject.toml']) }),
-]);
 const FULL_SHA = /^[0-9a-f]{40}$/;
-const HEADS = 'refs/heads/';
 const CLONE_MODE = 'clone'; // cloneSupport's mode when the main checkout can be cloned into the pool
 const SHORT_SHA = 8;
 
@@ -93,58 +89,6 @@ function recordLaneBase(repo, branch, exists) {
 /** Refuses the base branch as a lane: its commits would go to the base and release would delete it. */
 function refuseBaseBranch(repo, branch) {
   if (baseNames(repo).has(branch)) throw new UsageError(`${branch} is a base branch of this repository, never a lane: claim a lane branch of its own (feat/..., fix/...)`);
-}
-
-/** `[{ folder, same }]`: per kept kind, whether its lockfiles are equal between the two commits (`git diff --quiet`). */
-function lockfilesSame(repo, from, to) {
-  return KEPT_DEPENDENCY_FOLDERS.map(({ folder, lockfiles }) => {
-    if (from === to) return { folder, same: true };
-    const pathspecs = lockfiles.map((name) => `:(glob)**/${name}`);
-    return { folder, same: gitFlag(repo.dir, ['diff', '--quiet', from, to, '--', ...pathspecs]) }; // exit 0: no difference
-  });
-}
-
-/** The ignored entries of `folder` (`--directory`: a wholly ignored folder is one entry), repo-relative, without a trailing `/`. */
-const ignoredEntries = (folder) => gitText(folder, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])
-  .split('\0').filter((entry) => entry !== '').map((entry) => entry.replace(/\/$/, ''));
-
-/** Names of the kept kinds that exist in `folder` as ignored folders (any depth). */
-function presentDependencyFolders(folder, names) {
-  const ignored = ignoredEntries(folder);
-  return names.filter((name) => ignored.some((entry) => entry.split('/').includes(name)));
-}
-
-/** The kept kinds whose lockfiles are equal between the slot's HEAD and `target` (`keep`, for git clean -e) and those present (`kept`). */
-function keptDependencies(repo, folder, target) {
-  const oldHead = gitText(folder, ['rev-parse', '--verify', 'HEAD^{commit}']);
-  const keep = lockfilesSame(repo, oldHead, target).filter(({ same }) => same).map((kind) => kind.folder);
-  return { keep, kept: presentDependencyFolders(folder, keep) };
-}
-
-/** Re-reads that `folder` has `branch` checked out with no unfinished operation; throws when it does not (a race), before a write. */
-function confirmOnBranch(folder, branch) {
-  const head = runGit(folder, ['symbolic-ref', '-q', 'HEAD']).stdout.trim();
-  if (head !== `${HEADS}${branch}`) throw new Error(`${folder} is not on ${branch} after the switch (it is on ${head || 'a detached HEAD'})`);
-}
-
-/** Switches `folder` to the lane's branch: a new one at `base`, an existing one as it is (no reset). */
-function switchTo(folder, branch, base, exists) {
-  const args = exists ? ['switch', '--quiet', '--no-guess', branch] : ['switch', '--quiet', '--no-track', '-c', branch, base];
-  gitText(folder, args);
-  confirmOnBranch(folder, branch);
-}
-
-/** Puts `folder` at the lane: on its branch (switchTo), or for a snapshot (no branch) detached at its target. */
-function enterLane(folder, lane) {
-  if (lane.branch === null) gitText(folder, ['switch', '--quiet', '--detach', lane.target]);
-  else switchTo(folder, lane.branch, lane.base, lane.exists);
-}
-
-/** Locks the slot as `cs-lane-pool <label>` after checking it is unlocked and holds `heldBranch` (null: detached). */
-function lockSlot(repo, folder, label, heldBranch) {
-  const tree = slotTree(repo, folder);
-  if (tree === undefined || tree.locked || tree.branch !== heldBranch) throw new Error(`${folder} changed before its lock (locked or on another branch)`);
-  gitText(repo.dir, ['worktree', 'lock', '--reason', `${LOCK_REASON_PREFIX} ${label}`, '--', folder]);
 }
 
 /** Reuses a free slot whose facts were just read again: switch, clean (keeping unchanged dependency folders), lock. */
