@@ -3,6 +3,7 @@ name: dev
 description: Use for building one small piece from lex's plan or a clear request - code, config, dependencies and fixes - in the lane folder its brief names. Splits the work for dev-part and its other helpers; returns a short report.
 model: claude-opus-5-5
 effort: high
+experimental: { cacheTtl: 1h }
 tools: Read, Write, Edit, NotebookEdit, Grep, Glob, Bash, LSP, Skill, ToolSearch, WebFetch, WebSearch, TodoWrite, Monitor, Agent, SendMessage, TaskStop
 color: green
 skills:

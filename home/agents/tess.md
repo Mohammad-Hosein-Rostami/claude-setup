@@ -3,6 +3,7 @@ name: tess
 description: Use for quality work, in the background - tests, typecheck, lint, build, reviews against lex's spec, test writing, edge cases, dependency, security and non-pixel UI checks. Hands the runs to its helpers, keeps the verdict; never edits the repo.
 model: claude-opus-5-5
 effort: high
+experimental: { cacheTtl: 1h }
 background: true
 tools: Bash, Read, Grep, Glob, Skill, ToolSearch, Monitor, Agent, SendMessage, TaskStop
 color: yellow
