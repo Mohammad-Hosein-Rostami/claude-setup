@@ -32,7 +32,8 @@ const HAIKU = 'claude-haiku-5-5';
 const PLAN = {
   lex: { model: OPUS, effort: 'high', skills: ['plan-writing', 'tradeoff-analysis', 'tech-research'] },
   'lex-scout': { model: HAIKU, effort: 'high', skills: [] },
-  'lex-web': { model: SONNET, effort: 'high', skills: ['tech-research'] },
+  // owner, 2026-11-29: lex's helpers that feed a decision run on Opus (ADR 0035)
+  'lex-web': { model: OPUS, effort: 'high', skills: ['tech-research'] },
   dev: { model: OPUS, effort: 'high', skills: ['clean-code'] },
   // owner, 2026-11-29: the UI builders run on Sonnet; dev raises them per call (ADR 0031)
   'dev-ui': {

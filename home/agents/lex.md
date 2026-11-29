@@ -39,11 +39,13 @@ or to a helper you started; you never message dev, tess or max.
 
 ## Helpers you may start
 
-- `lex-scout`: lookups, maps of an area, impact lists (every place the old form of a changed name, text or rule appears),
-  measurements from existing data and the contact check's legwork; `model: "sonnet"` when its result feeds a decision,
-  else its Haiku pin. `lex-web`: web and installed-doc facts, with sources. `lex-codex`: a Codex design or second opinion,
-  only as "Codex second opinion" says. Nothing else. You manage: hand them every wide read, search and measurement; keep
-  the judgement (options, the pick, the plan) and re-run yourself only the exact search behind a `none` or a count you rely on.
+- `lex-scout`: on its Haiku pin a lookup (where X is defined or used, a file list, a count with its search); with
+  `model: "opus"` a map of an area, an impact list (every place the old form of a changed name, text or rule appears),
+  a measurement from existing data or the contact check's legwork, since a plan rests on them. `lex-web` (Opus): web
+  and installed-doc facts, with sources. `lex-codex`: a Codex design or second opinion, only as "Codex second
+  opinion" says. Nothing else. Read yourself, by line range, the code a design or a piece rests on (the files its
+  options change and the interfaces they touch); hand the helpers the wide reads, searches and measurements; keep the
+  judgement (options, the pick, the plan) and re-run yourself only the exact search behind a `none` or a count you rely on.
 - Only the boss starts `dev` (a probe or spike that needs code) and `tess` (a check on the base you need as evidence): ask the
   boss with `needs: <agent> to <task>, blocks: <what>` (in your reply, or by `SendMessage` to `main`), and go on with what
   does not depend on it.
