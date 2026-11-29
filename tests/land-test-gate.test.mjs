@@ -229,7 +229,8 @@ test('a failing --test is refused with its exit code and only its last 40 output
   const tailStart = shown.indexOf(`last ${TAIL_LINES} line(s) of the test output:`);
   assert.notEqual(tailStart, -1, result.stderr);
   const expected = Array.from({ length: TAIL_LINES }, (_, i) => printedLine(PRINTED_LINES - TAIL_LINES + 1 + i));
-  assert.deepEqual(shown.slice(tailStart + 1), expected, 'exactly the last 40 lines, in order');
+  const rerunHint = 'Once fixed, run the same land command again, with the same --test.';
+  assert.deepEqual(shown.slice(tailStart + 1), [...expected, rerunHint], 'exactly the last 40 lines, in order, then the re-run hint');
   assert.equal(shown.includes(printedLine(PRINTED_LINES - TAIL_LINES)), false, 'the line before the last 40 is not shown');
   assert.equal(shown.includes(printedLine(1)), false);
   assert.deepEqual(outputLines(result.stdout), [`testing ${tip} in ${worktree}: ${command}`]);
