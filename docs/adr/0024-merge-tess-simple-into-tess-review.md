@@ -2,6 +2,8 @@
 
 - Status: accepted. Date: 2026-11-28 (owner). Supersedes the `tess-simple` part of 0002 (team split); 0002 and 0005 keep
   their text as written.
+- Superseded in part by [0040](0040-split-wide-sonnet-first.md) (2026-11-29): tess-review's pin is Sonnet, so a
+  docs-only review at the pin runs on Sonnet.
 
 ## Context
 

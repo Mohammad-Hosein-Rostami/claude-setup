@@ -25,11 +25,13 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   - `dev` takes one small piece in the lane the boss claimed for it and runs no tests: before it edits, it reads every
     acceptance line, every user of what it changes and each input's states, and before it reports, it reviews its own diff
     against each acceptance line. It manages and builds nothing itself but a final polish: helpers write every part, each on
-    its Sonnet pin, never raised per call. dev briefs them from the plan, reads every helper's diff before taking it and
-    sends a miss back once to the same helper; a part a Sonnet run missed twice goes to `dev-debug` (Opus). A polish is a
-    defect dev names at file:line, about 10 changed lines in all, with no new file, function or branch. The one raise kept: a
-    `dev-pixel` `plateau:` return re-runs it on Opus. Line C7 of `node scripts/agent-usage.mjs --repo <abs>` shows the
-    must-fix rate per builder. Its helpers: `dev-part` (one part; parts that share a file run one after another), `dev-ui`
+    its Sonnet pin with an effort dev names per call (`medium` for an exact edit list or a clear part under about 30 lines,
+    `high` for the rest); only the part a piece marks `hard:` runs on Opus at `xhigh`. dev briefs them from the plan, reads
+    every helper's diff before taking it and sends a miss back once to the same helper; a part a Sonnet run missed twice goes
+    to `dev-debug` (Opus). A polish is a defect dev names at file:line, about 10 changed lines in all, with no new file,
+    function or branch. The other raise: a `dev-pixel` `plateau:` return re-runs it on Opus. Line C7 of
+    `node scripts/agent-usage.mjs --repo <abs>` shows the must-fix
+    rate per builder. Its helpers: `dev-part` (one part; parts that share a file run one after another), `dev-ui`
     (screens, components, forms), `dev-pixel` (Figma to code; every pixel check and its final gate `pixel-qa` are
     unchanged), `dev-debug` (hard bugs, root cause), `dev-docs` (the docs and user-facing text, written while the code is
     built), `dev-run` (installs, long logs, returned as a short summary) and `lex-scout`; on a job you asked Codex for,
@@ -42,7 +44,7 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     get none. The heavy checks (`full`: the whole suite, edge cases, a deep review, new tests, long checks) run only when you
     ask for them in chat, and anything you ask for runs at once. When a feature that uses Claude first works, dev names a
     `smoke:` line (the command and what it should show) for your own try; tess runs it, 1 to 3 times with real Claude and
-    recording each try, only when you ask. tess (Opus) plans and judges; its helpers do the work. The quick look uses two of
+    recording each try, only when you ask. tess (Sonnet) plans and judges; its helpers do the work. The quick look uses two of
     them (`tess-run` and one `tess-review`); `full` uses more. The helpers: `tess-run` (the runs, the full suite once per
     tree), `tess-edge` (edge cases), `tess-review` (reviews the code against lex's spec, and in `full` also reads it for
     needless complexity) and `tess-write`

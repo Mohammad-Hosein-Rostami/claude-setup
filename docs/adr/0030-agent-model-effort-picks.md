@@ -8,6 +8,8 @@
 - Superseded in part by 0031: F1's line (long or wide judgement parts to Opus) becomes O3 (judgement work over about 300 lines or
   5 files that does not split).
 - Superseded in part by [0037](0037-workflow-v2.md) (2026-11-29): the restructure checks run when the boss starts tess.
+- Superseded in part by [0040](0040-split-wide-sonnet-first.md) (2026-11-29): tess-review's pin is Sonnet, so a
+  docs-only review at the pin runs on Sonnet.
 
 ## Context
 
