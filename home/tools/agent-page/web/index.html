@@ -1,6 +1,8 @@
 <!doctype html>
 <!-- The agent page: page.js fills it from /api/sessions (every 10 s) and /api/tree (every 2 s). Read-only: no form and no
-     control that changes data; no inline script or style and no outside file (the CSP forbids them). -->
+     control that changes data (the filters change only what the page shows); no inline script or style and no outside file
+     (the CSP forbids them). The filter bar and the legend are never redrawn, so a control keeps its focus while the tree
+     changes under it. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -12,25 +14,54 @@
 </head>
 <body>
   <header class="top">
-    <h1>Agents</h1>
-    <p id="updated" class="muted">Waiting for the first answer</p>
-    <div class="field">
+    <div class="title">
+      <h1>Agents</h1>
+      <p id="updated" class="muted">Waiting for the first answer</p>
+    </div>
+    <div class="field session-field">
       <label for="session">Session</label>
       <select id="session"></select>
+      <p id="session-id" class="muted small"></p>
     </div>
-    <fieldset id="show" class="choice">
-      <legend>Show</legend>
-      <label><input type="radio" name="show" value="live"> live only</label>
-      <label><input type="radio" name="show" value="all" checked> all</label>
-    </fieldset>
   </header>
   <p id="problem" class="banner" hidden></p>
   <p id="status" class="visually-hidden" aria-live="polite"></p>
   <main>
     <p id="empty-store" class="empty" hidden>No sessions in the store yet. Run: node ~/.claude/tools/agent-tree/agent-tree.mjs sync --all</p>
     <div id="views" class="views">
+      <section id="filters" class="bar" aria-labelledby="filters-title">
+        <h2 id="filters-title" class="visually-hidden">Filters</h2>
+        <div class="field">
+          <label for="filter-state">State</label>
+          <select id="filter-state" data-filter="state"></select>
+        </div>
+        <div class="field">
+          <label for="filter-type">Type</label>
+          <select id="filter-type" data-filter="type"></select>
+        </div>
+        <div class="field">
+          <label for="filter-model">Model</label>
+          <select id="filter-model" data-filter="model"></select>
+        </div>
+        <div class="field search-field">
+          <label for="filter-text">Search description, type or id</label>
+          <input id="filter-text" data-filter="text" type="search" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="filter-time">Time</label>
+          <select id="filter-time" data-filter="time"></select>
+        </div>
+        <div class="bar-end">
+          <p id="filter-count" class="muted" aria-live="polite" hidden></p>
+          <button id="filters-clear" class="clear" type="button">Clear filters</button>
+        </div>
+      </section>
       <section class="part tree-part" aria-labelledby="tree-title">
         <h2 id="tree-title">Tree</h2>
+        <details class="legend">
+          <summary>What the states mean</summary>
+          <dl id="legend-list" class="legend-list"></dl>
+        </details>
         <div id="tree" class="tree"><p class="muted">Loading the sessions.</p></div>
       </section>
       <section class="part panel" aria-labelledby="panel-title">

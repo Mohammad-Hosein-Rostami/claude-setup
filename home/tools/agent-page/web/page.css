@@ -1,7 +1,8 @@
 /* Styles of the agent page: tokens below, light and dark (prefers-color-scheme), one colour family per state with every text
-   colour at least 4.5:1 on its background and the state word always shown. Mobile-first: one column that reflows at 320 px;
-   from 60rem the tree and the agent panel sit side by side with the timeline below. Indent per depth comes from --depth (set by
-   page.js), capped so deep trees fit. No motion at all. */
+   colour at least 4.5:1 on its background and the state word always shown; stale is grey with a dashed edge, so it does not
+   rest on colour alone. Mobile-first: one column that reflows at 320 px, the filter bar wraps; from 60rem the filter bar spans
+   the top, the tree and the agent panel sit side by side and the timeline is below. Indent per depth comes from --depth (set by
+   page.js), capped so deep trees fit. Every control is at least --target high. No motion at all. */
 :root {
   color-scheme: light dark;
   --bg: #ffffff;
@@ -25,6 +26,8 @@
   --bad-bg: #fdeeee;
   --quiet-text: #4a4a4a;
   --quiet-bg: #eeeeee;
+  --stale-text: #595959;
+  --stale-bg: #f2f2f2;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -38,6 +41,9 @@
   --indent: 0.75rem;
   --depth-cap: 4;
   --text-sm: 0.875rem;
+  --text-xs: 0.8125rem;
+  --field-min: 9rem;
+  --search-min: 14rem;
   --text-h1: clamp(1.25rem, 1rem + 1vw, 1.625rem);
   --text-h2: 1.125rem;
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -67,6 +73,8 @@
     --bad-bg: #331b1b;
     --quiet-text: #c4c4c4;
     --quiet-bg: #2a2a2a;
+    --stale-text: #b8b8b8;
+    --stale-bg: #262626;
   }
 }
 
@@ -109,13 +117,17 @@ p { margin: 0; }
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
+  justify-content: space-between;
   gap: var(--space-3) var(--space-5);
   margin-block-end: var(--space-4);
 }
-.top h1 { flex-basis: 100%; }
+.title { display: flex; flex-direction: column; gap: var(--space-1); }
 .field { display: flex; flex-direction: column; gap: var(--space-1); min-inline-size: 0; max-inline-size: 100%; }
+.field label { font-size: var(--text-sm); font-weight: 600; }
+.session-field { flex: 1 1 30rem; max-inline-size: 48rem; }
+.small { font-size: var(--text-xs); }
 
-select {
+select, input[type="search"], .clear {
   min-block-size: var(--target);
   max-inline-size: 100%;
   padding-inline: var(--space-2);
@@ -124,6 +136,49 @@ select {
   background: var(--surface);
   color: var(--text);
   font: inherit;
+}
+.clear { padding-inline: var(--space-3); background: var(--bg); cursor: pointer; }
+.clear:hover { background: var(--hover); }
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border) solid var(--line-soft);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.bar .field { flex: 1 1 var(--field-min); }
+.bar select, .bar input { inline-size: 100%; }
+.bar .search-field { flex: 2 1 var(--search-min); }
+.bar-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.bar input[type="search"] { background: var(--bg); }
+
+.legend { margin-block-end: var(--space-2); }
+.legend summary {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target);
+  color: var(--accent);
+  cursor: pointer;
+}
+.legend-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  border: var(--border) solid var(--line-soft);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: var(--text-sm);
+}
+.legend-list dd { margin: 0 0 var(--space-2); }
+@media (width >= 36rem) {
+  .legend-list { grid-template-columns: max-content minmax(0, 1fr); }
+  .legend-list dd { margin: 0; }
 }
 
 .choice { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
@@ -151,12 +206,12 @@ select {
 
 @media (width >= 60rem) {
   .views { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
-  .timeline-part { grid-column: 1 / -1; }
+  .bar, .timeline-part { grid-column: 1 / -1; }
 }
 
 .tree { max-block-size: 75vh; max-block-size: 75dvh; overflow: auto; }
 .branch { margin: 0; padding: 0; list-style: none; }
-.none { padding: var(--space-2); }
+.none { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); }
 .row {
   display: flex;
   align-items: flex-start;
@@ -211,6 +266,7 @@ select {
 .look-done { color: var(--done-text); background: var(--done-bg); }
 .look-bad { color: var(--bad-text); background: var(--bad-bg); }
 .look-quiet { color: var(--quiet-text); background: var(--quiet-bg); }
+.look-stale { color: var(--stale-text); background: var(--stale-bg); border-style: dashed; }
 
 .facts {
   display: grid;
