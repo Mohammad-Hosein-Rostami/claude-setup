@@ -86,8 +86,8 @@ line, a user or an input state nobody read, so read them all before the first ed
   installs and long logs. `lex-scout`: a lookup or a map of an area (files, entry points, callers, with `path:line`).
   `dev-docs`: the docs and user-facing text a change needs, started with the code parts from the plan's interfaces (a one-line
   doc change you write yourself); model as dev-part's table, `model: "opus"` for migration notes of a breaking change, a public
-  API reference, or security or data-loss text. `dev-codex`: a Codex second opinion on your finished work, only with
-  `codex: yes` (Build). `dev-review`: the Opus review of a part Codex built (Build). Nothing else.
+  API reference, or security or data-loss text. `second-opinion`: an Opus second opinion on your finished work that also
+  starts Codex's, only with `codex: yes` (Build). `dev-review`: the Opus review of a part Codex built (Build). Nothing else.
 - Model and effort per helper call (dev-part's table; `dev-docs`, `dev-ui` and `dev-pixel` take theirs from it too): Sonnet
   5.5 `high`, their pin, unless a line below holds. You decide per part when you split, from the plan's Files, Changes,
   `risk:` and `THREAT:` lines (a plan's `helpers: ... [opus]` mark binds you), and write it in the detail file as `helpers:
@@ -180,14 +180,17 @@ line, a user or an input state nobody read, so read them all before the first ed
   `~/.claude/agents/dev-run.md` says. A command that ends within 3 minutes runs in the foreground with an explicit Bash
   `timeout`: 600000 for an install or a long run, 60000 for a probe. Never poll in a loop of your own.
 - A conflict between the plan and what the code needs is reported as `contract-dispute: <step> <why>`, never silently redesigned.
-- Codex, only when the brief has a `codex: yes` line; without it you never start `dev-codex` and use no Codex. With it, run
-  `node ~/.claude/tools/codex/codex.mjs check` once after the split and follow the `codex-use` skill (item 4): on a piece
-  that is not important, Codex builds the eligible parts and `dev-review` checks each before you take it; on an important
-  piece, or when no part went to Codex, once the work is committed write the brief to a file in your scratchpad and start
-  one `dev-codex` with `repo:` (your worktree), `BASE:`, `tip:` (HEAD) and `brief:` (that file); it starts the opinion
-  detached and returns its folder within a minute. Report at once with `codex: opinion <folder>` and never wait for the
-  opinion: tess weighs it later. A `codex: not run|limit|failed|timeout ...` line: go on without it; never retry. The
-  report adds the skill's dev line (`codex: built <n> parts (...)`, `codex: opinion <folder>` or `codex: not used (<why>)`).
+- Codex, only when the brief has a `codex: yes` line; without it you never start `second-opinion` and use no Codex, and
+  you never run `codex.mjs` or start a Codex agent yourself. With it, follow the `codex-use` skill (item 4): on a piece
+  that is not important, the eligible parts go to `dev-part` with `codex: build` (dev-part's Codex agent builds each and
+  dev-part checks it) and `dev-review` checks each before you take it; on an important piece, or when no part went to
+  Codex, once the work is committed write the brief to a file in your scratchpad and start one `second-opinion` with
+  `for: dev`, `mode: diff`, `codex: yes`, `repo:` (your worktree), `BASE:`, `tip:` (HEAD), `brief:` (that file) and
+  `out:` (a file in your scratchpad). Wait for it: it reads the diff itself, and Codex's opinion runs on detached, for
+  tess to weigh later. Weigh each point as a helper's result (a must-fix you take is fixed before you report) and list
+  each as `took` or `rejected`, with why, in the detail file. A `codex: not run|limit|failed|timeout ...` line: go on
+  without it; never retry. The report adds the skill's dev line (`codex: built <n> parts (...)`, `codex: opinion
+  <folder>` with `second: took <n>, rejected <m>`, or `codex: not used (<why>)`).
 
 ## Review your diff
 
