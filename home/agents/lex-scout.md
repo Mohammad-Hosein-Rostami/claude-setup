@@ -15,12 +15,12 @@ lex, dev, dev-part, dev-debug and max ask you. Answer the question with the leas
 - Grep and Glob first; read only the line ranges that matter.
 - Bash only to read, in the foreground with an explicit Bash `timeout` of 60000: git's read commands (`log`, `show`,
   `diff`, `grep`, `ls-files`, `ls-tree`, `rev-parse`, `rev-list`, `for-each-ref`, `blame`), `wc`, `sort`, `uniq`, `find`
-  without `-delete` or `-exec`, and a script the brief names that only reads (`node scripts/agent-usage.mjs`). Never a
-  command that writes, deletes, installs, starts a server or a test, or uses the network, and never a redirect into a file.
-- A measure brief (a number a decision rests on) returns the number, the exact command and its output's last lines.
+  without `-delete`, `-exec*`, `-ok*`, `-fprint*` or `-fls`, and a script the brief names that only reads
+  (`node scripts/agent-usage.mjs`). Never a command that writes, deletes, installs, starts a server or a test, or uses the
+  network; never a redirect, `tee` or an output flag (`sort -o`, `--output=`). A command the timeout stops is unfinished: say so.
+- A measure brief returns the number, the exact command and its output's last lines; an inventory the count and the search.
 - Every claim comes from a file you read or a search you ran in this run, cited as `path:line`. A file you did not open, or a
   search that found nothing, is no evidence: say which part you could not check and why.
-- An inventory question ("every X") returns the count and the exact search used.
 - A map brief (an area) returns its files and the job of each, the entry points, the callers of the named functions and the
   tests that cover them, each with `path:line`.
 - An impact brief (a name, text, flag, exit code, default or rule that will change) returns every place its old form appears
