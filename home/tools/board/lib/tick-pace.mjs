@@ -3,9 +3,9 @@
 //   progress and its measured pace: the median gap between the job's consecutive lands in the land ledger (the last MAX_GAPS)
 //   times the pieces not landed yet. The pace is never a guess: under MIN_LANDS lands it says it is unknown.
 // Exports: agentsLine(agents, nowMs, problem) -> string, jobLine(job) -> string.
-// Invariants: pure (the clock is passed in); every agent name, type and plan path goes through cells.mjs cleanText, so no
+// Invariants: pure (the clock is passed in); every agent name, type and plan path goes through clean-text.mjs cleanText, so no
 //   control character reaches the terminal; at most MAX_NAMES agent names, so 100 agents still make one short line.
-import { cleanText } from './cells.mjs';
+import { cleanText } from './clean-text.mjs';
 
 const MAX_NAMES = 6;
 const MAX_GAPS = 6; // the newest gaps the pace is the median of: recent lands say more about the rest of the job

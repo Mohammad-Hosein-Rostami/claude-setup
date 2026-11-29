@@ -15,7 +15,7 @@
 //   claimed on (base-record.mjs readLaneBase; a lane of another base is never ready: land refuses it here, nor is a held one) and
 //   its agent from the session's board (tick-lanes.mjs agentOn: by branch or its dev's label, since the claim); landed pieces from the
 //   land ledger (a land of the piece's branch made after the plan's base, tick-jobs.mjs landsOfPlan; an unreadable ledger is one
-//   line, never exit 2); tess marks from tick-plan.mjs; features and tess status judged in tick-features.mjs (a mark covers the
+//   line, never exit 2); tess marks from tick-marks.mjs; features and tess status judged in tick-features.mjs (a mark covers the
 //   lands its sha holds) and holds; the live tess agents and the pool folders their names name (`lane-<n>`, as `board start`
 //   names them), and the board's agents (how many run, and for the agents line), from the board; each job's ledger lands
 //   (for its pace on the job line, tick-pace.mjs); in the setup's own repository (trusted-repos.mjs) with its sync
@@ -24,8 +24,8 @@
 //   prints only sync lines. Nothing comes from an agent's words.
 // Invariants: writes only the remembered plans list (an add, a forget, a done job; under its lock), with `--mark-tess` the job's
 //   marks file (under its lock), and openRepo's one-time mark of the checked-out base (git config `branch.<base>.cs-base`,
-//   repo.mjs), and nothing else. Every branch name, path and agent name is printed through cells.mjs cleanText, so no control
-//   character reaches the terminal. `next:` only suggests: the boss decides. A remembered plan that
+//   repo.mjs), and nothing else. Every branch name, path and agent name is printed through clean-text.mjs cleanText, so no
+//   control character reaches the terminal. `next:` only suggests: the boss decides. A remembered plan that
 //   cannot be read, or a list that cannot be read, is a line and the rest still prints; a `--plan` given now is checked first.
 //   Exit 0 shown, 1 findings (an overlap, a stray, a clash, a git-tidy check finding on the base or on the side, a plan or the
 //   list that cannot be read, a done job that could not be forgotten), 2 usage (a bad flag, no repository, a bad `--plan` or marks file) and any unexpected failure (1
@@ -39,7 +39,7 @@ import { commonDirOf } from '../../git-tidy/lib/lane-slots.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
 import { readSessionFile } from '../../../hooks/lib/session-store.mjs';
-import { jsonText } from './cells.mjs';
+import { jsonText } from './clean-text.mjs';
 import { isSyncablePath, readSyncRecord, syncRunning } from './sync-record.mjs';
 import { pieceBranch, planState } from './tick-features.mjs';
 import { clashesOf, forgetPlan, landsOfPlan, readJobs, rememberPlans } from './tick-jobs.mjs';

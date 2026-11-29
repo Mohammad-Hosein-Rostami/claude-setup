@@ -12,16 +12,16 @@
 //   its files until a mark that holds every land has a `done` of either verdict (a `must-fix` frees them for the fix piece), and a
 //   git call that cannot list the files of a held or must-fix feature's land throws. A feature tess was started on and has not returned on is not due again while a tess runs (with none running,
 //   that tess died). Reads git and runs the risk tool, nothing else; the plan, ledger entries and marks come checked
-//   (tick-plan.mjs, land/ledger.mjs).
+//   (tick-plan.mjs, tick-marks.mjs, land/ledger.mjs).
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runGit } from '../../git-tidy/lib/git.mjs';
-import { cleanText } from './cells.mjs';
+import { cleanText } from './clean-text.mjs';
 
 const LANE_PREFIX = 'lane/';
 const TESS_DUE_AT = 3; // fully landed features not yet checked that make a tess round due
 const NO_RISK = 'none';
-const VERDICT_OK = 'ok'; // the one verdict of tick-plan.mjs VERDICTS that checks a feature
+const VERDICT_OK = 'ok'; // the one verdict of tick-marks.mjs VERDICTS that checks a feature
 const SHORT_SHA = 8;
 const RISK_TOOL = fileURLToPath(new URL('../../risk/risk.mjs', import.meta.url));
 const RISK_TIMEOUT_MS = 60_000;

@@ -7,11 +7,11 @@
 //   `<job>: `; a `job` line names its job itself.
 // Exports: tickLines(tick) -> string[], clean(text), short(sha).
 // Invariants: pure apart from reading the clock for the snapshot age and the agents' ages, and the system time zone for the
-//   `tree` line's clock time (and tick-do.mjs's). Every branch name, path and agent name goes through cells.mjs cleanText, so no
-//   control character reaches the terminal, and through shellWord too inside a printed command. The `do` lines only suggest: the boss decides (tick-do.mjs says which steps print when).
+//   `tree` line's clock time (and tick-do.mjs's). Every branch name, path and agent name goes through clean-text.mjs cleanText,
+//   so no control character reaches the terminal, and through shellWord too inside a printed command. The `do` lines only suggest: the boss decides (tick-do.mjs says which steps print when).
 import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
-import { cleanText } from './cells.mjs';
+import { cleanText } from './clean-text.mjs';
 import { clockText, systemTimeZone } from './local-clock.mjs';
 import { doSteps, isSnapshot, syncLine } from './tick-do.mjs';
 import { commitsLines, featuresLine } from './tick-features.mjs';
@@ -28,7 +28,7 @@ const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn
 // cleanText reads only `ascii` from a look: these lines keep non-ASCII names as they are and carry no colour
 const PLAIN_LOOK = { ascii: false };
 
-/** `text` with every control character removed (cells.mjs cleanText), non-ASCII kept. */
+/** `text` with every control character removed (clean-text.mjs cleanText), non-ASCII kept. */
 export const clean = (text) => cleanText(text, PLAIN_LOOK);
 /** The first 8 characters of a commit hash. */
 export const short = (sha) => sha.slice(0, SHORT_SHA);

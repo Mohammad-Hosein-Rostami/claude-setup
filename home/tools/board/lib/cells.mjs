@@ -1,8 +1,8 @@
 // The cells every progress surface draws with (display design 4.1): the look of the terminal (glyphs, separators, colour), bars,
 // durations, clocks, row labels, and fitting a row of parts to a width. Used by render.mjs (the status line rows) and tick.mjs.
-// Exports: lookOf(env, platform, columns) -> look; paint(text, state, look, bold); cleanText(text, look); cutWords(text, max, look);
-// fitParts(parts, look) -> string; partsWidth(parts, look); barText(shares, cells, look); durationText(minutes); jsonText(value);
-// clockOf(ms, nowMs, timeZone); labelled(label, part, look); STATE; DONE_SHOWN_MS; WIDE_COLUMNS, LABEL_FROM_COLUMNS, LABEL_COLUMNS.
+// Exports: lookOf(env, platform, columns) -> look; paint(text, state, look, bold); fitParts(parts, look) -> string;
+// partsWidth(parts, look); barText(shares, cells, look); durationText(minutes); clockOf(ms, nowMs, timeZone);
+// labelled(label, part, look); STATE; DONE_SHOWN_MS; WIDE_COLUMNS, LABEL_FROM_COLUMNS, LABEL_COLUMNS.
 // Colour by kind (owner decision RC14, 2026-11-22: "dont over do"; spec R18 colour table): four kinds have their own colour, each
 // meaning that kind only: `branch` (a git branch name), `bar` (a progress bar and its count), `time` (work left, finish and reset
 // clocks), `session` (model, effort, context, limit values). Three states are reserved and basic ANSI so the terminal theme maps
@@ -16,7 +16,8 @@
 // Look: ASCII when CLAUDE_STATUS_ASCII=1, TERM=dumb, Windows without WT_SESSION and TERM_PROGRAM (the old console host), or a locale
 // that is set and not UTF-8; colour off when NO_COLOR is set to any non-empty value (no-color.org), TERM=dumb or on that old console.
 // Invariants: pure (no I/O); every state also has a word in the text (colour is never the only signal); in ASCII mode no byte
-// above 0x7E is ever returned, since every outside text goes through cleanText; a fitted row is never wider than `columns`.
+// above 0x7E is ever returned, since every outside text goes through clean-text.mjs cleanText; a fitted row is never wider
+// than `columns`.
 import { clockText, dayText, localDate } from './local-clock.mjs';
 
 /** From this usable width the rows take their long words: a 120-column terminal gives 115 (COLUMNS - 5, research-tui 1.1). */
@@ -47,21 +48,6 @@ const BOLD = '\u001b[1m';
 const RESET = '\u001b[0m';
 const UNICODE = { done: '█', left: '░', over: '▓', now: '▒', sep: ' · ', bar: ' │ ', cut: '…' };
 const ASCII = { done: '#', left: '.', over: '!', now: '>', sep: ' - ', bar: ' | ', cut: '...' };
-// C0 and C1 controls, line and paragraph separators, and the invisible format characters (bidi marks, overrides and isolates,
-// zero-width space, word joiner, BOM) that would reorder or hide neighbouring words of a row (review SEC-4); ZWNJ (U+200C) and
-// ZWJ (U+200D) stay, since Persian words and emoji need them and they move nothing (review SEC-9)
-const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]|[\p{Cf}--[\u200c\u200d]]/gv;
-const NOT_ASCII = /[^ -~]/gu;
-const COMBINING_MARKS = /\p{M}/gu;
-const RAW_IN_JSON = /[\u007f-\u009f\u2028\u2029]|\p{Cf}/gu; // JSON.stringify leaves these raw: a terminal may act on C1 or bidi marks
-/** The ASCII stand-ins of the characters the board's own texts use (separators, ellipsis, arrows, dashes, quotes, bar and tree marks). */
-const ASCII_STAND_IN = {
-  '·': '-', '•': '*', '●': '*', '…': '...', '↑': '^', '↓': 'v', '←': '<', '→': '>', '–': '-', '—': '-', '‘': "'", '’': "'", '“': '"',
-  '”': '"', '█': '#', '▓': '#', '▒': '#', '░': '.', '│': '|', '├': '|', '└': '`', '▸': '>', '✓': 'ok', '⚠': '!', '×': 'x',
-};
-/** Any other non-ASCII character (Persian, emoji): `?` would read as a question or an unknown value, so a plain blank mark. */
-const UNKNOWN_CHAR = '_';
-const WORD_BOUNDARY = /[\s\-/_]/;
 const UTF8_LOCALE = /utf-?8/i;
 const MIN_PER_HOUR = 60;
 const WHOLE_HOURS_FROM_MIN = 10 * MIN_PER_HOUR;
@@ -121,35 +107,6 @@ export function paint(text, state, look, bold = false) {
 const paintPart = (part, look) => (Array.isArray(part.spans)
   ? part.spans.map((span) => paint(span.text, span.state, look, part.bold)).join('')
   : paint(part.text, part.state, look, part.bold));
-
-/**
- * @returns {string} a text from outside (input, files) with control characters gone and, in ASCII mode, every non-ASCII character
- *   as its stand-in: an accent dropped (`café` -> `cafe`), ASCII_STAND_IN, else UNKNOWN_CHAR; never `?` (review, fix round 7)
- */
-export function cleanText(text, look) {
-  const plain = String(text ?? '').replace(CONTROL_CHARS, ' ');
-  if (!look.ascii) return plain;
-  return plain.normalize('NFKD').replace(COMBINING_MARKS, '').replace(NOT_ASCII, (char) => ASCII_STAND_IN[char] ?? UNKNOWN_CHAR);
-}
-
-/**
- * A text cut to `max` characters at a word boundary, ending with the cut mark (the screenshot's "Write road" and "Land r9-tui, i"
- * were cut mid-word). A space, `-`, `/` or `_` is a boundary, taken only when at least two thirds of the room stays (so "Step1
- * impl: faster-slow-tests" keeps the lane name, review S1); with none there the text is cut inside the word.
- * @param {string} text an already cleaned text
- * @param {number} max the most characters kept, the cut mark included
- * @param {ReturnType<typeof lookOf>} look the terminal (its cut mark)
- * @returns {string} the text, at most `max` characters
- */
-export function cutWords(text, max, look) {
-  const chars = [...String(text ?? '').trim()];
-  if (chars.length <= max) return chars.join('');
-  const room = Math.max(0, max - [...look.glyph.cut].length);
-  const head = chars.slice(0, room + 1);
-  const boundary = head.findLastIndex((char) => WORD_BOUNDARY.test(char));
-  const kept = (boundary >= Math.ceil((room * 2) / 3) ? head.slice(0, boundary) : chars.slice(0, room)).join('');
-  return `${kept.replace(/[\s,;:.\-·]+$/u, '')}${look.glyph.cut}`;
-}
 
 const widthOf = (text) => [...text].length;
 /** The text before a part: ` │ ` for `bar`, the part's own `join` (e.g. one space), else ` · `. */
@@ -298,7 +255,3 @@ export function labelled(label, part, look) {
   const value = Array.isArray(part.spans) ? part.spans : [{ text: part.text, state: part.state }];
   return { ...part, text: `${head}${part.text}`, spans: [{ text: head, state: STATE.dim }, ...value] };
 }
-
-const unicodeEscape = (char) => [...Array(char.length).keys()].map((at) => `\\u${char.charCodeAt(at).toString(16).padStart(4, '0')}`).join('');
-/** `value` as indented JSON with RAW_IN_JSON as \u escapes: they can only stand inside strings, so the JSON stays valid and exact. */
-export const jsonText = (value) => JSON.stringify(value, null, 2).replace(RAW_IN_JSON, unicodeEscape);

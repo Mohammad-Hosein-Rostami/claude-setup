@@ -5,7 +5,8 @@
 // finished in the last 10 min; only the quiet agents are named (longest quiet first), in yellow with their word; as many names as
 // fit, then `+K more`. No progress or finish estimate (plan 2026-11-24: estimates removed).
 // Invariants: pure (no I/O); every row fits look.columns.
-import { cleanText, cutWords, durationText, fitParts, labelled, STATE } from './cells.mjs';
+import { durationText, fitParts, labelled, STATE } from './cells.mjs';
+import { cleanText, cutWords } from './clean-text.mjs';
 
 const FULL_ROWS = 6;
 const MID_ROWS = 4;

@@ -12,7 +12,8 @@
 // LABEL_FROM_COLUMNS short forms (`↑2 +1 ~3 ?1`), no repository name when only one shows; branch names in the `branch` colour,
 // repository names bold. An old board without `active` draws its worktrees.
 // Invariants: pure (no I/O); every name goes through cleanText; every row fits look.columns.
-import { cleanText, cutWords, durationText, fitParts, LABEL_FROM_COLUMNS, labelled, partsWidth, STATE } from './cells.mjs';
+import { durationText, fitParts, LABEL_FROM_COLUMNS, labelled, partsWidth, STATE } from './cells.mjs';
+import { cleanText, cutWords } from './clean-text.mjs';
 
 const AGENT_NAME_CHARS = 16;
 const MAX_LANES_SHOWN = 4; // spec R18: at most 4 branches per row, then `+K more`

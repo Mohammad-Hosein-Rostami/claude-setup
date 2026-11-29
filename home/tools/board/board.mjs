@@ -26,7 +26,7 @@ import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isSessionId } from '../../hooks/lib/session-store.mjs';
-import { cleanText } from './lib/cells.mjs';
+import { cleanText } from './lib/clean-text.mjs';
 import { findTranscript, readBoard, refreshBoard, tickBoard } from './lib/refresh.mjs';
 import { showLines } from './lib/show.mjs';
 

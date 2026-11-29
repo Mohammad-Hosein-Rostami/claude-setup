@@ -1,9 +1,9 @@
 // The board of a session as plain lines, for a person or a script reading it outside the status line: a head line
 // with the board's write time and whether its last refresh kept old data, then one line per agent in the board's order.
 // Exports: showLines(board, nowMs) -> string[].
-// Invariants: pure (no I/O, now passed in); every name and text from the board goes through cells.mjs cleanText, so no control
-// character reaches the terminal; no lane lines (they wait for a work-model change, owner decision).
-import { cleanText } from './cells.mjs';
+// Invariants: pure (no I/O, now passed in); every name and text from the board goes through clean-text.mjs cleanText, so no
+// control character reaches the terminal; no lane lines (they wait for a work-model change, owner decision).
+import { cleanText } from './clean-text.mjs';
 
 const MS_PER_S = 1_000;
 // cleanText reads only `ascii` from a look: these lines keep non-ASCII names as they are and carry no colour

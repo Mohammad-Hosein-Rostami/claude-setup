@@ -6,7 +6,7 @@
 //   no plan names its branch twice (clash), no lane shares a file with it, no hold (tick-features.mjs) is on one of its files, and
 //   no startable piece before it (plan order, then piece order, across every job) shares a file with it: so the pieces `next:`
 //   claims never meet each other. Pure: the lanes, ledger entries and holds come from tick.mjs.
-import { cleanText } from './cells.mjs';
+import { cleanText } from './clean-text.mjs';
 import { heldBy, pieceBranch } from './tick-features.mjs';
 
 // cleanText reads only `ascii` from a look: these lines keep non-ASCII names as they are and carry no colour

@@ -5,7 +5,7 @@
 // Exports: doSteps(tick) -> { header, steps: { kind, text, command }[] }, syncLine(tick) -> string | null, isSnapshot(slot).
 // Invariants: pure apart from reading the clock (a snapshot lock's age, the clock time a sync began to fail). Only suggests: the
 //   boss runs each line and keeps every judgement (a land only on its report's verdict). Every name printed goes through
-//   cells.mjs cleanText, and every word of a command through shellWord. While the base has a finding of its own, or the land
+//   clean-text.mjs cleanText, and every word of a command through shellWord. While the base has a finding of its own, or the land
 //   ledger cannot be read (it hides every land, so every hold), only resume, release and sync lines print; a report line prints
 //   only for a job this tick forgot as done, last. While the tick could not read the session's agents (`agentsProblem`) only
 //   sync lines print (no land, resume, release, start or test-branch line: each depends on which agents run) and the `next:`
@@ -15,7 +15,7 @@
 //   never freed. Start lines are the tick's startable pieces (tick-queue.mjs: file-disjoint, never held or clashing).
 import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
-import { cleanText } from './cells.mjs';
+import { cleanText } from './clean-text.mjs';
 import { clockText, systemTimeZone } from './local-clock.mjs';
 
 const MAX_DEV = 3;

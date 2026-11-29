@@ -54,6 +54,7 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 Drawing: the status line is 2 rows when calm and at most 4 when busy (agents summary, git, lanes and session). Colour
 marks a state only, never an agent or a branch.
 - `cells.mjs`: the cells every row is drawn with: glyphs, state colours, durations, clocks, row labels, fitting parts to a width.
+- `clean-text.mjs`: text from outside made safe to print: controls removed, ASCII stand-ins, a cut at a word, escaped JSON.
 - `local-clock.mjs`: the local wall clock of an instant (the reset clocks on the session row).
 - `render.mjs`: the status line rows, in order: agents summary, git, lanes and session.
 - `layout.mjs`: the row budget and the status line's one agents summary row.

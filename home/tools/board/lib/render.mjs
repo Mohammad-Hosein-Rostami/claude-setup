@@ -20,7 +20,8 @@
 // Colour (cells.mjs, RC14): model, effort, context and limit values `session`, clocks `time`, labels dim; yellow from 60 % used,
 // red over 80 %, the pace yellow.
 // Invariants: pure (no I/O); every outside text goes through cleanText; every row fits look.columns.
-import { clockOf, cleanText, fitParts, labelled, STATE } from './cells.mjs';
+import { clockOf, fitParts, labelled, STATE } from './cells.mjs';
+import { cleanText } from './clean-text.mjs';
 import { gitLineRows } from './git-rows.mjs';
 import { agentsSummaryRow, rowBudget } from './layout.mjs';
 
