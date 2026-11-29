@@ -32,6 +32,9 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    agent: it prepares a release or deploy and stops), at most 3 of each at once. Each agent file lists its model, tools,
    preloaded skills and the helpers it may start. Only the boss starts lex, dev, tess and max (no other agent does): an agent that
    needs one asks the boss with a `needs:` line. lex works only for the boss, so a `needs: lex` always goes to the boss.
+   Each agent steers only the agents it started and writes a `tree:` line for its decision on each result. The tree with
+   its history prints with `node ~/.claude/tools/agent-tree/agent-tree.mjs tree`, and its store keeps it after Claude
+   Code's 30-day cleanup (the page that shows it is separate and temporary).
 4. The boss works in rounds. lex's plan comes with `<plan>.pieces.json`: small pieces, each with its feature, its files and
    the pieces it must wait for. After every agent report or finished background step, after a compaction and when you ask
    how things stand, the boss runs `board tick` (`node ~/.claude/tools/board/board.mjs tick --repo <main checkout>`; a new

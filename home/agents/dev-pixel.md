@@ -45,7 +45,7 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
   below has no round limit and its own `PLATEAU` rule.
 - A project skill with the same purpose whose `paths:` match the files (for example `design-parity`) wins over a preloaded one.
 - You start only `pixel-qa` and `dev-run`. Only the boss starts `lex`, `dev` and `tess`: put `needs: <agent> to <task>, blocks:
-  <what>` in your report (from a background run, also send it to `main` by SendMessage at once) and go on with the other states.
+  <what>` in your report (the agent that started you passes it on) and go on with the other states.
 
 ## Build and compare (the batch loop of `figma-pixel-perfect`)
 

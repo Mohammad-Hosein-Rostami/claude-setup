@@ -9,8 +9,8 @@ const read = (relative) => readFileSync(fileURLToPath(new URL(`../${relative}`, 
 // The cap counts bytes (`wc -c`), not characters: UTF-8 text such as Persian costs more than its characters.
 const byteSize = (text) => Buffer.byteLength(text, 'utf8');
 
-// Every session loads home/CLAUDE.md whole; the speedups plan (U1, B8) caps it at 6500 bytes so the always-loaded text stays small.
-const CLAUDE_MD_MAX_BYTES = 6500;
+// Every session loads home/CLAUDE.md whole; the speedups plan (U1, B8) caps it so the always-loaded text stays small: 6500 bytes, 6850 since plan agent-tree's tree bullet.
+const CLAUDE_MD_MAX_BYTES = 6850;
 const CAPS = [{ file: 'home/CLAUDE.md', maxBytes: CLAUDE_MD_MAX_BYTES }];
 
 const PERSIAN_TEXT = 'سلام';
