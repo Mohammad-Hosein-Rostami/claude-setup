@@ -2,7 +2,7 @@
 
 The status line's engine: a detached refresh writes each session's board file, `show` prints it as plain lines, `tick` is
 the boss's sync of the base (the branch checked out in the main checkout), its lanes and the plan, `done` is tess's record
-that it returned or of a proof run's verdict, `peers` is a short read-only status of the other lanes, lands and proofs, and `start` claims a piece's lane or a tess snapshot (or first adds an off-plan fix as a piece) and prints
+that it returned or of a proof run's verdict, `peers` is a short read-only status of the other lanes, lands and proofs, and `start` claims a piece's lane or a tess snapshot (for a feature's check or a landed piece's proof run; or first adds an off-plan fix as a piece) and prints
 the brief to send.
 
 The engine behind the status line: which agents run and the git state of the session's worktrees, in one small file the
@@ -248,7 +248,7 @@ carry notes for lex or dev. An old plan's feature `risk` is read and ignored.
 
 A piece's `proof` lists commands that fail at the base and pass once the piece is built: they show it works. Its `guard`
 lists commands that must keep passing (the existing tests). tess runs them in the background on main after the piece lands,
-on the landed commit, and `board done --proof` records its verdict. A failed proof becomes a fix piece; a proof never holds a
+on the landed commit (`board start --proof` claims the snapshot and prints tess's brief), and `board done --proof` records its verdict. A failed proof becomes a fix piece; a proof never holds a
 land. Each entry is one line of 1 to 300 printable characters (no line break, NUL or other control character, no invisible bidi or zero-width character, not blank), and
 `proof` and `guard` together hold at most 2 commands. An empty list or no field is no proof. Anything else makes the tick
 exit 2 and name the piece: `piece <id> needs "proof" and "guard" as lists of one-line commands (each 1 to 300 printable
@@ -369,7 +369,8 @@ The boss runs `start` for a piece the tick names or a feature it picks for tess,
 ```sh
 node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --piece <id> [--job <slug>] [--session <id>]
 node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]
-node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other] [--session <id>]
+node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --proof <piece> [--job <slug>] [--session <id>]
+node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other] [--proof-of <piece>] [--session <id>]
 ```
 
 It first runs `tick --json` (`lib/start.mjs`), so it judges a piece or feature by the facts the tick prints: the remembered
@@ -438,6 +439,43 @@ sha (no mark at it has `full`), so one full suite runs per sha. Whatever the `--
 <sha8>`). A mark that cannot be written after the
 claim is refused with the command that releases the spare snapshot.
 
+`--proof` is for the proof run of a piece that has landed: tess's Proof mode runs the piece's `proof` and `guard` commands at
+the piece's own landed commit (see [pieces.json](#piecesjson)). As with `--piece`, an unknown piece, or one that two plans
+share with no `--job`, is usage (exit 2). It refuses (exit 1, `start refused: <why>`), in this order:
+
+- `<piece> has no proof or guard in the plan of job <job>`
+- `the land ledger cannot be read (<why>): it hides every land`
+- `<piece> has not landed since its plan's base (job <job>)`; a piece that landed twice counts by its newest land: `T` is that land's commit
+- `the trust log cannot be read (<first line of the error>)`
+- `a proof of <piece> at <sha8> started <n> min ago: wait for its verdict`, when a `proof-start` of that piece at `T` is under
+  20 minutes old (`<n>` whole minutes). A `proof` verdict, a `proof-start` older than that (tess died) or none lets it start.
+
+Then it makes the folder `~/.claude/state/board/repos/<repo-key>/proofs/` (`0700`; `<repoStateDir>` below) and claims a
+snapshot at `T`, the commit the piece landed as, not the base's tip, so a later land on main changes nothing. A failed claim is
+refused as for `--tess`. It then appends a `proof-start` record to [the trust log](#the-trust-log). When that record cannot be
+written it refuses with `snapshot <slot> is claimed, but the proof-start record was not written (the trust log cannot be made
+or written); release it: <release command>`. It prints tess's brief:
+
+```text
+snapshot <slot> at <T8>; proof of <piece> started (job <job>)
+start tess with description "tess <slot> proof <piece>" and this brief, whole:
+tess proof: <piece> of job <job> at <T8> (landed) in <folder>; base <B8> (main before the land)
+sha: <T, 40-hex>
+base: <B, 40-hex>
+files: <the piece's files, comma-space separated>
+proof: <command>
+guard: <command>
+detail: <repoStateDir>/proofs/<job>-<piece>-<T8>.md
+done: node ~/.claude/tools/board/board.mjs done --repo <repo> --job <job> --proof <piece> --sha <T> --verdict <pass|fail|vacuous> --detail <detail>
+release: node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder>
+```
+
+`<slot>` is the snapshot's lane (`lane-<n>`), `<T8>` and `<B8>` the first 8 characters of `T` and of `B`, the base commit
+(main before the land). There is one `proof:` line per proof command and one `guard:` line per guard command, in the plan's
+order. tess runs the `done:` line with its verdict, then the `release:` line, which frees the snapshot. Two starts of one
+piece at the same moment can both claim a snapshot and both record `proof-start`: nothing locks it, and the newest result at
+`T` is the one that counts.
+
 `--fix` is for an off-plan fix: it adds the fix to a plan as a piece, so the tick's queue and its tess marks count it like
 any piece, then starts it as `--piece` does. Without `--job`, the piece goes into the repository's own fixes plan,
 `~/.claude/state/board/repos/<repo-key>/fixes.pieces.json` (job `fixes`, `rolling: true`, made and remembered on first use),
@@ -461,13 +499,20 @@ drops a piece `--fix` appended to it (`docs/adr/0023-off-plan-fix-start.md`).
 
 `--found owner|tess|codex|other` says who found the defect the fix is for; without it the record says `unknown`. Another value is
 usage (exit 2): `--found takes owner, tess, codex, other, got "<value>"`, refused before anything is written. `--found` goes only
-with `--fix`; with `--piece` or `--tess` it is usage too. When `--fix` adds a new piece to a plan, it first appends a `fix` event
+with `--fix`; with `--piece`, `--tess` or `--proof` it is usage too. When `--fix` adds a new piece to a plan, it first appends a `fix` event
 to [the trust log](#the-trust-log).
+
+`--proof-of <piece>` says the fix is for a failed proof of that piece. It goes only with `--fix` (else usage, exit 2, like
+`--branch`, `--feature` and `--found`) and takes a name (letters, digits, `-` and `_`). The piece is looked up in the plan the fix
+goes into: the `--job` plan, or the repository's `fixes` plan without `--job`. When that plan has no such piece, the start is
+refused (exit 1) with `--proof-of <piece>: job <job> has no piece <piece>`, and nothing is added. The new fix piece gets that
+piece's `proof` and `guard`, each only when it has it (a piece with neither gives a fix with none), so the fix is proved by the
+same commands. The `fix` event then carries `proofOf` and `sha`.
 
 Every name and path is cleaned of control characters; the folder, repository and file paths and every word of a printed command
 are shell-quoted when they hold a space or a quote. Exit 0
 started or brief again; 1 refused, or the claim failed (`start refused: lane claim exit <n>: <line>`, the claim's exit codes,
-or its `lane not ready` lines); 2 usage: a bad flag, a `--found` value that is not one of the four or that goes with no `--fix`, an unknown id, an id in two
+or its `lane not ready` lines); 2 usage: a bad flag, not exactly one of `--piece`, `--tess`, `--fix` and `--proof`, a `--found` value that is not one of the four, a `--found` or `--proof-of` that goes with no `--fix`, a `--proof-of` value that is not a name, an unknown id, an id in two
 plans with no `--job`, no remembered plan (tick once with `--plan`), or a tick that failed.
 
 ## The trust log
@@ -487,7 +532,13 @@ kinds today, `fix`, `proof` and `proof-start`. The `fix` event:
 ```
 
 `start --fix` writes it when it adds a new fix piece to a plan, before the piece starts; `found` is the `--found` value, or
-`unknown` without one. The same `--fix` again, while the plan still holds its piece, adds nothing to the plan and writes no second record (after a
+`unknown` without one. With `--proof-of` the event has two more fields, and only then:
+
+```json
+{ "v": 1, "at": "<ISO time>", "kind": "fix", "job": "<job>", "feature": "<feature>", "piece": "<id>", "found": "owner|tess|codex|other|unknown", "proofOf": "<piece>", "sha": "<40-hex>|null" }
+```
+
+`proofOf` is the `--proof-of` piece and `sha` the newest commit that piece landed as in the tick's lands, `null` when it has none. The same `--fix` again, while the plan still holds its piece, adds nothing to the plan and writes no second record (after a
 lex re-plan drops the piece, it is added and recorded again). A start
 killed between adding the piece and writing the record leaves that fix unrecorded; fixes started before the log existed have
 no record either.
@@ -498,7 +549,7 @@ no record either.
 { "v": 1, "at": "<ISO time>", "kind": "proof", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "verdict": "pass|fail|vacuous", "detail": "<abs path>" }
 ```
 
-The `proof-start` event marks the start of a proof run (the reader knows it; nothing writes it yet, `board start --proof` will):
+`board start --proof` writes the `proof-start` event, after it claims the snapshot, to mark the start of a proof run:
 
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "proof-start", "job": "<job>", "piece": "<id>", "sha": "<40-hex>" }

@@ -48,13 +48,17 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `peers.mjs`: the `peers` command: the short read-only status of main, the lanes, the newest lands, the open proofs and what
   touches a piece's files. It writes nothing.
 - `trust-log.mjs`: the per-repository trust log, one JSON line per event: `fix` (from `start --fix`), `proof` (from
-  `done --proof`) and `proof-start`. Append only, no lock; a read skips and counts the lines it cannot parse.
+  `done --proof`) and `proof-start` (from `start --proof`). Append only, no lock; a read skips and counts the lines it cannot parse.
 - `start.mjs`: the `start` command: from the tick's facts (`tick --json`), claims the lane of a startable piece, or a snapshot
-  and then the tess mark, and prints dev's or tess's brief.
+  and then the tess mark (`--tess`) or the `proof-start` record (`--proof`), and prints dev's or tess's brief.
 - `start-tess.mjs`: the tess side of `start --tess`: whether a feature can get tess now (it has a land and no tess is on it),
   whether this is the first `full` tess at the base's tip, and tess's brief.
+- `start-proof.mjs`: the proof side of `start --proof`: whether a proof is still running (a `proof-start` under 20 minutes old
+  at that sha, from the trust log), the path of the detail file (it makes the `proofs` folder), and tess's proof brief.
 - `start-fix.mjs`: the plan side of `start --fix`: adds an off-plan fix as a piece, to the repository's rolling `fixes` plan or
   to a feature of a remembered plan (one writer at a time, by a lock file; checked by the plan reader before it replaces the plan).
+  With `--proof-of` the new piece gets the `proof` and `guard` of the piece it names, and the `fix` record names that piece
+  and its landed sha.
 
 Drawing: the status line is 2 rows when calm and at most 4 when busy (agents summary, git, lanes and session). Colour
 marks a state only, never an agent or a branch.
