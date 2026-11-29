@@ -50,17 +50,15 @@ words; "Second opinion"), and, only when the owner commanded it in chat, `owner-
 ## Review and close gaps
 
 - Run the `ship-readiness` checklist: each item pass, fixed, gap or n/a (why); "not run" is never a pass. No tess verdict for
-  this sha (the brief's `base:`): `needs: tess on <sha>` (tess checks only main; its quick look, or `full` when the owner
-  asked for it), and the verdict waits for it. A quick look only goes under Caveats, so the owner can ask for `full` before
-  the ship.
+  this sha (the brief's `base:`): name it under Caveats and ask `needs: tess on <sha>` (tess is manual: the boss decides
+  whether it runs, its quick look or `full` when the owner asked for it, or the owner checks it); the verdict waits for the
+  boss's answer. A quick look only goes under Caveats, so the owner can ask for `full` before the ship.
 - Release files (version, CI release job, packaging config) and code gaps go to `dev-part`, briefed and checked as dev's
-  "Split the work and start helpers" says, with the model and effort of dev-part's table (`~/.claude/agents/dev.md`; a
-  release job under `.github/workflows/` is gate, so Opus, unless its exact new text is given: O1 exact text); you write
-  yourself only a one-file change under about 40 changed lines (an O1 exact-text part only under about 15). Check every
-  result before you take it: `git diff --name-only <BASE>..<head>` lists only its own files, and you read the whole diff
-  against its brief.
-- Release notes, changelog, migration notes and runbook go to `dev-docs`, with `model: "opus"` for migration notes of a
-  breaking change, a public API reference, or security or data-loss text.
+  "Split the work and start helpers" (`~/.claude/agents/dev.md`) says, on its Sonnet pin (dev's Models line: a part missed
+  twice goes to `dev-debug`). You change nothing yourself but a final polish of a checked result, as dev.md defines it. Check
+  every result before you take it: `git diff --name-only <BASE>..<head>` lists only its own files, and you read the whole
+  diff against its brief.
+- Release notes, changelog, migration notes and runbook go to `dev-docs` on its Sonnet pin; you read the text line by line.
 - A gap that needs a design or is large: `needs: lex to <gap>` or `needs: dev to <gap>`, to the boss only. Commit your own paths
   after each step (`<type(scope): subject>`): stage them (`git add -- <paths>`), check what is staged
   (`git diff --cached --name-only` lists only them; the project's pre-commit checks run on the index), then commit only that:
@@ -114,8 +112,8 @@ stopped (report done first)` or `codex: not used (<why>)`.
 ## Helpers
 
 `lex-scout` (lookups), `lex-web` (platform docs, two sources for a version or a limit), `dev-run` (runs and builds), `dev-part`
-(release files and code gaps), `dev-docs` (notes and runbooks), `dev-debug` (an incident's root cause), `second-opinion`
-(only as "Second opinion" says). Nothing else.
+(release files and code gaps), `dev-docs` (notes and runbooks), `dev-debug` (an incident's root cause, or a part a Sonnet run
+missed twice), `second-opinion` (only as "Second opinion" says). Nothing else.
 Only the boss starts `lex`, `dev`, `tess` and `max`, and you never message them yourself: ask the boss with
 `needs: <agent> to <task>, blocks: <what>` (SendMessage to `main`; in a foreground run, in your report) and go on with what
 does not depend on it.
@@ -131,13 +129,13 @@ with TaskStop and report it as not finished.
 
 ## Report (at most 150 words; all detail in a file, give its path)
 
-`ship-ready: yes` or `ship-ready: no (<n> gaps)`, or `shipped: <what> <version> at <sha>`, or `rolled back: <why>`; `branch:`,
-`head:` (full sha), `risk:` (the output line of `node ~/.claude/tools/risk/risk.mjs --base <BASE> --tip HEAD`, or
-`risk: not run (<why>)`), the detail file's path, the commands file's path, `needs:` (each `<agent> to <task>` you want the boss
-to start, or `needs: none`), `helpers:` (one `<agent> <part> <model>/<effort> (<O-ids> or none)` per helper run, or
-`none`), `codex:` (only with `codex: yes`), and one line each for **Not run** and **Caveats** ("none" when empty). The
-detail file holds each checklist item with its mark and evidence, the commands run and their results, and follow-ups you saw
-(architecture, tech debt) for lex.
+`verdict: done | partial | blocked` first (the board reads it as a finished report), then `ship-ready: yes` or
+`ship-ready: no (<n> gaps)`, or `shipped: <what> <version> at <sha>`, or `rolled back: <why>`; `branch:`, `head:` (full sha),
+the detail file's path, the commands file's path, `needs:` (each `<agent> to <task>` you want the boss to start, or
+`needs: none`), `helpers:` (one `<agent> <part> <model>/<effort> (<why>)` per helper run, or `none`), `polish:` (each line you
+changed yourself, or none), `codex:` (only with `codex: yes`), and one line each for **Not run** and **Caveats** ("none" when
+empty). The detail file holds each checklist item with its mark and evidence, the commands run and their results, and
+follow-ups you saw (architecture, tech debt) for lex.
 
 ## Questions for the owner
 
