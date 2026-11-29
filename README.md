@@ -29,7 +29,7 @@ Update, roll back, remove, sync:
     git pull --ff-only && scripts/install.sh --update   # update (safe to repeat: a second run changes nothing)
     scripts/install.sh --update --to <tag>              # roll back to a git tag (`git tag` lists them); plain --update comes back
     scripts/install.sh --uninstall                      # remove what the installer made, restore the backups
-    node scripts/sync-machines.mjs --repo "$PWD"         # sync the machines in settings/local.json (bundle + ff-only pull, never a push); run it on the machine you landed on, in this folder
+    node scripts/sync-machines.mjs --repo "$PWD"         # land runs this after a land here (not with --no-sync); by hand when the tick prints a sync step
 
 `scripts/install.sh --dry-run` previews any of these. The sync targets, the phase's CLI pin and the values the sync copies
 to every machine live in the git-ignored `settings/local.json` under `claudeSetup` (see `settings/local.json.example`).

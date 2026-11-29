@@ -51,7 +51,7 @@ want shared into `settings/*.json` and re-run the installer.
 `env.BASH_DEFAULT_TIMEOUT_MS` is `"300000"` (milliseconds, 5 minutes; the CLI default is 120000): a Bash call that runs longer is moved to the background, and the longest test suite takes about 4 minutes. A call can ask for more with its own `timeout` (at most `BASH_MAX_TIMEOUT_MS`, 600000 by default).
 
 ## Sync the machines
-Run on the machine you landed on, in the repo folder, after every land, also while other lanes are still open (the targets come from the script default and `claudeSetup.syncTargets`):
+`land` runs the sync in the background after each land in this repository, unless it ran with `--no-sync`, landed on another branch than the main checkout's, or the repository's path holds a space, a quote or a drive letter (home/tools/land/README.md, "The machine sync after a landing"). Run it by hand, in the repo folder of the machine you landed on, in those cases, when the tick prints a `sync` do line (a sync that did not start or failed), or with `--tag` or `--targets` (the targets come from the script default and `claudeSetup.syncTargets`):
 `node scripts/sync-machines.mjs --repo "$PWD"`. Add `--tag <tag>` to move the targets to a phase tag, `--targets <name,...>` to sync only
 some, `--json` for one JSON row per machine (the old `--base` and `--checks` are refused with exit 2).
 - It syncs the branch checked out here (main, develop or a feature branch; no option names it), and each target (the PC by default) follows it.
