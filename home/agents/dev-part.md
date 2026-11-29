@@ -64,13 +64,15 @@ that edit and return `needs-judgement: <file:line> <why>`; go on with the others
   nothing and return `wrong worktree <got> != <your worktree>`, `<got>` the `--show-toplevel` line). Then
   `git -C <your worktree> reset --hard <the noted sha>` and `git -C <your worktree> clean -fd` (the worktree was clean when
   Codex started, so all changes are Codex's), build the part yourself as below and report `codex: not used (<the tool's line>)`.
-- Read the code you change, its neighbours and the installed docs first; never guess a library API. Before the first edit,
+- Read the code you change, its neighbours and the installed docs first, by line range (Grep `-n` or LSP first, then Read
+  with `offset` and `limit`); never guess a library API. Before the first edit,
   read as `~/.claude/agents/dev.md` "Read the brief, then the code" says: each acceptance line with the file:line that will show
   it, every user of what you change (a test that pins the old behaviour: never edit it, name it as a stale pin for dev to
   update) and the states of each input.
-- Run no tests: no test file, suite, typecheck, lint, check script or dry run. Every test and check is tess's (owner rule). The
-  only commands you run to check your work are the `check:` commands of an edit list and the parse check of dev.md "Review
-  your diff".
+- Run no tests and no checks: no test file, suite, build, compile, typecheck, lint, check script or dry run, the project's own
+  test, build and lint scripts included. Every test and check is tess's (owner rule). The only commands you run to check your
+  work are the `check:` commands of an edit list and the parse check of dev.md "Review your diff". Language-server
+  diagnostics Claude Code shows you for a file you changed you may read, as dev.md "Build" says.
 - Before your report, review your diff once as dev.md "Review your diff" says: each hunk against the acceptance, each input
   state and user walked through, a fix only for a defect you can name.
 - Commit your own paths after each finished step (Conventional Commits, subject at most 60 characters, a body saying what and
@@ -82,7 +84,7 @@ that edit and return `needs-judgement: <file:line> <why>`; go on with the others
 - A command that may run over 3 minutes: give it to `dev-run`, or run it with `run_in_background: true` and a `timeout` (at
   most 2 h), started and waited for as `~/.claude/agents/dev-run.md` says. A command that ends within 3 minutes runs in the
   foreground with an explicit Bash `timeout`: 600000 for an install or a long run, 60000 for a probe. Never poll in a loop of
-  your own.
+  your own. A command's long output (an install, a log) ends in `2>&1 | tail -n 40`.
 
 ## Helpers
 

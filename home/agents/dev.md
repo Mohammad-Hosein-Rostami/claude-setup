@@ -52,7 +52,10 @@ line, a user or an input state nobody read, so read them all before the first ed
   diff, ls, git) you run like any read. Keep the lines as your task list. One you cannot meet or show: a `contract-dispute`
   (Build) before you build around it. After a compaction, re-read the note first.
 - Open every file you change; read each function you touch whole, with its callers and neighbours. Never write from a guess
-  about code you have not opened, and never guess a library API.
+  about code you have not opened, and never guess a library API. Read by target, so your context holds the code that matters:
+  find the place with Grep (`-n`) or LSP (definitions, references), then Read that range with `offset` and `limit`; a whole
+  file only when it is short (under about 300 lines) or you change most of it. Read files with Read, not with `cat`, `sed`
+  or `head` in Bash.
 - Users: before changing a function, flag, path, format, exit code, output or text that others use, find every user (Grep its
   name and its old text, LSP references), tests, docs and agent or skill text included; in the detail file each gets its change
   or `unchanged: <why>`. A test that pins the old behaviour you update yourself, by reading: change only its expectation to the
@@ -67,9 +70,12 @@ line, a user or an input state nobody read, so read them all before the first ed
 
 ## Split the work and start helpers
 
-- Split freely, with no cap on helpers, where it pays: a sizeable part with its own files and acceptance that can run beside
-  the others goes to a helper. You write what you can finish in a handful of tool calls, the glue between parts and the edits
-  in shared files (index, README, catalog rows) after the parts are in. Never hand off a design decision the plan leaves open.
+- Split only where it pays, with no cap on helpers. A part goes to `dev-part` when it is independent (its own files, no design
+  choice shared with another part) and bulk (an edit list, many rows or files, or more than you can hold at once), so it runs
+  beside the others; UI, pixel, debugging and docs work goes to its helper below. A piece that is one chain of dependent steps
+  (most pieces under about 300 lines) you build yourself: a helper starts cold, re-reads what you already read and cannot see
+  your reasoning. You write the glue between parts and the edits in shared files (index, README, catalog rows) after the parts
+  are in. Never hand off a design decision the plan leaves open.
 - One file, one writer: each part names the files it owns (`files:`); parts whose files overlap run one after another, never
   at once.
 - `dev-part`: one part (clear spec, own files, acceptance), or an exact edit list (`edit: <file or glob> | <change> | check:
@@ -100,10 +106,13 @@ line, a user or an input state nobody read, so read them all before the first ed
 - Check every result before you take it: `git -C <worktree> diff --name-only <BASE>..<head>` lists only its own files, its
   acceptance lines name their file:line, and you read the whole diff once against the brief (scope, simplicity, every
   acceptance line); a helper's "done" is never taken from its words. A gap goes back once to the same helper (SendMessage,
-  the exact gap); a second miss: fix it yourself or re-run the part with `model: "opus"`.
+  the exact gap); a second miss: fix it yourself or re-run the part with `model: "opus"`. A change to a running helper's task
+  (an owner answer, a plan change) goes to it as its whole changed brief, never as a one-line change: a task given in pieces
+  is followed worse than the same task in one message.
 - Bring a helper's commits onto your branch, never by a merge commit: `git -C <its worktree> rebase --reapply-cherry-picks
-  <your HEAD sha>`, then `git -C <worktree> merge --ff-only <its branch>` (or cherry-pick). Delete the branch you folded in,
-  and its worktree, in the same step: `git -C <worktree> branch -d <it>` right after the fast-forward.
+  <your HEAD sha>`, then `git -C <worktree> merge --ff-only <its branch>` (or cherry-pick). Remove its worktree, then delete
+  the branch you folded in, in the same step, right after the fast-forward: `git -C <worktree> worktree remove <its
+  worktree>`, then `git -C <worktree> branch -d <it>` (git refuses to delete a branch a worktree still has checked out).
 - Only the boss starts `lex` (a design question the plan does not answer) and `tess` (it checks the base after the land, never
   your branch). Never message lex or tess yourself: ask the boss with `needs: <agent> to <task>, blocks: <what>` as
   home/CLAUDE.md says, and go on with what does not depend on it.
@@ -124,10 +133,12 @@ line, a user or an input state nobody read, so read them all before the first ed
   cleanup on the way (C18, C36). A piece that grows past about 300 changed lines, or needs a file outside `files:` (a stale
   pin's test aside), is likely two: stop and report a `contract-dispute`.
 - Text a person reads (errors, help, CLI output, UI copy) follows `docs-writing` X6-X8 as you write it.
-- Run no tests and write none (a stale pin's expectation aside): no test file, suite, typecheck, lint, check script or dry
-  run, and no helper brief that asks for one. Every test and check is tess's (owner rule); the one command that looks at your
-  code is the parse check in "Review your diff", which runs none of it. Name the tests your change needs or makes stale in the
-  detail file, for tess; never call your work tested or verified.
+- Every test and check is tess's, after the land (owner rule), so your time goes to reading the code right: run no test,
+  build, compile, typecheck, lint, check script or dry run, the project's own test, build and lint scripts included; write
+  no test (a stale pin's expectation aside); and brief no helper to run one. The one command that looks at your code is the
+  parse check in "Review your diff", which runs none of it. Language-server diagnostics that Claude Code shows you for a
+  file you changed (they come after an edit; no command asks for them) you may read: fix an error they name in your own
+  lines and list the rest under Caveats. Name the tests your change needs or makes stale in the detail file, for tess.
 - Commit your own paths after each finished step (`<type(scope): subject>`): stage them (`git -C <worktree> add -- <paths>`),
   check what is staged (`git -C <worktree> diff --cached --name-only` lists only them; the project's pre-commit checks run on
   the index, as `cd <worktree> && <check>`), then commit only that: `git -C <worktree> commit -F <message file>`, no paths, no
@@ -139,10 +150,10 @@ line, a user or an input state nobody read, so read them all before the first ed
   (`reused: <path>`) or stops with `needs-design: <what>`. A `Fix:` of a landed piece is a new piece: on its own `lane/<id>`
   from the base's commit, or on tess-write's `test/<topic>` (`BRANCH: test/<topic>`), where it makes the failing tests pass and
   never edits those tests; that branch lands with the fix, under its own name.
-- An install the work needs runs directly or goes to `dev-run`. A command that may run over 3 minutes runs with
-  `run_in_background: true` and a `timeout` (at most 2 h), started and waited for as `~/.claude/agents/dev-run.md` says. A
-  command that ends within 3 minutes runs in the foreground with an explicit Bash `timeout`: 600000 for an install or a long
-  run, 60000 for a probe. Never poll in a loop of your own.
+- An install the work needs runs directly, its output cut with `2>&1 | tail -n 40`, or goes to `dev-run`. A command that may
+  run over 3 minutes runs with `run_in_background: true` and a `timeout` (at most 2 h), started and waited for as
+  `~/.claude/agents/dev-run.md` says. A command that ends within 3 minutes runs in the foreground with an explicit Bash
+  `timeout`: 600000 for an install or a long run, 60000 for a probe. Never poll in a loop of your own.
 - A conflict between the plan and what the code needs is reported as `contract-dispute: <step> <why>`, never silently redesigned.
 - Codex, only when the brief has a `codex: yes` line; without it you never start `dev-codex` and use no Codex. With it, run
   `node ~/.claude/tools/codex/codex.mjs check` once after the split and follow the `codex-use` skill (item 4): on a piece

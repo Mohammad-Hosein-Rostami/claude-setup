@@ -22,8 +22,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     and doc lookups, maps of an area) and `lex-web` (web research with sources).
   - `dev` builds one small piece in the lane the boss claimed for it and runs no tests: before it edits, it reads every
     acceptance line, every user of what it changes and each input's states, and before it reports, it reviews its own diff
-    against each acceptance line. It splits the piece into parts, each owning its files (parts that share a file run one after
-    another), may write any part itself and reads every helper's diff before taking it. Its helpers: `dev-part` (one part;
+    against each acceptance line. It hands a part to a helper only when the part is independent bulk (its own files, and an edit
+    list or many files; parts that share a file run one after another), builds a piece of dependent steps itself, and reads
+    every helper's diff before taking it. Its helpers: `dev-part` (one part;
     Sonnet by default, Opus or xhigh for an important, risky or hard part), `dev-ui` (screens, components, forms), `dev-pixel`
     (Figma to code; its final gate is `pixel-qa`), `dev-debug` (hard bugs, root cause), `dev-docs` (the docs and user-facing
     text, written while the code is built), `dev-run` (installs, long logs, returned as a short summary) and `lex-scout`;
