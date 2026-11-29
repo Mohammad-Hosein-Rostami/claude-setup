@@ -7,9 +7,9 @@
 // (a `subagents/workflows/` folder left by an old session is not read). Whether an agent writes: hooks/lib/writer-agents.mjs.
 // Rules (lex-agent-liveness.md): an agent is done (doneMs, endedBy) when a stop of it without error came at or after its last line
 // (any read transcript's or the lead's `stopped`, agent-transcript.mjs: endedBy `task-stop`, a later line voids it), or when its run
-// ended with a finished report (`reported`) or with no open task still live. Its run ended at its turn end (end_turn, an API error, a
-// refusal or an interrupt, with no call after it) or, without one, when its meta says `finished` and no line came META_GRACE_MS after
-// the meta was written (endedBy `run-ended`; a later line means a revival the flag missed). An open task is live unless it names an
+// ended with a finished report (`reported`, a main agent only) or with no open task still live. Its run ended at its turn end
+// (end_turn, an API error, a refusal or an interrupt, with no call after it) or, without one, when its meta says `finished` and no
+// line came META_GRACE_MS after the meta was written (endedBy `run-ended`; a later line means a revival the flag missed). An open task is live unless it names an
 // agent of this folder that was stopped, or is done and silent CHILD_GRACE_MS (the time its parent takes to revive). Done agents stay
 // DONE_KEEP_MS (counted as "done last 10 min"), running ones until their transcript has been silent LIVE_MS. An agent whose run
 // ended with a live task open is `run` with `waiting` (the live tasks' count) and stays until its transcript has been silent
@@ -108,6 +108,9 @@ function readTranscript(cached, file, catchUp) {
   return { cursor, isBehind: false };
 }
 
+/** Started by the main session: meta `spawnDepth` 1, or an older (or missing) meta with neither field. */
+const isMain = (meta) => meta.spawnDepth === 1 || (meta.spawnDepth === undefined && meta.parentAgentId === undefined);
+
 /** How an agent's run ended ({ by, atMs }), or null while it runs: its turn end, else its meta's `finished` with no newer line. */
 function runEndOf({ cursor, meta, metaMs }) {
   if (cursor.endedMs !== null && !cursor.pending) return { by: cursor.endedBy, atMs: cursor.endedMs };
@@ -139,7 +142,8 @@ function settleFact(id, { cursor, meta, metaMs }, scan) {
   const open = cursor.openTasks ?? []; // a cursor from an older board cache has no openTasks
   const run = runEndOf({ cursor, meta, metaMs });
   if (run === null) return { end: null, waiting: open.length, writeMs };
-  if (cursor.reported === true) return { end: run, waiting: 0, writeMs }; // a finished report counts while it waits (home/CLAUDE.md)
+  // the boss takes a main agent's finished report though it still waits (home/CLAUDE.md); a helper's parent waits for its end
+  if (cursor.reported === true && isMain(meta)) return { end: run, waiting: 0, writeMs };
   const live = open.filter((taskId) => holdsParent(taskId, scan)).length;
   return { end: live === 0 ? run : null, waiting: live, writeMs };
 }
@@ -163,9 +167,6 @@ function settle(id, scan) {
   scan.ends.set(id, settled);
   return settled;
 }
-
-/** Started by the main session: meta `spawnDepth` 1, or an older (or missing) meta with neither field. */
-const isMain = (meta) => meta.spawnDepth === 1 || (meta.spawnDepth === undefined && meta.parentAgentId === undefined);
 
 /** One agent's board entry from its cursor, meta and how it ended (settle). */
 function agentEntry({ id, cursor, meta, settled, env, nowMs }) {

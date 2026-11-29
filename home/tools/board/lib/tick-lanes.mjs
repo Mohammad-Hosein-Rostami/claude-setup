@@ -64,7 +64,8 @@ export function agentOn(agents, branch, { claimedAtMs = null, name = null, byLab
 /**
  * One lane in flight: a pool folder holding a branch, with its commits and files against the base, the base it was claimed on
  * (`claimedOn`, null for a lane with no record) and its agent (agentOn, with the folder's lock time and, for a plan piece, its dev's
- * description, alone when the folder has no lock time). Ready only with no agent or one whose turn ended (an interrupt, an API error or a refusal is no report).
+ * description, alone when the folder has no lock time). Ready only with no agent or one whose turn ended (an interrupt, an API
+ * error or a refusal is no report).
  * @param {object | null} piece the plan piece on the slot's branch with its plan's `job`, or null
  */
 export function laneOf(repo, mainSha, slot, agents, piece = null) {

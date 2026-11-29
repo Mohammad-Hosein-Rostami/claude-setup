@@ -171,7 +171,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   its `lane` and `tests not landed` text is `running, waiting on <n> background task(s)`, until each task's notice says it
   completed, failed or was killed (an interim "waiting on its own background work" notice is not an end), a stop of it
   succeeds or answers that the task is gone, a helper it waits on is stopped or has been done and silent for 2 min, or its
-  transcript has been silent 2 h. One whose last answer holds a finished report (a line starting `verdict:`, `main:`, or
+  transcript has been silent 2 h. A main agent whose last answer holds a finished report (a line starting `verdict:`, `main:`, or
   `done <feature> at <sha>:` or `done failed:`) is done though it still waits: the boss takes that report. The tess count
   (`tess <n>/3`, the snapshot releases) takes only agents the main session started (meta `spawnDepth` 1); helpers never count. The tick reads the agents from one forced refresh that reads each transcript to
   its end (up to 64 MiB more per transcript than a normal refresh's 4 MiB, the whole read stopping after 10 s) and keeps what it
