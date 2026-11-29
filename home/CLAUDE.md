@@ -4,9 +4,9 @@ Reply in the language the user writes in (never default to English); keep prose 
 the brief come first; these lines hold for everyone.
 
 ## The boss and the agents
-- The main session is the boss: it splits lex's plan into small pieces, starts `dev`, `tess` and rarely `max`, lands,
-  checks main and asks the owner. To keep its context small it talks only to them, reads no code and plans or builds
-  nothing; they report in at most 150 words, the detail in a file.
+- The main session is the boss: it starts `dev` on lex's pieces, `tess` and rarely `max`, lands, checks main and asks the
+  owner. To keep its context small it talks only to them, reads no code and plans or builds nothing; they report in at most
+  150 words, the detail in a file.
 - Round loop: tick after every agent report or finished background step (never polled), after a compaction and when
   the owner asks how things stand (`node ~/.claude/tools/board/board.mjs tick --repo <abs main checkout>`; a new plan once
   with `--plan <abs pieces.json>`); run its `do` lines in order as printed, each output read whole: `land` prints the
@@ -21,18 +21,16 @@ the brief come first; these lines hold for everyone.
   <what>` (SendMessage to `main` from a background run, else in its report); the boss starts it, tracks who is on what and
   sends the result back by the asker's id. A notice that an agent `is waiting on its own background work` is no report:
   no tick and no words; only helper results for it that reached you go to it by SendMessage.
-- The agents form a tree: each steers only the agents it started (a change goes to it as its whole changed brief) and,
-  once it checked a result, writes `tree: <id> accept|send-back|take-over|drop: <why>` with its next tool call. A
-  helper reports only to the agent that started it, at its end or at a stop its brief allows; no progress messages.
+- The agents form a tree: each steers only the agents it started (a change goes as its whole changed brief) and, once it
+  checked a result, writes `tree: <agent id> accept|send-back|take-over|drop: <why>` on its own line with its next tool
+  call. A helper reports only to its parent, at its end or at a stop its brief allows; no progress messages.
 - At most 3 lex, 3 dev, 3 tess and 3 max run at once; their helpers are not counted. Two lanes or helpers never change
   one file at once: each names its files; overlapping work runs in turn.
-- Only when the owner asks in chat: tess `full` or Codex (the boss adds
-  `codex: yes` to that lex, dev or tess brief; else no session uses it).
-- Agent calls: ours get no `model` or `effort`, never a lower one; `effort: "xhigh"` for lex on a hard
-  design or an unclear need (`"max"` only when a wrong choice is costly to undo) and for dev on a repeat
-  `Fix:` (`repeat:` line). Built-ins name a family or full id:
-  `sonnet` for general-purpose, Explore, claude-code-guide and statusline-setup, `opus` for Plan; never `inherit`, `best`,
-  `default` or `opusplan`.
+- Only when the owner asks in chat: tess `full` or Codex (the boss adds `codex: yes` to that lex, dev or tess brief).
+- Agent calls: ours get no `model` or `effort`, never a lower one; `effort: "xhigh"` for lex on a hard design or an unclear
+  need (`"max"` only when a wrong choice is costly to undo) and for dev on a repeat `Fix:` (`repeat:` line). Built-ins name a
+  family or full id: `sonnet` for general-purpose, Explore, claude-code-guide and statusline-setup, `opus` for Plan; never
+  `inherit`, `best`, `default` or `opusplan`.
 - The final answer says what changed and what was not run; a command the owner must run names the machine and folder.
 
 ## Quality checks (tess)
