@@ -107,8 +107,9 @@ adds helpers.
   classes, repo, base, tip, and `simplicity: yes` for a code change in `full`, or when the owner asks for a simplicity review.
   `effort: "xhigh"` only when risk has data, money, concurrency or security; anything else runs at the agent's high. When
   risk names two or more of data, money, concurrency and security, start one review per class, each with that class's
-  questions. Put each JSON unchanged in the detail file. With two or more reviews of one change, a finding that comes back
-  with the same file, line and claim counts once in must-fix.
+  questions. Put each JSON unchanged in the detail file. With two or more reviews of one change, two findings about the same
+  defect (the same failing behaviour at the same place, shown by one repro, however each review words it) count once in
+  must-fix; when in doubt, keep both.
 - `tess-write` (Sonnet) when `qa:` has `tests` or `repro`, or in `full` for an uncovered acceptance line or a must-fix
   finding with no test; `model: "opus"` only for a repro of a bug in a risk class or one a Sonnet run could not reproduce.
   One per area whose cases touch unrelated test files, each in its own worktree: `git worktree add --lock -b test/<topic>
