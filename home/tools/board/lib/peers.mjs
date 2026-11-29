@@ -1,5 +1,5 @@
 // Purpose: `board peers` shows the lanes, lands and proofs around a piece.
-// Exports: PEERS_USAGE, runPeers(args, session), peersFacts(repo, options), peersLines(facts).
+// Exports: PEERS_USAGE, runPeers(args, session), peersFacts(repo, options), peersLines(facts), filesOfLand(repoDir, { from, to }).
 // Invariants: reads only the lane pool, git, the land ledger, remembered plans, the trust log and the session's board file.
 //   The only write is openRepo's base housekeeping in git config (base-record.mjs markBase). Git plumbing only. Every name goes through clean, every sha through short.
 //   At most 11 status lines plus one per unreadable source.
@@ -127,8 +127,12 @@ function selectRecentLands(repoDir, entries, since) {
   return lands;
 }
 
-/** The files a land changed, or null when git cannot say. */
-function filesOfLand(repoDir, { from, to }) {
+/** Lists the paths a land changed so callers can check file overlap.
+ * @param {string} repoDir the repository directory
+ * @param {{ from: string, to: string }} land the commits before and after the land
+ * @returns {string[] | null} changed paths, or null when git cannot say
+ */
+export function filesOfLand(repoDir, { from, to }) {
   try {
     const { status, stdout } = runGit(repoDir, ['diff-tree', '-r', '--name-only', '-z', from, to]);
     return status === 0 ? stdout.split('\0').filter((file) => file !== '') : null;
