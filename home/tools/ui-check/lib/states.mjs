@@ -184,7 +184,7 @@ function readState(raw, index, defaults, baseDir) {
  *   devSockets (defaults only): dev-server socket URLs (substring match) that do not stop `run --reuse` from reusing a state;
  *   ready (state, else defaults): a selector the page shows when it is ready (`--settle`, lib/browser.mjs settleSteps);
  *   audit: "locale" or undefined (responsive skips the focus walks);
-   neverMirrored (defaults only, only when set): selectors left out of `rtl-mirror` (lib/mirror.mjs)
+ *   neverMirrored (defaults only, only when set): selectors left out of `rtl-mirror` (lib/mirror.mjs)
  * @throws {UsageError} naming the state index and field of the first mistake
  */
 export function parseStates(raw, baseDir) {
