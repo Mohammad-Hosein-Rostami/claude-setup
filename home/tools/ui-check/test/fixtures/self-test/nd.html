@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>self-test nd</title>
+<!-- The one page whose capture differs on every load: the self-test must name it as nondeterministic. -->
+<body style="margin:0"><div id="box" style="width:300px;height:120px"></div>
+<script>
+  const [r, g, b] = crypto.getRandomValues(new Uint8Array(3));
+  document.getElementById('box').style.background = `rgb(${r}, ${g}, ${b})`;
+</script>
