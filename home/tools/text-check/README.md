@@ -17,11 +17,11 @@ claim: terms joined by &, each term one or more wordings joined by |; a term sta
 
 ## Examples
 
-A proof that fails when a rule is flipped. It holds only while one sentence of the section names `tess`, `tests` and
-`before`, and not `after`:
+A proof of a rule. It holds only while one sentence of the section says that `HOME` and `TMPDIR` are set to a scratch
+folder, so a re-wrapped line still passes and a deleted or changed rule fails:
 
 ```sh
-node home/tools/text-check/text-check.mjs --file home/agents/tess.md --section 'Proof mode' --has 'tess & tests & before & !after'
+node home/tools/text-check/text-check.mjs --file home/agents/tess.md --section 'Proof mode' --has 'home & tmpdir & scratch folder'
 ```
 
 An old form that must be gone, anywhere in the file:
