@@ -82,7 +82,7 @@ async function compareState(browser, state, dir, { frame, inputs }) {
   const maxDiff = strict ? 0 : PIXEL.maxDiffPercent;
   const result = await compareOnce(browser, { pageOpts, root, cache, map, skips, maxDiff, outDir, strict, bands: state.ignoreBands });
   const images = { baseline: cache.baseline, actual: path.join(outDir, 'actual.png'), diff: result.pixels.diffFile };
-  return compareRecords(state, { ...result, images }, { root, maxDiff, width: pageOpts.width, scale: pageOpts.scale });
+  return compareRecords(state, { ...result, images }, { root, maxDiff, width: pageOpts.width, scale: pageOpts.scale }).map((r) => ({ ...r, node: frame.node }));
 }
 
 async function responsiveState(browser, state, dir, { limit, inputs }) {

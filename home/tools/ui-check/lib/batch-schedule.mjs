@@ -2,7 +2,7 @@
 // the split into states without and with a `figma` part (whose compare captures run after all other page work: pixel captures are load-sensitive),
 // which states the `run --self-test` second batch captures again (whole with `--random-proof`), a small worker pool, the one-line progress text, and which states --resume skips.
 // Exports: DEFAULT_JOBS, parseJobs, makeLimiter, settleAll, partitionStates, selfTestStates, runPool, progressLine, resumeFilter, stateKey. Invariants: pure (no browser, no disk);
-// a skipped state is reused only when every one of its previous records passed, covers all of its widths and (with a `figma` part) includes a compare record for each of its frames.
+// a skipped state is reused only when every one of its previous records passed, covers all of its widths and (with a `figma` part) includes, for each of its frames, a compare record naming that frame's node.
 import { UsageError } from './errors.mjs';
 
 export const DEFAULT_JOBS = 4;
@@ -119,17 +119,9 @@ export function progressLine({ done, total, state, records, ms }) {
   return `[${done}/${total}] ${state.surface} ${state.state} ${state.locale ?? NONE} ${widths.length > 0 ? widths.join(',') : NONE} ${status} ${(ms / MS_PER_SECOND).toFixed(1)}s`;
 }
 
-// Same folder names as compareFolder in commands/batch.mjs.
-const compareFolderOf = (j) => (j > 0 ? `compare-${j}` : 'compare');
-
-/**
- * Every frame of the state has a compare record, whose evidence is `<state folder>/compare/report.md` for the first frame and
- * `<state folder>/compare-<j>/report.md` after; a state that gained a `figma` part or a frame since the earlier run lacks one.
- */
-const hasCompareRecords = (state, records) => {
-  const folders = new Set(records.map((r) => String(r.evidence).split(/[\\/]/).at(-2)));
-  return (state.frames ?? [state.figma]).every((_, j) => folders.has(compareFolderOf(j)));
-};
+/** Every frame of the state has a compare record naming that frame's Figma node (commands/batch.mjs compareState writes `node`). A record with no node (an older run), a different node (a frame replaced) or the node of a removed frame never counts, so the state renders again. */
+const hasCompareRecords = (state, records) => (state.frames ?? [state.figma])
+  .every((frame) => records.some((r) => typeof r.node === 'string' && r.node === frame.node));
 
 const passesAll = (state, records) => records.length > 0 && records.every((r) => r.status === 'pass') && (state.widths ?? []).every((w) => records.some((r) => r.width === w))
   && (!state.figma || hasCompareRecords(state, records));

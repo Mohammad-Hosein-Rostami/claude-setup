@@ -5,6 +5,7 @@
 // part is "compare" or "responsive", added by `withPart` once the part is known (an error record carries the part that threw); a record without it counts as not-compare. A pixel finding carries `percent` (the diff share, a number) unless the image sizes differ. hints is the number of heuristic hints (report.json `hints` at `evidence`): reported, never part of status. width is the viewport width the part ran at (an integer; a compare record carries the Figma frame width). It is null only on an
 // error record whose Figma cache could not be read, so the frame size is unknown. url is the state's URL (the review page links it); a compare
 // record also carries images {baseline, actual, diff}, scale, diffPixels (odiff), driftPixels (colour metric) and comparator (read by lib/ledger.mjs and ui-proof);
+// a batch compare record also carries node, the Figma node of the frame it compared (added by commands/batch.mjs compareState; read by --resume, lib/batch-schedule.mjs);
 // a responsive record with a screenshot carries capture (its w<width>.png path) and pageErrors (uncaught page errors), read by lib/ledger.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
