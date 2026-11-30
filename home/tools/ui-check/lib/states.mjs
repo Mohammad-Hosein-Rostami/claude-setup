@@ -10,8 +10,8 @@ import { COLOR_SCHEMES, DIRECTIONS, mergeEntries, validateChoice, validateEntrie
 import { UsageError } from './errors.mjs';
 import { DIAGNOSTIC_ACTIONS, loadSteps, validateSteps } from './steps.mjs';
 
-const DEFAULT_KEYS = ['baseUrl', 'locale', 'colorScheme', 'widths', 'storage', 'cookies', 'sameInAllLocales', 'bypassCSP', 'devSockets'];
-const STATE_KEYS = ['surface', 'state', 'locale', 'url', 'steps', 'expectDir', 'storage', 'cookies', 'widths', 'figma', 'sameInAllLocales', 'diagnostic', 'proves', 'ignoreBands', 'size', 'maxFocusStops'];
+const DEFAULT_KEYS = ['baseUrl', 'locale', 'colorScheme', 'widths', 'storage', 'cookies', 'sameInAllLocales', 'bypassCSP', 'devSockets', 'ready'];
+const STATE_KEYS = ['surface', 'state', 'locale', 'url', 'steps', 'expectDir', 'storage', 'cookies', 'widths', 'figma', 'sameInAllLocales', 'diagnostic', 'proves', 'ignoreBands', 'size', 'maxFocusStops', 'ready'];
 const MIN_WHY_CHARS = 15;
 const FIGMA_KEYS = ['file', 'node', 'map', 'root'];
 const URL_PROTOCOLS = new Set(['http:', 'https:', 'file:']);
@@ -65,6 +65,7 @@ function readDefaults(raw) {
     sameInAllLocales: readTerms(defaults.sameInAllLocales, 'defaults.sameInAllLocales') ?? [],
     bypassCSP: readFlag(defaults.bypassCSP, 'defaults.bypassCSP'),
     devSockets: readTerms(defaults.devSockets, 'defaults.devSockets', '["ws://localhost:5173/"]') ?? [],
+    ready: has('ready') ? text(defaults.ready, 'defaults.ready') : undefined,
   };
 }
 
@@ -151,6 +152,7 @@ function readState(raw, index, defaults, baseDir) {
     url: resolveUrl(raw.url, defaults.baseUrl, `${label}.url`), steps,
     sameInAllLocales: readTerms(raw.sameInAllLocales, `${label}.sameInAllLocales`) ?? defaults.sameInAllLocales,
     widths: widths ?? null, figma: readFigma(raw.figma, baseDir, `${label}.figma`), bypassCSP: defaults.bypassCSP, devSockets: defaults.devSockets,
+    ready: raw.ready === undefined ? defaults.ready : text(raw.ready, `${label}.ready`),
     ...readDiagnostic(raw, steps, label), ...readFrameOptions(raw, label),
     context: {
       locale, colorScheme: defaults.colorScheme, expectDir,
@@ -164,11 +166,12 @@ function readState(raw, index, defaults, baseDir) {
 
 /**
  * Validate a parsed states file and resolve it against its folder.
- * @param {unknown} raw parsed JSON: { defaults?: {baseUrl, locale, colorScheme, widths, storage, cookies, sameInAllLocales, bypassCSP, devSockets}, states: [{ surface, state, url, locale?, steps?, expectDir?, storage?, cookies?, widths?, sameInAllLocales?, figma?: {file, node, map?, root?} }] }
+ * @param {unknown} raw parsed JSON: { defaults?: {baseUrl, locale, colorScheme, widths, storage, cookies, sameInAllLocales, bypassCSP, devSockets, ready}, states: [{ surface, state, url, locale?, steps?, expectDir?, storage?, cookies?, widths?, sameInAllLocales?, ready?, figma?: {file, node, map?, root?} }] }
  * @param {string} baseDir folder that relative steps and map paths resolve against
- * @returns {object[]} one normalised state each: { index, surface, state, locale, url, steps, sameInAllLocales, widths, figma, bypassCSP, devSockets, context }; url is absolute, context is the openPage context;
+ * @returns {object[]} one normalised state each: { index, surface, state, locale, url, steps, sameInAllLocales, widths, figma, bypassCSP, devSockets, ready, context }; url is absolute, context is the openPage context;
  *   bypassCSP (defaults.bypassCSP, capture only) is allowed only when every state URL is loopback or file:;
- *   devSockets (defaults only): dev-server socket URLs (substring match) that do not stop `run --reuse` from reusing a state
+ *   devSockets (defaults only): dev-server socket URLs (substring match) that do not stop `run --reuse` from reusing a state;
+ *   ready (state, else defaults): a selector the page shows when it is ready (`--settle`, lib/browser.mjs settleSteps)
  * @throws {UsageError} naming the state index and field of the first mistake
  */
 export function parseStates(raw, baseDir) {

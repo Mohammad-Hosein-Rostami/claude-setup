@@ -9,6 +9,7 @@
 // <out>/results.partial.json holds the finished states, and `--resume` reuses them and the passing states of an earlier results.json.
 // Every rendered state gets <state dir>/inputs.json (its key and what its pages loaded, lib/inputs.mjs) unless a record has an error finding; values.reuse
 // (`run --reuse <earlier run>`, lib/reuse.mjs) copies the states whose inputs are unchanged from that run: their records carry `reused`, the ledger and result `reuse`.
+// `--settle full|ready` (default full) is set on every state like the rule and handed to each page open with the state's `ready` selector.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,10 +35,18 @@ export const options = {
   out: { type: 'string' },
   jobs: { type: 'string' },
   'compare-jobs': { type: 'string' }, // compare captures at once, after all other page work (default 1: pixel captures are load-sensitive)
+  settle: { type: 'string' }, // full (default): the fixed 1.5 s settle, and a state's ready selector too; ready: a state with a ready selector waits for it and two frames instead (lib/browser.mjs settleSteps)
   resume: { type: 'boolean', default: false },
   prev: { type: 'string' }, // the previous round's run folder or ledger.json: per state change, no-gain, PLATEAU (lib/ledger.mjs)
   project: { type: 'string' }, // default: current directory, then UI_CHECK_PROJECT, then the tool's own node_modules (lib/playwright.mjs)
 };
+
+const SETTLE_MODES = ['full', 'ready'];
+
+function parseSettle(value = 'full') {
+  if (!SETTLE_MODES.includes(value)) throw new UsageError(`--settle must be full or ready, got ${JSON.stringify(value)}`);
+  return value;
+}
 
 const stateDirName = (state) => `${state.index}-${[state.surface, state.state, state.locale ?? 'default'].join('--').replace(/[^A-Za-z0-9_.-]/g, '-')}`;
 
@@ -55,7 +64,7 @@ async function compareState(browser, state, dir, inputs) {
   const { map, skips } = state.figma.map ? loadMap(state.figma.map, cache.spec) : { map: null, skips: {} };
   const framed = pageOptions({ url: state.url, 'bypass-csp': state.bypassCSP, 'no-autofocus': false }, cache.meta, state.steps, state.context);
   const sized = state.size ? { ...framed, width: state.size.width, height: state.size.height } : framed; // a frame that is part of a page
-  const pageOpts = { ...sized, ...(inputs ? { inputs } : {}) };
+  const pageOpts = { ...sized, settle: state.settle, ready: state.ready, ...(inputs ? { inputs } : {}) };
   const { root } = state.figma;
   const outDir = path.join(dir, 'compare');
   const strict = state.rule === 'strict';
@@ -66,7 +75,7 @@ async function compareState(browser, state, dir, inputs) {
 }
 
 async function responsiveState(browser, state, dir, { limit, inputs }) {
-  const target = { url: state.url, height: RESPONSIVE.height, steps: state.steps, bypassCSP: state.bypassCSP, maxFocusStops: state.maxFocusStops, autofocus: true, sameInAllLocales: state.sameInAllLocales, saveTexts: true, ...state.context, ...(inputs ? { inputs } : {}) };
+  const target = { url: state.url, height: RESPONSIVE.height, steps: state.steps, bypassCSP: state.bypassCSP, maxFocusStops: state.maxFocusStops, autofocus: true, sameInAllLocales: state.sameInAllLocales, saveTexts: true, settle: state.settle, ready: state.ready, ...state.context, ...(inputs ? { inputs } : {}) };
   const result = await auditAll(browser, { widths: state.widths, target, outDir: path.join(dir, 'responsive'), limit });
   return responsiveRecords(state, state.widths, result);
 }
@@ -240,12 +249,12 @@ const rendererOf = (browser) => ({ platform: `${os.platform()}-${os.arch()}`, ch
 function inputsKeys(browser, todo, conditions) {
   const tool = toolSha();
   const renderer = rendererOf(browser);
-  return new Map(todo.map((state) => [state.index, inputsKey({ state, toolSha: tool, renderer, comparator: COMPARATOR, rule: state.rule, conditions, figmaSha: figmaSha(state) })]));
+  return new Map(todo.map((state) => [state.index, inputsKey({ state, toolSha: tool, renderer, comparator: COMPARATOR, rule: state.rule, settle: state.settle, conditions, figmaSha: figmaSha(state) })]));
 }
 
 /**
  * Run the states of a parsed `batch` flag set and write results.json, summary.md and ledger.json (shared by `batch` and `run`).
- * @param {Record<string, unknown>} values parsed flags (states, only, out, jobs, compare-jobs, resume, project, prev); reuse = an earlier run
+ * @param {Record<string, unknown>} values parsed flags (states, only, out, jobs, compare-jobs, settle, resume, project, prev); reuse = an earlier run
  *   folder (from `run --reuse`, which has checked it): the states to run whose inputs are unchanged since that run are copied, not rendered
  * @param {{step?: string|null, rule?: string, conditions?: object|null, head?: string|null, pick?: (states: object[]) => object[]}} [meta] facts the ledger stores (from `run`); pick narrows the selected states (run's self-test)
  * @returns {Promise<{code: number, records: object[], outDir: string, summary: string|null, ledger: object|null, rounds: object[]|null, reuse?: object|null}>}
@@ -257,13 +266,14 @@ export async function executeBatch(values, meta = {}) {
   need(values, 'states');
   const jobs = parseJobs(values.jobs);
   const compareJobs = parseJobs(values['compare-jobs'] ?? '1', '--compare-jobs');
+  const settle = parseSettle(values.settle);
   const outDir = path.resolve(values.out ?? path.join(os.tmpdir(), 'ui-check', 'batch', new Date().toISOString().replace(/[:.]/g, '-')));
   const prev = values.prev === undefined ? null : readLedger(path.resolve(values.prev), 'prev');
   fs.mkdirSync(outDir, { recursive: true });
   const prior = values.resume ? readPriorRecords(outDir) : [];
   if (!values.resume) clearStaleResults(outDir);
   const all = loadStatesFile(values.states);
-  const selected = selectSurfaces(all, values.only).map((state) => ({ ...state, rule: meta.rule ?? 'default' }));
+  const selected = selectSurfaces(all, values.only).map((state) => ({ ...state, rule: meta.rule ?? 'default', settle }));
   const states = meta.pick ? meta.pick(selected) : selected;
   checkGateSizes(states);
   if (states.length === 0) return { code: nothingToRun(outDir, all, values.only), records: [], outDir, summary: null, ledger: null, rounds: null };

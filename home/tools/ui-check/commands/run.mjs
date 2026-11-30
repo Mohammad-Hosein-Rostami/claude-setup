@@ -11,6 +11,7 @@
 // changes the exit code. The output has a `time:` line after the counts line (the batch's wall, per-phase sums, the self-test's wall; lib/timing.mjs).
 // `--reuse <previous run folder>` (build rounds only) copies the states whose inputs are byte-identical to that run's; a `reuse:` line follows the
 // time line, and the self-test neither captures nor compares a reused state (its capture is a copy of an earlier render).
+// `--settle full|ready` goes to batch, which sets it on every state and puts it into the reuse key.
 // Every printed line comes from reportLines (pure, so the line order can be checked without a browser).
 // The matrix's `rule` and the project's recorded viewing conditions (`ui-coverage conditions`) are stored in every record and the ledger.
 // Under the strict rule (P3f) a compare failing only on its pixel finding is attributed (lib/attribution-records.mjs): it passes only when
@@ -43,6 +44,7 @@ export const options = {
   out: { type: 'string' },
   jobs: { type: 'string' },
   'compare-jobs': { type: 'string' }, // compare captures at once (batch --compare-jobs; default 1)
+  settle: { type: 'string' }, // batch --settle: full (default) or ready (build rounds; the recorder refuses ready)
   prev: { type: 'string' },
   'no-worse': { type: 'string' },
   same: { type: 'string' }, // a base run folder or its ledger.json: per responsive capture, is this run's render the same (lib/same-run.mjs)
@@ -256,7 +258,7 @@ export async function run(argv) {
   const head = headSha();
   if (sameBase) checkSameBase(sameBase, { flag: values.same, outDir, head });
   const reuse = values.reuse === undefined ? undefined : checkReuseFolder(values.reuse, outDir);
-  const batchValues = { states: statesFile, only: values.only, out: outDir, jobs: values.jobs, 'compare-jobs': values['compare-jobs'], project: values.project, prev: values.prev, reuse };
+  const batchValues = { states: statesFile, only: values.only, out: outDir, jobs: values.jobs, 'compare-jobs': values['compare-jobs'], settle: values.settle, project: values.project, prev: values.prev, reuse };
   const measured = await executeBatch(batchValues, { step: values.step ?? null, head, root: runRoot(), runDir: outDir, ...facts });
   const batch = facts.rule === 'strict' ? { ...measured, ...attributeStrict(measured, matrix) } : measured; // P3f class rule
   const noWorse = reference && batch.ledger ? compareReference(batch.ledger, reference) : null;
