@@ -127,6 +127,9 @@ the diff and the screens the diff reaches, and returns the check plan, whose dep
 | visual | a new screen or state (no render before), or a screen with no url to open | the `dev-pixel` compare loop and the `pixel-qa` final gate |
 | pixel | a design word or Figma link in the request, or a look change on a screen with a Figma frame | the full pixel-perfect path, unchanged: `figma-pixel-perfect`, `ui-check run` rounds until every state passes, then the `pixel-qa` final gate on the tree that lands |
 
+Pixel work picks its layer like any other job; its checks are the same at every layer (`dev-pixel`'s loop, `pixel-qa`'s gate).
+The layer rules are in `home/skills/ladder/SKILL.md`.
+
 Evidence only raises the plan: a brief line `UI-PLAN: <depth>` can make it stricter, never lighter, and what cannot be read takes
 a stricter path. `ui-proof check --plan` checks the proof of a plan; there are no waivers. Old problems on both sides are
 printed as `follow-up:` lines; new ones fail the check.

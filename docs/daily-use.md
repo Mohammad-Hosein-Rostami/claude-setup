@@ -165,8 +165,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   after (same); logic, text or look on a screen with no design needs before and after renders with no new problem (render); a new
   screen or state takes the `dev-pixel` compare loop and the `pixel-qa` final gate (visual). A design word in the request, or a
   look change on a screen with a Figma frame, takes the full pixel-perfect path, unchanged: `figma-pixel-perfect`, `ui-check run`
-  rounds until every state passes, then the `pixel-qa` final gate on the tree that lands (pixel). `ui-quality-pass` runs before
-  done at every depth but none (under same as a review that lists `follow-up:` lines).
+  rounds until every state passes, then the `pixel-qa` final gate on the tree that lands (pixel).
+  Pixel work picks its layer like any other job; its checks are the same at every layer (`dev-pixel`'s loop, `pixel-qa`'s gate).
+  `ui-quality-pass` runs before done at every depth but none (under same as a review that lists `follow-up:` lines).
 - Agents have full access: commands run with no permission prompt, and the rules stay as instructions. The `git-tidy` check
   at session start names the lanes that are not landed yet.
 - While agents run you can keep talking to the boss: it answers and asks without stopping the agents. A command that may run
