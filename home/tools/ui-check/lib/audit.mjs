@@ -1,9 +1,9 @@
 // Purpose: in-page responsive audit (serialised into the browser by Playwright).
-// Exports: auditInPage. It also gathers plain facts (visible inputs, text nodes, text blocks, small inline interactive elements) that lib/bidi.mjs,
+// Exports: auditInPage; collectImages (the shown raster images behind `low-res-image`, natural size read by loading each URL). auditInPage also gathers plain facts (visible inputs, text nodes, text blocks, small inline interactive elements) that lib/bidi.mjs,
 // lib/rendered-checks.mjs and lib/translation-hints.mjs turn into findings. Empty text-like fields (the PROBE_TYPES allow-list; every other type is
 // never touched) are probed at the very end: a value is set, the computed direction read, the field put back with the native setter (no input/change
-// event, no framework setter, selection stays 0,0, and the `selectionchange` the browser queues is swallowed for a moment). Invariant: must stay
-// self-contained - no imports or closure variables, which is why it is one function (C3 exception: Playwright serialises it whole).
+// event, no framework setter, selection stays 0,0, and the `selectionchange` the browser queues is swallowed for a moment). Invariant: both functions must stay
+// self-contained - no imports or closure variables, which is why each is one function (C3 exception: Playwright serialises it whole).
 
 /**
  * Runs inside the page. Returns layout-invariant violations for the current viewport.
@@ -181,4 +181,92 @@ export function auditInPage(cfg) {
     }
   }
   return { scrollWidth: root.scrollWidth, clientWidth: vw, findings, fields, texts, attributeTexts, blocks, inlineTargets };
+}
+
+/**
+ * Runs inside the page (`page.evaluate(collectImages, max)`). Collects the shown raster images - loaded `<img>` elements and the `url()` layers of
+ * `background-image` and `mask-image` - for the `low-res-image` finding. The natural size of each is read by loading its URL (as Lighthouse does: an `<img>`
+ * chosen from a `w` srcset reports a density-corrected naturalWidth, so the element's own value undercounts), from the browser cache. Invariant: self-contained
+ * like auditInPage - no imports, module-level constants or closure variables (C3 exception: Playwright serialises it whole, so its helpers live inside it).
+ * @param {number} max the most distinct URLs loaded per page (a bound on in-page work)
+ * @returns {Promise<{images: {label: string, natural: number[], drawn: number[]|null, css: boolean, size: string|null, box: number[], svg: boolean,
+ *   srcsetX: boolean, objectFit: string|null, rendering: string}[]}>} natural = [naturalWidth, naturalHeight]; drawn = the `<img>` size in CSS px (null for a CSS image);
+ *   size = the layer's computed background-size or mask-size; box = the layer's origin box in CSS px
+ */
+export async function collectImages(max) {
+  const LOAD_TIMEOUT_MS = 2000; // a URL that does not load in 2 s is skipped: one slow image must not stall the audit
+  const SRCSET_X = / \d+(\.\d+)?x/; // Lighthouse's test for an x-descriptor srcset
+  const LAYER_SEPARATOR = /,(?![^(]*\))/; // a comma outside url( ... ) and a gradient's parentheses
+  const URL_LAYER = /^url\("(.*)"\)$/; // computed url() values are absolute and quoted
+  // Copied from auditInPage: a serialised page function cannot share code with it.
+  const label = (el) => {
+    const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
+    return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${cls ? `.${cls}` : ''}`;
+  };
+  const shown = (el, r, s) => r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.opacity !== '0' && (s.clip === 'auto' || s.clip === '');
+  const isSvg = (url) => /^data:image\/svg\+xml[;,]/i.test(url) || /\.svg$/i.test(new URL(url, document.baseURI).pathname);
+  const originBox = (r, s, origin) => {
+    let [width, height] = [r.width, r.height];
+    if (origin !== 'border-box') {
+      width -= Number.parseFloat(s.borderLeftWidth) + Number.parseFloat(s.borderRightWidth);
+      height -= Number.parseFloat(s.borderTopWidth) + Number.parseFloat(s.borderBottomWidth);
+    }
+    if (origin === 'content-box') {
+      width -= Number.parseFloat(s.paddingLeft) + Number.parseFloat(s.paddingRight);
+      height -= Number.parseFloat(s.paddingTop) + Number.parseFloat(s.paddingBottom);
+    }
+    return [width, height];
+  };
+  // Detached from the DOM: the page must not change before the screenshot.
+  const naturalSize = (url) => new Promise((resolve) => {
+    const image = new Image();
+    const timer = setTimeout(() => resolve(null), LOAD_TIMEOUT_MS);
+    image.onload = () => {
+      clearTimeout(timer);
+      resolve(image.naturalWidth > 0 && image.naturalHeight > 0 ? [image.naturalWidth, image.naturalHeight] : null);
+    };
+    image.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    image.src = url;
+  });
+  // A lazy, unloaded or broken image has no natural size, and loading it here would defeat the lazy loading.
+  const imgEntries = (el, s) => {
+    if (el.tagName !== 'IMG' || !el.complete || el.naturalWidth === 0 || !el.currentSrc) return [];
+    const image = { label: label(el), drawn: [el.width, el.height], css: false, size: null, box: [el.width, el.height], srcsetX: SRCSET_X.test(el.srcset), objectFit: s.objectFit, rendering: s.imageRendering };
+    return [{ url: el.currentSrc, image }];
+  };
+  // In current Chromium `-webkit-mask-*` is an alias of `mask-*`, so reading one avoids a double count; `??` covers an engine without the unprefixed name.
+  const cssEntries = (el, r, s) => {
+    const sources = [
+      { image: s.backgroundImage, size: s.backgroundSize, origin: s.backgroundOrigin },
+      { image: s.maskImage ?? s.webkitMaskImage, size: s.maskSize ?? s.webkitMaskSize, origin: s.maskOrigin ?? s.webkitMaskOrigin },
+    ];
+    const entries = [];
+    for (const { image, size, origin } of sources) {
+      if (!image || image === 'none' || image.includes('image-set(')) continue;
+      const sizes = size.split(',');
+      const origins = origin.split(',');
+      // CSS repeats a shorter size or origin list for the remaining layers, hence `% length`.
+      image.split(LAYER_SEPARATOR).forEach((layer, i) => {
+        const match = URL_LAYER.exec(layer.trim());
+        if (!match) return;
+        const box = originBox(r, s, origins[i % origins.length].trim());
+        entries.push({ url: match[1], image: { label: label(el), drawn: null, css: true, size: sizes[i % sizes.length].trim(), box, srcsetX: false, objectFit: null, rendering: s.imageRendering } });
+      });
+    }
+    return entries;
+  };
+  const pending = [];
+  for (const el of document.body.querySelectorAll('*')) {
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    if (!shown(el, r, s)) continue;
+    pending.push(...imgEntries(el, s), ...cssEntries(el, r, s));
+  }
+  const urls = [...new Set(pending.map((entry) => entry.url))].slice(0, max);
+  const naturalSizes = new Map(await Promise.all(urls.map(async (url) => [url, await naturalSize(url)])));
+  const images = pending.filter(({ url }) => naturalSizes.get(url)).map(({ url, image }) => ({ ...image, natural: naturalSizes.get(url), svg: isSvg(url) }));
+  return { images };
 }
