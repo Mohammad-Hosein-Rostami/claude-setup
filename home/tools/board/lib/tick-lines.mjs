@@ -41,9 +41,10 @@ const kindsOf = (findings) => [...new Set(findings.map(({ kind }) => kind))];
 /** `<job>: ` before a job's own text when the tick shows two or more jobs, else nothing (one job reads as before). */
 const jobPrefix = (tick, job) => (tick.jobs.length > 1 ? `${job.job}: ` : '');
 const TICK_COMMAND = 'node ~/.claude/tools/board/board.mjs tick';
-// the main agents the boss starts (home/CLAUDE.md); a helper or a Codex agent never counts, so the agents line and the count of
-// running agents say what the boss waits on
-const MAIN_AGENTS = new Set(['lex', 'dev', 'tess', 'max']);
+// the agents the boss starts (home/CLAUDE.md): lex, dev, tess, max, and lex-brainstorm, whose question rounds the boss
+// waits on at a job's start; a helper or a Codex agent never counts, so the agents line and the count of running agents
+// say what the boss waits on
+const MAIN_AGENTS = new Set(['lex', 'lex-brainstorm', 'dev', 'tess', 'max']);
 /**
  * Whether `agent` is a main agent: started by the main session (agents.mjs `main`; a board from before the field counts by type
  * alone, as tick-lanes.mjs liveTessOf).

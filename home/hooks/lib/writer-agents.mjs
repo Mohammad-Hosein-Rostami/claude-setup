@@ -11,11 +11,12 @@ const AGENT_FILE_BYTES = 64 * 1024;
 const AGENT_TYPE = /^[\w-]{1,64}$/; // a name that can be a file name part; plugin agents (`plugin:name`) have no file here
 const WRITING_TOOLS = /\b(?:Write|Edit|MultiEdit|NotebookEdit)\b/;
 const DEFAULT_TYPE = 'general-purpose'; // what an Agent call with no subagent_type runs
-// The agents of home/agents (lex-dev-tess plan): dev, its part builder dev-part, its docs writer dev-docs and its UI and debug forms,
-// tess's test writer tess-write and the ship agent max write in their own worktree; lex writes plans, never product code, and the rest only read. Built-in types: general-purpose and claude write,
-// Explore and Plan only read.
+// The agents of home/agents (lex-dev-tess plan): dev, its part builder dev-part, its docs writer dev-docs and its UI
+// and debug forms, tess's test writer tess-write and the ship agent max write in their own worktree; lex writes plans
+// and lex-brainstorm its aligned brief, never product code, and the rest only read. Built-in types: general-purpose and
+// claude write, Explore and Plan only read.
 const WRITER_TYPES = new Set(['dev', 'dev-part', 'dev-docs', 'dev-ui', 'dev-pixel', 'dev-debug', 'tess-write', 'max', 'general-purpose', 'claude']);
-const READ_ONLY_TYPES = new Set(['lex', 'lex-scout', 'lex-web', 'pixel-qa', 'dev-run', 'tess', 'tess-review', 'tess-edge', 'Explore', 'Plan']);
+const READ_ONLY_TYPES = new Set(['lex', 'lex-brainstorm', 'lex-scout', 'lex-web', 'pixel-qa', 'dev-run', 'tess', 'tess-review', 'tess-edge', 'Explore', 'Plan']);
 
 /** The type an Agent call runs: its subagent_type, or general-purpose when it names none. */
 function agentTypeOf(type) {
