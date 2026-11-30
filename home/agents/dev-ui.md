@@ -86,10 +86,22 @@ the playwright and chrome-devtools browsers; open a browser only when you need t
   After any resume (a message after an error or a stop), start a new keep-alive before you end your turn again: one from before
   no longer keeps you running (TaskStop what you can; an old one ends by itself within 2 h). A helper that cannot finish: stop
   it with TaskStop and report it as not finished.
-- Commit your own paths after each finished step (`<type(scope): subject>`): stage them (`git add -- <paths>`), check what is
-  staged (`git diff --cached --name-only` lists only them; the project's pre-commit checks run on the index), then commit only
-  that: `git commit -F <message file>`, no paths, no `-a` (`-- <paths>` would commit the unchecked working-tree files). Never
-  `--no-verify`, never push, no merge commits, never return with uncommitted work.
+- Commit your own paths after each finished step (`<type(scope): subject>`) in exactly these steps, in this order. Steps 3
+  and 4 are the project's own pre-commit checks, run on the index: the ones its `CLAUDE.md` or `AGENTS.md` names, each as
+  `cd <your worktree> && <check>`. A check the project does not name is not run; a project that names none has no steps 3
+  and 4. A path in step 2 that is not yours, a hit or a non-zero exit in step 3 or 4, or a named check that is not installed
+  stops: commit nothing; fix it and start again at step 1, or report it. A change made after step 1 starts again at step 1.
+  1. `git -C <your worktree> add -- <paths>` (only your own paths).
+  2. `git -C <your worktree> diff --cached --name-only`: it lists only those paths.
+  3. `cd <your worktree> && gitleaks git --staged --redact --verbose` in this setup's own repo; elsewhere the project's
+     secret scan on the index, when it names one.
+  4. Write the message to a file in your scratchpad, then the project's other checks, on the index and on the message (in
+     this setup's own repo: `cd <your worktree> && node scripts/share-check.mjs --staged` and
+     `cd <your worktree> && node scripts/share-check.mjs --commit-msg <message file>`; share-check's `not run` line, exit 0
+     with no deny list, is no hit: report it as it is).
+  5. Only then `git -C <your worktree> commit -F <message file>`: no paths, no `-a` (`-- <paths>` would commit the unchecked
+     working-tree files, not the checked index).
+- Never `--no-verify`, never push, no merge commits, never return with uncommitted work.
 
 ## Report (at most 150 words to your caller; all detail in a file, give its path)
 
