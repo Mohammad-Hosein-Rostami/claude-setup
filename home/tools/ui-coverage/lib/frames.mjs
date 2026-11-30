@@ -1,9 +1,14 @@
 // Purpose: the Figma frame inventory of `check`: every frame of the design must be mapped to matrix cells (or marked not built),
 // and every mapped cell needs a ui-check compare record. Also reads a frames file and builds the `frames:` summary line.
-// Exports: readFramesFile(text), frameChecks(matrix, merged, records, options), framesLine(summary).
+// Exports: readFramesFile(text), frameChecks(matrix, merged, records, options), frameSizeProblems(matrix, source, options),
+//   framesLine(summary), frameSizesLine(summary), FRAMES_MAX_AGE_MS.
 // Invariants: pure apart from the injected `readText`; never throws. The inventory is on only when the matrix has a `figma`
 //   section; without one `frameChecks` reports `figma-section-missing` when compare records exist, and nothing else.
-//   Node ids are compared in their API form (`12-40` is `12:40`). Problem codes: frame-source (unreadable, empty or another file), frame-missing, frame-unmapped, frame-cell, no-compare, figma-section-missing. A record counts
+//   Node ids are compared in their API form (`12-40` is `12:40`). Problem codes: frame-source (unreadable, empty or another file),
+//   frame-source-stale (the frames file was read from Figma over a day ago, or never), frame-size (a matrix frame width or
+//   `widths` differs from Figma), frame-baseline (a cached baseline is missing or has another size than Figma), frame-missing,
+//   frame-unmapped, frame-cell, no-compare, figma-section-missing. `check` stays offline: it reads the frames file only, never
+//   Figma; `--frames-cached` (`framesCached`) only drops the age rule. A record counts
 //   as a compare record only when it carries `part: "compare"` (ui-check batch writes it); a pass from another probe, or a
 //   record without `part`, does not. A frame is "passing" when it has cells and every cell passes with a passing compare record.
 import { resolve } from 'node:path';
@@ -11,12 +16,15 @@ import { cellKey, cellLabel, expectedCells, unmatchedAdvice } from './cells.mjs'
 import { isReason, isText, normalizeNode, problem } from './shape.mjs';
 
 const COMPARE = 'compare';
+// Owner rule (decision 18): frame sizes are read from Figma within one working day; a longer job makes one more cheap figma-frames call.
+export const FRAMES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const UNKNOWN_TIME = 'at an unknown time';
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * Parses the text of a frames file.
  * @param {string|null} text file text (null: no such file)
- * @returns {{file: string, frames: {node: string, name?: string, width?: number|null}[]}|null} null when it is not a frames file
+ * @returns {{file: string, source?: string, fetchedAt?: string, frames: {node: string, name?: string, width?: number|null, height?: number|null, cache?: {width: number, height: number, scale: number, fetchedAt: string|null}|null}[]}|null} null when it is not a frames file
  */
 export function readFramesFile(text) {
   if (text === null) return null;
@@ -41,6 +49,13 @@ function compareStatuses(records) {
 
 const frameCells = (frame) => (Array.isArray(frame.cells) ? frame.cells : []).map((cell) => ({ surface: cell.surface, state: cell.state, locale: cell.locale, width: frame.width }));
 const frameName = (frame) => `"${frame.name ?? ''}"`;
+
+// `YYYY-MM-DD HH:MMZ` (UTC) of an ISO time string; null when it is not a time.
+function readTime(value) {
+  const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(ms) ? null : `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')}Z`;
+}
+const pulledDate = (fetchedAt) => (typeof fetchedAt === 'string' ? fetchedAt.slice(0, 10) : UNKNOWN_TIME);
 
 function cellProblems(matrix, frame, wanted, compared) {
   return frameCells(frame).flatMap((cell) => {
@@ -70,8 +85,53 @@ function sourceProblems(matrix, source) {
   return [...missing.values()].map((frame) => problem('frame-missing', `frame ${frame.node} ${frameName(frame)} is in ${framesFile} but not in matrix frames: run expand, then map it or mark it notBuilt`));
 }
 
-// Counts for the `frames:` line; `accepted` holds the keys of cells with a difference accepted with a reason.
-function summarize(matrix, source, merged, compared, accepted) {
+function staleProblems(matrix, source, now) {
+  const readAt = readTime(source.fetchedAt);
+  if (readAt !== null && now - Date.parse(source.fetchedAt) <= FRAMES_MAX_AGE_MS) return [];
+  const { framesFile, file } = matrix.figma;
+  const command = isText(source.source) ? source.source : `ui-check figma-frames --file ${file} --node <id>`;
+  return [problem('frame-source-stale', `figma.framesFile ${framesFile} was read from Figma ${readAt ?? 'never'}: re-read it (${command} --out ${framesFile}), then run ui-coverage expand; if Figma cannot be read, run check with --frames-cached and name the copy in the report`)];
+}
+
+function sizeProblems(matrix, source) {
+  const figmaFrames = new Map(source.frames.map((frame) => [normalizeNode(frame.node), frame]));
+  const read = readTime(source.fetchedAt) ?? UNKNOWN_TIME;
+  return (matrix.frames ?? []).flatMap((frame) => {
+    const width = figmaFrames.get(normalizeNode(frame.node))?.width;
+    if (!Number.isFinite(width) || width <= 0) return [];
+    if (frame.width !== width) return [problem('frame-size', `frame ${frame.node} ${frameName(frame)} is ${width} px wide in Figma (read ${read}) but ${frame.width} in the matrix: run ui-coverage expand`)];
+    // A not-built frame has no cells, so it needs no width in `widths`.
+    if (frameCells(frame).length > 0 && !matrix.widths.includes(width)) return [problem('frame-size', `frame ${frame.node} width ${width} is not in widths: run ui-coverage expand`)];
+    return [];
+  });
+}
+
+function baselineProblems(matrix, source) {
+  const mapped = new Set((matrix.frames ?? []).filter((frame) => frameCells(frame).length > 0).map((frame) => normalizeNode(frame.node)));
+  return source.frames.flatMap((frame) => {
+    // A frames file from an older figma-frames has no `cache` key: nothing to compare.
+    if (!mapped.has(normalizeNode(frame.node)) || !Object.hasOwn(frame, 'cache')) return [];
+    const pull = `ui-check figma-pull --file ${source.file} --node ${frame.node}`;
+    if (!isObject(frame.cache)) return [problem('frame-baseline', `frame ${frame.node} has no cached baseline: run ${pull}`)];
+    const { cache, width, height } = frame;
+    if (!Number.isFinite(width) || !Number.isFinite(height) || (cache.width === width && cache.height === height)) return [];
+    return [problem('frame-baseline', `frame ${frame.node} baseline is ${cache.width}x${cache.height} (pulled ${pulledDate(cache.fetchedAt)}) but Figma is ${width}x${height}: run ${pull} --refresh, then re-read the frames file`)];
+  });
+}
+
+/**
+ * The problems of frame sizes read from Figma: a stale frames file, a matrix that has other sizes, a baseline of another size.
+ * @param {object} matrix a structurally sound matrix with a `figma` section
+ * @param {{file: string, source?: string, fetchedAt?: string, frames: object[]}} source the frames file (readFramesFile) of the matrix's Figma file
+ * @param {{now?: number, framesCached?: boolean}} [options] `now`: ms since epoch (default now); `framesCached`: a saved copy counts, so the age rule is off
+ * @returns {{code: string, message: string}[]} frame-source-stale, then frame-size, then frame-baseline problems
+ */
+export function frameSizeProblems(matrix, source, { now = Date.now(), framesCached = false } = {}) {
+  return [...(framesCached ? [] : staleProblems(matrix, source, now)), ...sizeProblems(matrix, source), ...baselineProblems(matrix, source)];
+}
+
+// Counts for the `frames:` line and the facts of the `frame sizes:` line; `accepted` holds the keys of cells with a difference accepted with a reason.
+function summarize(matrix, source, merged, compared, { accepted, framesCached }) {
   const frames = matrix.frames ?? [];
   const status = new Map(merged.cells.map((cell) => [cellKey(cell), cell.status]));
   const passes = (cell) => status.get(cellKey(cell)) === 'pass' && compared.get(cellKey(cell))?.has('pass');
@@ -83,6 +143,9 @@ function summarize(matrix, source, merged, compared, accepted) {
     passing: frames.filter((frame) => settled(frame) && !hasAccepted(frame)).length,
     accepted: frames.filter((frame) => settled(frame) && hasAccepted(frame)).length,
     notBuilt: frames.filter((frame) => frameCells(frame).length === 0 && isReason(frame.notBuilt)).length,
+    framesFile: matrix.figma.framesFile,
+    readAt: typeof source?.fetchedAt === 'string' ? source.fetchedAt : null,
+    cached: framesCached,
   };
 }
 
@@ -91,10 +154,13 @@ function summarize(matrix, source, merged, compared, accepted) {
  * @param {object} matrix a structurally sound matrix
  * @param {{cells: object[]}} merged the result of mergeResults
  * @param {unknown[]} records ui-check result records
- * @param {{baseDir: string, readText: (path: string) => string|null, accepted?: Set<string>}} options `accepted`: cell keys accepted with a reason (accepted.mjs)
- * @returns {{problems: object[], summary: {inventory: boolean, total?: number, passing?: number, accepted?: number, notBuilt?: number}}}
+ * @param {{baseDir: string, readText: (path: string) => string|null, accepted?: Set<string>, now?: number, framesCached?: boolean}} options
+ *   `accepted`: cell keys accepted with a reason (accepted.mjs); `now`: ms since epoch for the age rule (default now);
+ *   `framesCached`: a saved frames file counts and the age rule is off
+ * @returns {{problems: object[], summary: {inventory: boolean, total?: number, passing?: number, accepted?: number, notBuilt?: number, framesFile?: string, readAt?: string|null, cached?: boolean}}}
+ *   `readAt` is the `fetchedAt` of the frames file (null when it has none or cannot be read)
  */
-export function frameChecks(matrix, merged, records, { baseDir, readText, accepted = new Set() }) {
+export function frameChecks(matrix, merged, records, { baseDir, readText, accepted = new Set(), now = Date.now(), framesCached = false }) {
   const compared = compareStatuses(records);
   if (!isObject(matrix.figma)) {
     const count = records.filter((record) => isObject(record) && record.part === COMPARE).length;
@@ -103,12 +169,23 @@ export function frameChecks(matrix, merged, records, { baseDir, readText, accept
   }
   const source = readFramesFile(readText ? readText(resolve(baseDir, matrix.figma.framesFile)) : null);
   const wanted = new Map(expectedCells(matrix).map((cell) => [cellKey(cell), cell]));
-  const problems = [...sourceProblems(matrix, source), ...(matrix.frames ?? []).flatMap((frame) => frameProblems(matrix, frame, wanted, compared))];
-  return { problems, summary: summarize(matrix, source, merged, compared, accepted) };
+  const found = sourceProblems(matrix, source);
+  const sizes = found.some((p) => p.code === 'frame-source') ? [] : frameSizeProblems(matrix, source, { now, framesCached });
+  const problems = [...found, ...sizes, ...(matrix.frames ?? []).flatMap((frame) => frameProblems(matrix, frame, wanted, compared))];
+  return { problems, summary: summarize(matrix, source, merged, compared, { accepted, framesCached }) };
 }
 
 /** The `frames:` line of the report. */
 export function framesLine(summary) {
   if (!summary.inventory) return 'frames: inventory off (no figma section; add figma.file and figma.framesFile, then run expand)';
   return `frames: ${summary.passing}/${summary.total} compared and passing, ${summary.accepted} accepted, ${summary.notBuilt} not built`;
+}
+
+/** The `frame sizes:` line of the report; null when the matrix has no figma section. */
+export function frameSizesLine(summary) {
+  if (!summary.inventory) return null;
+  const read = readTime(summary.readAt);
+  if (summary.cached) return `frame sizes: saved copy read ${read ?? UNKNOWN_TIME} (Figma not read; name it in the report)`;
+  if (read === null) return `frame sizes: never read from Figma (${summary.framesFile})`;
+  return `frame sizes: read from Figma ${read} (${summary.framesFile})`;
 }

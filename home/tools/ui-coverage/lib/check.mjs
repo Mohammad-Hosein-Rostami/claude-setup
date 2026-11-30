@@ -5,8 +5,8 @@
 //   control-component, control-states, control-reference, unproven-reference, unproven-reuse, unproven-mount, duplicate-mount,
 //   default-state, state-widths, locale-widths, no-search, deliverable, duplicate-cell, bad-result, unmatched-result, missing-cell,
 //   unknown-cell, cell-status, todo, fail, no-reason, no-evidence, evidence-missing, na-locale, no-rtl-pass, and the Figma
-//   inventory codes of frames.mjs (frame-source, frame-missing, frame-unmapped, frame-cell, no-compare,
-//   figma-section-missing) and of accepted.mjs (accepted-reason, accepted-node), frames-missing, breakpoint-widths
+//   inventory codes of frames.mjs (frame-source, frame-source-stale, frame-size, frame-baseline, frame-missing,
+//   frame-unmapped, frame-cell, no-compare, figma-section-missing) and of accepted.mjs (accepted-reason, accepted-node), frames-missing, breakpoint-widths
 //   (shape.mjs figmaWidthRules), rtl-locale-missing and dark-scheme-missing (the project's recorded conditions). A problem
 //   about a cell carries `cell` (its label) and `cause` (what `report` groups by). A cell with status fail in the
 //   matrix and no result record is `handSet` (found by eye, listed on its own).
@@ -97,7 +97,8 @@ const countBy = (cells, status) => cells.filter((cell) => cell.status === status
  * Checks a matrix against its cells and result records.
  * @param {unknown} matrix the parsed matrix.json
  * @param {unknown[]} [records] ui-check result records `{surface,state,locale,width,status,evidence}`
- * @param {{baseDir?: string, fileExists?: (path: string) => boolean, readText?: (path: string) => string|null, conditions?: object|null}} [options]
+ * @param {{baseDir?: string, fileExists?: (path: string) => boolean, readText?: (path: string) => string|null, conditions?: object|null, now?: number, framesCached?: boolean}} [options]
+ *   `now` = ms since epoch for the frames-file age rule (default now); `framesCached` = the check `--frames-cached` switch: a saved frames file counts and the age rule is off.
  *   `conditions` = the project's recorded conditions (lib/conditions.mjs), for the rtl-locale-missing and dark-scheme-missing rules;
  *   where relative paths resolve from (the matrix file's directory), how to test a file and how to read one (null = no
  *   such file); the default accepts every evidence path and skips the mount-site file tests (the CLI passes the real ones)
@@ -119,7 +120,7 @@ export function checkMatrix(matrix, allRecords = [], options = {}) {
   counts.missing = coverage.filter((p) => p.code === 'missing-cell').length;
   const acceptance = acceptedChecks(matrix, merged, records);
   const acceptedLabels = new Set(acceptance.accepted.map((item) => item.cell));
-  const frames = frameChecks(matrix, merged, records, { baseDir: files.baseDir, readText: options.readText, accepted: new Set(acceptance.accepted.map((item) => item.key)) });
+  const frames = frameChecks(matrix, merged, records, { baseDir: files.baseDir, readText: options.readText, accepted: new Set(acceptance.accepted.map((item) => item.key)), now: options.now ?? Date.now(), framesCached: options.framesCached === true });
   if (acceptance.accepted.length > 0) counts.accepted = acceptance.accepted.length;
   counts.fail -= acceptance.accepted.length;
   return {

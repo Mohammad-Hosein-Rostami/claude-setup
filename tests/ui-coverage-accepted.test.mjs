@@ -24,7 +24,7 @@ const matrixWith = (accepted) => ({
   accepted,
   cells: [{ ...CELL, width: 1440, status: 'todo', evidence: '', reason: '' }],
 });
-const FRAMES_TEXT = JSON.stringify({ file: 'KEY', frames: [{ node: '12:40', name: 'Sign in', width: 1440 }] });
+const FRAMES_TEXT = JSON.stringify({ file: 'KEY', fetchedAt: new Date().toISOString(), frames: [{ node: '12:40', name: 'Sign in', width: 1440, cache: { width: 1440, scale: 1, fetchedAt: null } }] });
 function check(accepted, records) {
   return checkMatrix(matrixWith(accepted), records, { baseDir: '/m', readText: (path) => ({ '/m/frames.json': FRAMES_TEXT })[path] ?? null });
 }

@@ -3,11 +3,12 @@
 // Exports: formatReport(result, options).
 // Invariants: pure; the first line is always the verdict (`result: PASS` or `result: FAIL, <n> cells, <m> causes`; the
 //   cells part is left out when no problem belongs to a cell); the counts line is second (the owner report pastes it); the
-//   `frames:` line is third whenever the result has a frames summary (the owner report pastes it too); an `accepted
+//   `frames:` line is third whenever the result has a frames summary (the owner report pastes it too) and the `frame sizes:`
+//   line is fourth, right after it, whenever the matrix has a figma section; an `accepted
 //   differences (<n>):` section lists each accepted cell with its reason (the owner reads them when checking the results); the state-widths narrowing, the `locale checks:` line, the na/deferred lines and the hand-set fails are printed whenever they exist, also when the
 //   check passes. A group of one problem prints as a plain line; a larger group prints a header with its count and the
 //   first EXAMPLES_PER_GROUP problems, each as its own plain line.
-import { framesLine } from './frames.mjs';
+import { frameSizesLine, framesLine } from './frames.mjs';
 import { EXAMPLES_PER_GROUP, groupProblems } from './group.mjs';
 
 const COUNT_ORDER = ['pass', 'fail', 'accepted', 'na', 'deferred', 'todo', 'missing'];
@@ -47,7 +48,11 @@ export function formatReport(result, { verbose = false } = {}) {
   const handSet = result.handSet ?? [];
   const groups = groupProblems(problems);
   const lines = [verdict(problems, groups), `cells: ${cells.length} | ${shownCounts(counts).join(' | ')}`];
-  if (result.frames) lines.push(framesLine(result.frames));
+  if (result.frames) {
+    lines.push(framesLine(result.frames));
+    const sizes = frameSizesLine(result.frames);
+    if (sizes !== null) lines.push(sizes);
+  }
   if (stateWidths) lines.push(`control states checked only at ${stateWidths.widths.join(', ')} px: ${stateWidths.reason}`);
   if (localeChecks) lines.push(`locale checks: rules at ${localeChecks.widths.join(', ')}, text states only (${localeChecks.reason})`);
   const accepted = result.accepted ?? [];

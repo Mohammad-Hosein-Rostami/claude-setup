@@ -16,7 +16,7 @@ const run = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding:
 
 const FRAMES_PATH = 'frames.json';
 const SIGN_IN = { node: '12:40', name: 'Sign in', width: 1440, cells: [{ surface: 'signin', state: 'rest', locale: 'en' }] };
-const framesFile = (...frames) => JSON.stringify({ file: 'KEY', source: 'test', frames: frames.map(({ node, name, width }) => ({ node, name, page: 'Hosted', width, height: 900 })) });
+const framesFile = (...frames) => JSON.stringify({ file: 'KEY', source: 'test', fetchedAt: new Date().toISOString(), frames: frames.map(({ node, name, width }) => ({ node, name, page: 'Hosted', width, height: 900, cache: { width, height: 900, scale: 1, fetchedAt: null } })) });
 const BASE = {
   locales: [{ tag: 'en', dir: 'ltr' }],
   widths: [1440],
@@ -126,7 +126,7 @@ test('T8 init --frames writes figma and every frame with empty cells; without it
   assert.equal(run('init', join(dir, 'bad.json'), ...INIT_ARGS, '--frames', join(dir, 'missing.json')).status, 2);
 });
 
-test('T8 expand appends the frames the frames file has and the matrix lacks, never edits one, and a second run changes nothing', async () => {
+test('T8 expand appends the frames the frames file has and the matrix lacks, keeps a hand-edited name, and a second run changes nothing', async () => {
   const email = { node: '1:2', name: 'Email', width: 600 };
   const dir = await workdir({ 'frames.json': framesFile(SIGN_IN, email), 'matrix.json': withFigma([{ ...SIGN_IN, name: 'Renamed by hand' }]) });
   const matrixFile = join(dir, 'matrix.json');
