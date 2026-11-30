@@ -210,9 +210,11 @@ export function runSpot(repo, run, hasLanded, env = process.env) {
   if (!hasLanded(repo, run)) return refused(run, 'nothing of it has landed yet');
   const { draw } = drawSpot(repo, run, env);
   if (draw === null) return { code: 1, lines: [`spot ${run}: the draw was not written (the trust log cannot be written)`] };
+  if (draw.picked === true && draw.why === WEAK_PROOF) {
+    return { code: 0, lines: [`spot ${run}: picked (weak proof): a tess review of the run's feature is due`] };
+  }
   if (draw.picked === true) {
-    const reason = draw.why === WEAK_PROOF ? WEAK_PROOF : `1 in ${draw.rate}`;
-    return { code: 0, lines: [`spot ${run}: picked (${reason}): a tess review of the run's feature is due`] };
+    return { code: 0, lines: [`spot ${run}: picked (1 in ${draw.rate}): a tess review of the run's feature is due`] };
   }
   const rateText = draw.rate === 0 ? 'spot checks off' : `1 in ${draw.rate}`;
   return { code: 0, lines: [`spot ${run}: not picked (${rateText})`] };
