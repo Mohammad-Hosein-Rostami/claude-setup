@@ -867,8 +867,8 @@ Each attempt gets one of five verdicts, checked in this order:
 
 1. An attempt that a move ended is `bounce` when the move was at stage `entry`, else `fail`. A `--found owner` or `--found spot` on that
    move makes it owner- or spot-found.
-2. The last attempt (no move after it) is `fail` when a piece that landed in it had a first proof that failed. The first proof
-   is the first `proof` event of that piece at the sha it landed as.
+2. The last attempt (no move after it) is `fail` when the first proof of a piece failed at any land in it (a later re-land that
+   passes does not clear it). The first proof is the first `proof` event of that piece at the sha of that land.
 3. Else the last attempt is `open` when a piece that landed in it has a proof and no proof result yet, or when a piece of the
    run has not landed or the attempt has no land, or when the pieces are unknown. The run line shows the first of these that
    holds, in this order: `proof not run yet`, `not all landed`, `pieces unknown`.
