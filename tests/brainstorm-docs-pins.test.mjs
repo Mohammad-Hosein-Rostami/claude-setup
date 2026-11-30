@@ -62,7 +62,7 @@ const SENTENCES = {
   [`${DAILY_USE}: a failed step becomes a fix with lex-brainstorm's rounds`]: [DAILY_USE,
     "A failed step (a land or a claim refused, a sync that failed) is told to you once and becomes a fix (lex-brainstorm's rounds, then board start --fix)."],
   [`${HOW_IT_WORKS}: the proof-fix item wakes lex-brainstorm before board start --fix`]: [HOW_IT_WORKS,
-    "For any other piece the boss first wakes lex-brainstorm (found: tess, with the proof's detail file), then runs board start --fix <root>-f<n> ... --found tess --proof-of <piece> (<root> the first piece of its fix chain) with an aligned: line after its brief: the fix piece carries the same proof and lands like any piece."],
+    "For any other piece the boss first wakes lex-brainstorm (found: tess, with the proof's detail file), then runs board start --fix <root>-f<n> ... --found tess --proof-of <piece> (<root> the first piece of its fix chain) with an aligned: line after its brief: the fix piece carries that piece's proof and guard as its guard, dev records the fix's own proof with board set-proof, and it lands like any piece."],
   [`${HOW_IT_WORKS}: a must-fix is re-checked, then lex-brainstorm's aligned brief makes it a new piece`]: [HOW_IT_WORKS,
     "the boss re-checks a must-fix on the newest main, then wakes lex-brainstorm and, on its aligned brief, makes it a new piece, and tess-write's new tests land like any other piece."],
 
