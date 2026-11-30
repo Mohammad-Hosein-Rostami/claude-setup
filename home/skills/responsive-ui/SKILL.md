@@ -14,9 +14,10 @@ Rules: U2, U6. WCAG 2.2: 1.4.10 Reflow, 2.5.8 Target Size.
 7. Verify with the tool below instead of hand-written Playwright.
 
 ## Verify
-Figma frames are anchors and must be pixel-exact (`figma-pixel-perfect`); widths in between are checked by invariants:
+Each Figma frame is pixel-exact at its own size, read from Figma (`figma-pixel-perfect`). Widths other than a Figma frame's own size get no pixel compare, only these checks:
 `node ~/.claude/tools/ui-check/cli.mjs responsive --url URL --project .` (exit 0 pass, 1 findings, 2 setup error).
 Default widths 320, 360, 390, 768, 1024, 1280, 1440, 1920; add every Figma frame width to `--widths`.
+For a matrix, take the widths from `ui-check breakpoints --url URL` (both edges of each layout regime).
 It checks: no horizontal scroll, nothing outside the viewport, no clipped text, targets >= 24x24, text >= 12px
 under 768. Screenshots go to disk (path in `report.md`); read the report, not the images.
 Tables: `columns --url URL --table SEL`.
