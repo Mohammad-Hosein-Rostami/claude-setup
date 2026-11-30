@@ -105,9 +105,10 @@ Keep extra usage off in claude.ai so nothing can bill credits.
      `full`, only one of them runs the full suite (`suite: yes`); the others reuse its result. tess answers `main: ok` or
      `main: must-fix <n>`, records it with the brief's `done:` command and frees its snapshot with `release:`. The boss
      re-checks a must-fix on the newest main, then starts its fix with `board start --fix --found tess` (`--found owner`
-     for a bug you found; in its feature, on its repro's `test/<topic>` branch when it has one). A finding that comes back
-     after its fix landed gets a second fix with dev at effort `xhigh` and `repeat: <the first fix's sha>` in its brief, so
-     dev has `dev-debug` find the root cause first; after 3 rounds on one area, lex redesigns it.
+     for a bug you found; in its feature, on its repro's `test/<topic>` branch when it has one); when the bug is in what a
+     layer-1 run landed, the boss moves that run to layer 2 instead and starts lex (the `ladder` skill's Move up). A finding
+     that comes back after its fix landed gets a second fix with dev at effort `xhigh` and `repeat: <the first fix's sha>`
+     in its brief, so dev has `dev-debug` find the root cause first; after 3 rounds on one area, lex redesigns it.
      Once every piece of a job has landed and each landed piece's proof has a result (pass, vacuous, or fail with its fix in
      the plan), the tick prints a `report` do line: the boss reports the job to you, adds the open questions, follow-ups and
      what was not run (the line counts the proofs passed on the first try and the fixes after the land), and runs that

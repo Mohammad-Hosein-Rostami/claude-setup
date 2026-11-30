@@ -42,9 +42,9 @@ the brief come first; these lines hold for everyone.
   folder.
 - tess is manual beyond the proofs: the boss starts it (`board start --tess <feature>`) only when the owner asks or a check
   is really needed. After 3 fix rounds on one area, `lex` redesigns it.
-- A must-fix or an owner-found bug: re-check its repro on the newest main, start its fix with `board start --fix --found
-  tess|owner` (in its feature, on its repro's `test/<topic>` branch if any) and tell the owner in one line. Follow-ups go
-  in the final answer.
+- A must-fix or an owner-found bug: re-check its repro on the newest main, then the `ladder` skill's Move up (in its
+  feature, on its repro's `test/<topic>` branch if any) and tell the owner in one line. Follow-ups go in the final
+  answer.
 
 ## Questions for the owner
 - Owner questions go through `ask-owner`: lex asks at job start; another agent stops and returns a `questions:` block.
