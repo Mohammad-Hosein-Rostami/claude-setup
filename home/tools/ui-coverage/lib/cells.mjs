@@ -1,5 +1,5 @@
 // Purpose: the cell set a matrix demands, expansion into `todo` cells, and merging of ui-check result records.
-// Exports: normalizeWidth, cellKey, cellLabel, expectedCells(matrix), frameWidthUpdate(matrix, sourceFrames), expandMatrix(matrix, sourceFrames), unmatchedAdvice, mergeResults(matrix, records).
+// Exports: normalizeWidth, cellKey, cellLabel, expectedCells(matrix), frameWidthUpdate(matrix, sourceFrames), expandMatrix(matrix, sourceFrames, options), unmatchedAdvice, mergeResults(matrix, records).
 // Invariants: pure (inputs are never mutated). A cell is identified by surface + state + locale + width; the locale tag is
 //   compared exactly but ignoring letter case (`FA` is `fa`; `fa-IR` is not `fa`). State ids are
 //   `rest` and `<controlId>:<state>`; EVERY state is demanded at every width of `widths` for every locale (control
@@ -11,7 +11,7 @@
 //   declared na/deferred that meets a fail record becomes a `fail` carrying `declared`; a `pass` record turns a
 //   todo/na/deferred cell into pass but never clears a fail. Frames (the optional Figma inventory) are never cells:
 //   expandMatrix appends the frames the source file has and the matrix lacks, and gives a listed frame the source file's
-//   width when it differs (frameWidthUpdate); each source frame width joins `widths`.
+//   width when it differs (frameWidthUpdate); each source frame width joins `widths` and, when the caller asks (`joinLocaleWidths`, the expand command), `localeWidths` too.
 import { LOCALE_RULES, REST_STATE, controlsOf, isText, isValidWidth, normalizeNode, problem } from './shape.mjs';
 import { isTextState } from './states.mjs';
 
@@ -70,20 +70,20 @@ function missingFrames(matrix, sourceFrames) {
 const isFrameWidth = (width) => Number.isInteger(width) && width > 0;
 const sortedUnique = (values) => [...new Set(values)].sort((a, b) => a - b);
 
-// A changed frame's new width joins `localeWidths` only where its old width was listed, so an explicit list is never widened.
-function widenLocaleWidths(localeWidths, changes) {
-  const joined = changes.filter(({ from, to }) => localeWidths.includes(from) && !localeWidths.includes(to)).map(({ to }) => to);
-  return joined.length > 0 ? sortedUnique([...localeWidths, ...joined]) : localeWidths;
+// `list` with each of `added` it lacks, ascending and unique; the same array when nothing is new.
+function withWidths(list, added) {
+  const fresh = added.filter((width) => !list.includes(width));
+  return fresh.length > 0 ? sortedUnique([...list, ...fresh]) : list;
 }
 
 /**
  * Takes the widths of the frames file into the matrix: a listed frame gets the file's width, and every file width joins
- * `widths` (an old width stays). Frame sizes come from a fresh Figma read (owner rule 2026-11-30), so a resized frame
+ * `widths` (an old width stays), and `localeWidths` too when the matrix has that list. Frame sizes come from a fresh Figma read (owner rule 2026-11-30), so a resized frame
  * must reach the matrix. `stateWidths` is never touched.
  * @param {object} matrix a structurally sound matrix
  * @param {{node: string, width?: number|null}[]} sourceFrames the frames of the Figma frames file; a width that is not a positive integer is ignored
  * @returns {{changes: {node: string, from: number|null|undefined, to: number}[], frames: object[], widths: number[], localeWidths?: number[]}}
- *   the changed frames, the matrix frames with the new widths, the widths with the file's widths, and (only when the matrix has them) `localeWidths`
+ *   the changed frames, the matrix frames with the new widths, the widths with the file's widths, and (only when the matrix has them) `localeWidths` with every frame width of the file joined
  */
 export function frameWidthUpdate(matrix, sourceFrames) {
   const figmaWidths = new Map(sourceFrames.filter((frame) => isFrameWidth(frame.width)).map((frame) => [normalizeNode(frame.node), frame.width]));
@@ -94,9 +94,8 @@ export function frameWidthUpdate(matrix, sourceFrames) {
     changes.push({ node: frame.node, from: frame.width, to: width });
     return { ...frame, width };
   });
-  const newWidths = [...figmaWidths.values()].filter((width) => !matrix.widths.includes(width));
-  const widths = newWidths.length > 0 ? sortedUnique([...matrix.widths, ...newWidths]) : matrix.widths;
-  const localeWidths = matrix.localeWidths === undefined ? {} : { localeWidths: widenLocaleWidths(matrix.localeWidths, changes) };
+  const widths = withWidths(matrix.widths, [...figmaWidths.values()]);
+  const localeWidths = matrix.localeWidths === undefined ? {} : { localeWidths: withWidths(matrix.localeWidths, [...figmaWidths.values()]) };
   return { changes, frames, widths, ...localeWidths };
 }
 
@@ -105,11 +104,13 @@ export function frameWidthUpdate(matrix, sourceFrames) {
  * lacks; existing cells are kept, and a listed frame's width follows the frames file (frameWidthUpdate).
  * @param {object} matrix a structurally sound matrix
  * @param {{node: string, name?: string, width?: number|null}[]} [sourceFrames] the frames of the Figma frames file (none: frames and widths are left alone)
+ * @param {{joinLocaleWidths?: boolean}} [options] the expand command sets `joinLocaleWidths` so a new or resized frame gets the
+ *   later-locale cells at its own width; init leaves it off so an explicit `--locale-widths` list stays as given (init's default list already holds every frame width)
  * @returns {object} a new matrix; expanding it again returns an equal matrix
  */
-export function expandMatrix(matrix, sourceFrames = []) {
+export function expandMatrix(matrix, sourceFrames = [], { joinLocaleWidths = false } = {}) {
   const update = frameWidthUpdate(matrix, sourceFrames);
-  const sized = { ...matrix, widths: update.widths, ...(update.localeWidths ? { localeWidths: update.localeWidths } : {}) };
+  const sized = { ...matrix, widths: update.widths, ...(joinLocaleWidths && update.localeWidths ? { localeWidths: update.localeWidths } : {}) };
   const cells = matrix.cells ?? [];
   const have = new Set(cells.map(cellKey));
   const added = expectedCells(sized)
