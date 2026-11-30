@@ -1,7 +1,7 @@
-// Purpose: how `batch` schedules its states: --jobs parsing, the split into states that may run in parallel and states that must run alone
-// (a `figma` part: pixel captures are load-sensitive), which states the `run --self-test` second batch captures again, a small worker pool,
-// the one-line progress text, and which states --resume skips.
-// Exports: DEFAULT_JOBS, parseJobs, partitionStates, selfTestStates, runPool, progressLine, resumeFilter, stateKey. Invariants: pure (no browser, no disk);
+// Purpose: how `batch` schedules its work: --jobs and --compare-jobs parsing, the page-load limiter (at most --jobs pages at once across a run),
+// the split into states without and with a `figma` part (whose compare captures run after all other page work: pixel captures are load-sensitive),
+// which states the `run --self-test` second batch captures again, a small worker pool, the one-line progress text, and which states --resume skips.
+// Exports: DEFAULT_JOBS, parseJobs, makeLimiter, partitionStates, selfTestStates, runPool, progressLine, resumeFilter, stateKey. Invariants: pure (no browser, no disk);
 // a skipped state is reused only when every one of its previous records passed, covers all of its widths and (with a `figma` part) includes a compare record.
 import { UsageError } from './errors.mjs';
 
@@ -13,19 +13,42 @@ const NONE = '-';
 export const stateKey = ({ surface, state, locale }) => JSON.stringify([surface, state, locale ?? null]);
 
 /**
- * Parse --jobs.
+ * Parse --jobs (or another count flag, e.g. --compare-jobs).
  * @param {string|undefined} text flag value; undefined gives DEFAULT_JOBS
+ * @param {string} [flag] the flag the error names (default --jobs)
  * @returns {number} a positive integer
- * @throws {UsageError} naming --jobs
+ * @throws {UsageError} naming the flag
  */
-export function parseJobs(text) {
+export function parseJobs(text, flag = '--jobs') {
   if (text === undefined) return DEFAULT_JOBS;
   const jobs = Number(text);
-  if (text.trim() === '' || !Number.isInteger(jobs) || jobs < 1) throw new UsageError(`--jobs must be a whole number >= 1, got ${JSON.stringify(text)}`);
+  if (text.trim() === '' || !Number.isInteger(jobs) || jobs < 1) throw new UsageError(`${flag} must be a whole number >= 1, got ${JSON.stringify(text)}`);
   return jobs;
 }
 
-/** Split states: those without a `figma` part may share the browser in parallel, those with one run alone afterwards. File order is kept in both lists. */
+/**
+ * A limiter for page loads shared by a whole run: `limit(fn)` calls `fn` once fewer than `n` earlier calls are still running, in call
+ * order, and returns `fn()`'s promise (its value or its rejection). A slot freed by a finished call goes straight to the oldest waiter.
+ * @param {number} n concurrency, >= 1
+ * @returns {<T>(fn: () => Promise<T>) => Promise<T>}
+ */
+export function makeLimiter(n) {
+  let running = 0;
+  const waiting = [];
+  return async (fn) => {
+    if (running < n) running += 1;
+    else await new Promise((resolve) => waiting.push(resolve)); // the call that ends hands its slot over, so `running` stays as it is
+    try {
+      return await fn();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else running -= 1;
+    }
+  };
+}
+
+/** Split states: those without a `figma` part (no compare capture) and those with one, whose compare parts run after all other page work (batch scheduleParts: pixel captures are load-sensitive). File order is kept in both lists. */
 export function partitionStates(states) {
   return { parallel: states.filter((s) => !s.figma), serial: states.filter((s) => s.figma) };
 }
