@@ -2,12 +2,14 @@
 //   entries of a folder, putting the folder at the lane (its branch, or detached for a snapshot) and locking the slot.
 // Exports: keptDependencies, ignoredEntries, enterLane, lockSlot.
 // Invariants:
-// - A dependency folder is kept only when none of its lockfiles differ between the folder's old HEAD and the new tip.
+// - A dependency folder is kept only when none of its lockfiles differ between the folder's old HEAD and the new tip, and never in a
+//   folder carrying the moved mark (lane-fill-state.mjs).
 // - A branch switch ends by reading HEAD again (confirmOnBranch) and throws on a race; an existing branch is switched to as it is
 //   (no reset).
 // - A slot is locked only after it reads unlocked and on the expected branch (lane-release.mjs slotTree).
 // - Imports nothing from lane-pool.mjs, which imports this file (no import cycle).
 import { gitFlag, gitText, runGit } from './git.mjs';
+import { hasMovedMark } from './lane-fill-state.mjs';
 import { LOCK_REASON_PREFIX } from './lane-slots.mjs';
 import { slotTree } from './lane-release.mjs';
 
@@ -37,8 +39,9 @@ function presentDependencyFolders(folder, names) {
   return names.filter((name) => ignored.some((entry) => entry.split('/').includes(name)));
 }
 
-/** The kept kinds whose lockfiles are equal between the slot's HEAD and `target` (`keep`, for git clean -e) and those present (`kept`). */
+/** The kept kinds whose lockfiles are equal between the slot's HEAD and `target` (`keep`, for git clean -e) and those present (`kept`); none in a folder carrying the moved mark. */
 export function keptDependencies(repo, folder, target) {
+  if (hasMovedMark(folder)) return { keep: [], kept: [] }; // moved out of the old place: its dependency folders may name the old path (a venv's scripts do)
   const oldHead = gitText(folder, ['rev-parse', '--verify', 'HEAD^{commit}']);
   const keep = lockfilesSame(repo, oldHead, target).filter(({ same }) => same).map((kind) => kind.folder);
   return { keep, kept: presentDependencyFolders(folder, keep) };

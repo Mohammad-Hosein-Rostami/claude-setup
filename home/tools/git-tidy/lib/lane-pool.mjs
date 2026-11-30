@@ -32,6 +32,8 @@
 //   recorded on another base. A snapshot records nothing; openRepo marks the base (`baseMarkWarning`, printed by lane-cli.mjs).
 // - The clean is `git clean -fdx` (one -f): a git repository inside an ignored folder stays. A stale entry is removed only when its
 //   HEAD is on the base and its reflog holds nothing found nowhere else (lane-slots.mjs staleEntryLossWhy).
+// - A claim that reuses a folder carrying the moved mark keeps no dependency folder and deletes the mark after its clean
+//   (lane-fill-state.mjs).
 // - Every claim writes a job-made record (disk-free/lib/job-made.mjs) when a session id is known.
 // - The steps on one slot (kept dependency folders, switch, lock) are in lane-slot-steps.mjs.
 // - Imports lane-release.mjs and lane-slot-steps.mjs, which import nothing from this file (no import cycle).
@@ -40,7 +42,7 @@ import { LANE_BASE_KEY, readLaneBase, writeLaneBase } from './base-record.mjs';
 import { listWorktrees } from './repo.mjs';
 import { withPoolLock } from './pool-lock.mjs';
 import { cloneSupport, FILL_ENV, fillFresh, fillIgnored } from './lane-fill.mjs';
-import { deleteFillFile, emptyForRefill, readFillFile, removeStaleIndexLock, startFillFile } from './lane-fill-state.mjs';
+import { deleteFillFile, deleteMovedMark, emptyForRefill, readFillFile, removeStaleIndexLock, startFillFile } from './lane-fill-state.mjs';
 import { commonDirOf, LOCK_REASON_PREFIX, poolFolderOf, poolSlots, readSlot, SNAPSHOT_LABEL, staleEntryLossWhy } from './lane-slots.mjs';
 import { baseNames, branchTip, recordFolder, slotTree } from './lane-release.mjs';
 import { enterLane, ignoredEntries, keptDependencies, lockSlot } from './lane-slot-steps.mjs';
@@ -99,6 +101,7 @@ function takeFreeSlot(repo, slot, lane) {
   enterLane(slot.folder, lane); // a branch switch ends by reading HEAD again, right before the clean
   // one -f: git clean keeps a git repository inside an ignored folder (-ff would delete it with its commits)
   gitText(slot.folder, ['clean', '-fdxq', ...keep.flatMap((name) => ['-e', name])]);
+  deleteMovedMark(slot.folder); // after the clean: a crash before it only makes the next claim keep nothing again
   lockSlot(repo, slot.folder, lane.label, lane.branch);
   return { folder: slot.folder, slot: slot.slot, created: false, kept };
 }
@@ -126,6 +129,7 @@ function takeFreeSlotToFill(repo, slot, lane) {
   lockSlot(repo, slot.folder, lane.label, null);
   gitText(slot.folder, ['switch', '--quiet', '--detach', lane.target]);
   gitText(slot.folder, ['clean', '-fdxq', ...keep.flatMap((name) => ['-e', name])]); // one -f, as in takeFreeSlot
+  deleteMovedMark(slot.folder); // after the clean: a crash before it only makes the next claim keep nothing again
   // what the clean kept (the dependency folders, a git repository inside an ignored folder) is never cloned over
   const pending = { lane, fillFile, fill: 'ignored', except: ignoredEntries(slot.folder), notes: [] };
   return { folder: slot.folder, slot: slot.slot, created: false, kept, pending };
