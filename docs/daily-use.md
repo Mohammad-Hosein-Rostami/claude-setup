@@ -91,10 +91,12 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        start; at most 3 minus the running tess print at once.
      - `proof-fix`: a failed proof. For a layer-1 piece its command is `board ladder --move <run> --layer 2 --stage landed
        --found tess`: the boss moves the run up a layer, then starts lex with the job and the proof's detail file. For any other
-       piece its command `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the first piece of its
-       fix chain) adds a fix piece that carries the same proof and lands like any piece. From the third round the line says to
-       start lex to redesign the piece: a layer-2 piece gets a `board ladder --move <run> --layer 3` command first, a layer-3
-       piece stops and asks you instead, and any other piece gets no command. To switch proofs off, set `BOARD_PROOFS=off`
+       piece the boss first wakes `lex-brainstorm` (found: tess, with the proof's detail file), then runs the printed
+       command `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the first piece of its fix
+       chain) with an `aligned:` line after the brief it prints; it adds a fix piece that carries the same proof and
+       lands like any piece. From the third round the line says to start lex to redesign the piece: a layer-2 piece gets
+       a `board ladder --move <run> --layer 3` command first, a layer-3 piece stops and asks you instead, and any other
+       piece gets no command. To switch proofs off, set `BOARD_PROOFS=off`
        where the boss runs: export it in the shell you start Claude from, or put it under `env` in `settings/local.json` and re-run `scripts/install.sh`. A
        running session keeps the environment it started with. While it is off, a land of a piece with a proof counts as
        `unproved`.
@@ -112,16 +114,18 @@ Keep extra usage off in claude.ai so nothing can bill credits.
      - `release`: a tess snapshot still locked after an hour with no tess on it.
      - `land <test branch>`: a passing `test/<topic>` branch from tess's `land: test/<topic>` line, landed like a dev report.
      - `sync`: the machine sync; `land` starts it by itself after each land in this repository, so the do line comes only
-       when it did not start or failed; `sync failed` is told to you once and becomes a fix (`board start --fix`).
+       when it did not start or failed; `sync failed` is told to you once and becomes a fix (`lex-brainstorm`'s rounds,
+       then `board start --fix`).
   3. Beyond the proofs, tess runs only when the boss starts it (`board start --tess <feature>`): when you ask, or when a
      check is really needed.
      It tests its feature in its snapshot, never in the main folder, which keeps moving as pieces land. When you asked for
      `full`, only one of them runs the full suite (`suite: yes`); the others reuse its result. tess answers `main: ok` or
      `main: must-fix <n>`, records it with the brief's `done:` command and frees its snapshot with `release:`. The boss
-     re-checks a must-fix on the newest main, then starts its fix with `board start --fix --found tess` (`--found owner`
-     for a bug you found; in its feature, on its repro's `test/<topic>` branch when it has one); when the bug is in what a
-     layer-1 run landed, the boss moves that run to layer 2 instead and starts lex (the `ladder` skill's Move up). A finding
-     that comes back after its fix landed gets a second fix with dev at effort `xhigh` and `repeat: <the first fix's sha>`
+     re-checks a must-fix on the newest main, then wakes `lex-brainstorm` and, on its aligned brief, starts its fix with
+     `board start --fix --found tess` (`--found owner` for a bug you found; in its feature, on its repro's
+     `test/<topic>` branch when it has one); when the bug is in what a layer-1 run landed, the boss moves that run to
+     layer 2 instead and starts lex (the `ladder` skill's Move up). A finding that comes back after its fix landed gets
+     a second fix with dev at effort `xhigh` and `repeat: <the first fix's sha>`
      in its brief, so dev has `dev-debug` find the root cause first; after 3 rounds on one area, lex redesigns it.
      Once every piece of a job has landed and each landed piece's proof has a result (pass, vacuous, or fail with its fix in
      the plan), the tick prints a `report` do line: the boss reports the job to you, adds the open questions, follow-ups and
@@ -133,7 +137,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
      gives lex (due after 5 finished jobs or any fix or move up that you or a spot check found).
   4. A report's `questions:` go to you (skill `ask-owner`); a `needs:` line starts that agent with the description
      `<type> for <asker id7>: <task>`, so the board keeps who asked after a compaction. A failed step (a land or a claim
-     refused, a sync that failed) is told to you once and becomes a fix (`board start --fix`).
+     refused, a sync that failed) is told to you once and becomes a fix (`lex-brainstorm`'s rounds, then
+     `board start --fix`).
 
   A small fix with no plan: after its question rounds, write the fix's description, ending `; aligned: <the aligned
   brief's path>`, to a file first. `node ~/.claude/tools/board/board.mjs start --repo <abs> --fix <id> --files

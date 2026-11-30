@@ -41,10 +41,10 @@ the browser does not start, it prints `agent-page: could not start a browser; op
   then the newest. Each is named by its project folder, its start time and its first prompt (what you typed first); the
   session id is the small line under the picker. The address names the shown session after `#` (`#<session id>`); without
   one, the page shows the first in the list. The boss row shows the first prompt too.
-- **The tree**: the boss, the main agents (lex, dev, tess, max) and their helpers, each level collapsible. Each row shows the
-  state in plain words with a colour, the type, the description, the model and effort, the reports it made, its tokens
-  (input, cache writes and output; cache reads are left out) and how long ago its last record is. `What the states mean`
-  above the tree is the legend.
+- **The tree**: the boss, the main agents (lex, lex-brainstorm, dev, tess, max) and their helpers, each level
+  collapsible. Each row shows the state in plain words with a colour, the type, the description, the model and effort,
+  the reports it made, its tokens (input, cache writes and output; cache reads are left out) and how long ago its last
+  record is. `What the states mean` above the tree is the legend.
 - **The filters**: state (any, live now, or one state), agent type, model, a text search over the description, type and id,
   and a time window on the last record (last hour, 24 hours, 7 days). An agent shows when it matches all of them, with the
   agents above it. The browser keeps them (local storage) for the next visit; `Clear filters` resets them.

@@ -37,10 +37,11 @@ From the transcripts under `~/.claude/projects/`; re-run with `node scripts/agen
 - 25% of dev's turns were above 200k of context; cache rebuilds after a gap of more than 5 minutes were 0.5% of dev's reads, so
   the subagent cache stays at 5 minutes.
 
-The cost lines `C1`-`C7` come after the rule lines: the boss's tokens and calls from its lines since `--since` (C1), the tokens
-per lex, dev, tess and max run with its helpers rolled up (C2), helpers by parent (C3), how many dev and tess runs `board start`
-began (C4), tess verdicts from the reports' `main:` line (C5) and the lands (C6), and per builder the lands and tess's must-fix
-verdicts on the lands tess checked (C7); `--json` has them under `cost`. A land's builder is the model family in
+The cost lines `C1`-`C7` come after the rule lines: the boss's tokens and calls from its lines since `--since` (C1),
+the tokens per lex, lex-brainstorm, dev, tess and max run with its helpers rolled up (C2), helpers by parent (C3), how
+many dev and tess runs `board start` began (C4), tess verdicts from the reports' `main:` line (C5) and the lands (C6),
+and per builder the lands and tess's must-fix verdicts on the lands tess checked (C7); `--json` has them under `cost`. A
+land's builder is the model family in
 the `Co-Authored-By:` line of its commits (`codex` for a `Built-by: codex` commit, `unmarked` without one), by most changed
 lines. Add `--repo <abs>`, a folder of the repository, for the lands and the time from a piece's dev start to its land (from
 the land ledger) and the board's tess marks; without it C6 and C7 say `no --repo`. A project key that starts with `-` goes as

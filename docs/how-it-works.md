@@ -12,7 +12,7 @@ what it does. Everything is plain text and Node scripts. You can read, change an
 | `home/rules/` | One-line rules, each with an id, that apply to matching file paths (`paths:` in the frontmatter). |
 | `home/standards/` | The longer reference behind the rules, with examples (for human readability: `readability.md`). |
 | `home/skills/` | Step-by-step workflows (`<name>/SKILL.md`) that Claude loads when the task matches. |
-| `home/agents/` | The agents (lex, dev, tess, max and their helpers), one file each, with their model, effort and preloaded skills. |
+| `home/agents/` | The agents (lex, lex-brainstorm, dev, tess, max and their helpers), one file each, with their model, effort and preloaded skills. |
 | `home/project-notes/` | Shared notes, one file per project; personal notes live in `personal/project-notes/`, which `~/.claude/project-notes` links to. |
 | `personal/` | Your own layer, git-ignored and its own git repo, made by the installer from `personal.example/`: `CLAUDE.md` (your rules), `project-notes/`, `share-deny.txt`. |
 | `home/hooks/` | Node scripts Claude Code runs on events (after an edit, at session start, before a compaction, when a question waits, ...). |
@@ -65,10 +65,12 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    (`board done --proof`). A proof run is its own short tess, apart from the feature checks, and a proof never holds a land
    or the next start. A failed proof prints a `proof-fix` line. For a layer-1 piece its command is `board ladder --move <run>
    --layer 2 --stage landed --found tess`: the boss moves the run up a layer, then starts lex with the job and the proof's
-   detail file. For any other piece it is `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the
-   first piece of its fix chain): the fix piece carries the same proof and lands like any piece. From the third round the
-   line says to start lex to redesign the piece: a layer-2 piece gets a `board ladder --move <run> --layer 3` command first, a
-   layer-3 piece stops and asks the owner instead, and any other piece gets no command. After a layer-1 piece's proof passes,
+   detail file. For any other piece the boss first wakes `lex-brainstorm` (found: tess, with the proof's detail file),
+   then runs `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the first piece of its fix
+   chain) with an `aligned:` line after its brief: the fix piece carries the same proof and lands like any piece. From
+   the third round the line says to start lex to redesign the piece: a layer-2 piece gets a
+   `board ladder --move <run> --layer 3` command first, a layer-3 piece stops and asks the owner instead, and any other
+   piece gets no command. After a layer-1 piece's proof passes,
    the tick draws a spot check: 1 in 3 such pieces, picked at random, and every one with a weak proof get a tess review of their
    feature, and the job waits for it; the owner can have every one checked or none (`board ladder --spot-rate 1` or
    `--spot-rate 0`). `BOARD_PROOFS=off` in the boss's environment stops these lines.
@@ -88,8 +90,9 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    detached at the base's commit (`board start --tess` claims it); tess records its verdict (`board done`) and releases the
    snapshot itself when it returns. A full suite (only in `full`) runs once per commit; its result is kept in
    `<git common dir>/cs-suite/<sha>.txt` and the other tess reuse it. tess answers `main: ok` or
-   `main: must-fix <n>`; the boss re-checks a must-fix on the newest main, then makes it a new piece, and
-   tess-write's new tests land like any other piece. dev and its helpers run no tests; tess
+   `main: must-fix <n>`; the boss re-checks a must-fix on the newest main, then wakes `lex-brainstorm` and, on its
+   aligned brief, makes it a new piece, and tess-write's new tests land like any other piece. dev and its helpers run no
+   tests; tess
    hands the runs to `tess-run` (full suites, installs and builds run directly, a full suite once per tree), and in `full` edge cases to `tess-edge`, the simplicity review inside `tess-review`, a review to `tess-review` and
    missing tests to `tess-write`, and keeps the verdict. No check runs by itself when an agent stops.
 

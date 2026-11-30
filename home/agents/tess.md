@@ -233,7 +233,8 @@ report); the `done:` and `released:` lines (below); one line each for **Not run*
 - A decision only the owner can make (scope, money, an outward action): stop that part and end the report with a `questions:`
   block (`ask-owner`).
 - Each must-fix carries a one-line repro command: the boss re-runs it on the newest main, then routes the fix by the `ladder`
-  skill's Move up (a layer-1 run moves up; a layer-2 or layer-3 run gets `board start --fix`).
+  skill's Move up (a layer-1 run moves up; a layer-2 or layer-3 run gets `lex-brainstorm`'s rounds, then
+  `board start --fix`).
 - `main: ok` only when every planned check ran to its end with no new failure and the review has 0 must-fix. A `not run`
   check the brief's `qa:` names counts as one must-fix (`not run: <check>`), never ok.
 - A review's `unchecked` items (doubts it could not check) go under Caveats in the detail file, their count on the Caveats
