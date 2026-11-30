@@ -34,7 +34,7 @@ const PIECE_TEXTS = Object.freeze(['acceptance']);
 const MAX_WAITS = 16; // a piece waits on a few branches of other jobs; more is a plan written wrong
 const MAX_REPAIRS = 4; // a piece repairs a few earlier pieces; more is a plan written wrong (plan final-round, fr-repairs)
 const MAX_COMMANDS = 2; // in each of proof and guard: 1-2 cheap commands and 1-2 test files (plan v3 Decision 1; plan lower-layers gave the guard its own)
-const MAX_PROOF_CHARS = 300;
+const MAX_PROOF_CHARS = 1000;
 const PIECE_COMMANDS = Object.freeze(['proof', 'guard']);
 // a line break, NUL or other control character, or an invisible format one (bidi, zero-width): tess reads a command as it runs
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]/u;
