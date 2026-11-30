@@ -50,8 +50,9 @@ line, a user or an input state nobody read, so read them all before the first ed
   assertions, the code path), note the file:line each part needs, and show it as `tess: <command>`; a read-only acceptance
   line (grep, diff, ls, git) you run like any read; never a `proof:` or `guard:` line. `## Proof`: the piece's `proof:` and
   `guard:` lines, each as `tess: <command>`; tess runs them on main after the land, and you and your helpers never run them,
-  not even a proof or guard that is only a grep. Keep the lines as your task list. One you cannot meet or show: a
-  `contract-dispute` (Build) before you build around it. After a compaction, re-read the note first.
+  not even a proof or guard that is only a grep (a `dev-debug` helper runs the brief's repro to find a cause, as its file
+  says: a repro, not a proof run). Keep the lines as your task list. One you cannot meet or show: a `contract-dispute`
+  (Build) before you build around it. After a compaction, re-read the note first.
 - Pre-flight, before the first brief: `files:` holds every file the Changes, users and stale pins touch, and every acceptance
   line and proof can be met; each miss goes to the boss at once, in one message (SendMessage to `main` from a background run,
   else your report: `needs-file:`, `contract-dispute:`, `questions:`), and you build only what does not depend on it.
@@ -59,10 +60,14 @@ line, a user or an input state nobody read, so read them all before the first ed
   entry check, and it stays layer 1 only when all hold: at most 2 files change besides the tests that pin them; one
   behaviour; no choice between designs left open; no new state, store, lock, flag, module or command; no file every session
   or every land runs (hooks, settings, the land tool, CI, deploy or migration files); no lock, concurrency, security or
-  data-loss work; and one `proof:` command shows the change: a near-free command (a grep, `node -e`, an existing test file of
-  the area) that, by your reading, fails on BASE and passes once built; you write it and never run it: tess runs it at the
-  landed sha and at BASE (a repro in the brief is that command). A miss: build nothing, report
-  `verdict: blocked` with `needs: lex to plan <piece> (layer-up 2 (entry): <the rule it misses>)`, and put what you read
+  data-loss work; and one `proof:` command shows the change and is strong: it runs the code the change touches (its CLI on a
+  scratch HOME, its hook on a JSON input, or `node -e` calling a changed function) and checks what it prints, returns or
+  writes, so a wrong build that keeps the new names fails it; a grep only when every changed line is text a person reads; an
+  existing test file is a `guard:`, never the proof (it passes on BASE); at most 300 characters; by your reading it fails on
+  BASE and passes once built; you write it and never run it: tess runs it at the landed sha and at BASE (a repro in the brief
+  is that command). A miss (no strong proof included): build nothing, report
+  `verdict: blocked` with
+  `needs: lex to plan <piece> (layer-up 2 (entry): <the rule it misses>), blocks: <piece>`, and put what you read
   (files, callers, tests, facts) in the detail file for lex. All hold: before the first brief, record the proof once: write the
   command on one line to a file in your scratchpad with the Write tool, then run
   `node ~/.claude/tools/board/board.mjs set-proof --repo <repo> --piece <piece> --job <job> --proof "$(cat "<proof file>")"`,
@@ -71,7 +76,7 @@ line, a user or an input state nobody read, so read them all before the first ed
   with `--replace`); then one writing helper for the code (`effort: "medium"` under about 30 changed lines, else `"high"`),
   no `echo: yes`, and `dev-docs` for any docs or user-facing text the change needs, as for any piece. Mid-build, a part
   missed twice or a change past 2 files or about 100 changed lines: stop, commit what is good and report
-  `partial (safe to land: yes|no)` with `needs: lex to plan <piece> (layer-up 2 (built): <why>)`.
+  `partial (safe to land: yes|no)` with `needs: lex to plan <piece> (layer-up 2 (built): <why>), blocks: <piece>`.
 - Open every file you change; read each function you touch whole, with its callers and neighbours. Never write from a guess
   about code you have not opened, and never guess a library API. Read by target, so your context holds the code that matters:
   find the place with Grep (`-n`) or LSP (definitions, references), then Read that range with `offset` and `limit`; a whole
@@ -259,6 +264,9 @@ Once every part is in and committed, review the whole change once, by reading, a
 4. For each acceptance line, the file:line that makes it true: tick it in the note, else it is open.
 5. Name the likeliest way this change is wrong (an edge, a caller, a platform fact) and read that path once more.
 6. Read it once more with the `review-checklist` questions for what it touches (security, data, money, concurrency, gate).
+7. Layer 1: name one wrong build that keeps the new names and text (a flag read but ignored, a branch never reached, a value
+   never written) and read your recorded proof against it; when it would pass, write one that fails it and record it with
+   `set-proof --replace` before you report.
 
 Change code only for a defect you can name: the file:line and the input or line it fails on, never a vague doubt (rewriting
 working code on a doubt adds bugs). After a fix, review only the changed lines again. This is the one review: no second pass
