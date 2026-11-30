@@ -157,7 +157,8 @@ const noBrowser = { contexts: () => [], close: async () => {} };
 
 test('an error record\'s evidence folder exists, holds the stack, and the throwing part does not stop the run', async () => {
   const outRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'batch-out-'));
-  const missingCache = { ...parseStates(good(), BASE)[1], figma: { cache: path.join(outRoot, 'no-such-cache'), map: null, root: 'body' }, widths: null };
+  const missing = { cache: path.join(outRoot, 'no-such-cache'), map: null, root: 'body' };
+  const missingCache = { ...parseStates(good(), BASE)[1], figma: missing, frames: [missing], widths: null };
   const records = await runState(noBrowser, missingCache, outRoot);
   assert.equal(records[0].status, 'fail');
   assert.ok(fs.existsSync(records[0].evidence), 'evidence path exists');

@@ -97,7 +97,7 @@ export function toolSha() {
 }
 
 /**
- * sha256 (hex) of the Figma files a state's compare reads: baseline.png, spec.json and meta.json of its cache, then its map file when set.
+ * sha256 (hex) of the Figma files a state's compare reads, for every frame in order (`state.frames ?? [state.figma]`): baseline.png, spec.json and meta.json of its cache, then its map file when set.
  * @param {object} state normalised state
  * @returns {string} '' for a state without `figma`; a file that cannot be read counts as the text `missing` (the compare then fails on it,
  *   so no inputs.json is written for that run); a path that is no regular file adds a fresh random value (the state renders)
@@ -105,8 +105,11 @@ export function toolSha() {
  */
 export function figmaSha(state) {
   if (!state.figma) return '';
-  const files = CACHE_FILES.map((name) => ({ name, file: path.join(state.figma.cache, name) }));
-  if (state.figma.map) files.push({ name: state.figma.map, file: state.figma.map });
+  const files = [];
+  for (const frame of state.frames ?? [state.figma]) {
+    files.push(...CACHE_FILES.map((name) => ({ name, file: path.join(frame.cache, name) })));
+    if (frame.map) files.push({ name: frame.map, file: frame.map });
+  }
   return filesSha(files);
 }
 

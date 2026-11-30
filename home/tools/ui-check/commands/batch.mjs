@@ -1,5 +1,5 @@
-// Purpose: `batch` - many UI states (locale, direction, colour scheme, opened controls) in ONE run: compare for states with `figma`,
-// responsive for states with widths. Exports: options, guarded, runPart, scheduleParts, runState, stateDirName, executeBatch, run. Invariants: one browser for the whole run, a fresh context per page,
+// Purpose: `batch` - many UI states (locale, direction, colour scheme, opened controls) in ONE run: compare for states with `figma` (one frame or a list: each frame at its own size,
+// frame i after the first writes <state dir>/compare-<i>/), responsive for states with widths. Exports: options, guarded, runPart, scheduleParts, sharedFrameWidth, runState, stateDirName, executeBatch, run. Invariants: one browser for the whole run, a fresh context per page,
 // at most `--jobs N` page loads at once across the run (default 4; the widths of every state, those with a `figma` part included), then the compare captures of the states
 // with a `figma` part, after all other page work, `--compare-jobs N` at a time (default 1: pixel captures are load-sensitive), a failing state never stops the run, results.json
 // keeps the states-file order, one progress line per finished state on stderr; exit 0 all records pass / 1 any fails / 2 usage or setup error.
@@ -55,23 +55,29 @@ function parseSettle(value = 'full') {
 
 export const stateDirName = (state) => `${state.index}-${[state.surface, state.state, state.locale ?? 'default'].join('--').replace(/[^A-Za-z0-9_.-]/g, '-')}`;
 
-/** Viewport width compare uses for a state (the Figma frame width); null when the cache is unreadable, because compareState reports that same error right after. */
-function frameWidth(state) {
+/** Viewport width compare uses for a frame (its Figma width); null when its cache is unreadable, because compareState reports that same error right after. */
+function frameWidth(frame) {
   try {
-    return pageOptions({ url: state.url }, readCache(state.figma.cache).meta, [], {}).width;
+    return pageOptions({}, readCache(frame.cache).meta, [], {}).width;
   } catch {
     return null;
   }
 }
 
-async function compareState(browser, state, dir, inputs) {
-  const cache = readCache(state.figma.cache);
-  const { map, skips } = state.figma.map ? loadMap(state.figma.map, cache.spec) : { map: null, skips: {} };
+// Each frame keeps its own report.md, actual.png and diff.png; the first frame keeps `compare`, so a one-frame state writes exactly what it wrote before.
+const compareFolder = (state, frame) => {
+  const i = (state.frames ?? [state.figma]).indexOf(frame);
+  return i > 0 ? `compare-${i}` : 'compare';
+};
+
+async function compareState(browser, state, dir, { frame, inputs }) {
+  const cache = readCache(frame.cache);
+  const { map, skips } = frame.map ? loadMap(frame.map, cache.spec) : { map: null, skips: {} };
   const framed = pageOptions({ url: state.url, 'bypass-csp': state.bypassCSP, 'no-autofocus': false }, cache.meta, state.steps, state.context);
   const sized = state.size ? { ...framed, width: state.size.width, height: state.size.height } : framed; // a frame that is part of a page
   const pageOpts = { ...sized, settle: state.settle, ready: state.ready, ...(inputs ? { inputs } : {}) };
-  const { root } = state.figma;
-  const outDir = path.join(dir, 'compare');
+  const { root } = frame;
+  const outDir = path.join(dir, compareFolder(state, frame));
   const strict = state.rule === 'strict';
   const maxDiff = strict ? 0 : PIXEL.maxDiffPercent;
   const result = await compareOnce(browser, { pageOpts, root, cache, map, skips, maxDiff, outDir, strict, bands: state.ignoreBands });
@@ -131,22 +137,23 @@ function scopeBrowser(browser) {
 
 /**
  * Run one part of a state in its own scoped view of the browser; the state's folder exists before anything runs, so each record's
- * evidence path exists. @param {'compare'|'responsive'} part @param {{limit?: Function, inputs?: object}} [how] limit = the run's page-load
- * limiter (responsive widths only); inputs = the state's inputsCollector (lib/inputs.mjs), attached to every context the part opens
+ * evidence path exists. @param {'compare'|'responsive'} part @param {{limit?: Function, inputs?: object, frame?: object}} [how] limit = the run's page-load
+ * limiter (responsive widths only); inputs = the state's inputsCollector (lib/inputs.mjs), attached to every context the part opens;
+ * frame = the Figma frame the compare part compares (default `state.figma`, the first)
  * @returns {Promise<object[]>} the part's records (an error becomes failing records, see guarded)
  */
-export async function runPart(sharedBrowser, state, outRoot, part, { limit, inputs } = {}) {
+export async function runPart(sharedBrowser, state, outRoot, part, { limit, inputs, frame = state.figma } = {}) {
   const browser = scopeBrowser(sharedBrowser);
   const dir = path.join(outRoot, stateDirName(state));
   fs.mkdirSync(dir, { recursive: true });
-  if (part === 'compare') return guarded(browser, { state, dir, part, slots: [frameWidth(state)], job: (view, s, d) => compareState(view, s, d, inputs) });
+  if (part === 'compare') return guarded(browser, { state, dir, part, slots: [frameWidth(frame)], job: (view, s, d) => compareState(view, s, d, { frame, inputs }) });
   return guarded(browser, { state, dir, part, slots: state.widths, job: (view, s, d) => responsiveState(view, s, d, { limit, inputs }) });
 }
 
-/** Run every part of one state, compare then responsive, with no limiter (kept for tests and single-state callers). */
+/** Run every part of one state, compare (each frame) then responsive, with no limiter (kept for tests and single-state callers). */
 export async function runState(sharedBrowser, state, outRoot) {
   const records = [];
-  if (state.figma) records.push(...await runPart(sharedBrowser, state, outRoot, 'compare'));
+  if (state.figma) for (const frame of state.frames ?? [state.figma]) records.push(...await runPart(sharedBrowser, state, outRoot, 'compare', { frame }));
   if (state.widths) records.push(...await runPart(sharedBrowser, state, outRoot, 'responsive'));
   return records;
 }
@@ -155,9 +162,9 @@ export async function runState(sharedBrowser, state, outRoot) {
  * The order of a run's work: first every responsive part at once (`run` caps their page loads with the run's limiter); then, once all of
  * them have finished, the compare parts, `compareJobs` at a time, so a pixel capture never shares the machine with responsive page work. A rejected part rejects only once every started part has settled (settleAll), so the caller never closes the browser under a running page; after a rejected responsive part no compare part starts.
  * @param {object[]} todo states to run
- * @param {{compareJobs?: number, run: (state: object, part: 'compare'|'responsive') => Promise<object[]>, onDone?: (state: object, records: object[]) => void}} how
- *   run gives one part's records; onDone is called once per state, after its last part
- * @returns {Promise<object[][]>} one records array per state, in `todo` order, compare records first
+ * @param {{compareJobs?: number, run: (state: object, part: 'compare'|'responsive', frame?: object) => Promise<object[]>, onDone?: (state: object, records: object[]) => void}} how
+ *   run gives one part's records (frame is given for compare: one call per frame of `state.frames ?? [state.figma]`, in order); onDone is called once per state, after its last part
+ * @returns {Promise<object[][]>} one records array per state, in `todo` order, compare records first (frame order), then responsive
  */
 export async function scheduleParts(todo, { compareJobs = 1, run, onDone }) {
   const compareOf = new Map();
@@ -168,10 +175,38 @@ export async function scheduleParts(todo, { compareJobs = 1, run, onDone }) {
     if (!state.figma) onDone?.(state, recordsOf(state));
   }));
   await runPool(partitionStates(todo).serial, compareJobs, async (state) => {
-    compareOf.set(state, await run(state, 'compare'));
+    const records = [];
+    for (const frame of state.frames ?? [state.figma]) records.push(...await run(state, 'compare', frame));
+    compareOf.set(state, records);
     onDone?.(state, recordsOf(state));
   });
   return todo.map(recordsOf);
+}
+
+/**
+ * The first width two frames of a state share, else null: two frames of one width would give two compare records with one ledger key (`@width`).
+ * @param {object} state normalised state; its frames are `state.frames ?? [state.figma]`
+ * @param {(frame: object) => number|null} widthOf a frame's compare width; null (unreadable cache) never counts as shared
+ */
+export function sharedFrameWidth(state, widthOf) {
+  const seen = new Set();
+  for (const frame of state.frames ?? [state.figma]) {
+    const width = widthOf(frame);
+    if (width === null) continue;
+    if (seen.has(width)) return width;
+    seen.add(width);
+  }
+  return null;
+}
+
+/** A state's frames each compare at their own width, so no two may share one. @throws {UsageError} naming the state and both frames (exit 2, before anything launches) */
+function checkFrameWidths(states) {
+  for (const state of states) {
+    const width = sharedFrameWidth(state, frameWidth);
+    if (width === null) continue;
+    const [a, b] = state.frames.filter((frame) => frameWidth(frame) === width);
+    throw new UsageError(`states[${state.index}]: frames ${a.node} and ${b.node} share width ${width}`);
+  }
 }
 
 /**
@@ -232,8 +267,8 @@ async function runAll(browser, { states, todo, reused, jobs, compareJobs, outDir
     if (!collectors.has(state.index)) collectors.set(state.index, inputsCollector({ origin: new URL(state.url).origin, stateCookies: state.context.cookies }));
     return collectors.get(state.index);
   };
-  const run = (state, part) => (part === 'compare'
-    ? timedWork(state, () => runPart(browser, state, outDir, part, { inputs: inputsOf(state) }))
+  const run = (state, part, frame) => (part === 'compare'
+    ? timedWork(state, () => runPart(browser, state, outDir, part, { inputs: inputsOf(state), frame }))
     : runPart(browser, state, outDir, part, { limit: (fn) => limit(() => timedWork(state, fn)), inputs: inputsOf(state) }));
   const onDone = (state, records) => {
     done.set(state.index, records);
@@ -282,6 +317,7 @@ export async function executeBatch(values, meta = {}) {
   const all = loadStatesFile(values.states);
   const selected = selectSurfaces(all, values.only).map((state) => ({ ...state, rule: meta.rule ?? 'default', settle }));
   const states = meta.pick ? meta.pick(selected) : selected;
+  checkFrameWidths(selected);
   checkGateSizes(states);
   if (states.length === 0) return { code: nothingToRun(outDir, all, values.only), records: [], outDir, summary: null, ledger: null, rounds: null };
   const { todo, reused } = values.resume ? resumeFilter(states, prior) : { todo: states, reused: new Map() };

@@ -4,6 +4,8 @@
 // nothing is defaulted silently except what `defaults` states. Diagnostic states (P3c: diagnostic, proves) alone may use the page-changing
 // steps (hide, remove, replace) and ignoreBands; size is a frame-in-page viewport; maxFocusStops raises the focus-walk cap with a reason;
 // audit: "locale" marks a locale-check state whose responsive widths skip the focus walks; defaults.neverMirrored lists selectors the rtl-mirror check of batch leaves out (logos, check marks).
+// `figma` is `{file, node, map?, root?}` or a non-empty list of them; each frame is compared at its own size, so a list takes no `size`. The normalised state has `figma`
+// (the first frame, or null; what every other reader uses) and `frames` (every frame, in list order; [] without figma); a frame is `{cache, node, map, root}`.
 import fs from 'node:fs';
 import path from 'node:path';
 import { cacheDir } from './cache.mjs';
@@ -97,16 +99,28 @@ function readSteps(value, baseDir, label) {
   }
 }
 
-function readFigma(raw, baseDir, label) {
-  if (raw === undefined) return null;
+function readFrame(raw, baseDir, label) {
   checkKeys(raw, FIGMA_KEYS, label);
   const file = text(raw.file, `${label}.file`);
   const node = text(raw.node, `${label}.node`);
   return {
     cache: cacheDir(file, node),
+    node,
     map: raw.map === undefined ? null : path.resolve(baseDir, text(raw.map, `${label}.map`)),
     root: raw.root === undefined ? DEFAULT_ROOT : text(raw.root, `${label}.root`),
   };
+}
+
+/** `figma` is one frame object or a non-empty list of them. @returns {{figma: object|null, frames: object[]}} figma is the first frame (the same object as frames[0]) */
+function readFigma(raw, baseDir, label) {
+  if (raw === undefined) return { figma: null, frames: [] };
+  if (!Array.isArray(raw)) {
+    const frame = readFrame(raw, baseDir, label);
+    return { figma: frame, frames: [frame] };
+  }
+  if (raw.length === 0) throw new UsageError(`${label}: a list needs at least one frame`);
+  const frames = raw.map((item, i) => readFrame(item, baseDir, `${label}[${i}]`));
+  return { figma: frames[0], frames };
 }
 
 const positiveInt = (value) => Number.isInteger(value) && value > 0;
@@ -128,6 +142,7 @@ function readFrameOptions(raw, label) {
   const bands = raw.ignoreBands;
   if (bands !== undefined && !(Array.isArray(bands) && bands.every((b) => isObject(b) && Number.isFinite(b.y) && b.y >= 0 && Number.isFinite(b.h) && b.h > 0))) throw new UsageError(`${label}.ignoreBands: a list of {"y": <px>, "h": <px>}`);
   const size = raw.size;
+  if (size !== undefined && Array.isArray(raw.figma)) throw new UsageError(`${label}.size: not with a frame list (each frame has its own size)`);
   if (size !== undefined && !(isObject(size) && positiveInt(size.width) && positiveInt(size.height))) throw new UsageError(`${label}.size: {"width": <px>, "height": <px>} (positive integers)`);
   const stops = raw.maxFocusStops;
   if (stops !== undefined && !(isObject(stops) && positiveInt(stops.count) && isWhy(stops.why))) throw new UsageError(`${label}.maxFocusStops: {"count": <n>, "why": "<reason of ${MIN_WHY_CHARS}+ characters>"}`);
@@ -160,7 +175,7 @@ function readState(raw, index, defaults, baseDir) {
     index, surface: text(raw.surface, `${label}.surface`), state: text(raw.state, `${label}.state`), locale: locale ?? null,
     url: resolveUrl(raw.url, defaults.baseUrl, `${label}.url`), steps,
     sameInAllLocales: readTerms(raw.sameInAllLocales, `${label}.sameInAllLocales`) ?? defaults.sameInAllLocales,
-    widths: widths ?? null, figma: readFigma(raw.figma, baseDir, `${label}.figma`), bypassCSP: defaults.bypassCSP, devSockets: defaults.devSockets,
+    widths: widths ?? null, ...readFigma(raw.figma, baseDir, `${label}.figma`), bypassCSP: defaults.bypassCSP, devSockets: defaults.devSockets,
     ready: raw.ready === undefined ? defaults.ready : text(raw.ready, `${label}.ready`),
     audit: readAudit(raw.audit, label),
     ...(defaults.neverMirrored ? { neverMirrored: defaults.neverMirrored } : {}),
@@ -177,9 +192,10 @@ function readState(raw, index, defaults, baseDir) {
 
 /**
  * Validate a parsed states file and resolve it against its folder.
- * @param {unknown} raw parsed JSON: { defaults?: {baseUrl, locale, colorScheme, widths, storage, cookies, sameInAllLocales, bypassCSP, devSockets, ready, neverMirrored}, states: [{ surface, state, url, locale?, steps?, expectDir?, storage?, cookies?, widths?, sameInAllLocales?, ready?, audit?, figma?: {file, node, map?, root?} }] }
+ * @param {unknown} raw parsed JSON: { defaults?: {baseUrl, locale, colorScheme, widths, storage, cookies, sameInAllLocales, bypassCSP, devSockets, ready, neverMirrored}, states: [{ surface, state, url, locale?, steps?, expectDir?, storage?, cookies?, widths?, sameInAllLocales?, ready?, audit?, figma?: {file, node, map?, root?} | [{file, node, map?, root?}, ...] }] }
  * @param {string} baseDir folder that relative steps and map paths resolve against
- * @returns {object[]} one normalised state each: { index, surface, state, locale, url, steps, sameInAllLocales, widths, figma, bypassCSP, devSockets, ready, audit, neverMirrored, context }; url is absolute, context is the openPage context;
+ * @returns {object[]} one normalised state each: { index, surface, state, locale, url, steps, sameInAllLocales, widths, figma, frames, bypassCSP, devSockets, ready, audit, neverMirrored, context }; url is absolute, context is the openPage context;
+ *   figma is the first frame (null without one) and frames lists every frame, each `{cache, node, map, root}`; a list takes no `size`;
  *   bypassCSP (defaults.bypassCSP, capture only) is allowed only when every state URL is loopback or file:;
  *   devSockets (defaults only): dev-server socket URLs (substring match) that do not stop `run --reuse` from reusing a state;
  *   ready (state, else defaults): a selector the page shows when it is ready (`--settle`, lib/browser.mjs settleSteps);
