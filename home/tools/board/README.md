@@ -80,7 +80,7 @@ stray <lane>: <files> (not in its files)
 clash <branch>: piece <a> of <job1>, piece <b> of <job2>
 plan <path>: <problem> (forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>)
 plans list: <file> <problem>; delete it to start the list again
-[<job>: ]queue <piece> startable | <piece> clash; after <piece>, ...; waits <branch>, ...; overlaps <lane or piece>, ... | ...
+[<job>: ]queue <piece> startable | <piece> clash; after <piece>, ...; waits <branch>, ...; overlaps <lane or piece>, ... | ... | <piece> moved up (lex plans it)
 ledger <n> bad lines skipped
 ledger unreadable (<why>): no piece counts as landed
 agents <n> running: <type> <n> (<name>[ <n> min]|<name> quiet N min, ...), ...[; +<n> more]|agents none running|agents unknown (<why>)
@@ -143,7 +143,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   or deletes one, and it is no finding (exit unchanged).
 - **overlap**: two lanes share a file, a piece whose `after` pieces and `waits` branches have all landed declares a file of a
   lane (that piece is not startable), or two pieces that could both start now share a file (across every job, in plan order,
-  then piece order: only the first starts, the other shows `overlaps <piece>`). **stray**: a lane on a piece's branch changed a file its piece does not declare. Either is exit 1; such a lane
+  then piece order: only the first starts, the other shows `overlaps <piece>`). A fix piece moved up (see **queue**) is in no overlap. **stray**: a lane on a piece's branch changed a file its piece does not declare. Either is exit 1; such a lane
   lands after the other one, with `land --test`.
 - **clash**: two plans name one branch (two jobs reuse a piece id, or give the same `branch`): neither piece is startable
   (`clash` in its queue) until one plan changes. Exit 1.
@@ -155,6 +155,9 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   `base`: a land whose commit the base already holds belongs to an older job that used the same branch name. A piece is
   `startable` when nothing holds it back; else it shows each thing that does, joined by `; `: `clash`, `after <piece>` (not
   landed yet), `waits <branch>` (no land of that branch in the ledger yet), `overlaps <lane or piece>`.
+  `moved up (lex plans it)`: a fix piece whose ladder run moved up (`board ladder --move`) before it landed; it is never
+  startable and holds back no piece that shares its files (a piece `after` it still waits); it is listed last and counts in no
+  piece count.
 - **agents**: the main agents that run
   (types `lex`, `lex-brainstorm`, `dev`, `tess` and `max` that the main session started, meta `spawnDepth` 1;
   helpers and Codex agents never count; quiet ones included, done ones are not counted), by type in the board's order,
@@ -179,10 +182,10 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   the `next` and `do` lines hold back every step that depends on which agents run (below). A long transcript, or a cursor cached
   by older code (read again from byte 0 once), may make one or two ticks print `<n> transcripts not read to their end`; later
   ticks read only new bytes. With no session id the tick has no board: lanes are judged by git, `no agent`, `agents none running`.
-- **job**: each job the tick reads, with its plan file: its pieces landed, in a lane and waiting (in the queue), its features
+- **job**: each job the tick reads, with its plan file: its pieces landed, in a lane and waiting (in the queue; a moved-up fix is not counted), its features
   checked by tess (a feature is checked when its tess mark's sha holds every land of its pieces and tess recorded `done` with
   verdict `ok` on that mark ([The done command](#the-done-command))), and its measured pace: the median gap between the job's consecutive lands in the land ledger (the newest 6
-  gaps, `last <n>` says how many) times the pieces not landed yet (those in lanes included), in minutes, from an hour on in
+  gaps, `last <n>` says how many) times the pieces not landed yet (those in lanes included, moved-up fixes left out), in minutes, from an hour on in
   hours (`under 1 min` below a minute; `none left` once every piece landed). Under 2 lands it says
   `pace unknown (fewer than 2 lands)`; it never guesses. No finding (the exit is unchanged).
 - **sync**: only in the setup's own repository (the one holding the running board code; a path lookup that fails counts as
@@ -268,7 +271,7 @@ under a lock file; delete the file to forget them. An older
 marks into the new file. `--json` prints every fact as one JSON object (lanes with their
 files, folders with why and `lockedAtMs`, `agents` (the session board's agents), `agentsProblem` (null, or why the agents are unknown), `jobs`: each with `job`, `path`,
 `lands` (the plan's lands in the land ledger, each its ledger line), `queue` (each piece with its `files`,
-`after`, `waits`, `overlaps`, `isClash` and `isStartable`), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
+`after`, `waits`, `overlaps`, `isClash`, `isStartable` and `isMoved` (true for a fix whose run moved up, see the queue bullet)), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
 tess's `verdict` on a mark holding all its lands, or null, `isChecked` and `tessOn`, the sha of that mark while tess has not
 returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, strong, weak, old, ungraded, vacuous, failed, pending, unproved, guardOnly, fixes: { all, owner, tess, spot, codex, other, unknown, noDefect } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter, spot }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record, `spot` the spot check state of a layer-1 run (`undrawn`, `not picked`, `pending`, `clean` or `found`; ladder-spot.mjs) or null) and `isProofOpen` (some proof has no result yet, or a layer-1 `pass` or `vacuous` result is waiting on its spot check; false with `BOARD_PROOFS=off`); `clashes`,
 `planProblems`, `listProblem`, `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`, and `isProofsOn`, `trustSkipped` (trust lines that did not parse) and `trustUnreadable`: null, or why the trust log cannot be read); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
@@ -631,7 +634,7 @@ works in its Fix mode. A fix piece with no `proof` gets the line `proof: none ye
 board set-proof before your first helper brief` right after that one. It refuses (exit 1, `start refused: <why>`) a
 piece that has landed, any piece while the base has a finding of its own or the land ledger cannot be read, and a piece the
 queue does not call `startable`, with its queue state as the reason (`<id> after <piece>`, `overlaps
-<lane>`, `clash`, `waits <branch>`). A piece whose branch a pool lane already holds gets no
+<lane>`, `clash`, `waits <branch>`, `<id> moved up (lex plans it)`). A piece whose branch a pool lane already holds gets no
 second claim: with no live agent on it it prints `already claimed in lane-<n>; brief again:` and the
 brief (exit 0, `BASE:` the commit the lane's branch is on: its fork point from the base, the claim's sha until dev rebases,
 never the base's tip now); a live agent is `<type> <id7> is on it (lane-<n>)`
@@ -739,8 +742,8 @@ without `--job`, a remembered plan of lex's whose job is `fixes`. A bad id or br
 written; an id that is not 1 to 64 letters, digits, `-` and `_` gives `--fix needs an id of letters, digits, - and _, at most
 64 characters`. When the start is refused after the fix was added (the piece overlaps a lane, the base has a finding), its
 first line ends `the fix is queued as piece <id> of job <job>: start it with node ~/.claude/tools/board/board.mjs start
---repo <repo> --piece <id> --job <job> once the tick says startable`; the tick shows it in the queue meanwhile. A lex
-re-plan keeps a piece `--fix --job` added, as it is in the board's file and not in lex's pieces.json; before that, a re-plan
+--repo <repo> --piece <id> --job <job> once the tick says startable`; the tick shows it in the queue meanwhile (once its run moves up it shows
+`moved up (lex plans it)` instead, and lex's plan brings its new pieces). A lex re-plan keeps a piece `--fix --job` added, as it is in the board's file and not in lex's pieces.json; before that, a re-plan
 dropped it (`docs/adr/0023-off-plan-fix-start.md`).
 
 `--found owner|tess|spot|codex|other|none` is required with `--fix`: who found the defect the fix is for (`spot`: the board's
@@ -798,6 +801,7 @@ The order of use:
 `ladder: <run> starts at layer <n>`. A run that has not moved can be started again: the newest start wins. `ladder --move`
 appends a `layer` event with the `--stage` given and prints `ladder: <run> moves up from layer <n> to <m> (<stage>)`.
 A move at stage `entry` is refused once the run has landed: a landed run moves at `built` or `landed`.
+A move at stage `entry` or `built` of an unlanded fix piece takes it out of the tick's waiting queue (`moved up (lex plans it)`).
 `--found` is for `--move` only. `--why` is one printable line of at most 300 characters.
 
 `ladder --spot <run>` takes only `--repo`. The first call for a run draws 1 in N, where N is the rate in force (0 is off), and

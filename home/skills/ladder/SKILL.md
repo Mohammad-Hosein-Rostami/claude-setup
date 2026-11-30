@@ -77,6 +77,8 @@ A bug in what a layer-2 or layer-3 run landed is no new request: it is a fix rou
 | lex's `needs: lex at xhigh to <task>, blocks: <what>`, or the tick's round-3 line of a layer-2 piece | `--move <run> --layer 3 --stage built\|landed --why <why>`, then lex at `effort: "xhigh"` |
 | a fail at layer 3 (the tick's round-3 line, or dev or lex stuck) | stop: ask the owner, with what each layer tried |
 
+A fix piece whose run moves up leaves the tick's queue as `moved up (lex plans it)`; lex's plan brings its new pieces.
+
 `--move` is one-way and refused past layer 3 and at stage entry once the run has landed. A moved brief starts
 `layer <n> from <m>: <why>`, then `Job: <run>` (lex's plan keeps the run as its job, with new piece ids, so the board
 links its pieces to the run), and names the lower layer's detail files: what landed stays, what was read is reused.
