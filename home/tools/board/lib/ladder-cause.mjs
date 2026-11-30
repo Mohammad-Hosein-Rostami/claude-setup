@@ -99,13 +99,16 @@ function blamedShas(repoDir, { from, to }) {
   if (nameStatus === null) return null;
   const shas = new Set();
   for (const path of modifiedPaths(nameStatus)) {
-    const diff = gitOutput(repoDir, ['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', from, to, '--', path]);
+    // Literal pathspecs: a name with `*` or a leading `:` is one file, not a pattern. Hunks never fused (diff.interHunkContext),
+    // else blame would name the unchanged lines between them.
+    const diff = gitOutput(repoDir, ['--literal-pathspecs', 'diff', '-U0', '--inter-hunk-context=0', '--no-color',
+      '--no-ext-diff', '--no-textconv', from, to, '--', path]);
     if (diff === null) return null;
     const ranges = changedRanges(diff);
     if (ranges.length === 0) continue;
     const lineArgs = ranges.flatMap(({ start, end }) => ['-L', `${start},${end}`]);
     // At `from`, the fix's base: who wrote each line before the fix changed it. A range past the end fails the call.
-    const blame = gitOutput(repoDir, ['blame', '--porcelain', ...lineArgs, from, '--', path]);
+    const blame = gitOutput(repoDir, ['--literal-pathspecs', 'blame', '--porcelain', ...lineArgs, from, '--', path]);
     if (blame === null) return null;
     for (const [, sha] of blame.matchAll(BLAME_HEADER)) shas.add(sha);
   }
