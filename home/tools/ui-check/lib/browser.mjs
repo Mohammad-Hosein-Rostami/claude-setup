@@ -5,6 +5,7 @@
 // focused explicitly because Chromium skips autofocus in about one load in seven, which flips the focus ring between runs.
 // Opt-in context (locale, colour scheme, localStorage and cookies for the --url origin, expected direction) is applied before the page
 // loads; defaults (no locale, light, nothing set, no direction check) leave a run exactly as it was.
+// An optional inputs collector (lib/inputs.mjs) is attached to each new context before the page loads.
 // The load, idle, settle, steps and freeze waits are timed into the active run clock (lib/timing.mjs); with none, nothing changes.
 import { UsageError } from './errors.mjs';
 import { loadChromium } from './playwright.mjs';
@@ -90,17 +91,18 @@ async function seedCookies(context, url, cookies) {
  * Open a page with deterministic rendering settings and wait until it is stable.
  * @param {object} browser Playwright browser
  * @param {{url: string, width: number, height: number, scale?: number, steps?: object[], bypassCSP?: boolean, autofocus?: boolean,
- *   locale?: string, colorScheme?: 'light'|'dark', storage?: {name: string, value: string}[], cookies?: {name: string, value: string}[], expectDir?: 'ltr'|'rtl'}} opts
+ *   locale?: string, colorScheme?: 'light'|'dark', storage?: {name: string, value: string}[], cookies?: {name: string, value: string}[], expectDir?: 'ltr'|'rtl', inputs?: {attach: (context: object) => void}}} opts
  *   viewport equals the Figma frame; steps (validated, see steps.mjs) run after the page settles and the autofocus field is focused, before the freeze style;
  *   bypassCSP (default false, test-only) lets the injected freeze style through a page CSP; autofocus (default true) focuses the page's `[autofocus]` field,
  *   false keeps the unfocused state for a Figma frame that shows it; locale sets navigator.language and Accept-Language; colorScheme defaults to light;
  *   storage and cookies are set for the url's origin before the page's scripts run (cookies need an http(s) url); expectDir fails the run when the
- *   computed direction of the document element differs after load and steps
+ *   computed direction of the document element differs after load and steps;
+ *   inputs (batch) is the state's inputs collector (lib/inputs.mjs), attached before any request so every load is recorded
  * @returns {Promise<object>} Playwright page (its context closes with the browser)
  * @throws {UsageError} on HTTP >= 400, a failed step, cookies on a non-http url, or a direction mismatch
  */
 export async function openPage(browser, opts) {
-  const { url, width, height, scale = 1, steps = [], bypassCSP = false, autofocus = true, locale, colorScheme = 'light', storage = [], cookies = [], expectDir } = opts;
+  const { url, width, height, scale = 1, steps = [], bypassCSP = false, autofocus = true, locale, colorScheme = 'light', storage = [], cookies = [], expectDir, inputs } = opts;
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: scale,
@@ -109,6 +111,7 @@ export async function openPage(browser, opts) {
     ...(locale === undefined ? {} : { locale }),
     ...(bypassCSP ? { bypassCSP: true } : {}),
   });
+  inputs?.attach(context); // run --reuse: records every request, socket and service worker of the state (lib/inputs.mjs)
   if (storage.length > 0) await seedStorage(context, url, storage);
   if (cookies.length > 0) await seedCookies(context, url, cookies);
   const page = await context.newPage();

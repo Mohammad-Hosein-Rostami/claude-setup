@@ -10,7 +10,7 @@ import { COLOR_SCHEMES, DIRECTIONS, mergeEntries, validateChoice, validateEntrie
 import { UsageError } from './errors.mjs';
 import { DIAGNOSTIC_ACTIONS, loadSteps, validateSteps } from './steps.mjs';
 
-const DEFAULT_KEYS = ['baseUrl', 'locale', 'colorScheme', 'widths', 'storage', 'cookies', 'sameInAllLocales', 'bypassCSP'];
+const DEFAULT_KEYS = ['baseUrl', 'locale', 'colorScheme', 'widths', 'storage', 'cookies', 'sameInAllLocales', 'bypassCSP', 'devSockets'];
 const STATE_KEYS = ['surface', 'state', 'locale', 'url', 'steps', 'expectDir', 'storage', 'cookies', 'widths', 'figma', 'sameInAllLocales', 'diagnostic', 'proves', 'ignoreBands', 'size', 'maxFocusStops'];
 const MIN_WHY_CHARS = 15;
 const FIGMA_KEYS = ['file', 'node', 'map', 'root'];
@@ -43,10 +43,10 @@ function resolveUrl(value, baseUrl, label) {
   return url.href;
 }
 
-/** Terms that are the same in every language: an array of non-empty strings. */
-function readTerms(value, label) {
+/** Terms that are the same in every language, or socket URLs: an array of non-empty strings. */
+function readTerms(value, label, example = '["Acme", "Google"]') {
   if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.some((term) => typeof term !== 'string' || term.trim() === '')) throw new UsageError(`${label}: must be an array of non-empty strings (example: ["Acme", "Google"])`);
+  if (!Array.isArray(value) || value.some((term) => typeof term !== 'string' || term.trim() === '')) throw new UsageError(`${label}: must be an array of non-empty strings (example: ${example})`);
   return value.map((term) => term.trim());
 }
 
@@ -64,6 +64,7 @@ function readDefaults(raw) {
     cookies: validateEntries(defaults.cookies, 'defaults.cookies', 'cookie'),
     sameInAllLocales: readTerms(defaults.sameInAllLocales, 'defaults.sameInAllLocales') ?? [],
     bypassCSP: readFlag(defaults.bypassCSP, 'defaults.bypassCSP'),
+    devSockets: readTerms(defaults.devSockets, 'defaults.devSockets', '["ws://localhost:5173/"]') ?? [],
   };
 }
 
@@ -149,7 +150,7 @@ function readState(raw, index, defaults, baseDir) {
     index, surface: text(raw.surface, `${label}.surface`), state: text(raw.state, `${label}.state`), locale: locale ?? null,
     url: resolveUrl(raw.url, defaults.baseUrl, `${label}.url`), steps,
     sameInAllLocales: readTerms(raw.sameInAllLocales, `${label}.sameInAllLocales`) ?? defaults.sameInAllLocales,
-    widths: widths ?? null, figma: readFigma(raw.figma, baseDir, `${label}.figma`), bypassCSP: defaults.bypassCSP,
+    widths: widths ?? null, figma: readFigma(raw.figma, baseDir, `${label}.figma`), bypassCSP: defaults.bypassCSP, devSockets: defaults.devSockets,
     ...readDiagnostic(raw, steps, label), ...readFrameOptions(raw, label),
     context: {
       locale, colorScheme: defaults.colorScheme, expectDir,
@@ -163,10 +164,11 @@ function readState(raw, index, defaults, baseDir) {
 
 /**
  * Validate a parsed states file and resolve it against its folder.
- * @param {unknown} raw parsed JSON: { defaults?: {baseUrl, locale, colorScheme, widths, storage, cookies, sameInAllLocales, bypassCSP}, states: [{ surface, state, url, locale?, steps?, expectDir?, storage?, cookies?, widths?, sameInAllLocales?, figma?: {file, node, map?, root?} }] }
+ * @param {unknown} raw parsed JSON: { defaults?: {baseUrl, locale, colorScheme, widths, storage, cookies, sameInAllLocales, bypassCSP, devSockets}, states: [{ surface, state, url, locale?, steps?, expectDir?, storage?, cookies?, widths?, sameInAllLocales?, figma?: {file, node, map?, root?} }] }
  * @param {string} baseDir folder that relative steps and map paths resolve against
- * @returns {object[]} one normalised state each: { index, surface, state, locale, url, steps, sameInAllLocales, widths, figma, bypassCSP, context }; url is absolute, context is the openPage context;
- *   bypassCSP (defaults.bypassCSP, capture only) is allowed only when every state URL is loopback or file:
+ * @returns {object[]} one normalised state each: { index, surface, state, locale, url, steps, sameInAllLocales, widths, figma, bypassCSP, devSockets, context }; url is absolute, context is the openPage context;
+ *   bypassCSP (defaults.bypassCSP, capture only) is allowed only when every state URL is loopback or file:;
+ *   devSockets (defaults only): dev-server socket URLs (substring match) that do not stop `run --reuse` from reusing a state
  * @throws {UsageError} naming the state index and field of the first mistake
  */
 export function parseStates(raw, baseDir) {
