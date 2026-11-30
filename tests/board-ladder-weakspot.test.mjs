@@ -130,6 +130,8 @@ test(`a proof recorded by board done --proof as weak makes the run always picked
   const sha = git(ctx.repo, 'rev-parse', 'HEAD');
   const runs = Array.from({ length: WEAK_RUNS }, (_, at) => addRun(ctx, `d${at}`));
   for (const run of runs) {
+    // board done --proof takes a record only for a proof run board start --proof began, so the run gets that proof-start first
+    assert.ok(appendTrust(ctx.repo, { kind: 'proof-start', job: JOB, piece: run, sha }, ctx.libEnv));
     const done = await board(ctx, ['done', '--repo', ctx.repo, '--job', JOB, '--proof', run, '--sha', sha, '--verdict', 'pass', '--strength', 'weak']);
     assert.equal(done.status, EXIT_RECORDED, done.stderr);
   }
