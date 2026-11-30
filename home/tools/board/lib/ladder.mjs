@@ -150,7 +150,9 @@ function hasLanded(repo, run) {
   const landedBranches = new Set(entries.map((entry) => entry.branch));
   if (landedBranches.has(pieceBranch({ id: run }))) return true;
 
-  for (const path of readJobs(repo.dir).plans) {
+  const jobs = readJobs(repo.dir);
+  if (jobs.problem !== null) throw new LadderRefusal(`the remembered plans cannot be read: ${jobs.problem}`);
+  for (const path of jobs.plans) {
     let plan;
     try {
       plan = readPlan(path, repo);

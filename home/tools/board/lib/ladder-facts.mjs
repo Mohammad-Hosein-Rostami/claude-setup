@@ -1,5 +1,5 @@
 // Purpose: Read the facts behind the `board ladder` view.
-// Exports: SETTLE_MS, LAST, AREA_WINDOW, LAYER_NAMES, areaOf(path), ladderFacts(repo, { now, env }).
+// Exports: SETTLE_MS, LAST, AREA_WINDOW, LAYER_NAMES, areaOf(path), attemptPieces(attempt, pieces), ladderFacts(repo, { now, env }).
 // Invariants: Reads only the trust log, land ledger, remembered plans and git diff-tree results.
 //   Writes nothing and never prints.
 import { UsageError } from '../../git-tidy/lib/git.mjs';
@@ -110,8 +110,8 @@ function firstProofs(events) {
 }
 
 function summarizePlanPiece(piece) {
-  const { job, id, proof, guard } = piece;
-  return { job, id, branch: pieceBranch(piece), hasProof: (proof?.length ?? 0) + (guard?.length ?? 0) > 0 };
+  const { job, id, proof } = piece;
+  return { job, id, branch: pieceBranch(piece), hasProof: (proof?.length ?? 0) > 0 };
 }
 
 function addProofPieces(pieces, planPieces, proofFixes) {
@@ -144,7 +144,7 @@ function piecesOf(run, planPieces, { jobs, proofFixes }) {
     if (Array.isArray(recorded) && recorded.every((piece) => isName(piece?.id))) {
       for (const piece of recorded) {
         const { id } = piece;
-        pieces.set(pieceKey(run, id), { job: run, id, branch: pieceBranch(piece), hasProof: piece.hasProof === true });
+        pieces.set(pieceKey(run, id), { job: run, id, branch: pieceBranch(piece), hasProof: piece.hasProof === true && piece.isGuardOnly !== true });
       }
     } else {
       piecesUnknown = true;
@@ -211,6 +211,12 @@ function filesIn(lands) {
   return [...new Set(lands.flatMap(({ files }) => files))].sort();
 }
 
+/** A run's own fix piece (id = the run) that never landed belongs only to its first attempt, the one a move ended. */
+export function attemptPieces(attempt, pieces) {
+  if (attempt.index === 0) return pieces;
+  return pieces.filter(({ id, landedTo }) => !(id === attempt.run && landedTo === null));
+}
+
 function finishAttempt(attempt, { pieces, piecesUnknown, lands }, proofs, now) {
   const start = Date.parse(attempt.startAt);
   const end = attempt.endAt === null ? Infinity : Date.parse(attempt.endAt);
@@ -218,7 +224,7 @@ function finishAttempt(attempt, { pieces, piecesUnknown, lands }, proofs, now) {
     const time = Date.parse(at);
     return (attempt.index === 0 || time >= start) && time < end;
   });
-  const facts = { ...attempt, pieces, piecesUnknown, lands: span };
+  const facts = { ...attempt, pieces: attemptPieces(attempt, pieces), piecesUnknown, lands: span };
   return {
     ...facts, files: filesIn(span), owner: false, settlesInMs: 0, openReason: null, fixes: { all: 0, owner: 0 },
     ...verdictOf(facts, proofs, now),
