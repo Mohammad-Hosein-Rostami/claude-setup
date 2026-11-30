@@ -76,7 +76,8 @@ export function shownOf(tree, filters) {
 }
 
 /**
- * @returns {{types: string[], models: string[]}} the agent types (lex, lex-brainstorm, dev, tess, max first) and models in the tree, no root
+ * @returns {{types: string[], models: string[]}} the agent types (lex, lex-brainstorm, dev, tess, max first) and models in
+ *   the tree, no root
  */
 function choicesOf(nodes) {
   const types = new Set(nodes.map((node) => node.type).filter((type) => typeof type === 'string'));
