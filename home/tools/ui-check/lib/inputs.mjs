@@ -18,6 +18,7 @@ import { makeLimiter, stateKey } from './batch-schedule.mjs';
 import { CLOCK_MARKER, clockProbe, clockReadOf, RANDOM_READS } from './clock-probe.mjs';
 
 const SECRET_HEADERS = ['cookie', 'authorization'];
+const REPLAY_ERROR_CODE = /^[A-Z][A-Z0-9_]*$/; // a system or undici error code (ECONNREFUSED); safe to keep, unlike the message
 // Response headers left out of headersSha: `date` is each response's own clock; `connection`, `keep-alive` and `transfer-encoding` belong to
 // the connection and never reach the page; `set-cookie` is handled on its own (cookiesSet).
 const UNKEYED_RESPONSE_HEADERS = ['date', 'connection', 'keep-alive', 'transfer-encoding', 'set-cookie'];
@@ -187,7 +188,9 @@ async function replayOne(request, timeoutMs) {
     return { status: response.status, sha256: hashHex(body), headersSha: headersShaOf(Object.fromEntries(response.headers)) };
   } catch (error) {
     // A refused, timed-out or invalid request proves nothing unchanged: it is kept as an error, so the state renders.
-    return { error: error.message };
+    // Only its code is kept: a fetch error's message can repeat a recorded header value, such as a token.
+    const code = error.cause?.code;
+    return { error: REPLAY_ERROR_CODE.test(code) ? `request failed (${code})` : 'request failed' };
   }
 }
 

@@ -219,7 +219,7 @@ test('the token is never logged or returned in a failure: failing fetchFileVersi
     (error) => error instanceof UsageError && !error.message.includes(TOKEN),
   );
 
-  assert.deepEqual([networkFailure, httpFailure, noVersion], [{ status: 'connect ECONNRESET' }, { status: '403' }, { status: 'no version in the answer' }]);
+  assert.deepEqual([networkFailure, httpFailure, noVersion], [{ status: 'network error' }, { status: '403' }, { status: 'no version in the answer' }]);
   assert.deepEqual(leaksToken(output), []);
   assert.ok(!JSON.stringify([networkFailure, httpFailure, noVersion]).includes(TOKEN));
 });

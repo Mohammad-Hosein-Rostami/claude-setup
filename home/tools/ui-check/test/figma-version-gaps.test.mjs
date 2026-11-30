@@ -180,7 +180,7 @@ test('fetchFileVersion returns only the status for a 500 whose body still holds 
 test('fetchFileVersion names the network error, a missing version and a version that is not a string, and never throws for them', async () => {
   process.env.FIGMA_TOKEN = FAKE_TOKEN;
   mock.method(globalThis, 'fetch', async () => { throw new Error('net down'); });
-  assert.deepEqual(await fetchFileVersion(FILE), { status: 'net down' });
+  assert.deepEqual(await fetchFileVersion(FILE), { status: 'network error' });
   mock.restoreAll();
   mock.method(globalThis, 'fetch', async () => json({ file: {} }));
   assert.deepEqual(await fetchFileVersion(FILE), { status: 'no version in the answer' });
@@ -264,7 +264,7 @@ test('refresh of one cached frame downloads when another cached folder of the fi
 const META_FAILURES = [
   ['HTTP 403', () => json({}, 403), '403'],
   ['HTTP 404', () => json({}, 404), '404'],
-  ['a thrown network error', () => { throw new Error('net down'); }, 'net down'],
+  ['a thrown network error', () => { throw new Error('net down'); }, 'network error'],
 ];
 for (const [label, answer, reason] of META_FAILURES) {
   test(`refresh of a cached frame at a version prints "meta: ${reason}, full refresh" and downloads when /meta answered ${label}`, async () => {
