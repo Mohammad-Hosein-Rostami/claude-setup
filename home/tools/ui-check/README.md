@@ -37,7 +37,7 @@ The browser binary is found by Playwright itself in its cache (`~/Library/Caches
 | `compare` | `--url U --root SEL --cache DIR [--map map.json] [--steps steps.json] [--bypass-csp] [--no-autofocus] [--max-diff 0.5] [--strict] [context flags] [--out DIR]` | Viewport = frame size, DSF = scale. Element gate (box +-1px, font size and family, the font actually drawn (section "Drawn font" below), line-height, letter-spacing, colour, background, radius, padding, gap, stroke width and colour by `strokeAlign` (INSIDE = border, OUTSIDE = outline or box-shadow ring, CENTER = outline with offset -weight/2; standards/figma.md), image fills loaded and of the right aspect, and every broken eager image in the root even without a map) then pixel gate (odiff, threshold 0.1, anti-aliasing ignored; size mismatch is reported first and both images are padded) plus the colour metric (any channel > 2 levels, anti-aliasing counted; Figma TEXT boxes left out in a default run), which fails above the same limit: odiff's threshold hides a uniform drift of up to about 26 levels. `--strict` = the strict rule: `--max-diff 0` and the colour metric over every pixel (fail closed until `attribute` classes text anti-aliasing). |
 | `responsive` | `--url U [--widths 320,...,1920] [--height 900] [--steps steps.json] [--bypass-csp] [--no-autofocus] [--same-in-all-locales "Acme,Google"] [context flags] [--out DIR]` | Per width, the findings in the table below. Screenshots `w<width>.png` stay on disk. |
 | `batch` | `--states file.json [--only surface[,surface]] [--jobs 4] [--compare-jobs 1] [--resume] [--prev RUN] [--out DIR]` | Many states in one run (below). `compare` for a state with `figma`, `responsive` for a state with widths. Writes `ledger.json` beside `results.json`; `--prev RUN` prints the round table (see `run`). |
-| `run` | `--matrix M [--strict] [--base-url U] [--states S] [--out DIR] [--jobs N] [--compare-jobs N] [--only surface,...] [--prev RUN] [--no-worse RUN] [--same RUN] [--self-test] [--step <plan>.s<N>]` | The one call of a UI round (section `run` below): `ui-coverage scaffold` + `batch` + `ui-coverage check`. |
+| `run` | `--matrix M [--strict] [--base-url U] [--states S] [--out DIR] [--jobs N] [--compare-jobs N] [--only surface,...] [--prev RUN] [--no-worse RUN] [--same RUN] [--reuse RUN] [--self-test] [--step <plan>.s<N>]` | The one call of a UI round (section `run` below): `ui-coverage scaffold` + `batch` + `ui-coverage check`. |
 | `columns` | `--url U --table SEL [--width 1440] [--no-autofocus]` | Body cells vs header cells: left delta <= 1px, width delta <= 2px. |
 | `first-paint` | `--states S [--only surface[,surface]] [--out DIR] [--project DIR]` | Per state, cold-loads the URL with every script held, then every font held, and checks the frames in order: blank and/or one neutral loader, then the final screen, nothing in between, no layout shift after the first visible frame (section `first-paint` below). |
 | `figma-diff` | `--states S [--only surface[,surface]] [--decisions D] [--out DIR] [--project DIR]` | Per state with a `figma` part: built parts and texts with no Figma node, Figma texts and drawings with no built part, wording differences; each row classed `fix`, `keep` or `ask the owner` (section `figma-diff` below). |
@@ -139,7 +139,7 @@ Hint `bidi-field?` (`responsive`): the empty-field probe above, or the same cont
 
 Names: `surface`, `state` and `locale` are copied into the records as written, and `ui-coverage check` matches them against its matrix, so use its names: `state` is `rest` or `<control>:<state>` (run `ui-coverage states` for the list), `surface` is the matrix surface id, `locale` is a matrix locale tag, letter case aside (tag `fa` needs `fa`, and `fa-IR` does not match it; this tool records the tag in canonical case, so `FA` and `fa` both arrive as `fa`). Do not write the file by hand: `ui-coverage scaffold matrix.json --out states.json` writes one entry per open matrix cell with those names, and you fill `url`, `steps` and `defaults`.
 
-- `defaults` (all optional): `baseUrl` (a state `url` is resolved against it), `locale`, `colorScheme`, `widths`, `storage`, `cookies` (objects of string values), `sameInAllLocales` (array of terms that are the same in every language, for `untranslated?` and `same-as-default?`). A state's own `locale`, `widths`, `sameInAllLocales` replace the default; its `storage`/`cookies` are merged by key over the default's.
+- `defaults` (all optional): `baseUrl` (a state `url` is resolved against it), `locale`, `colorScheme`, `widths`, `storage`, `cookies` (objects of string values), `sameInAllLocales` (array of terms that are the same in every language, for `untranslated?` and `same-as-default?`), `devSockets` (array of URL parts: a dev server's reload socket that does not stop `run --reuse`, section "`--reuse`" below). A state's own `locale`, `widths`, `sameInAllLocales` replace the default; its `storage`/`cookies` are merged by key over the default's.
 - State: `surface`, `state`, `url` required. `steps` is an array (same actions as `--steps`) or a path to a steps file, relative to the states file. `figma` is `{file, node}` (the cache `figma-pull` filled), plus optional `map` (path relative to the states file) and `root` (selector, default `body`; the compare screenshot and size gate use it). A state needs `figma` or widths. `surface` + `state` + `locale` must be unique.
 - `compare` runs for a state with `figma` (tolerances as the `compare` command, `--max-diff` default), `responsive` for a state with widths (default widths apply to every state, figma or not); both run when both are present. `--only` keeps the listed surfaces; a list that mixes known and unknown surfaces exits 2 naming the unknown one.
 - A state that throws (bad step, HTTP error, `expectDir` mismatch, missing Figma cache) becomes failing records with the error as the finding, and the run goes on.
@@ -271,7 +271,7 @@ missing or unreadable), `findings` (finding ids `check element`, hints left out)
 Playwright `pageerror`: throws and unhandled rejections, not `console.error`; at most 50, 300 characters each). Every responsive record
 in `results.json` with a screenshot carries `capture` and `pageErrors`; page errors never change a verdict. Older ledgers without
 these fields read as before. `timing` holds `{ wallMs, phases: { <phase>: ms } }`, the numbers of the time line; it is never compared (`--prev`,
-`--no-worse` and `--same` ignore it), and records in `results.json` get no field for it. `batch` prints no time line; its timing is in the ledger.
+`--no-worse` and `--same` ignore it), and records in `results.json` get no field for it. `batch` prints no time line; its timing is in the ledger. A run with `--reuse` also writes `reuse: { from, reused, rendered }` (section "`--reuse`" below).
 - `--prev RUN` (the previous round's `--out` folder or its `ledger.json`): per state `identical` (same sha256 and counts), `gain`, `no-gain` (a failing state
   whose pixels and rows did not go down) or `new`, with the change in pixels and rows; `PLATEAU` after 2 no-gain rounds in a row:
   change approach (figma-pixel-perfect step 5), never lower the bar.
@@ -299,7 +299,7 @@ these fields read as before. `timing` holds `{ wallMs, phases: { <phase>: ms } }
   ledger as `same: {ref: {file, sha256, head, createdAt}, mismatch, refused, rows}`. It never changes the exit code: the check plan
   reads it. Writes only under this run's `--out`.
 - `--self-test`: captures every compare state a second time (its compare part only, into `<out>/self-test`; responsive parts are
-  not run again); a state whose two captures differ in sha256 is a failing `nondeterministic` finding. A run with no compare
+  not run again; with `--reuse`, a reused state is neither captured again nor compared); a state whose two captures differ in sha256 is a failing `nondeterministic` finding. A run with no compare
   capture runs no second batch and prints `self-test: PASS - 0 captures identical twice`.
 - Pass rule: `--strict`, or `rule: strict` in the matrix (`ui-coverage init --rule strict`), makes every compare strict (the stricter
   rule wins); every record and the ledger store `rule` and the project's viewing conditions (`ui-coverage conditions`), and a PASS
@@ -308,6 +308,42 @@ these fields read as before. `timing` holds `{ wallMs, phases: { <phase>: ms } }
   start record (read by `ui-proof`).
 - Capture-only CSP bypass for development servers: states-file `defaults.bypassCSP: true` (for `batch` and `run`). It exits 2,
   naming the host, unless every state URL is loopback (`localhost`, `*.localhost`, `127.0.0.1`, `::1`) or `file:`. The flow e2e keeps the CSP on.
+
+## `--reuse` (build rounds only)
+
+`ui-check run ... --reuse RUN` (RUN: the `--out` folder of a previous round) copies a state instead of rendering it when everything that could change its result is byte-identical to RUN's. Use it between build rounds, so a round re-renders only the states your last edit touched. The final gate renders every state: `ui-proof record` refuses `--reuse` among the run arguments (exit 2, `record: --reuse is for build rounds; the recorded run renders every state`).
+
+A reused state:
+- Its folder is copied from RUN into this run's `--out`. Its records in `results.json` get `evidence`, `images.actual`, `images.diff` and `capture` pointing at the copy, and `reused: <RUN>`.
+- Its ledger rows are built from the copied files (the same sha256). The ledger gets `reuse: { from, reused, rendered }`.
+- After the time line `run` prints `reuse: <r> of <n> states reused; rendered: <why> x<count>, ...`, for example `reuse: 3 of 5 states reused; rendered: changed http://localhost:5173/src/App.tsx x2`. It reads `rendered: none` when every state was reused.
+
+How a state is judged: every state that renders writes `<out>/<state folder>/inputs.json`, `{ key, inputs }`. A state with an `error` finding (a part threw or a context did not close) writes none, so it renders again next round.
+- `key` is a sha256 of: the normalised state (url, steps with the contents of a steps file, widths, locale, colour scheme, storage, cookies, the Figma cache and map paths, rule, `devSockets`, ...), the sha256 of every file in ui-check's `lib/` and `commands/`, the renderer (platform and Chromium version), the comparator (odiff version and options), the viewing conditions, and the bytes of the state's Figma `baseline.png`, `spec.json`, `meta.json` and map file.
+- `inputs` lists every request the state's pages made (method, url, status, sha256 of the body, headers without `cookie` and `authorization`), the failed or unfinished requests, the websockets, the service workers, and the requests outside the state's own origin.
+- Before it reuses a state, `run` sends every recorded GET request again with Node fetch: the recorded headers, the state's own cookies when the page sent them, no redirects followed, a 10 s timeout, 8 at once, one request per unique url and headers across the run. The status and the body sha256 must match. Only GET requests to the state's own http(s) origin are ever sent.
+
+A state renders anyway when one of these holds; the first one found is printed:
+
+| Printed reason | When |
+| -------------- | ---- |
+| `no earlier inputs` | RUN holds no `inputs.json` for the state. |
+| `state, tool, renderer or design changed` | The key differs from RUN's. |
+| `<METHOD> <url>` | The page made a request other than GET. |
+| `outside request <url>` | A request went to another origin, carried an `authorization` header, or carried a cookie beyond the state's own. |
+| `a request failed` | A request failed, its body could not be read, it was a redirect, or it was still open at capture. |
+| `websocket <url>` | The page opened a websocket (but see `devSockets`). |
+| `service worker` | The page registered a service worker. |
+| `changed <url>` | The request sent again got another status or body. |
+| `no earlier records` | RUN's `results.json` holds no records for the state. |
+
+A `file:` state always renders.
+
+- `defaults.devSockets` (array of URL parts, for example `["ws://localhost:5173/"]`): a socket whose URL contains one of them does not stop reuse. It is for a dev server's reload socket (for Vite, the socket at the server root). Any other socket makes the state render.
+- Use the dev server for build rounds. A production-build server changes its one bundle on any code change, so every state renders again.
+- Exit 2 before anything runs: `--reuse` names this run's own `--out` (compared by real path, as for `--same`), or RUN has no `ledger.json` and `results.json` (a run killed midway is never reused).
+- With `--resume` too, reuse applies to the states `--resume` did not keep.
+- Known gap: the key holds the renderer's platform and Chromium version, not the fonts installed on the machine or the OS version. The text of `report.md` and `report.json` inside a copied folder still names the old folder.
 
 ## Figma bulk, refresh and export (`figma-pull --bulk`, `figma-refresh`, `figma-pull --from-export`)
 
