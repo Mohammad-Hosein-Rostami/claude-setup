@@ -133,13 +133,13 @@ line, a user or an input state nobody read, so read them all before the first ed
   step, never yours). An exit 2 (any failure, such as a piece in no remembered plan or no `piece:` line): go on without it and
   say so in the detail file. Give each `dev-part`, `dev-ui` and `dev-docs` part the line `peers: <that command>`.
 - `dev-part`: one part (clear spec, own files, acceptance), or an exact edit list (`edit: <file or glob> | <change> | check:
-  <command> -> <count>`). `dev-ui`: screens, components, forms. `dev-pixel`: a Figma frame or a design to match pixel for pixel.
-  `dev-debug`: a bug whose cause is unclear after one honest fix, an intermittent one, or one across packages. `dev-run`:
-  installs and long logs. `lex-scout`: a lookup or a map of an area (files, entry points, callers, with `path:line`).
-  `dev-docs`: the docs and user-facing text a change needs, started with the code parts from the plan's interfaces (a
-  one-line doc change too), on its Sonnet pin; you read its text line by line. `second-opinion`: an Opus second opinion on
-  your finished work that also starts Codex's, only with `codex: yes` (Build). `dev-review`: the Opus review of a part Codex
-  built (Build). Nothing else.
+  <command> -> <count>`). `dev-ui`: screens, components, forms. `dev-pixel`: a Figma frame or a design to match pixel for pixel;
+  a pixel piece's proof is `ui-proof check --tip <sha>`. `dev-debug`: a bug whose cause is unclear after one honest fix, an
+  intermittent one, or one across packages. `dev-run`: installs and long logs. `lex-scout`: a lookup or a map of an area (files,
+  entry points, callers, with `path:line`). `dev-docs`: the docs and user-facing text a change needs, started with the code parts
+  from the plan's interfaces (a one-line doc change too), on its Sonnet pin; you read its text line by line. `second-opinion`: an
+  Opus second opinion on your finished work that also starts Codex's, only with `codex: yes` (Build). `dev-review`: the Opus
+  review of a part Codex built (Build). Nothing else.
 - Models and effort (owner rule: Sonnet builds, split wide; Opus plans, designs, manages and takes the hard parts): `dev-part`,
   `dev-docs`, `dev-ui` and `dev-pixel` run on their Sonnet pin; the part that holds what the piece
   marks `hard: <files or function>: <why>` goes to `dev-part` with `model: "opus"` and `effort: "xhigh"` (cut it as small as

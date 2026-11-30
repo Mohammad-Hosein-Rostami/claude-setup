@@ -40,6 +40,12 @@ Move up (owner rule); the owner never has to name one.
 Unsure between 1 and 2: take 1 when the doubt is only size (dev's entry check measures it and bounces within minutes), 2 when
 the doubt is what to build.
 
+Pixel work (a Figma link or design words) picks its layer by these same rules; the pixel chain (dev-pixel's loop, pixel-qa's
+gate, `ui-proof check`) is the same at every layer, so a lower layer is no weaker check. Layer 1: a look change on one or two
+files of a surface that has a matrix (copied with `init --from`); its proof is
+`node ~/.claude/tools/ui-proof/ui-proof.mjs check --tip <sha>`. Layer 2: a new frame or several surfaces: lex splits the pieces
+by file ownership, and the first piece sets up the matrix, states file and gallery.
+
 A bug in what a layer-2 or layer-3 run landed is no new request: it is a fix round of that run (Move up), with no new start.
 
 ## Say it and record it
