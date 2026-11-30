@@ -4,7 +4,7 @@ The status line's engine: a detached refresh writes each session's board file, `
 the boss's sync of the base (the branch checked out in the main checkout), its lanes and the plan, `done` is tess's record
 that it returned or of a proof run's verdict, `peers` is a short read-only status of the other lanes, lands and proofs, and `start` claims a piece's lane or a tess snapshot (for a feature's check or a landed piece's proof run; or first adds an off-plan fix as a piece) and prints
 the brief to send. `trust` shows each job's lands, first-try proofs and fixes after land and when an evidence review is due,
-`ladder` records and shows each run's layer, and `set-proof` gives a layer-1 fix its own proof.
+`ladder` records and shows each run's layer and draws the spot check of a layer-1 run, and `set-proof` gives a layer-1 fix its own proof.
 
 The engine behind the status line: which agents run and the git state of the session's worktrees, in one small file the
 status line reads (`~/.claude/state/board/<session>.json`, at most 48 KB). Node 22, no dependencies.
@@ -518,7 +518,7 @@ When the review is not due there is no line.
 1. Give each fix above its cause class: platform fact, case not stated, caller left out, edge or regression, misread brief, skill knowledge, stale test.
 2. Give each its fix on the ladder: a check in a tool, a platform-facts.md entry, a principle, agent or skill text.
 3. A finding seen twice is a candidate for the ladder; seen three times, it is overdue.
-4. Run node ~/.claude/tools/board/board.mjs ladder --repo <repo>: for each layer, its fails and bounces with their why lines. For layer 1, propose one widening step (the ladder skill's Scores and learning) only when its last 10 settled runs hold at least 9 pass and no fail, as an owner question with that evidence. When layer 1 is paused, find the causes and, once they are fixed, give the boss board ladder --reopen --why <text>.
+4. Run node ~/.claude/tools/board/board.mjs ladder --repo <repo>: for each layer, its fails and bounces with their why lines. For layer 1, propose one widening step (the ladder skill's Scores and learning) only when its last 10 settled runs hold at least 9 pass, no fail and at least 2 passes spot-checked clean, as an owner question with that evidence. When layer 1 is paused, find the causes and, once they are fixed, give the boss board ladder --reopen --why <text>.
 5. Write the fixes as a plan with pieces.
 6. Read the send-backs with: node <abs path>
 ```
@@ -696,7 +696,8 @@ plans with no `--job`, no remembered plan (tick once with `--plan`), or a tick t
 ## The ladder commands
 
 The ladder gives a run one of three layers: 1 `fast`, 2 `planned`, 3 `deep`. `ladder` records the layer the boss picked and
-each move up, and with none of `--start`, `--move` and `--reopen` it shows the scores of the runs ([the view](#the-ladder-view));
+each move up, draws the spot check of a layer-1 run (`--spot`) and sets how often it is drawn (`--spot-rate`), and with none of
+`--start`, `--move`, `--reopen`, `--spot` and `--spot-rate` it shows the scores of the runs ([the view](#the-ladder-view));
 `set-proof` gives a layer-1 fix its own proof. A run is a job slug or a piece id.
 
 ```sh
@@ -704,6 +705,8 @@ node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --start <
 node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|spot|codex|other] --why <text>
 node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> [--files <path,...> | --run <id>]
 node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --reopen --why <text>
+node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --spot <run>
+node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --spot-rate <0-10> --why <text>
 node ~/.claude/tools/board/board.mjs set-proof --repo <abs main checkout> --piece <id> [--job <slug>] --proof <command> [--guard <command>] [--replace]
 ```
 
@@ -712,12 +715,38 @@ The order of use:
 - The boss runs `ladder --start` before `start --fix` (layer 1) or before it starts lex (layers 2 and 3).
 - The boss runs `ladder --move` when a run moves up. A move is one-way and goes to layer 2 or 3 only. A move from layer 3 is
   refused: stop and ask the owner.
+- After a layer-1 run's proof passes, the boss runs `ladder --spot`. When it prints `picked`, tess reviews the run's feature
+  (`start --tess <feature> --job <job> --qa review`), and a must-fix moves the run up (`--move ... --found spot`).
+- The boss runs `ladder --spot-rate` only on the owner's word, with the owner's words as `--why`.
 - dev runs `set-proof` on a layer-1 fix before its first helper brief.
 
 `ladder --start` appends a `layer` event with stage `start` to [the trust log](#the-trust-log) and prints
 `ladder: <run> starts at layer <n>`. A run that has not moved can be started again: the newest start wins. `ladder --move`
 appends a `layer` event with the `--stage` given and prints `ladder: <run> moves up from layer <n> to <m> (<stage>)`.
 `--found` is for `--move` only. `--why` is one printable line of at most 300 characters.
+
+`ladder --spot <run>` takes only `--repo`. The first call for a run draws 1 in N, where N is the rate in force (0 is off), and
+appends a `spot` event. Every call, the first and each later one, prints the run's first recorded draw and exits 0:
+
+- `spot <run>: picked (1 in <N>): a tess review of the run's feature is due`
+- `spot <run>: not picked (1 in <N>)`
+- `spot <run>: not picked (spot checks off)`
+
+A later call never draws again, and when two draws are made at once the run's first `spot` line in the trust log is the draw
+both print. `--spot` refuses (exit 1, on stderr, `spot <run> refused: <why>`):
+
+- `the trust log cannot be read`
+- `only a layer-1 run gets a spot check`, also for a run with no layer record
+- `nothing of it has landed yet`
+
+When the draw cannot be appended it exits 1 with `spot <run>: the draw was not written (the trust log cannot be written)`.
+
+`ladder --spot-rate <0-10> --why <text>` takes only `--repo` and `--why`. It appends a `spot-rate` event and prints
+`spot checks: 1 in <N>`, or `spot checks: every layer-1 run` for 1, or `spot checks: off` for 0. A value that is not a whole
+number from 0 to 10 exits 2 with `--spot-rate takes a whole number from 0 to 10.` followed by the usage text. When the event
+cannot be appended it exits 1 with `spot checks: the rate was not written (the trust log cannot be written)`. The rate in
+force is the newest valid `spot-rate` event; with none it is 1 in 3. A draw uses the rate in force when it is made and
+records it on its line.
 
 `ladder` refuses (exit 1, `ladder refused: <why>`):
 
@@ -755,14 +784,16 @@ Exit 0 recorded or shown, 1 refused, 2 usage. A usage error is on stderr and sta
 usage text. It is a flag that is unknown or has no value, a `--repo` that is not an absolute path, a run, piece or job that is
 not a name, a missing `--layer`, `--why` or `--proof`, a `--layer` outside the form's range, a `--stage` that is missing
 from `--move` or given with `--start`, a `--found` that is not one of the five values (`none` is refused) or is given with `--start`, and a `--why`
-that is not one printable line of 300 characters at most. The view forms add more: more than one of `--start`, `--move` and
-`--reopen`; `--layer`, `--why`, `--stage` or `--found` given to the view; `--files` with `--run`; `--files` or `--run` given with
+that is not one printable line of 300 characters at most. The view forms add more: more than one of `--start`, `--move`,
+`--reopen`, `--spot` and `--spot-rate` (`ladder takes at most one of --start, --move, --reopen, --spot and --spot-rate`); a
+`--spot` with any flag but `--repo`; a `--spot-rate` with any flag but `--repo` and `--why`, or with a value that is not a whole
+number from 0 to 10; `--layer`, `--why`, `--stage` or `--found` given to the view; `--files` with `--run`; `--files` or `--run` given with
 `--start` or `--move`; a `--files` path that is bad (see below); and an 11th `--files` path. `ladder` writes only the trust log
-(the `layer` and `ladder-open` events, and the base housekeeping in git config that `openRepo` makes); `set-proof` writes only the plan.
+(the `layer`, `ladder-open`, `spot` and `spot-rate` events, and the base housekeeping in git config that `openRepo` makes); `set-proof` writes only the plan.
 
 ### The ladder view
 
-`ladder` with none of `--start`, `--move` and `--reopen` shows how the runs did. It reads the trust log, the land ledger, the
+`ladder` with none of `--start`, `--move`, `--reopen`, `--spot` and `--spot-rate` shows how the runs did. It reads the trust log, the land ledger, the
 remembered plans and git, and writes nothing. It prints a few lines and exits 0.
 
 An attempt is the span of one run at one layer. The start opens the first attempt; each move that is applied (one that goes
@@ -786,7 +817,8 @@ Each attempt gets one of five verdicts, checked in this order:
    first proof was a `pass` that tess graded `weak` or did not grade (a proof recorded before plan final-round has no grade).
 5. Else it is `pass`: each landed piece's first proof was a `pass` that tess graded `strong`.
 
-Then a late fix can turn an attempt into `fail` (see the window below). `open` never counts as a pass. A `pass` or `unproved`
+Then a late fix can turn an attempt into `fail` (see the window below), and a spot check can change a layer-1 attempt (see
+below). `open` never counts as a pass. A `pass` or `unproved`
 that has not settled yet is counted as open, not as a pass.
 
 An attempt settles 72 hours after its newest land in it. Until then its `pass` or `unproved` is not settled. A `fix` event
@@ -803,19 +835,32 @@ counts against an attempt when all of these hold:
 
 The attempt becomes `fail` (owner- or spot-found when `--found` was `owner` or `spot`) and is settled.
 
+A layer-1 attempt that has no move after it and would be `pass` or `unproved` also goes through its spot check, by the run's
+`spot` event and the tess mark of the run's feature (a mark started at or after the draw, with tess's `done` verdict):
+
+- no draw: `open (spot not drawn: run board ladder --spot <run>)`;
+- picked, and no such mark has a verdict: `open (spot check pending)`; a tess marks file that cannot be read counts as pending,
+  never as clean;
+- picked, and tess's verdict is `must-fix`: `fail`, counted with the owner- or spot-found fails;
+- picked, and tess's verdict is `ok`: the verdict as before, and the attempt counts as checked;
+- not picked: the verdict as before.
+
 The lines come in this order:
 
 - (a) The pause line: `ladder: L1 open`, or `ladder: L1 open (no runs recorded yet)` with no attempt at all, or
   `ladder: L1 paused (3 fails, 1 owner- or spot-found in the last 8): start every job at layer 2 until the evidence review runs board ladder --reopen`.
-- (b) One line for each layer, 1 to 3: `L1 last 8: pass 3, unproved 1, fail 3 (owner or spot 1), bounce 1; open 1`. It counts the last 10
-  settled attempts of the layer. `open` counts all its attempts that are not settled. With no settled attempt:
+- (b) One line for each layer, 1 to 3: `L1 last 8: pass 3 (checked 1), unproved 1, fail 3 (owner or spot 1), bounce 1; open 1`. It counts the last 10
+  settled attempts of the layer. On the L1 line `pass <n>` is followed by `(checked <k>)`, the settled passes whose spot check
+  came back clean; the L2 and L3 lines have no such part. `open` counts all its attempts that are not settled. With no settled attempt:
   `L3: no settled runs; open 0`.
 - (c) The closed areas: `closed for L1: home/tools/board (2 fails, 0 owner- or spot-found in its last 4)`, or `closed for L1: none`. The
   areas are sorted by name and joined by commas, 5 at most, then `, +2 more` for the rest.
 - (d) The detection line: `detection: 1 of the last 8 layer-1 starts bounced`. It counts the last 10 settled layer-1 attempts.
-- (e) Only when above 0, in this order: `trust: 2 unreadable lines` (lines of the trust log that did not parse),
+- (e) The spot line, right after the detection line: `spot checks: 1 in 3 (default)`. After a `spot-rate` event it reads
+  `spot checks: <1 in N | every layer-1 run | off> (set <YYYY-MM-DD>: <why>)`, with the day and the `--why` of that event.
+- (f) Only when above 0, in this order: `trust: 2 unreadable lines` (lines of the trust log that did not parse),
   `ledger: 1 unreadable lines` (the same for the land ledger) and `unattributed: 3 fixes`.
-- (f) With `--files`, one line for each path (below).
+- (g) With `--files`, one line for each path (below).
 
 The pause rule: layer 1 is paused when, among the last 10 settled layer-1 attempts since the newest `ladder-open` event, 3
 are `fail` or 2 are owner- or spot-found. A `bounce` is not a `fail`. While it is paused, the boss starts every job at layer 2.
@@ -874,8 +919,8 @@ the fixes plan. It holds one JSON line per event (`lib/trust-log.mjs`):
 { "v": 1, "at": "<ISO time>", "kind": "<kind>" }
 ```
 
-`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are seven
-kinds today, `fix`, `proof`, `proof-start`, `job`, `review`, `layer` and `ladder-open`. The `fix` event:
+`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are nine
+kinds today, `fix`, `proof`, `proof-start`, `job`, `review`, `layer`, `ladder-open`, `spot` and `spot-rate`. The `fix` event:
 
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "fix", "job": "<job>", "feature": "<feature>", "piece": "<id>", "found": "owner|tess|spot|codex|other|none|unknown" }
@@ -937,6 +982,18 @@ first move. A move counts only when its layer is above the current one; a move w
 
 `board ladder --reopen` writes the `ladder-open` event, `{ "v": 1, "at": "<ISO time>", "kind": "ladder-open", "why": "<text>" }`
 (`lib/ladder.mjs`). The view reads the newest one to count the pause (see [the ladder view](#the-ladder-view)).
+
+`board ladder --spot` writes the `spot` event (`lib/ladder-spot.mjs`), once for a run: its first call. `picked` is `true` or
+`false`, and `rate` is the rate in force at the draw (0 when spot checks are off). Every reader takes the run's first `spot` line
+in file order, so a second line from a draw made at the same time never counts.
+
+```json
+{ "v": 1, "at": "<ISO time>", "kind": "spot", "run": "<run>", "picked": true, "rate": 3 }
+```
+
+`board ladder --spot-rate` writes the `spot-rate` event, `{ "v": 1, "at": "<ISO time>", "kind": "spot-rate", "rate": 3, "why": "<text>" }`.
+The newest one whose `rate` is a whole number from 0 to 10 is the rate in force; with none it is 1 in 3. The view's spot line
+shows it.
 
 `latestProof` (`lib/trust-log.mjs`) gives the newest `proof` or `proof-start` record of a job's piece at one sha. Each landed sha has its own
 records.

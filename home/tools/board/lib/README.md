@@ -54,7 +54,8 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   touches a piece's files. It writes nothing. Its `filesOfLand` is also read by `ladder-facts.mjs`.
 - `trust-log.mjs`: the per-repository trust log, one JSON line per event: `fix` (from `start --fix`), `proof` (from
   `done --proof`), `proof-start` (from `start --proof`), `job` (from `tick --forget-plan`), `review` (from `trust --review`),
-  `layer` (from `ladder`) and `ladder-open` (from `ladder --reopen`). Append only, no lock; a read skips and counts the lines it cannot parse.
+  `layer` (from `ladder`), `ladder-open` (from `ladder --reopen`), `spot` (from `ladder --spot`) and `spot-rate` (from
+  `ladder --spot-rate`). Append only, no lock; a read skips and counts the lines it cannot parse.
   `currentLayer` gives a run's layer from its `layer` events, and `runOf` the run a fix piece belongs to. `PROOF_STALE_MS` is the
   20 minutes after which a `proof-start` with no verdict reads as dead (the tick, `peers` and `start --proof` share it).
 - `trust-view.mjs`: the `trust` command: the per-job trust lines, the trust bar and the review-due line; also the `job` event.
@@ -75,12 +76,18 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   with `--replace`, through start-fix.mjs's lock and checked rename; refuses a planned or landed piece and an unreadable list
   of remembered plans.
 - `ladder.mjs`: the `ladder` command: records a run's layer in the trust log (`--start`, `--move`), shows the view (`--files`,
-  `--run`), ends a pause (`--reopen`), and makes the `layer:` line of dev's brief.
+  `--run`), ends a pause (`--reopen`), draws a layer-1 run's spot check
+  (`--spot`), sets the rate of the draw (`--spot-rate`), and makes the `layer:` line of dev's brief.
 - `ladder-facts.mjs`: the facts of the view: each run's attempts and their verdicts (a `pass` needs a first proof graded
   `strong`), from the trust log, the land ledger, the remembered plans and git. It writes nothing.
 - `ladder-fixes.mjs`: the fixes counted against those attempts (an owner- or spot-found one marks the attempt owner-found; a fix
   older than the trust log's first `layer` event never counts), and the 72-hour window and keys that `ladder-facts.mjs` shares.
-- `ladder-lines.mjs`: the text of the view from those facts (the pause, layer, area and detection lines, and the `--files` and
+- `ladder-spot.mjs`: the spot check of a layer-1 run: the rate in force (1 in 3 until a `spot-rate` event), the draw (a run's
+  first `spot` event stands, a second call prints it and never draws again), and a run's spot state: not drawn, not picked,
+  pending (picked, no tess verdict at or after the draw) or clean or found (tess's `ok` or `must-fix`). Not drawn and pending make
+  a layer-1 attempt `open`, found makes it `fail`, clean marks it checked. It imports only `trust-log.mjs`, `tick-marks.mjs` and
+  `node:crypto`.
+- `ladder-lines.mjs`: the text of the view from those facts (the pause, layer, area, detection and spot lines, and the `--files` and
   `--run` lines), and the pause check that `--reopen` uses.
 
 Drawing: the status line is 2 rows when calm and at most 4 when busy (agents summary, git, lanes and session). Colour
