@@ -93,10 +93,15 @@ export function mergeEntries(base, over) {
   return [...byName.values()];
 }
 
-/** Require a non-empty list of integer widths >= 200. @throws {UsageError} naming `label` */
+/** Require a non-empty list of distinct integer widths >= 200. @throws {UsageError} naming `label` (and the repeated width) */
 export function validateWidths(widths, label) {
   if (!Array.isArray(widths) || widths.length === 0 || widths.some((w) => !Number.isInteger(w) || w < MIN_WIDTH)) {
     throw new UsageError(`${label}: must be a non-empty list of integers >= ${MIN_WIDTH}`);
+  }
+  const seen = new Set();
+  for (const width of widths) {
+    if (seen.has(width)) throw new UsageError(`${label}: width ${width} is given twice`);
+    seen.add(width);
   }
   return widths;
 }
