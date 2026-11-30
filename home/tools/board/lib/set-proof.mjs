@@ -1,0 +1,128 @@
+// Purpose: `board set-proof`: records a layer-1 fix's own `proof` and optional `guard` on its fix piece before the build, or replaces
+//   them with `--replace`, through start-fix.mjs's lock, temp file and checked rename.
+// Exports: SET_PROOF_USAGE, setProof({ repo, pieceId, job, proof, guard, replace, env }) -> { job, planPath }, runSetProof(args) ->
+//   exit code.
+// Invariants: set-proof edits only a fix piece (its `acceptance` starts FIX_PREFIX) and only before its branch lands. A piece that
+//   has a proof or guard (an empty list is none) is refused unless `--replace`, which replaces both: the given guard, else none.
+//   An unreadable remembered-plans list is refused. Refusals throw FixRefusal (exit 1), bad arguments a UsageError (exit 2); each
+//   refusal names the next step.
+import { UsageError } from '../../git-tidy/lib/git.mjs';
+import { openRepo } from '../../git-tidy/lib/repo.mjs';
+import { readLandEntries } from '../../land/ledger.mjs';
+import { pieceBranch } from './tick-features.mjs';
+import { readJobs, withStateLock } from './tick-jobs.mjs';
+import { clean } from './tick-lines.mjs';
+import { isName, readPlan } from './tick-plan.mjs';
+import { FIX_PREFIX, FixRefusal, currentPlan, removeDeadTemps, replacePlan } from './start-fix.mjs';
+
+/** The usage line printed for invalid `board set-proof` arguments. */
+export const SET_PROOF_USAGE = 'usage: board.mjs set-proof --repo <abs main checkout> --piece <id> [--job <slug>] --proof <command> [--guard <command>] [--replace]';
+const REPLACE_FLAG = '--replace';
+const SET_PROOF_FLAGS = Object.freeze({ '--repo': 'repo', '--piece': 'piece', '--job': 'job', '--proof': 'proof', '--guard': 'guard' });
+const SET_PROOF_EXIT = Object.freeze({ recorded: 0, refused: 1, usage: 2 });
+const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/])/;
+
+function parseSetProofArgs(args) {
+  const options = { repo: '', piece: null, job: null, proof: null, guard: null, replace: false };
+  for (let at = 0; at < args.length; at += 1) {
+    const flag = args[at];
+    if (flag === REPLACE_FLAG) {
+      options.replace = true;
+      continue;
+    }
+    if (!Object.hasOwn(SET_PROOF_FLAGS, flag)) throw new UsageError(`unknown argument ${JSON.stringify(flag)} for set-proof. ${SET_PROOF_USAGE}`);
+    const value = args[at + 1];
+    if (value === undefined || value.startsWith('--')) throw new UsageError(`${flag} needs a value. ${SET_PROOF_USAGE}`);
+    options[SET_PROOF_FLAGS[flag]] = value;
+    at += 1;
+  }
+  if (!ABSOLUTE_PATH.test(options.repo)) throw new UsageError(`set-proof needs --repo <absolute path of the main checkout>. ${SET_PROOF_USAGE}`);
+  if (!isName(options.piece)) throw new UsageError(`--piece needs an id of letters, digits, - and _. ${SET_PROOF_USAGE}`);
+  if (options.job !== null && !isName(options.job)) throw new UsageError(`--job needs a name of letters, digits, - and _. ${SET_PROOF_USAGE}`);
+  if (options.proof === null) throw new UsageError(`set-proof needs --proof <command>. ${SET_PROOF_USAGE}`);
+  return options;
+}
+
+function planWithPiece(repo, pieceId, job, env) {
+  const { plans: paths, problem } = readJobs(repo.dir, env);
+  if (problem !== null) throw new FixRefusal(`the remembered plans cannot be read: ${problem}`);
+  const matches = [];
+  for (const planPath of paths) {
+    let plan;
+    try {
+      plan = readPlan(planPath, repo);
+    } catch (error) {
+      if (!(error instanceof UsageError)) throw error;
+      continue;
+    }
+    if ((job === null || plan.job === job) && plan.pieces.some((piece) => piece.id === pieceId)) {
+      matches.push({ planPath, job: plan.job });
+    }
+  }
+  if (matches.length === 0) throw new FixRefusal(`no piece ${pieceId} in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`);
+  if (matches.length > 1) throw new FixRefusal(`${pieceId} is in jobs ${matches.map((match) => match.job).join(' and ')}: add --job <slug>`);
+  return matches[0];
+}
+
+/**
+ * Records a fix piece's proof and optional guard before its branch lands.
+ * @param {{ repo: ReturnType<typeof openRepo>, pieceId: string, job: string | null, proof: string, guard: string | null,
+ *   replace?: boolean, env?: object }} options the open repository, piece id, job filter, commands, `replace` (true replaces an
+ *   existing proof and guard: the given guard, else none) and environment (HOME)
+ * @returns {{ job: string, planPath: string }} the job and path of the updated plan
+ * @throws {FixRefusal} an unreadable remembered-plans list, a missing or ambiguous piece, a planned or landed piece, an existing
+ *   proof or guard without `replace`, a busy lock or a plan that cannot be read or validated
+ * @throws {Error} an unexpected read or write failure
+ */
+export function setProof({ repo, pieceId, job, proof, guard, replace = false, env = process.env }) {
+  const target = planWithPiece(repo, pieceId, job, env);
+  const { planPath } = target;
+  try {
+    withStateLock(`${planPath}.lock`, `another board command is writing ${planPath}; run it again`, () => {
+      removeDeadTemps(planPath);
+      const plan = currentPlan(repo, null, { planPath, isOwn: false });
+      const piece = plan.checked.pieces.find((each) => each.id === pieceId);
+      if (piece === undefined) throw new FixRefusal(`no piece ${pieceId} in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`);
+      if (!piece.acceptance?.startsWith(FIX_PREFIX)) throw new FixRefusal(`${pieceId} is a planned piece: its proofs are lex's; ask lex to change them in the plan`);
+      if (!replace && (piece.proof?.length ?? 0) + (piece.guard?.length ?? 0) > 0) {
+        throw new FixRefusal(`${pieceId} has a proof already: to change it before its build (after a send-back), run set-proof again with --replace`);
+      }
+      const branch = pieceBranch(piece);
+      if (readLandEntries(repo.dir, env).entries.some((entry) => entry.branch === branch)) {
+        throw new FixRefusal(`${pieceId} has landed: a proof is recorded before the build; start a new fix with board start --fix and set its proof before its build`);
+      }
+      const rawPiece = plan.raw.pieces.find((each) => each.id === pieceId);
+      rawPiece.proof = [proof];
+      if (guard !== null) rawPiece.guard = [guard];
+      else if (replace) delete rawPiece.guard;
+      replacePlan(repo, planPath, plan);
+    });
+  } catch (error) {
+    // A busy lock or a rejected plan leaves the plan untouched, so both are refusals.
+    if (error instanceof UsageError) throw new FixRefusal(error.message, { cause: error });
+    throw error;
+  }
+  return { job: target.job, planPath };
+}
+
+/**
+ * Runs `board set-proof`, printing confirmation to stdout or an error to stderr.
+ * @param {string[]} args the arguments after `set-proof`
+ * @returns {number} 0 recorded, 1 refused, 2 on usage or an unexpected failure
+ */
+export function runSetProof(args) {
+  try {
+    const options = parseSetProofArgs(args);
+    const repo = openRepo(options.repo, null);
+    const { job } = setProof({ repo, pieceId: options.piece, job: options.job, proof: options.proof, guard: options.guard, replace: options.replace });
+    console.log(`set-proof: ${clean(options.piece)} of job ${clean(job)} has its proof now`);
+    return SET_PROOF_EXIT.recorded;
+  } catch (error) {
+    if (error instanceof FixRefusal) {
+      console.error(`set-proof refused: ${clean(error.message)}`);
+      return SET_PROOF_EXIT.refused;
+    }
+    console.error(`board set-proof: ${error instanceof UsageError ? '' : 'unexpected failure: '}${error.message.split('\n').map(clean).join('\n')}`);
+    return SET_PROOF_EXIT.usage;
+  }
+}
