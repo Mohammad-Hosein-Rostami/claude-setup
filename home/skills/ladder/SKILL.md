@@ -22,6 +22,9 @@ Codex, and tess beyond these, run only when the owner asks, at any layer.
 First read `node ~/.claude/tools/board/board.mjs ladder --repo <repo>`, with `--files <path,...>` when the owner named files:
 whether layer 1 is open or paused, the areas closed for it, and each named file a recent run landed (`repeat:`).
 
+The boss picks every layer itself from the request, the board and the rules below, and moves a run up only on a signal in
+Move up (owner rule); the owner never has to name one.
+
 1. The owner names a layer: "fast" or "layer 1" -> 1; "layer 2" -> 2; "full path", "deep" or "layer 3" -> 3. It wins over
    every rule below; say which rule it overrides.
 2. Layer 3: a redesign (3 fix rounds on one area); research or a design across areas; a new tool, agent, skill or hook;
@@ -31,7 +34,8 @@ whether layer 1 is open or paused, the areas closed for it, and each named file 
    every land runs (hooks, settings, the land tool, a project's CI, deploy or migration files); an install or a release;
    likely more than 2 files besides the tests that pin them; a `repeat:` file; a closed area; layer 1 paused.
 4. Layer 1: the words say what changes and where (one behaviour, one or two files), or the fix of a known finding with its
-   repro.
+   repro; also a rule, a format or a wording the words name, even when other files repeat it: dev's entry sweep lists the
+   copies, and the ones outside its files become follow-up runs.
 
 Unsure between 1 and 2: take 1 when the doubt is only size (dev's entry check measures it and bounces within minutes), 2 when
 the doubt is what to build.
@@ -40,7 +44,7 @@ A bug in what a layer-2 or layer-3 run landed is no new request: it is a fix rou
 
 ## Say it and record it
 
-- To the owner, one line: `layer <n> (fast|planned|deep): <the rule's words>; say "full path" to change`.
+- To the owner, one line: `layer <n> (fast|planned|deep): <the rule's words>`.
 - Before the start: `node ~/.claude/tools/board/board.mjs ladder --repo <repo> --start <run> --layer <n> --why <the rule's words>`.
   `<run>` is the fix id for layer 1 (then `board start --fix <run> ... --found none` for new work, and `--found owner` or
   `--found tess` with the repro in `--spec` for a known finding) or the job slug you give lex for layers 2 and 3. A start can
@@ -61,6 +65,14 @@ A bug in what a layer-2 or layer-3 run landed is no new request: it is a fix rou
 `--move` is one-way and refused past layer 3. A moved brief starts `layer <n> from <m>: <why>`, then `Job: <run>` (lex's
 plan keeps the run as its job, with new piece ids, so the board links its pieces to the run), and names the lower layer's
 detail files: what landed stays, what was read is reused.
+
+## Sites left
+
+- dev's report line `sites-left: <file:line> <the change>, ...` lists sites of the same rule outside its files and defects of
+  its class it found. Start each group that shares one rule as its own new run, picked by the rules above (at most 2 files
+  besides the tests that pin them: layer 1; more: layer 2, with the sites in lex's brief), with `--found other` and the spec
+  `same rule as <run>: <the change>`; it may start while the first run lands when they share no file. A follow-up is no fix
+  round of the first run: the board charges whoever wrote those lines (Scores).
 
 ## Spot checks
 
