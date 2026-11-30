@@ -134,11 +134,12 @@ export async function reuseFrom({ from, todo, keys, outDir, dirOf }) {
   const whys = new Map();
   const nondeterministic = new Set();
   for (const { state, key, prev, sent } of checks) {
-    const marked = prev !== null && (unstable.has(stateKey(state)) || prev.nondeterministic === true);
+    // Kept also without earlier inputs (an older inputs.json shape): the self-test finding must reach this round's inputs.json.
+    const marked = unstable.has(stateKey(state)) || prev?.nondeterministic === true;
     if (marked) nondeterministic.add(state.index);
     const verdict = unreadable && prev !== null
       ? { reuse: false, why: 'earlier self-test unreadable' }
-      : reuseVerdict({ prev: marked ? { ...prev, nondeterministic: true } : prev, key, replayed: replayedOf(sent, results), devSockets: state.devSockets });
+      : reuseVerdict({ prev: prev && marked ? { ...prev, nondeterministic: true } : prev, key, replayed: replayedOf(sent, results), devSockets: state.devSockets });
     const dirName = dirOf(state);
     const records = verdict.reuse ? reusedRecords({ state, oldRecords, oldDir: path.join(from, dirName), newDir: path.join(outDir, dirName), from }) : null;
     if (records) {
