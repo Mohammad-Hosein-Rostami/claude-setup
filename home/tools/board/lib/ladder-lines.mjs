@@ -1,6 +1,6 @@
 // Purpose: the text of `board ladder`'s view, and the pause check `--reopen` uses, both read from the ladder facts.
 // Exports: isSettled(attempt) -> boolean, pauseOf(facts) -> { isPaused, fails, owner, count },
-//   ladderLines(facts, { files, run, now }) -> string[].
+//   detectionLine(attempts) -> string, ladderLines(facts, { files, run, now }) -> string[].
 // Invariants: pure functions of the facts: no I/O and no clock (`now` is an argument). Every run, why, area and path
 //   printed goes through clean; no sha is printed. The view lines come in the order: pause, L1-L3, closed areas,
 //   detection, spot checks, counts, --files lines.
@@ -13,6 +13,7 @@ const PAUSE_OWNER = 2;
 const AREA_FAILS = 2;
 const AREA_OWNER = 1;
 const AREA_NAMES = 5;
+const BOUNCE_PICKS = 3; // the ladder skill's "3 of the last 10 ... bounced means you pick too low"
 const HOUR_MS = 3600000;
 const LAYERS = Object.keys(LAYER_NAMES).map(Number);
 
@@ -88,9 +89,12 @@ function areasLine(closed) {
   return `closed for L1: ${entries.slice(0, AREA_NAMES).join(', ')}${more}`;
 }
 
-function detectionLine(attempts) {
+/** The detection line: how many of the newest settled layer-1 attempts bounced, with a warning from BOUNCE_PICKS bounces on. */
+export function detectionLine(attempts) {
   const starts = settledOf(attempts, 1);
-  return `detection: ${countVerdict(starts, 'bounce')} of the last ${starts.length} layer-1 starts bounced`;
+  const bounces = countVerdict(starts, 'bounce');
+  const warning = bounces >= BOUNCE_PICKS ? ': you pick too low; read their why lines' : '';
+  return `detection: ${bounces} of the last ${starts.length} layer-1 starts bounced${warning}`;
 }
 
 function spotLine({ rate, why, at }) {
