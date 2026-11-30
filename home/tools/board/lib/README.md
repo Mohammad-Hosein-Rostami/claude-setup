@@ -26,9 +26,9 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   (done waits for every proof's result and each layer-1 spot check; it forgets a job only on `--forget-plan`).
 - `tick-lanes.mjs`: the lane side of those facts: the pool's folders with their locks, each lane's commits and files against
   the base, the declared files of its piece, the board agent on a branch and the live tess agents.
-- `tick-lines.mjs`: the tick's plain lines from those facts (the base line has no tess part), ending with the `next:`
-  header and its `do` lines; it passes the `agents` line only the main agents (`lex`,
-  `lex-brainstorm`, `dev`, `tess` and `max` that the main session started).
+- `tick-lines.mjs`: the tick's plain lines from those facts (the base line has no tess part), ending with the `next:` header and
+  its `do` lines; it passes the `agents` line only the main agents
+  (`lex`, `lex-brainstorm`, `dev`, `tess` and `max` that the main session started).
 - `tick-pace.mjs`: the `agents` line (the agents it is given that run, by type, with names and ages) and each job's `job` line
   (pieces landed, in lanes and waiting, features checked, and the pace measured from the job's lands in the land ledger).
 - `tick-do.mjs`: the steps to run next, in order (land, resume, release, proof, spot, start dev, test branches, sync, report), each with

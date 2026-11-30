@@ -146,33 +146,30 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   `base`: a land whose commit the base already holds belongs to an older job that used the same branch name. A piece is
   `startable` when nothing holds it back; else it shows each thing that does, joined by `; `: `clash`, `after <piece>` (not
   landed yet), `waits <branch>` (no land of that branch in the ledger yet), `overlaps <lane or piece>`.
-- **agents**: the main agents that run (types `lex`,
-  `lex-brainstorm`, `dev`, `tess` and `max` that the main session started, meta `spawnDepth` 1; helpers and Codex agents
-  never count; quiet ones included, done ones are not counted), by type in the board's order, each type with its count
-  and its agents' names (the description they were started with), each with the minutes since it started (left out when
-  the board does not know its start), or `quiet N min` while it is quiet; at most 6 names in all, then `; +<n> more`. An
-  agent is done once its turn ended with no call or task notice after it (a notice wakes it): by its last answer, an API
-  error, a refusal or an interrupt, so a failed agent no longer reads running for 30 min. It is done too (`task-stop`)
-  once the main session or another agent stopped it with TaskStop at or after its last line (a line after the stop, a
-  revival, undoes it), and (`run-ended`) when Claude Code marked its run finished (its meta's `finished`) while a call
-  was still open. One that ended its turn while a background task it started still runs (a keep-alive, a helper) counts
-  as running, never quiet or done, and its `lane` and `tests not landed` text is
-  `running, waiting on <n> background task(s)`, until each task's notice says it completed, failed or was killed (an
-  interim "waiting on its own background work" notice is not an end), a stop of it succeeds or answers that the task is
-  gone, a helper it waits on is stopped or has been done and silent for 2 min, or its transcript has been silent 2 h. A
-  main agent whose last answer holds a finished report (a line starting `verdict: done|partial|blocked`,
-  `main: ok|must-fix`, `done <feature> at <sha>:` or `done failed:`) is done though it still waits: the boss takes that
-  report. The tess count (`tess <n>/3`, the snapshot releases) takes the same agents. The tick reads the agents from one
-  forced refresh that reads each transcript to its end (up to 64 MiB more per transcript than a normal refresh's 4 MiB,
-  the whole read stopping after 10 s) and keeps what it read even over the status line's budget. When the status line's
-  refresh holds the lock, the tick tries again every 200 ms for up to 5 s. If it still could not read them the line is
-  `agents unknown (<why>)`, `<why>` one of `the board refresh did not run within 5 s`, `no board file was written`,
-  `the agent transcripts could not be read` or `<n> transcripts not read to their end`. Then no lane is ready (`--json`:
-  every lane's `isReady` is false, and `agentsProblem` holds the why; it is null otherwise), and the `next` and `do`
-  lines hold back every step that depends on which agents run (below). A long transcript, or a cursor cached by older
-  code (read again from byte 0 once), may make one or two ticks print `<n> transcripts not read to their end`; later
-  ticks read only new bytes. With no session id the tick has no board: lanes are judged by git, `no agent`,
-  `agents none running`.
+- **agents**: the main agents that run
+  (types `lex`, `lex-brainstorm`, `dev`, `tess` and `max` that the main session started, meta `spawnDepth` 1;
+  helpers and Codex agents never count; quiet ones included, done ones are not counted), by type in the board's order,
+  each type with its count and its agents' names (the description they were started with), each with the minutes since it
+  started (left out when the board does not know its start), or `quiet N min` while it is quiet; at most 6 names in all, then
+  `; +<n> more`. An agent is done once its turn ended with no call or task notice after it (a notice wakes it): by its last
+  answer, an API error, a refusal or an interrupt, so a failed agent no longer reads running for 30 min. It is done too
+  (`task-stop`) once the main session or another agent stopped it with TaskStop at or after its last line (a line after the
+  stop, a revival, undoes it), and (`run-ended`) when Claude Code marked its run finished (its meta's `finished`) while a call
+  was still open. One that ended its turn while a background task it started still runs (a keep-alive, a helper) counts as
+  running, never quiet or done, and its `lane` and `tests not landed` text is `running, waiting on <n> background task(s)`,
+  until each task's notice says it completed, failed or was killed (an interim "waiting on its own background work" notice is
+  not an end), a stop of it succeeds or answers that the task is gone, a helper it waits on is stopped or has been done and
+  silent for 2 min, or its transcript has been silent 2 h. A main agent whose last answer holds a finished report (a line
+  starting `verdict: done|partial|blocked`, `main: ok|must-fix`, `done <feature> at <sha>:` or `done failed:`) is done though
+  it still waits: the boss takes that report. The tess count (`tess <n>/3`, the snapshot releases) takes the same agents. The tick reads the agents from one forced refresh that reads
+  each transcript to its end (up to 64 MiB more per transcript than a normal refresh's 4 MiB, the whole read stopping after 10 s) and keeps what it
+  read even over the status line's budget. When the status line's refresh holds the lock, the tick tries again every 200 ms for
+  up to 5 s. If it still could not read them the line is `agents unknown (<why>)`, `<why>` one of `the board refresh did not run
+  within 5 s`, `no board file was written`, `the agent transcripts could not be read` or `<n> transcripts not read to their end`.
+  Then no lane is ready (`--json`: every lane's `isReady` is false, and `agentsProblem` holds the why; it is null otherwise), and
+  the `next` and `do` lines hold back every step that depends on which agents run (below). A long transcript, or a cursor cached
+  by older code (read again from byte 0 once), may make one or two ticks print `<n> transcripts not read to their end`; later
+  ticks read only new bytes. With no session id the tick has no board: lanes are judged by git, `no agent`, `agents none running`.
 - **job**: each job the tick reads, with its plan file: its pieces landed, in a lane and waiting (in the queue), its features
   checked by tess (a feature is checked when its tess mark's sha holds every land of its pieces and tess recorded `done` with
   verdict `ok` on that mark ([The done command](#the-done-command))), and its measured pace: the median gap between the job's consecutive lands in the land ledger (the newest 6
