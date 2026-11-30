@@ -26,8 +26,8 @@ A plan adds no tests: no new test case or file, no test-first piece and no `test
 them. An existing test that pins a rule a piece changes is in that piece (Stale pins), so dev updates it by reading, without
 running it (the Pieces section tells dev so).
 
-`### <id>: <outcome> (feature <f>; after <ids>)`, then: A piece the ladder's layer-1 rules (ladder skill, rule 3) would let
-dev take alone ends its heading with `fast-candidate`, so the evidence review counts picks that went too high.
+`### <id>: <outcome> (feature <f>; after <ids>)`, then: A piece the ladder's layer-1 rules (ladder skill, rules 3 and 4) would
+let dev take alone ends its heading with `fast-candidate`, so the evidence review counts picks that went too high.
 - Files: every file it changes, new ones marked `(new)`, with the tests that pin its old rules and the docs, comments and help
   text it makes stale.
 - Rule: one `old -> new` line per behaviour it changes (output, exit code, default, flag, refusal, format); `none` if none.
