@@ -30,7 +30,7 @@ const STATES = new Map([ // state word -> its label and meaning, in legend and f
 const BOSS_STATES = new Set(['active', 'idle']); // only the root has them, and the root is always shown: not a filter option
 const LOOK = new Map([['running', 'run'], ['active', 'run'], ['waiting', 'wait'], ['reporting', 'wait'], ['sent back', 'wait'],
   ['asking', 'ask'], ['done', 'done'], ['failed', 'bad'], ['stale', 'stale']]); // any other state word is drawn grey
-const MAIN_TYPES = ['lex', 'dev', 'tess', 'max']; // listed first in the type filter
+const MAIN_TYPES = ['lex', 'lex-brainstorm', 'dev', 'tess', 'max']; // listed first in the type filter
 const HOUR_MS = 3600000;
 const ANY = 'any';
 const STATE_CHOICES = [[ANY, 'Any state'], ['live', 'Live now'],
@@ -75,7 +75,9 @@ export function shownOf(tree, filters) {
   return { shown, matched };
 }
 
-/** @returns {{types: string[], models: string[]}} the agent types (lex, dev, tess, max first) and models in the tree, no root */
+/**
+ * @returns {{types: string[], models: string[]}} the agent types (lex, lex-brainstorm, dev, tess, max first) and models in the tree, no root
+ */
 function choicesOf(nodes) {
   const types = new Set(nodes.map((node) => node.type).filter((type) => typeof type === 'string'));
   const models = new Set(nodes.map((node) => node.model).filter((model) => typeof model === 'string'));

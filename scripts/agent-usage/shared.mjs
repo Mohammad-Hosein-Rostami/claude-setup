@@ -8,7 +8,7 @@
 
 export const MINUTE_MS = 60 * 1000;
 export const BOSS_OWN_FILES = /REPORT-|detail-|HANDOFF|\/scratchpad\/|claude-setup-reports/; // M3: notes and reports the boss may touch
-export const BOSS_REPORTERS = new Set(['lex', 'dev', 'tess', 'max']);
+export const BOSS_REPORTERS = new Set(['lex', 'lex-brainstorm', 'dev', 'tess', 'max']);
 export const REPORT_OK = /\bmain:\s*ok\b/; // C5, C7: tess's verdict line, `main: ok` or `main: must-fix <n>`
 export const REPORT_MUST_FIX = /\bmain:\s*must-fix\b/;
 

@@ -7,7 +7,7 @@
 import { BOSS_OWN_FILES, BOSS_REPORTERS, share, sum } from './shared.mjs';
 
 const EFFORT_NAMES = new Set(['low', 'medium', 'high', 'xhigh', 'max']); // B7: any other value is the agent file's own effort
-const BOSS_REPORT_CAP_WORDS = 150; // B5: the cap of a lex, dev, tess or max report to the boss (home/CLAUDE.md)
+const BOSS_REPORT_CAP_WORDS = 150; // B5: the cap of a lex, lex-brainstorm, dev, tess or max report to the boss (home/CLAUDE.md)
 
 /** How many lands one land call made: its `landed` lines; with none shown, 0 when refused, else 1 (output cut or in background). */
 function landCount(result) {
@@ -90,7 +90,10 @@ export function bossRules(boss, agents) {
     B2: { label: "land calls that cut land's output (| head, | tail, | grep)", ...share(cutLandCalls, landCalls.length) },
     B3: { label: 'snapshot claims and lane releases', claims, releases, text: counted(`${claims} claims, ${releases} releases`) },
     B4: { label: 'sync calls that printed NOT synced', ...share(failedSyncs, syncs.length) },
-    B5: { label: `lex, dev, tess and max reports over ${BOSS_REPORT_CAP_WORDS} words`, ...share(longReports, reports.length) },
+    B5: {
+      label: `lex, lex-brainstorm, dev, tess and max reports over ${BOSS_REPORT_CAP_WORDS} words`,
+      ...share(longReports, reports.length),
+    },
     B6: {
       label: 'boss test commands and Edit/Write calls on project files', checks, edits,
       text: counted(`${checks} test commands, ${edits} Edit/Write calls`),
