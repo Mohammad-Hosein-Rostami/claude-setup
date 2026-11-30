@@ -5,7 +5,8 @@
 // that still has an open cell (anything but pass, na or deferred); its widths are the open widths, in matrix order. An
 // existing states file keeps every entry and its `defaults` exactly as they are; only missing entries are appended. When
 // the matrix maps a Figma frame to an entry's surface, state and locale at one of its open widths, the entry gets
-// `figma: {file, node}` (the first such frame; a second frame of the same state needs a hand-made entry). With
+// `figma: {file, node}` for that frame, or a list `[{file, node}, ...]` in matrix frame order when several frames map
+// to it (ui-check compares each at its own size). With
 // `localeChecks: "rules"` a new entry of a locale after the first carries `audit: "locale"`; kept entries are never changed.
 import { cellKey, expandMatrix, expectedCells, normalizeLocale } from './cells.mjs';
 import { LOCALE_RULES } from './shape.mjs';
@@ -16,16 +17,19 @@ const LOCALE_AUDIT = 'locale';
 
 const entryKey = (entry) => JSON.stringify([entry.surface, entry.state, normalizeLocale(entry.locale ?? null)]);
 
-// The node of the first frame whose cell is this entry's surface, state and locale at one of its widths; undefined when none.
+// The nodes of every frame, in matrix frame order, with a cell of this entry's surface, state and locale at one of its widths; empty when none.
 function frameLookup(matrix) {
-  const mapped = (matrix.figma ? matrix.frames ?? [] : []).flatMap((frame) => (Array.isArray(frame.cells) ? frame.cells : []).map((cell) => ({ ...cell, width: frame.width, node: frame.node })));
-  return (entry) => mapped.find((cell) => entryKey(cell) === entryKey(entry) && entry.widths.includes(cell.width))?.node;
+  const frames = matrix.figma ? matrix.frames ?? [] : [];
+  return (entry) =>
+    frames
+      .filter((frame) => entry.widths.includes(frame.width) && (Array.isArray(frame.cells) ? frame.cells : []).some((cell) => entryKey(cell) === entryKey(entry)))
+      .map((frame) => frame.node);
 }
 
 /**
  * The entries a matrix still needs, one per surface + state + locale with its open widths grouped.
  * @param {object} matrix a structurally sound matrix (cells optional; missing cells count as todo)
- * @returns {{surface: string, state: string, locale: string, widths: number[], url: string, steps: [], audit?: "locale", figma?: {file: string, node: string}}[]}
+ * @returns {{surface: string, state: string, locale: string, widths: number[], url: string, steps: [], audit?: "locale", figma?: {file: string, node: string} | {file: string, node: string}[]}[]}
  */
 function openEntries(matrix) {
   const figmaOf = frameLookup(matrix);
@@ -41,8 +45,10 @@ function openEntries(matrix) {
     grouped.set(key, entry);
   }
   return [...grouped.values()].map((entry) => {
-    const node = figmaOf(entry);
-    return node ? { ...entry, figma: { file: matrix.figma.file, node } } : entry;
+    const nodes = figmaOf(entry);
+    if (nodes.length === 0) return entry;
+    const figma = nodes.map((node) => ({ file: matrix.figma.file, node }));
+    return { ...entry, figma: figma.length === 1 ? figma[0] : figma };
   });
 }
 
