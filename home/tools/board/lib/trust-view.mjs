@@ -1,5 +1,5 @@
 // Purpose: show the repository's trust counts, trust bar and evidence review, and give the tick its job event.
-// Exports: TRUST_USAGE, jobEvent(path, repo), trustLines(repo, options), runTrust(args).
+// Exports: TRUST_USAGE, jobEvent(path, repo), reviewDueLines({ events, lastReview }), trustLines(repo, options), runTrust(args).
 // Invariants: trust facts come only from the trust log, the remembered and forgotten plans and the land ledger.
 //   The only writes are openRepo's base mark and the review event after printing a nonempty --review brief.
 import { existsSync, realpathSync } from 'node:fs';
@@ -62,6 +62,8 @@ export function jobEvent(path, repo) {
 }
 
 const isFix = (event) => event.kind === 'fix';
+// A ladder move up that has a finder. A start is left out: only a move can be found.
+const isFoundMove = (event) => event.kind === 'layer' && event.stage !== 'start' && event.found !== undefined;
 const cleanName = (name) => clean(typeof name === 'string' ? name : 'unknown');
 
 function readPlanOrNull(path, repo) {
@@ -149,13 +151,20 @@ function formatBar(keys, { ledgerProblem, unreadable }, countForgotten) {
   return failures.length === 0 ? 'bar: met' : `bar: not met (${failures.join('; ')})`;
 }
 
-function reviewDue({ events, lastReview }) {
+/**
+ * Says when an evidence review is due and why, so the count that caused it is visible.
+ * @param {{ events: object[], lastReview: number }} view the trust events and the index of the last review (-1 for none)
+ * @returns {string[]} one line when the jobs or the owner-found fixes and moves since the last review reach the limit, else none
+ */
+export function reviewDueLines({ events, lastReview }) {
   const since = events.slice(lastReview + 1);
   const jobs = newestJobs(since).size;
-  const hasOwnerFix = since.some((event) => isFix(event) && event.found === 'owner');
-  if (jobs < REVIEW_JOBS && !hasOwnerFix) return [];
+  const ownerFound = since.filter((event) => (isFix(event) || isFoundMove(event)) && event.found === 'owner').length;
+  if (jobs < REVIEW_JOBS && ownerFound === 0) return [];
   const day = dayText(Date.parse(events[Math.max(0, lastReview)].at), systemTimeZone());
-  return [`review due: ${jobs} ${jobs === 1 ? 'job' : 'jobs'} since ${day}`];
+  const jobWord = jobs === 1 ? 'job' : 'jobs';
+  const fixWord = ownerFound === 1 ? 'fix' : 'fixes';
+  return [`review due: ${jobs} ${jobWord} and ${ownerFound} owner-found ${fixWord} since ${day} (due at ${REVIEW_JOBS} jobs or 1 owner-found fix)`];
 }
 
 function formatTrustLines(repo, view, job) {
@@ -184,7 +193,7 @@ function formatTrustLines(repo, view, job) {
   }
   if (plansUnreadable > 0) lines.push(`plans: ${plansUnreadable} unreadable`);
   if (unreadable > 0) lines.push(`unknown ${unreadable}: trust log lines that do not parse (a torn line may hide a result; never counted as a pass)`);
-  lines.push(formatBar(keys.slice(-BAR_JOBS), view, countForgotten), ...reviewDue(view));
+  lines.push(formatBar(keys.slice(-BAR_JOBS), view, countForgotten), ...reviewDueLines(view));
   return lines;
 }
 
@@ -200,12 +209,23 @@ export function trustLines(repo, { job, env }) {
   return formatTrustLines(repo, readTrustView(repo, env), job);
 }
 
+// The fix's spec text, or the real reason it is unknown.
+function fixSpec(plan, pieceId) {
+  if (plan === null) return 'spec unknown (its plan cannot be read)';
+  const piece = plan.pieces.find((candidate) => candidate.id === pieceId);
+  if (piece === undefined) return `spec unknown (its plan has no piece ${cleanName(pieceId)})`;
+  if (piece.acceptance === undefined || piece.acceptance === '') return 'spec unknown (its piece has no acceptance)';
+  return piece.acceptance.startsWith(FIX_PREFIX) ? piece.acceptance.slice(FIX_PREFIX.length) : piece.acceptance;
+}
+
 function formatReviewFix(fix, { plans, forgotten, planAt }, timeZone) {
   const plan = plans.find((plan) => plan.job === fix.job) ?? planAt(forgotten.get(fix.job)?.path);
-  const acceptance = plan?.pieces.find((piece) => piece.id === fix.piece)?.acceptance;
-  const spec = acceptance?.startsWith(FIX_PREFIX) ? acceptance.slice(FIX_PREFIX.length) : acceptance;
   const day = dayText(Date.parse(fix.at), timeZone);
-  return `fix ${cleanName(fix.piece)} (job ${cleanName(fix.job)}, found ${cleanName(fix.found)}, ${day}): ${clean(spec ?? 'spec unknown (its plan cannot be read)')}`;
+  return `fix ${cleanName(fix.piece)} (job ${cleanName(fix.job)}, found ${cleanName(fix.found)}, ${day}): ${clean(fixSpec(plan, fix.piece))}`;
+}
+
+function formatReviewMove(move, timeZone) {
+  return `move ${cleanName(move.run)} to layer ${clean(String(move.layer))} (found ${cleanName(move.found)}, ${dayText(Date.parse(move.at), timeZone)}): ${cleanName(move.why)}`;
 }
 
 function printReview(repo, view, env) {
@@ -217,6 +237,7 @@ function printReview(repo, view, env) {
   const timeZone = systemTimeZone();
   for (const fix of fixes) lines.push(formatReviewFix(fix, view, timeZone));
   if (earlier > 0) lines.push(`earlier fixes: ${earlier} (all in ${clean(join(repoStateDir(repo.dir, env), TRUST_FILE))})`);
+  for (const move of events.slice(lastReview + 1).filter(isFoundMove)) lines.push(formatReviewMove(move, timeZone));
   lines.push(
     'steps:',
     '1. Give each fix above its cause class: platform fact, case not stated, caller left out, edge or regression, misread brief, skill knowledge, stale test.',
