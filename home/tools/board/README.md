@@ -3,7 +3,8 @@
 The status line's engine: a detached refresh writes each session's board file, `show` prints it as plain lines, `tick` is
 the boss's sync of the base (the branch checked out in the main checkout), its lanes and the plan, `done` is tess's record
 that it returned or of a proof run's verdict, `peers` is a short read-only status of the other lanes, lands and proofs, and `start` claims a piece's lane or a tess snapshot (for a feature's check or a landed piece's proof run; or first adds an off-plan fix as a piece) and prints
-the brief to send.
+the brief to send. `trust` shows each job's lands, first-try proofs and fixes after land and when an evidence review is due,
+`ladder` records and shows each run's layer, and `set-proof` gives a layer-1 fix its own proof.
 
 The engine behind the status line: which agents run and the git state of the session's worktrees, in one small file the
 status line reads (`~/.claude/state/board/<session>.json`, at most 48 KB). Node 22, no dependencies.
@@ -86,7 +87,7 @@ do <n>: land <lane> (<type> <id> done|no agent, +<n> commits) if its report says
 do <n>: land <lane> last (...; in an overlap or a stray: put the repository's whole test command for <suite>) if its report says done, ...: node ~/.claude/tools/land/land.mjs <lane> --repo <repo> --test '<suite>'
 do <n>: resume <type> <id> (done; <lane> ~<n> changed|+0 commits): SendMessage it to finish and report
 do <n>: resume <type> <id> (stopped: <how>; <lane>): SendMessage it to finish and report
-do <n>: release lane-<n> (snapshot <sha>, <n> h, no tess on it): node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder> --expect '<lock reason>'
+do <n>: release lane-<n> (snapshot <sha>, <n> h, no tess on it): node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder> --expect <lock reason>
 do <n>: start tess proof on <piece> (landed <sha8>[, again]): node ~/.claude/tools/board/board.mjs start --repo <repo> --proof <piece>[ --job <slug>]
 do <n>: proof failed on <piece> at <sha8> (round <n>): start its fix: node ~/.claude/tools/board/board.mjs start --repo <repo> --fix <root>-f<n> --files <the piece's files, comma-joined> --spec <tess's detail path when it is at most 500 characters, else a one-line note> --found tess --proof-of <piece> --job <slug> --feature <feature>
 do <n>: proof failed on <piece> at <sha8> (layer 1): move it up to layer 2, then start lex with Job: <run> and <detail>: node ~/.claude/tools/board/board.mjs ladder --repo <repo> --move <run> --layer 2 --stage landed --found tess --why 'proof failed on <piece> at <sha8>'
@@ -480,10 +481,12 @@ The last two keep the bar from being met, as each may hide a miss.
 **The review-due line.**
 
 ```text
-review due: <n> job|jobs since <day>
+review due: <n> job|jobs and <m> owner-found fix|fixes since <day> (due at 5 jobs or 1 owner-found fix)
 ```
 
-It shows when, since the last `review` event, 5 or more jobs were forgotten (each job once) or any fix was found by the owner.
+It shows when, since the last `review` event, 5 or more jobs were forgotten or any fix or ladder move was found by the owner;
+the counts in the line say which. `<n>` is the jobs forgotten since then (each job once), `<m>` the `fix` events found by the
+owner plus the ladder moves (`--move`, not `--start`) recorded with `--found owner`.
 `<day>` is the local day of the last `review` event (or of the first event in the log when there was none), as `Sun 15 Nov`.
 When the review is not due there is no line.
 
@@ -495,8 +498,11 @@ When the review is not due there is no line.
 3. `fixes since the last review: <n>` (`fixes: <n>` when there was no review yet), then one line for each `fix` event after the
    last review: `fix <piece> (job <job>, found <found>, <day>): <spec>`. The spec is the piece's `acceptance` in its plan with
    `Fix: ` taken off. The plan is the job's remembered plan; for a forgotten job, the plan at the `path` of its newest `job`
-   event. When that plan or piece cannot be read, the line ends `spec unknown (its plan cannot be read)`. Then, when fixes came
-   before the last review, `earlier fixes: <m> (all in <trust log path>)`.
+   event. When that plan cannot be read, or the job has no plan, the line ends `spec unknown (its plan cannot be read)`; when the plan
+   has no piece with that id, `spec unknown (its plan has no piece <id>)`; when the piece has no `acceptance`,
+   `spec unknown (its piece has no acceptance)`. Then, when fixes came before the last review,
+   `earlier fixes: <m> (all in <trust log path>)`. Then one line for each ladder move recorded with a `--found` since the last
+   review, oldest first: `move <run> to layer <n> (found <found>, <day>): <why>`, where `<why>` is the move's `--why`.
 4. `steps:` and these lines (`<repo>` in step 4 is the repository's path; the sixth only when `scripts/agent-usage.mjs` of the setup repository exists, and
    then with its absolute path):
 
