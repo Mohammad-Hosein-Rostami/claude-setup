@@ -2,6 +2,7 @@
 
 - Status: accepted. Date: 2026-11-30. Supersedes in part [0010](0010-round-loop-pool-lanes.md) (where pool folders live) and
   [0011](0011-virtual-lanes.md) (the pool folder inside the main checkout).
+- Superseded in part by [0048](0048-old-lanes-move-out.md) (2026-11-30): free old-place lanes are moved into the lane home, not removed.
 
 ## Context
 
