@@ -34,7 +34,7 @@ function bossCost(boss) {
   return { label: 'boss', tokens: total, calls, sessions, text };
 }
 
-/** C2: per top-level lex, dev, tess and max run, its own tokens plus those of every helper that rolls up to it. */
+/** C2: per top-level lex, lex-brainstorm, dev, tess and max run, its own tokens plus those of every helper that rolls up to it. */
 function perRunCost(agents, tops) {
   const helperTokens = new Map();
   for (const helper of agents.filter((agent) => agent.root !== null)) {

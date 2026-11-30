@@ -389,7 +389,7 @@ test('a test branch with a commit is on the tests line and next says to land it,
   assert.equal(result.status, EXIT_SHOWN, result.stdout + result.stderr);
   const shown = lines(result);
   assert.equal(testsLineOf(shown), `${TESTS_LINE}test/gap +1`, result.stdout);
-  assert.equal(shown.at(-1), `do 1: land test/gap if tess passed it (a failing repro gets a Fix: piece on its branch): node ~/.claude/tools/land/land.mjs test/gap --repo ${repo}`);
+  assert.equal(shown.at(-1), `do 1: land test/gap if tess passed it (a failing repro gets lex-brainstorm's rounds, then a Fix: piece on its branch): node ~/.claude/tools/land/land.mjs test/gap --repo ${repo}`);
   const json = JSON.parse(tick(home, ['--repo', repo, '--json']).stdout);
   assert.deepEqual(json.tests, [{ branch: 'test/gap', commits: 1, folder: null, piece: null, agent: null }]);
 });
@@ -425,6 +425,6 @@ test('7 test branches with commits: the tests line shows 5 and +2 more, next off
   testBranchesWithCommit(repo, branches);
   const shown = lines(tick(makeHome(), ['--repo', repo]));
   assert.equal(testsLineOf(shown), `${TESTS_LINE}${branches.slice(0, 5).map((branch) => `${branch} +1`).join(', ')}, +2 more`, shown.join('\n'));
-  const landLine = (at, branch) => `do ${at}: land ${branch} if tess passed it (a failing repro gets a Fix: piece on its branch): node ~/.claude/tools/land/land.mjs ${branch} --repo ${repo}`;
+  const landLine = (at, branch) => `do ${at}: land ${branch} if tess passed it (a failing repro gets lex-brainstorm's rounds, then a Fix: piece on its branch): node ~/.claude/tools/land/land.mjs ${branch} --repo ${repo}`;
   assert.deepEqual(shown.filter((line) => line.startsWith('do ')), branches.slice(0, 3).map((branch, at) => landLine(at + 1, branch)), shown.join('\n'));
 });

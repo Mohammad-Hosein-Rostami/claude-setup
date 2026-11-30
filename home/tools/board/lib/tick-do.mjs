@@ -156,7 +156,8 @@ function proofFixStep(tick, job, proof) {
     : `proof of ${proof.piece} failed at ${short(proof.sha)}: tess's report has the failing output`;
   const command = `${START} --repo ${word(tick.repo)} --fix ${fixIdOf(proof.root, proof.round)} --files ${word(proof.files.join(','))}`
     + ` --spec ${word(spec)} --found tess --proof-of ${proof.piece} --job ${job.job} --feature ${proof.feature}`;
-  const text = `proof failed on ${proof.piece} at ${short(proof.sha)} (round ${proof.round}): start its fix`;
+  const text = `proof failed on ${clean(proof.piece)} at ${short(proof.sha)} (round ${proof.round}): wake lex-brainstorm first`
+    + " (found: tess, with tess's detail), then on its aligned brief run this as printed and send its brief with an aligned: <its brief> line after it";
   return step('proof-fix', text, command);
 }
 
@@ -220,7 +221,7 @@ function testSteps(tick) {
   const left = tick.tests.filter((test) => test.commits > 0 && test.piece === null && (test.agent === null || test.agent.state === DONE)).map((test) => test.branch);
   return [...lanes, ...left].slice(0, NAMED_TESTS).map((branch) => step(
     'test-branch',
-    `land ${clean(branch)} if tess passed it (a failing repro gets a Fix: piece on its branch)`,
+    `land ${clean(branch)} if tess passed it (a failing repro gets lex-brainstorm's rounds, then a Fix: piece on its branch)`,
     landCommand(tick, branch),
   ));
 }
