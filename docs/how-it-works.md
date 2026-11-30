@@ -63,7 +63,7 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    and tess runs those proof commands (at most 4, and up to 8 guards; never the whole suite) on the landed commit in a snapshot, in the background (or at the land of its linked test branches, with their test files),
    and records `pass`, `vacuous` (it passes before the land too; counted as passed, shown apart) or `fail`
    (`board done --proof`). A proof run is its own short tess, apart from the feature checks, and a proof never holds a land
-   or the next start. When a test branch linked to a piece with a weak or vacuous first proof lands after it, the tick prints a
+   or the next start. When a test branch linked to a piece whose first proof passed below strong or was vacuous lands after that proof, the tick prints a
    `re-grade` line (`board start --proof <piece> --regrade`): tess runs the proof again with the new tests, and a failed one gets a fix line like a failed proof.
    A failed proof prints a `proof-fix` line. For a layer-1 piece its command is `board ladder --move <run>
    --layer 2 --stage landed --found tess`: the boss moves the run up a layer, then starts lex with the job and the proof's

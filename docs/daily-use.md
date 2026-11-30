@@ -88,8 +88,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        `board start --proof <piece>` claims a snapshot at the landed commit, or at the land of its linked test branches with their test files, and prints tess's brief; the boss starts tess
        with it, in the background. tess runs the commands and records `pass`, `vacuous` (the proof passes before the land
        too; it counts as passed and is shown apart) or `fail` (`board done --proof`). A proof never holds a land or the next
-       start; at most 3 minus the running tess print at once. When a test branch linked to a piece with a weak or vacuous first
-       proof lands after it, a `re-grade` line (`board start --proof <piece> --regrade`) runs the proof again with the new tests;
+       start; at most 3 minus the running tess print at once. When a test branch linked to a piece whose first proof passed below
+       strong or was vacuous lands after that proof, a `re-grade` line (`board start --proof <piece> --regrade`) runs the proof again with the new tests;
        a failed re-grade gets a fix line like a failed proof.
      - `proof-fix`: a failed proof. For a layer-1 piece its command is `board ladder --move <run> --layer 2 --stage landed
        --found tess`: the boss moves the run up a layer, then starts lex with the job and the proof's detail file. For any other
