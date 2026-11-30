@@ -9,7 +9,7 @@
 // pixel ratio) is never compared: the result fails closed with the different-comparator or different-renderer line, and a new
 // reference is taken on the base tip, never on the lane tip. Diagnostic records never enter a ledger. A capture that cannot be
 // read has sha256 null (never a hash of nothing). `captures` never feeds compareRounds or compareReference. Pure apart from the
-// file I/O of writeLedger / readLedger / the sha256 of each capture.
+// file I/O of writeLedger / readLedger / the sha256 of each capture. `timing` is stored only when given and never read by compareRounds, compareReference or same-run.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -75,14 +75,14 @@ function stateRow(r) {
 /**
  * Build the ledger of one round from its batch records.
  * @param {object[]} records batch records (compare records carry images.actual, diffPixels and scale)
- * @param {{renderer: object, step?: string|null, rule?: string, conditions?: object|null, head?: string|null, root?: string|null, runDir?: string|null}} meta
+ * @param {{renderer: object, step?: string|null, rule?: string, conditions?: object|null, head?: string|null, root?: string|null, runDir?: string|null, timing?: {wallMs: number, phases: Record<string, number>}}} meta
  *   run facts stored beside the rows; root = the git top-level the run started in (null outside git); runDir = the run folder capture paths are relative to
- * @returns {object} { comparator, renderer, step, rule, conditions, head, root, createdAt, states: [...], captures: [{key, file, sha256, findings, pageErrors}] }
+ * @returns {object} { comparator, renderer, step, rule, conditions, head, root, createdAt, states: [...], captures: [{key, file, sha256, findings, pageErrors}], timing } (timing only when given)
  */
-export function buildLedger(records, { renderer, step = null, rule = 'default', conditions = null, head = null, root = null, runDir = null }) {
+export function buildLedger(records, { renderer, step = null, rule = 'default', conditions = null, head = null, root = null, runDir = null, timing = null }) {
   const states = records.map(stateRow).filter(Boolean);
   const captures = records.map((r) => captureRow(r, runDir)).filter(Boolean);
-  return { comparator: COMPARATOR, renderer, step, rule, conditions, head, root, createdAt: new Date().toISOString(), states, captures };
+  return { comparator: COMPARATOR, renderer, step, rule, conditions, head, root, createdAt: new Date().toISOString(), states, captures, ...(timing ? { timing } : {}) };
 }
 
 /** Write <outDir>/ledger.json. @returns {string} its path */

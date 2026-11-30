@@ -8,7 +8,7 @@
 // Invariants: images are printed only for failures, as crops; PASS and FAIL are the numbers, never a look at an image. `--step
 // <plan>.s<N>` and the commit sha of HEAD are stored in ledger.json, so a baseline run on the base tip is that step's start record.
 // The ledger also stores `root`, the git top-level of the folder the run started in, and with `--same` its `same` section; `--same` never
-// changes the exit code.
+// changes the exit code. The output has a `time:` line after the counts line (the batch's wall, per-phase sums, the self-test's wall; lib/timing.mjs).
 // The matrix's `rule` and the project's recorded viewing conditions (`ui-coverage conditions`) are stored in every record and the ledger.
 // Under the strict rule (P3f) a compare failing only on its pixel finding is attributed (lib/attribution-records.mjs): it passes only when
 // every leftover pixel is accepted (matrix entry with a reason) or text anti-aliasing; results.json is rewritten first.
@@ -23,6 +23,7 @@ import { writeCrops } from '../lib/crops.mjs';
 import { UsageError } from '../lib/errors.mjs';
 import { compareReference, formatReference, formatRounds, readLedger, readLedgerFile, writeLedger } from '../lib/ledger.mjs';
 import { baseRefusal, compareSame, formatSame } from '../lib/same-run.mjs';
+import { formatTiming } from '../lib/timing.mjs';
 import { describeConditions, readConditions } from '../../ui-coverage/lib/conditions.mjs';
 import { executeBatch } from './batch.mjs';
 
@@ -134,13 +135,14 @@ function failingLines(records) {
   });
 }
 
-/** The determinism self-test: a second capture of every compare state must give the same sha256. */
+/** The determinism self-test: a second capture of every compare state must give the same sha256. Returns its own wall in `ms`. */
 async function selfTest(values, first) {
+  const started = Date.now();
   const second = await executeBatch({ ...values, prev: undefined, out: path.join(first.outDir, 'self-test') }, { rule: first.ledger?.rule });
   const shaOf = new Map(second.ledger?.states.map((row) => [row.key, row.sha256]) ?? []);
   const differ = (first.ledger?.states ?? []).filter((row) => shaOf.get(row.key) !== row.sha256).map((row) => row.key);
   const lines = differ.length === 0 ? [`self-test: PASS - ${first.ledger?.states.length ?? 0} captures identical twice`] : [`self-test: FAIL - ${differ.length} nondeterministic: ${differ.join('; ')}`];
-  return { ok: differ.length === 0, lines };
+  return { ok: differ.length === 0, lines, ms: Date.now() - started };
 }
 
 function countsLine(records) {
@@ -189,13 +191,16 @@ export async function run(argv) {
   const batchValues = { states: statesFile, only: values.only, out: outDir, jobs: values.jobs, project: values.project, prev: values.prev };
   const measured = await executeBatch(batchValues, { step: values.step ?? null, head, root: runRoot(), runDir: outDir, ...facts });
   const batch = facts.rule === 'strict' ? { ...measured, ...attributeStrict(measured, matrix) } : measured; // P3f class rule
-  const lines = [`rule: ${facts.rule}`, describeConditions(facts.conditions), countsLine(batch.records), ...(batch.lines ?? []), ...failingLines(batch.records)];
+  const lines = [`rule: ${facts.rule}`, describeConditions(facts.conditions), countsLine(batch.records)];
+  const timeAt = lines.length; // the time line goes right after the counts line, once the self-test's wall is known
+  lines.push(...(batch.lines ?? []), ...failingLines(batch.records));
   if (batch.rounds) lines.push('rounds (against --prev):', ...formatRounds(batch.rounds));
   const noWorse = reference && batch.ledger ? compareReference(batch.ledger, reference) : null;
   if (noWorse) lines.push(...formatReference(noWorse));
   if (sameBase) lines.push(...await sameLines(sameBase, batch));
   const determinism = values['self-test'] ? await selfTest(batchValues, batch) : null;
   if (determinism) lines.push(...determinism.lines);
+  if (batch.ledger?.timing) lines.splice(timeAt, 0, formatTiming({ ...batch.ledger.timing, selfTestMs: determinism?.ms }));
   const check = coverage(['check', matrix, '--results', path.join(outDir, 'results.json')]);
   lines.push('ui-coverage check:', check.out);
   const ok = batch.code === 0 && check.code === 0 && (noWorse?.ok ?? true) && (determinism?.ok ?? true);

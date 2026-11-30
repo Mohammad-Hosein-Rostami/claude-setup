@@ -2,7 +2,7 @@
 // responsive for states with widths. Exports: options, guarded, runState, executeBatch, run. Invariants: one browser for the whole run, a fresh context per state,
 // `--jobs N` states at a time (default 4; states with a `figma` part run alone afterwards), a failing state never stops the run, results.json
 // keeps the states-file order, one progress line per finished state on stderr; exit 0 all records pass / 1 any fails / 2 usage or setup error.
-// Also writes <out>/ledger.json (per compare state: capture sha256, pixels, rows; lib/ledger.mjs); `--prev <run>` prints the round table
+// Also writes <out>/ledger.json (per compare state: capture sha256, pixels, rows; lib/ledger.mjs; and `timing`: the run's wall and per-phase ms, lib/timing.mjs); `--prev <run>` prints the round table
 // (change, no-gain, PLATEAU). executeBatch is the shared core `run` calls. A capture-only CSP bypass comes from states-file defaults.bypassCSP.
 // Writes <out>/results.json (records are read by `ui-coverage check --results`, see lib/batch-records.mjs) and <out>/summary.md; while it runs
 // <out>/results.partial.json holds the finished states, and `--resume` reuses them and the passing states of an earlier results.json.
@@ -18,6 +18,7 @@ import { readCache } from '../lib/cache.mjs';
 import { UsageError } from '../lib/errors.mjs';
 import { addSameAsDefaultHints } from '../lib/same-as-default.mjs';
 import { loadStatesFile, selectSurfaces } from '../lib/states.mjs';
+import { startClock, stopClock } from '../lib/timing.mjs';
 import { PIXEL, RESPONSIVE } from '../lib/tolerances.mjs';
 import { compareOnce, loadMap, pageOptions } from './compare.mjs';
 import { auditAll } from './responsive.mjs';
@@ -176,6 +177,7 @@ const rendererOf = (browser) => ({ platform: `${os.platform()}-${os.arch()}`, ch
  * @throws {UsageError} on bad flags, an unreadable states file or an unreadable --prev ledger
  */
 export async function executeBatch(values, meta = {}) {
+  const startedAt = Date.now(); // the ledger's wall: from here to results written
   need(values, 'states');
   const jobs = parseJobs(values.jobs);
   const outDir = path.resolve(values.out ?? path.join(os.tmpdir(), 'ui-check', 'batch', new Date().toISOString().replace(/[:.]/g, '-')));
@@ -190,15 +192,18 @@ export async function executeBatch(values, meta = {}) {
   const { todo, reused } = values.resume ? resumeFilter(states, prior) : { todo: states, reused: new Map() };
   if (values.resume) console.error(`resume: ${reused.size} of ${states.length} states already pass and are kept, ${todo.length} to run`);
   const browser = todo.length > 0 ? await launch(loadChromium(values.project)) : null;
+  const clock = startClock();
   try {
     const records = withRunFacts(addSameAsDefaultHints(await runAll(browser, { states, todo, reused, jobs, outDir }), states), meta);
     const { summary } = writeBatchResults(outDir, records);
     removePartialResults(outDir);
-    const ledger = buildLedger(records, { renderer: rendererOf(browser), ...meta });
+    const timing = { wallMs: Date.now() - startedAt, phases: { ...clock } };
+    const ledger = buildLedger(records, { renderer: rendererOf(browser), ...meta, timing });
     const rounds = prev ? compareRounds(ledger, prev) : null;
     writeLedger(outDir, ledger);
     return { code: exitCodeFor(records), records, outDir, summary, ledger, rounds };
   } finally {
+    stopClock();
     await browser?.close();
   }
 }
