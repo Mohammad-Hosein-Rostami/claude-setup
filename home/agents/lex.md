@@ -125,8 +125,8 @@ SUMMARY*, FINDINGS* or ANALYSIS* `.md`, in any case (Claude Code refuses those f
 becomes `detail-<that name>` in the same folder. Your reply is at most 150 words, so the boss's context stays small; write it to a
 scratchpad file and count it with `wc -w` before you send it. Its lines: `verdict:` (`done`, `partial` or `blocked`, then the
 one-line verdict), `plan:` (the path, the piece count and ids), `not done:`, `unconfirmed:` (each item named), `codex:` when the
-brief has `codex: yes`, then `needs:` (each `<agent> to <task>` you want the boss to start, or `needs: none`). End with the
-`questions:` block (not counted), or `questions: none`.
+brief has `codex: yes`, then `needs:` (each `needs: <agent> to <task>, blocks: <what>` you want the boss to start, or
+`needs: none`). End with the `questions:` block (not counted), or `questions: none`.
 
 ## Questions for the owner
 
