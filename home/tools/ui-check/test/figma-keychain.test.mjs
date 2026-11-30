@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { mock } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { format } from 'node:util';
 import { UsageError } from '../lib/errors.mjs';
 import { fetchFileVersion, figmaToken, readKeychain } from '../lib/figma-api.mjs';
 import { isolateEach } from './isolated-env.mjs';
@@ -48,12 +49,25 @@ function stubFetch(answer) {
   return calls;
 }
 
-/** Record every console output call (the strings printed), so a test can search them for the token. */
-function captureConsole() {
+/**
+ * Record everything printed through console.* and process.stdout/stderr .write, so a test can search it for the token.
+ * The console methods are swallowed; the stream writes are recorded and still passed on, because the test runner reports
+ * through them.
+ */
+function captureOutput() {
   const lines = [];
-  for (const method of CONSOLE_METHODS) mock.method(console, method, (...args) => lines.push(args.map(String).join(' ')));
+  for (const method of CONSOLE_METHODS) mock.method(console, method, (...args) => lines.push(format(...args)));
+  for (const stream of [process.stdout, process.stderr]) {
+    const write = stream.write.bind(stream);
+    mock.method(stream, 'write', (chunk, ...rest) => {
+      lines.push(String(chunk));
+      return write(chunk, ...rest);
+    });
+  }
   return lines;
 }
+
+const leaksToken = (lines) => lines.filter((line) => line.includes(TOKEN));
 
 test('readKeychain asks /usr/bin/security once for the item, with a 10 s timeout and stderr ignored', () => {
   const { stub, calls } = stubOf(`${TOKEN}\n`);
@@ -116,6 +130,13 @@ test('figmaToken: on darwin with the real home the keychain item figma-token giv
   assert.deepEqual(calls, [[SERVICE]]);
 });
 
+test('the keychain token is never printed when readKeychain and figmaToken return it', () => {
+  const output = captureOutput();
+  assert.equal(readKeychain(SERVICE, stubOf(`${TOKEN}\n`).stub), TOKEN);
+  assert.equal(figmaToken({ env: {}, platform: 'darwin', home: FAKE_HOME, realHome: FAKE_HOME, keychain: stubOf(TOKEN).stub }), TOKEN);
+  assert.deepEqual(leaksToken(output), []);
+});
+
 test('figmaToken: an empty FIGMA_TOKEN falls through to the keychain', () => {
   const token = figmaToken({ env: { FIGMA_TOKEN: '' }, platform: 'darwin', home: FAKE_HOME, realHome: FAKE_HOME, keychain: stubOf(TOKEN).stub });
   assert.equal(token, TOKEN);
@@ -131,7 +152,7 @@ test('figmaToken: a null or empty keychain value is a UsageError naming FIGMA_TO
   }
 });
 
-test('fetchFileVersion with only the keychain on darwin: sends the keychain value as X-Figma-Token and returns the version', (t) => {
+test('fetchFileVersion with only the keychain on darwin: sends the keychain value as X-Figma-Token, returns the version and prints no token', (t) => {
   if (process.platform !== 'darwin') {
     t.skip('the keychain default applies only when process.platform is darwin');
     return Promise.resolve();
@@ -149,6 +170,7 @@ async function keychainOnlyFetchFileVersion() {
   const probePath = path.join(getRoot(), 'tmp', 'probe-exec-file-sync.mjs');
   fs.writeFileSync(probePath, "import { execFileSync } from 'node:child_process';\nexport const current = () => execFileSync;\n");
   const probe = await import(pathToFileURL(probePath).href);
+  const output = captureOutput();
 
   const { stub, calls } = stubOf(`${TOKEN}\n`);
   const original = childProcess.execFileSync;
@@ -170,6 +192,7 @@ async function keychainOnlyFetchFileVersion() {
     assert.equal(calls.length, 1);
     assert.equal(calls[0][0], SECURITY_BINARY);
     assert.deepEqual(calls[0][1], ['find-generic-password', '-s', SERVICE, '-w']);
+    assert.deepEqual(leaksToken(output), []);
   } finally {
     childProcess.execFileSync = original;
     syncBuiltinESMExports();
@@ -177,7 +200,7 @@ async function keychainOnlyFetchFileVersion() {
 }
 
 test('the token is never logged or returned in a failure: failing fetchFileVersion and failing figmaToken', async () => {
-  const output = captureConsole();
+  const output = captureOutput();
   process.env.FIGMA_TOKEN = TOKEN;
 
   stubFetch(() => {
@@ -197,6 +220,6 @@ test('the token is never logged or returned in a failure: failing fetchFileVersi
   );
 
   assert.deepEqual([networkFailure, httpFailure, noVersion], [{ status: 'connect ECONNRESET' }, { status: '403' }, { status: 'no version in the answer' }]);
-  assert.deepEqual(output, []);
+  assert.deepEqual(leaksToken(output), []);
   assert.ok(!JSON.stringify([networkFailure, httpFailure, noVersion]).includes(TOKEN));
 });
