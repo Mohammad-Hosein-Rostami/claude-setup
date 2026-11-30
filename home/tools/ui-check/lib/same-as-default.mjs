@@ -2,7 +2,8 @@
 // locale and in another one. Each responsive run saves its comparable texts beside the screenshot (`texts-w<width>.json`, a plain list of strings; results.json
 // stays as it was); after all states ran, the other locales are compared with the first and the hints are added to their report.json, report.md and record.
 // Exports: writeComparableTexts, addSameAsDefaultHints, textsFileName. Invariants: idempotent (a second pass, e.g. after `--resume`, replaces the earlier
-// `same-as-default?` hints instead of adding to them); a record without a texts file (compare record, error record) is skipped; records are not mutated; a rewrite of report.json keeps every field other than the hints and the summary's `hints:` line.
+// `same-as-default?` hints instead of adding to them); a record without a texts file (compare record, error record) is skipped; records are not mutated;
+// a rewrite of report.json keeps every field other than the hints and the summary's `hints:` line.
 import fs from 'node:fs';
 import path from 'node:path';
 import { stateKey } from './batch-schedule.mjs';
