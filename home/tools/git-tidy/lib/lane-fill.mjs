@@ -6,7 +6,8 @@
 // - UsageError before any write unless the folder is a pool slot (openSlot) that is new (fillFresh: only its `.git` file) or clean
 //   (fillIgnored: an empty `git status`), so no work is lost. The main checkout is only read. Clones land only inside the slot (real
 //   path checked) and never on a path already there; the one write outside is `cs-lane-ignored-at-fill` in the slot's git folder.
-// - Never cloned (walkMain): `.git`, `.claude/worktrees`, the worktrees inside main, folders holding `.git` or `pyvenv.cfg`, and root
+// - Never cloned (walkMain): `.git`, `.claude/worktrees`, the worktrees inside main, every `.cs-lanes` folder and the lane home's real folder
+//   (main may be the home folder or above it), folders holding `.git` or `pyvenv.cfg`, and root
 //   `HANDOFF*.md`. `.env` and other ignored local files are cloned (owner decision).
 // - argv only, no shell: `/bin/cp -c` on macOS (Node's own clone copies in full there). git paths go in with `-z` and back
 //   NUL-separated with `--literal-pathspecs` (`-rf`, `*`, `a<newline>b` stay names). fillFresh ends clean or throws. No reset.
@@ -18,6 +19,7 @@ import { UsageError, gitText, runGit } from './git.mjs';
 import { programOnPath } from './lane-prep.mjs';
 import { POOL_FOLDER, commonDirOf, isPoolSlot, poolFolderOf, slotKey } from './lane-slots.mjs';
 import { changedFileCount, contains, listWorktrees } from './repo.mjs';
+import { LANES_FOLDER } from '../../../hooks/lib/lane-home.mjs';
 
 /** `GIT_TIDY_LANE_FILL=checkout` turns cloning off: lanes are filled by checkout, as before. */
 export const FILL_ENV = 'GIT_TIDY_LANE_FILL';
@@ -136,17 +138,21 @@ function walkFolder(found, main, folder, pending) {
   }
   for (const entry of entries) {
     const path = join(folder, entry.name);
-    if (folder === '' && ROOT_HANDOFF.test(entry.name)) found.skip.add(path);
+    if ((folder === '' && ROOT_HANDOFF.test(entry.name)) || entry.name === LANES_FOLDER) found.skip.add(path);
     else if (entry.isDirectory() && !found.skip.has(path)) (entry.name === DEPENDENCY_FOLDER ? found.dependencyFolders : pending).push(path);
     else if (entry.isSymbolicLink() && pointsIntoMain(main, join(main, path))) found.linksIntoMain.push(path);
   }
 }
 
 /** One walk of the main checkout (relative paths), never into node_modules, a skip target or a link. A folder holding `.git` (a nested
- *  repo, submodule or worktree) would send commits to another repository; one holding `pyvenv.cfg` has scripts naming main's paths. */
-function walkMain(main, worktrees) {
+ *  repo, submodule or worktree) would send commits to another repository; one holding `pyvenv.cfg` has scripts naming main's paths.
+ *  Every `.cs-lanes` folder and the lane home's real root are never cloned: main may be the home folder or above it, and the lane folders
+ *  of every repository live there. */
+function walkMain(main, worktrees, pool) {
   const worktreesInside = worktrees.filter((tree) => !tree.main && !tree.missing && contains(main, tree.path));
-  const skip = new Set([GIT_ENTRY, POOL_FOLDER, ...worktreesInside.map((tree) => relative(main, realpathSync.native(tree.path)))]);
+  const laneRoot = dirname(pool); // `<root>/.cs-lanes`, real path
+  const laneRootInside = contains(main, laneRoot) ? [relative(main, laneRoot)] : [];
+  const skip = new Set([GIT_ENTRY, POOL_FOLDER, ...worktreesInside.map((tree) => relative(main, realpathSync.native(tree.path))), ...laneRootInside]);
   const found = { skip, dependencyFolders: [], linksIntoMain: [] };
   const pending = [''];
   while (pending.length > 0) walkFolder(found, main, pending.pop(), pending);
@@ -219,7 +225,7 @@ function cloneEntry(fill, path) {
 
 /** Clone mode: one walk of the main checkout, then each entry of `paths` (relative) cloned into the slot, the `kept` ones left alone. */
 function cloneFill(slotPaths, paths, kept) {
-  const found = walkMain(slotPaths.main, slotPaths.worktrees);
+  const found = walkMain(slotPaths.main, slotPaths.worktrees, slotPaths.pool);
   const keep = new Set(kept.map(fromGitPath));
   const fill = { ...slotPaths, ...found, keep, enter: foldersAbove([...found.skip, ...keep]), entries: 0, skipped: [], warnings: [] };
   for (const path of paths) cloneEntry(fill, path);
