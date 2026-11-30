@@ -4,11 +4,13 @@
 // `same:` table against `--same <base run>` (lib/same-run.mjs: per responsive capture identical / equal / changed / new / missing / refused).
 // Exports: options, runRoot, reportLines, run. Exit 0 every record passes, the matrix check passes, nothing is worse and the self-test is clean / 1 otherwise /
 // 2 usage or setup error (an open states entry without a url, a bad flag, an unreadable ledger, a --same base in this run's own --out
-// folder or with no head or this run's own head).
+// folder or with no head or this run's own head, a --reuse folder that is this run's own --out or has no ledger.json and results.json).
 // Invariants: images are printed only for failures, as crops; PASS and FAIL are the numbers, never a look at an image. `--step
 // <plan>.s<N>` and the commit sha of HEAD are stored in ledger.json, so a baseline run on the base tip is that step's start record.
 // The ledger also stores `root`, the git top-level of the folder the run started in, and with `--same` its `same` section; `--same` never
 // changes the exit code. The output has a `time:` line after the counts line (the batch's wall, per-phase sums, the self-test's wall; lib/timing.mjs).
+// `--reuse <previous run folder>` (build rounds only) copies the states whose inputs are byte-identical to that run's; a `reuse:` line follows the
+// time line, and the self-test neither captures nor compares a reused state (its capture is a copy of an earlier render).
 // Every printed line comes from reportLines (pure, so the line order can be checked without a browser).
 // The matrix's `rule` and the project's recorded viewing conditions (`ui-coverage conditions`) are stored in every record and the ledger.
 // Under the strict rule (P3f) a compare failing only on its pixel finding is attributed (lib/attribution-records.mjs): it passes only when
@@ -23,7 +25,7 @@ import { attributeStrict } from '../lib/attribution-records.mjs';
 import { selfTestStates } from '../lib/batch-schedule.mjs';
 import { writeCrops } from '../lib/crops.mjs';
 import { UsageError } from '../lib/errors.mjs';
-import { compareReference, formatReference, formatRounds, readLedger, readLedgerFile, writeLedger } from '../lib/ledger.mjs';
+import { compareReference, formatReference, formatRounds, keyOf, readLedger, readLedgerFile, writeLedger } from '../lib/ledger.mjs';
 import { baseRefusal, compareSame, formatSame } from '../lib/same-run.mjs';
 import { formatTiming } from '../lib/timing.mjs';
 import { describeConditions, readConditions } from '../../ui-coverage/lib/conditions.mjs';
@@ -44,6 +46,7 @@ export const options = {
   prev: { type: 'string' },
   'no-worse': { type: 'string' },
   same: { type: 'string' }, // a base run folder or its ledger.json: per responsive capture, is this run's render the same (lib/same-run.mjs)
+  reuse: { type: 'string' }, // a previous round's run folder: states whose inputs are byte-identical are copied (build rounds only; the recorder refuses it)
   'self-test': { type: 'boolean', default: false },
   strict: { type: 'boolean', default: false }, // the strict pass rule (P3f); a matrix with rule: strict makes the run strict without it
   step: { type: 'string' },
@@ -127,6 +130,22 @@ function checkSameBase(sameBase, { flag, outDir, head }) {
   if (refused) throw new UsageError(`--same ${flag}: ${refused}`);
 }
 
+/**
+ * Refuse a `--reuse` folder before anything runs: this run clears its --out folder, and a run killed midway left no ledger.json and results.json to copy from.
+ * @param {string} flag the --reuse value as given
+ * @param {string} outDir this run's --out folder
+ * @returns {string} the previous run's absolute folder
+ * @throws {UsageError}
+ */
+function checkReuseFolder(flag, outDir) {
+  const from = path.resolve(flag);
+  if (sameFolder(from, outDir)) throw new UsageError(`--reuse names this run's own --out folder (${flag}); give the previous round's run folder`);
+  if (!fs.existsSync(path.join(from, 'ledger.json')) || !fs.existsSync(path.join(from, 'results.json'))) {
+    throw new UsageError(`--reuse ${flag}: no ledger.json and results.json there; reuse needs a finished run (a run killed midway is never reused)`);
+  }
+  return from;
+}
+
 /** Lines for the failing records: the first findings and the crop paths of the pixel region. */
 function failingLines(records) {
   return records.filter((r) => r.status === 'fail').flatMap((r) => {
@@ -138,12 +157,17 @@ function failingLines(records) {
   });
 }
 
-/** The determinism self-test: a second capture of every compare state (its compare part only, lib/batch-schedule.mjs selfTestStates) must give the same sha256; with no compare capture nothing runs again. Returns its own wall in `ms`. */
+/** The determinism self-test: a second capture of every compare state (its compare part only, lib/batch-schedule.mjs selfTestStates) must give the same sha256; with no compare capture nothing runs again. Reused states are neither captured again nor compared: their capture is a copy of an earlier render. Returns its own wall in `ms`. */
 async function selfTest(values, first) {
   const started = Date.now();
-  const compared = first.ledger?.states ?? [];
+  const reusedIndexes = new Set(first.reuse?.indexes ?? []);
+  const reusedKeys = new Set(first.records.filter((r) => r.reused).map(keyOf));
+  const compared = (first.ledger?.states ?? []).filter((row) => !reusedKeys.has(row.key));
   if (compared.length === 0) return { ok: true, lines: ['self-test: PASS - 0 captures identical twice'], ms: Date.now() - started };
-  const second = await executeBatch({ ...values, prev: undefined, out: path.join(first.outDir, 'self-test') }, { rule: first.ledger.rule, pick: selfTestStates });
+  const second = await executeBatch(
+    { ...values, reuse: undefined, prev: undefined, out: path.join(first.outDir, 'self-test') },
+    { rule: first.ledger.rule, pick: (states) => selfTestStates(states.filter((s) => !reusedIndexes.has(s.index))) },
+  );
   const shaOf = new Map(second.ledger?.states.map((row) => [row.key, row.sha256]) ?? []);
   const differ = compared.filter((row) => shaOf.get(row.key) !== row.sha256).map((row) => row.key);
   const lines = differ.length === 0 ? [`self-test: PASS - ${compared.length} captures identical twice`] : [`self-test: FAIL - ${differ.length} nondeterministic: ${differ.join('; ')}`];
@@ -155,11 +179,17 @@ function countsLine(records) {
   return `records: ${records.length}, pass ${records.length - fail}, fail ${fail}`;
 }
 
+/** The `reuse:` line, e.g. `reuse: 3 of 5 states reused; rendered: changed http://localhost:5173/src/App.tsx x2`. */
+function reuseLine({ reused, rendered, whys }) {
+  const renderedWhys = whys.length === 0 ? 'none' : whys.map((w) => `${w.why} x${w.count}`).join(', ');
+  return `reuse: ${reused} of ${reused + rendered} states reused; rendered: ${renderedWhys}`;
+}
+
 /**
  * Every line `run` prints, in print order; pure, so the order is checkable without a browser.
  * @param {object} parts
  * @param {{rule: string, conditions: object|null}} parts.facts matrix rule and recorded viewing conditions
- * @param {object} parts.batch executeBatch's result: `records`, `lines?`, `ledger?` (with optional `timing`), `rounds?`
+ * @param {object} parts.batch executeBatch's result: `records`, `lines?`, `ledger?` (with optional `timing`), `rounds?`, `reuse?` (null or absent without --reuse)
  * @param {object|null} [parts.noWorse] compareReference's result, or null
  * @param {string[]|null} [parts.same] sameLines' lines, or null
  * @param {{ok: boolean, lines: string[], ms: number}|null} [parts.determinism] selfTest's result, or null
@@ -174,6 +204,7 @@ export function reportLines({ facts, batch, noWorse = null, same = null, determi
     describeConditions(facts.conditions),
     countsLine(batch.records),
     ...(batch.ledger?.timing ? [formatTiming({ ...batch.ledger.timing, selfTestMs: determinism?.ms })] : []),
+    ...(batch.reuse ? [reuseLine(batch.reuse)] : []),
     ...(batch.lines ?? []),
     ...failingLines(batch.records),
     ...(batch.rounds ? ['rounds (against --prev):', ...formatRounds(batch.rounds)] : []),
@@ -224,7 +255,8 @@ export async function run(argv) {
   const outDir = path.resolve(values.out ?? path.join(os.tmpdir(), 'ui-check', 'run', new Date().toISOString().replace(/[:.]/g, '-')));
   const head = headSha();
   if (sameBase) checkSameBase(sameBase, { flag: values.same, outDir, head });
-  const batchValues = { states: statesFile, only: values.only, out: outDir, jobs: values.jobs, 'compare-jobs': values['compare-jobs'], project: values.project, prev: values.prev };
+  const reuse = values.reuse === undefined ? undefined : checkReuseFolder(values.reuse, outDir);
+  const batchValues = { states: statesFile, only: values.only, out: outDir, jobs: values.jobs, 'compare-jobs': values['compare-jobs'], project: values.project, prev: values.prev, reuse };
   const measured = await executeBatch(batchValues, { step: values.step ?? null, head, root: runRoot(), runDir: outDir, ...facts });
   const batch = facts.rule === 'strict' ? { ...measured, ...attributeStrict(measured, matrix) } : measured; // P3f class rule
   const noWorse = reference && batch.ledger ? compareReference(batch.ledger, reference) : null;
