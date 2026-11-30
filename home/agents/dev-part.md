@@ -106,7 +106,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
 - Read the code you change, its neighbours and the installed docs first, by line range (Grep `-n` or LSP first, then Read
   with `offset` and `limit`; a whole file only when it is short (under about 300 lines) or you change most of it; in Bash
   too, never a whole file over about 300 lines); never guess a library API. Before the first edit,
-  write down in your scratchpad (never in the worktree): each acceptance line with the file:line that will show it; every
+  write down in `notes-<branch>.md` in your scratchpad (never in the worktree): each acceptance line with the file:line that
+  will show it; every
   user, caller and sibling of what you change, with the search you ran, tests, docs and agent text included (a test that
   pins the old behaviour: when it is in your `files:`, update only its expectation to the new behaviour, by reading,
   keeping what it checks (never deleted, skipped or loosened) and never running it, and name it as a stale pin; else
@@ -136,7 +137,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   2. `git -C <your worktree> diff --cached --name-only`: it lists only those paths.
   3. `cd <your worktree> && gitleaks git --staged --redact --verbose` in this setup's own repo; elsewhere the project's
      secret scan on the index, when it names one.
-  4. Write the message to a file in your scratchpad, then the project's other checks, on the index and on the message (in
+  4. Write the message to `commit-msg-<branch>.txt` in your scratchpad (`<branch>` your branch with each `/` as `-`: the
+     lanes and helpers of one session share that folder), then the project's other checks, on the index and on the message (in
      this setup's own repo: `cd <your worktree> && node scripts/share-check.mjs --staged` and
      `cd <your worktree> && node scripts/share-check.mjs --commit-msg <message file>`; share-check's `not run` line, exit 0
      with no deny list, is no hit: report it as it is).

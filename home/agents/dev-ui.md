@@ -95,7 +95,8 @@ the playwright and chrome-devtools browsers; open a browser only when you need t
   2. `git -C <your worktree> diff --cached --name-only`: it lists only those paths.
   3. `cd <your worktree> && gitleaks git --staged --redact --verbose` in this setup's own repo; elsewhere the project's
      secret scan on the index, when it names one.
-  4. Write the message to a file in your scratchpad, then the project's other checks, on the index and on the message (in
+  4. Write the message to `commit-msg-<branch>.txt` in your scratchpad (`<branch>` your branch with each `/` as `-`: the
+     lanes and helpers of one session share that folder), then the project's other checks, on the index and on the message (in
      this setup's own repo: `cd <your worktree> && node scripts/share-check.mjs --staged` and
      `cd <your worktree> && node scripts/share-check.mjs --commit-msg <message file>`; share-check's `not run` line, exit 0
      with no deny list, is no hit: report it as it is).
