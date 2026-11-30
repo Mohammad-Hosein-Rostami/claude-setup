@@ -118,9 +118,9 @@ function countJob(repo, plan, { entries, events }, isPending, jobs) {
 function formatJob(key, counts, ledgerProblem) {
   const name = cleanName(key);
   if (counts === null) return `trust ${name}: plan unreadable when forgotten`;
-  const { total, landed, proved, firstTry, vacuous, failed, pending, unproved, guardOnly, fixes } = counts;
+  const { total, landed, proved, firstTry, strong, weak, ungraded, vacuous, failed, pending, unproved, guardOnly, fixes } = counts;
   const results = ledgerProblem === null
-    ? `landed ${landed}/${total}; proofs first try ${firstTry}/${proved} (vacuous ${vacuous}, failed ${failed}, pending ${pending}, unproved ${unproved}, guard only ${guardOnly})`
+    ? `landed ${landed}/${total}; proofs first try ${firstTry}/${proved} (strong ${strong}, weak ${weak}, ungraded ${ungraded}, vacuous ${vacuous}, failed ${failed}, pending ${pending}, unproved ${unproved}, guard only ${guardOnly})`
     : `landed unknown/${total}; proofs first try unknown`;
   return `trust ${name}: ${results}; fixes after land ${fixes.all} (owner ${fixes.owner}, tess ${fixes.tess}, codex ${fixes.codex}, other ${fixes.other}, unknown ${fixes.unknown})`;
 }
@@ -132,13 +132,13 @@ function formatBar(keys, { ledgerProblem, unreadable }, countForgotten) {
   const sum = (field) => jobs.reduce((total, counts) => total + field(counts), 0);
   const owner = sum((counts) => counts.fixes.owner);
   const unproved = sum((counts) => counts.unproved);
-  const firstTry = sum((counts) => counts.firstTry);
+  const strong = sum((counts) => counts.strong);
   const proved = sum((counts) => counts.proved);
   const unknown = keys.length - jobs.length;
   const failures = [];
   if (owner > 0) failures.push(`owner fixes ${owner}`);
   if (unproved > 0) failures.push(`unproved ${unproved}`);
-  if (proved === 0 || firstTry * WHOLE_PERCENT < proved * BAR_PERCENT) failures.push(`first try ${firstTry}/${proved} under ${BAR_PERCENT}%`);
+  if (proved === 0 || strong * WHOLE_PERCENT < proved * BAR_PERCENT) failures.push(`strong first try ${strong}/${proved} under ${BAR_PERCENT}%`);
   if (unknown > 0) failures.push(`${unknown} jobs unknown`);
   if (unreadable > 0) failures.push(`unknown ${unreadable}`);
   return failures.length === 0 ? 'bar: met' : `bar: not met (${failures.join('; ')})`;
@@ -160,6 +160,14 @@ export function reviewDueLines({ events, lastReview }) {
   return [`review due: ${jobs} ${jobWord} and ${ownerFound} owner-found ${fixWord} since ${day} (due at ${REVIEW_JOBS} jobs or 1 owner-found fix)`];
 }
 
+// A job event saved before `isGuardOnly` existed cannot tell a proof from a guard. Count it from its plan when that plan is
+// still the same job's; else trust-counts.mjs counts each such piece as guard only, never a pass.
+function withPlanPieces(event, { planAt }) {
+  if (!event.pieces.some((piece) => piece.isGuardOnly === undefined)) return event;
+  const plan = planAt(event.path);
+  return plan !== null && plan.job === event.job ? { ...event, pieces: jobPieces(plan) } : event;
+}
+
 function formatTrustLines(repo, view, job) {
   if (view === null) return [NO_RECORDS];
   const { plans, forgotten, plansUnreadable, unreadable, ledgerProblem, isProofsOn } = view;
@@ -176,7 +184,7 @@ function formatTrustLines(repo, view, job) {
     const event = forgotten.get(key);
     if (event.pieces === null) return null;
     // A row and the bar may need the same counts. Finding a plan's lands runs git.
-    if (!forgottenCounts.has(key)) forgottenCounts.set(key, countJob(repo, event, view, false, jobs));
+    if (!forgottenCounts.has(key)) forgottenCounts.set(key, countJob(repo, withPlanPieces(event, view), view, false, jobs));
     return forgottenCounts.get(key);
   };
   const lines = shown.map((key) => formatJob(key, countForgotten(key), ledgerProblem));
