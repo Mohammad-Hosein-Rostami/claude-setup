@@ -11,7 +11,7 @@ about itself (proofs, fixes after a land, moves), so a layer is trusted for what
 
 | layer | who | adds | check |
 |---|---|---|---|
-| 1 fast | `dev` alone (`board start --fix`), one Sonnet builder | dev's entry check, a proof dev records before the build, dev's diff review | the proof on main after the land (it must fail before and pass after) |
+| 1 fast | `dev` alone (`board start --fix`), one Sonnet builder (and `dev-docs` for docs) | dev's entry check, a proof dev records before the build, dev's diff review | the proof on main after the land (it must fail before and pass after) |
 | 2 planned | `lex` (quoting the owner), then `dev` per piece | a plan: facts, cases, callers, a proof per piece, the builder's read; a short state design for locks, concurrency, security or data loss | each piece's proof after its land; fix rounds 1 and 2 by dev |
 | 3 deep | `lex` at `effort: "xhigh"` (`"max"` only when a wrong choice is costly to undo), then `dev` | a redesign of the area from every earlier finding; Opus for the deciding part and `hard:` parts | the proofs, and one tess review after the last land (`board start --tess <feature>`): a check is really needed here |
 
@@ -29,31 +29,33 @@ whether layer 1 is open or paused, the areas closed for it, and each named file 
 3. Layer 2: a choice left open (the words ask how, which, whether or why, or two reasonable builds fit); locks,
    concurrency, security or data loss; new state, a store, a lock, a flag, a module or a command; a file every session or
    every land runs (hooks, settings, the land tool, a project's CI, deploy or migration files); an install or a release;
-   likely more than 2 files; a `repeat:` file; a closed area; layer 1 paused.
+   likely more than 2 files besides the tests that pin them; a `repeat:` file; a closed area; layer 1 paused.
 4. Layer 1: the words say what changes and where (one behaviour, one or two files), or the fix of a known finding with its
    repro.
 
 Unsure between 1 and 2: take 1 when the doubt is only size (dev's entry check measures it and bounces within minutes), 2 when
 the doubt is what to build.
 
+A bug in what a layer-2 or layer-3 run landed is no new request: it is a fix round of that run (Move up), with no new start.
+
 ## Say it and record it
 
 - To the owner, one line: `layer <n> (fast|planned|deep): <the rule's words>; say "full path" to change`.
-- Before the start: `node ~/.claude/tools/board/board.mjs ladder --repo <repo> --start <run> --layer <n> --why <the rule's
-  words>`. `<run>` is the fix id for layer 1 (then `board start --fix <run> ... --found none` for new work, and `--found owner`
-  or `--found tess` with the repro in `--spec` for a known finding) or the job slug you give lex for layers 2 and 3. A start
-  can be stated again until the run lands or moves.
+- Before the start: `node ~/.claude/tools/board/board.mjs ladder --repo <repo> --start <run> --layer <n> --why <the rule's words>`.
+  `<run>` is the fix id for layer 1 (then `board start --fix <run> ... --found none` for new work, and `--found owner` or
+  `--found tess` with the repro in `--spec` for a known finding) or the job slug you give lex for layers 2 and 3. A start can
+  be stated again until the run lands or moves.
 - Each `<value>` goes in as one shell word: in single quotes, each `'` inside written as `'\''`.
 
 ## Move up
 
 | signal | next |
 |---|---|
-| dev's `needs: lex to plan <piece> (layer-up 2 (entry\|built): <why>)` | `--move <run> --layer 2 --stage entry\|built --why <why>`; a `partial (safe to land: yes)` lands first; then lex |
+| dev's `needs: lex to plan <piece> (layer-up 2 (entry\|built): <why>), blocks: <piece>` | `--move <run> --layer 2 --stage entry\|built --why <why>`; a `partial (safe to land: yes)` lands first; then lex |
 | the tick's `proof-fix` line of a layer-1 piece | run its `--move` command, then lex with the proof's detail file |
 | an owner- or tess-found bug in what a layer-1 run landed (`repeat:` names the run) | `--move <run> --layer 2 --stage landed --found owner\|tess\|spot --why <the bug>`, then lex |
 | the same in a layer-2 or layer-3 run | `board start --fix <id> --files <path,...> --spec <the bug and its repro> --found owner\|tess\|spot --job <run> --feature <its feature> [--branch <its repro's test/<topic> branch>]` (rounds 1 and 2 by dev) |
-| lex's `needs: lex at xhigh to <task>`, or the tick's round-3 line of a layer-2 piece | `--move <run> --layer 3 --stage built\|landed --why <why>`, then lex at `effort: "xhigh"` |
+| lex's `needs: lex at xhigh to <task>, blocks: <what>`, or the tick's round-3 line of a layer-2 piece | `--move <run> --layer 3 --stage built\|landed --why <why>`, then lex at `effort: "xhigh"` |
 | a fail at layer 3 (the tick's round-3 line, or dev or lex stuck) | stop: ask the owner, with what each layer tried |
 
 `--move` is one-way and refused past layer 3. A moved brief starts `layer <n> from <m>: <why>`, then `Job: <run>` (lex's
@@ -88,7 +90,9 @@ has a verdict). Per layer it shows the last 10 settled attempts.
 - Widening is never automatic: the evidence review (`board trust --review`) may propose one step (2 -> 3 files, or one kind
   of change from rule 3 to rule 4) only when layer 1's last 10 settled attempts hold at least 9 pass, no fail and at least 2 passes spot-checked clean;
   lex asks the owner with that evidence, and the step lands as a change to this skill.
-- Bounces score your picks: 3 of the last 10 layer-1 starts bounced means you pick too low; read their why lines first.
+- Bounces score your picks: 3 of the last 10 layer-1 starts bounced means you pick too low; read their why lines first. A
+  layer-2 or layer-3 plan's fast-candidate pieces are picks that may have gone too high: the evidence review reads them beside
+  the bounces.
 
 ## The owner's line at the end
 
