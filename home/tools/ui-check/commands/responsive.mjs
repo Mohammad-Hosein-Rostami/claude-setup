@@ -1,5 +1,5 @@
 // Purpose: `responsive` - layout invariants at several widths; screenshots go to disk, never to the caller.
-// Exports: options, focusChecks, auditWidth, watchPageErrors, auditAll, run. Invariants: exit 0 pass / 1 fail; one fresh page per width;
+// Exports: options, focusChecks, wantsFocusWalk, auditWidth, watchPageErrors, auditAll, run. Invariants: exit 0 pass / 1 fail; one fresh page per width;
 // with batch's limiter the widths of one state load side by side (results stay in widths order);
 // every width's uncaught page errors (Playwright `pageerror`) are kept with its capture `w<width>.png` and never change the verdict.
 import fs from 'node:fs';
@@ -54,10 +54,21 @@ export async function focusChecks(page, maxFocusStops, max) {
 }
 
 /**
+ * Whether a width runs the focus walks. A locale-check state (`audit: "locale"`, batch) skips them: the walks depend on the DOM and
+ * styles, which a translation does not change, so the base locale's walks already cover them.
+ * @param {{audit?: string}} target auditWidth's target
+ * @returns {boolean}
+ */
+export function wantsFocusWalk(target) {
+  return target.audit !== 'locale';
+}
+
+/**
  * Audit one width on a fresh page; exported for tests.
  * @param {object} browser Playwright browser
- * @param {{url: string, height: number, sameInAllLocales?: string[], saveTexts?: boolean} & Record<string, unknown>} target openPage options other than width (steps, bypassCSP, autofocus, context);
- *   sameInAllLocales = terms `untranslated?` ignores; saveTexts (batch) writes the page's comparable texts beside the screenshot for `same-as-default?`
+ * @param {{url: string, height: number, sameInAllLocales?: string[], saveTexts?: boolean, audit?: 'locale'} & Record<string, unknown>} target openPage options other than width (steps, bypassCSP, autofocus, context);
+ *   sameInAllLocales = terms `untranslated?` ignores; saveTexts (batch) writes the page's comparable texts beside the screenshot for `same-as-default?`;
+ *   audit 'locale' (batch) skips the focus walks (wantsFocusWalk)
  * @param {number} width viewport width in CSS px
  * @param {string} outDir where w<width>.png goes
  * @returns {Promise<{width: number, check: string, element: string, detail: string, hint?: true}[]>} layout, bidi-field and bidi-placeholder findings, plus the heuristic
@@ -77,7 +88,7 @@ export async function auditWidth(browser, target, width, outDir) {
   if (target.saveTexts) writeComparableTexts(outDir, width, texts);
   await timed('screenshot', () => page.screenshot({ path: path.join(outDir, `w${width}.png`), fullPage: true, animations: 'disabled', caret: 'hide' }));
   // Last, because pressing Tab can fire the page's focus handlers.
-  const focus = await timed('focus', () => focusChecks(page, target.maxFocusStops, audit.max));
+  const focus = wantsFocusWalk(target) ? await timed('focus', () => focusChecks(page, target.maxFocusStops, audit.max)) : { findings: [], hints: [] };
   await page.context().close();
   return [...findings, ...focus.findings, ...[...hints, ...focus.hints].map((h) => ({ ...h, hint: true }))].map((f) => ({ width, ...f }));
 }

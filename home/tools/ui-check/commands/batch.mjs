@@ -75,7 +75,7 @@ async function compareState(browser, state, dir, inputs) {
 }
 
 async function responsiveState(browser, state, dir, { limit, inputs }) {
-  const target = { url: state.url, height: RESPONSIVE.height, steps: state.steps, bypassCSP: state.bypassCSP, maxFocusStops: state.maxFocusStops, autofocus: true, sameInAllLocales: state.sameInAllLocales, saveTexts: true, settle: state.settle, ready: state.ready, ...state.context, ...(inputs ? { inputs } : {}) };
+  const target = { url: state.url, height: RESPONSIVE.height, steps: state.steps, bypassCSP: state.bypassCSP, maxFocusStops: state.maxFocusStops, autofocus: true, sameInAllLocales: state.sameInAllLocales, saveTexts: true, settle: state.settle, ready: state.ready, ...(state.audit ? { audit: state.audit } : {}), ...state.context, ...(inputs ? { inputs } : {}) };
   const result = await auditAll(browser, { widths: state.widths, target, outDir: path.join(dir, 'responsive'), limit });
   return responsiveRecords(state, state.widths, result);
 }

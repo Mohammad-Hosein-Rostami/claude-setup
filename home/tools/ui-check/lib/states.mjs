@@ -2,7 +2,8 @@
 // Exports: loadStatesFile, parseStates, selectSurfaces (an empty states list is valid here; `batch` turns it into exit 1). Invariants: pure apart from reading the file and any steps file it names;
 // every schema error is a UsageError that names the state index and field (`states[2].locale: ...`); unknown fields are rejected;
 // nothing is defaulted silently except what `defaults` states. Diagnostic states (P3c: diagnostic, proves) alone may use the page-changing
-// steps (hide, remove, replace) and ignoreBands; size is a frame-in-page viewport; maxFocusStops raises the focus-walk cap with a reason.
+// steps (hide, remove, replace) and ignoreBands; size is a frame-in-page viewport; maxFocusStops raises the focus-walk cap with a reason;
+// audit: "locale" marks a locale-check state whose responsive widths skip the focus walks.
 import fs from 'node:fs';
 import path from 'node:path';
 import { cacheDir } from './cache.mjs';
@@ -11,7 +12,7 @@ import { UsageError } from './errors.mjs';
 import { DIAGNOSTIC_ACTIONS, loadSteps, validateSteps } from './steps.mjs';
 
 const DEFAULT_KEYS = ['baseUrl', 'locale', 'colorScheme', 'widths', 'storage', 'cookies', 'sameInAllLocales', 'bypassCSP', 'devSockets', 'ready'];
-const STATE_KEYS = ['surface', 'state', 'locale', 'url', 'steps', 'expectDir', 'storage', 'cookies', 'widths', 'figma', 'sameInAllLocales', 'diagnostic', 'proves', 'ignoreBands', 'size', 'maxFocusStops', 'ready'];
+const STATE_KEYS = ['surface', 'state', 'locale', 'url', 'steps', 'expectDir', 'storage', 'cookies', 'widths', 'figma', 'sameInAllLocales', 'diagnostic', 'proves', 'ignoreBands', 'size', 'maxFocusStops', 'ready', 'audit'];
 const MIN_WHY_CHARS = 15;
 const FIGMA_KEYS = ['file', 'node', 'map', 'root'];
 const URL_PROTOCOLS = new Set(['http:', 'https:', 'file:']);
@@ -140,6 +141,13 @@ function checkProves(states) {
   }
 }
 
+/** audit: "locale" marks a locale-check state (responsive skips its focus walks); no other kind exists. */
+function readAudit(value, label) {
+  if (value === undefined) return undefined;
+  if (value !== 'locale') throw new UsageError(`${label}.audit: must be "locale"`);
+  return value;
+}
+
 function readState(raw, index, defaults, baseDir) {
   const label = `states[${index}]`;
   checkKeys(raw, STATE_KEYS, label);
@@ -153,6 +161,7 @@ function readState(raw, index, defaults, baseDir) {
     sameInAllLocales: readTerms(raw.sameInAllLocales, `${label}.sameInAllLocales`) ?? defaults.sameInAllLocales,
     widths: widths ?? null, figma: readFigma(raw.figma, baseDir, `${label}.figma`), bypassCSP: defaults.bypassCSP, devSockets: defaults.devSockets,
     ready: raw.ready === undefined ? defaults.ready : text(raw.ready, `${label}.ready`),
+    audit: readAudit(raw.audit, label),
     ...readDiagnostic(raw, steps, label), ...readFrameOptions(raw, label),
     context: {
       locale, colorScheme: defaults.colorScheme, expectDir,
@@ -166,12 +175,13 @@ function readState(raw, index, defaults, baseDir) {
 
 /**
  * Validate a parsed states file and resolve it against its folder.
- * @param {unknown} raw parsed JSON: { defaults?: {baseUrl, locale, colorScheme, widths, storage, cookies, sameInAllLocales, bypassCSP, devSockets, ready}, states: [{ surface, state, url, locale?, steps?, expectDir?, storage?, cookies?, widths?, sameInAllLocales?, ready?, figma?: {file, node, map?, root?} }] }
+ * @param {unknown} raw parsed JSON: { defaults?: {baseUrl, locale, colorScheme, widths, storage, cookies, sameInAllLocales, bypassCSP, devSockets, ready}, states: [{ surface, state, url, locale?, steps?, expectDir?, storage?, cookies?, widths?, sameInAllLocales?, ready?, audit?, figma?: {file, node, map?, root?} }] }
  * @param {string} baseDir folder that relative steps and map paths resolve against
- * @returns {object[]} one normalised state each: { index, surface, state, locale, url, steps, sameInAllLocales, widths, figma, bypassCSP, devSockets, ready, context }; url is absolute, context is the openPage context;
+ * @returns {object[]} one normalised state each: { index, surface, state, locale, url, steps, sameInAllLocales, widths, figma, bypassCSP, devSockets, ready, audit, context }; url is absolute, context is the openPage context;
  *   bypassCSP (defaults.bypassCSP, capture only) is allowed only when every state URL is loopback or file:;
  *   devSockets (defaults only): dev-server socket URLs (substring match) that do not stop `run --reuse` from reusing a state;
- *   ready (state, else defaults): a selector the page shows when it is ready (`--settle`, lib/browser.mjs settleSteps)
+ *   ready (state, else defaults): a selector the page shows when it is ready (`--settle`, lib/browser.mjs settleSteps);
+ *   audit: "locale" or undefined (responsive skips the focus walks)
  * @throws {UsageError} naming the state index and field of the first mistake
  */
 export function parseStates(raw, baseDir) {
