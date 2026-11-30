@@ -104,16 +104,16 @@ async function tick(session, args) {
 }
 
 /**
- * The job's plan among the repository's remembered ones (tick-jobs.mjs readJobs), or null; a remembered plan that cannot be
+ * The job's plan among the repository's remembered ones (lex's plan with the board's added fix pieces, lib/added-pieces.mjs) (tick-jobs.mjs readJobs), or null; a remembered plan that cannot be
  * read is skipped, as a done on an existing mark needs no plan.
  */
 async function rememberedPlan(repo, job) {
-  const [{ UsageError }, { readJobs }, { readPlan }] = await Promise.all([
-    import('../git-tidy/lib/git.mjs'), import('./lib/tick-jobs.mjs'), import('./lib/tick-plan.mjs'),
+  const [{ UsageError }, { readJobs }, { readJobPlan }] = await Promise.all([
+    import('../git-tidy/lib/git.mjs'), import('./lib/tick-jobs.mjs'), import('./lib/added-pieces.mjs'),
   ]);
   for (const path of readJobs(repo.dir).plans) {
     try {
-      const plan = readPlan(path, repo);
+      const plan = readJobPlan(path, repo);
       if (plan.job === job) return plan;
     } catch (error) {
       if (!(error instanceof UsageError)) throw error;

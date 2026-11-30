@@ -7,13 +7,14 @@
 //   A fix event gets its `causes` from blameFixes (ladder-cause.mjs) first.
 import { UsageError } from '../../git-tidy/lib/git.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
+import { readJobPlan } from './added-pieces.mjs';
 import { blameFixes } from './ladder-cause.mjs';
 import { SETTLE_MS, attributeFixes, newestFirst, pieceKey } from './ladder-fixes.mjs';
 import { applySpots, spotRate } from './ladder-spot.mjs';
 import { filesOfLand } from './peers.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { readJobs } from './tick-jobs.mjs';
-import { isName, readPlan } from './tick-plan.mjs';
+import { isName } from './tick-plan.mjs';
 import { repairEvents } from './trust-counts.mjs';
 import { FOUND, PROOF_STRENGTHS, PROOF_VERDICTS, readTrust } from './trust-log.mjs';
 
@@ -47,7 +48,7 @@ function readPlanPieces(repo, env) {
   for (const path of readJobs(repo.dir, env).plans) {
     let plan;
     try {
-      plan = readPlan(path, repo);
+      plan = readJobPlan(path, repo, env);
     } catch (error) {
       if (!(error instanceof UsageError)) throw error;
       // A stale or invalid plan should leave the other plans usable.

@@ -10,13 +10,14 @@ import { join } from 'node:path';
 import { UsageError } from '../../git-tidy/lib/git.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
+import { readJobPlan } from './added-pieces.mjs';
 import { ladderFacts, LAYER_NAMES } from './ladder-facts.mjs';
 import { ladderLines, pauseOf } from './ladder-lines.mjs';
 import { runSpot, runSpotRate } from './ladder-spot.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { landsOfPlan, readJobs, repoStateDir } from './tick-jobs.mjs';
 import { clean } from './tick-lines.mjs';
-import { isName, isPrintableLine, readPlan } from './tick-plan.mjs';
+import { isName, isPrintableLine } from './tick-plan.mjs';
 import { FOUND, LAYER_STAGES, TRUST_FILE, appendTrust, currentLayer, readTrust } from './trust-log.mjs';
 
 /** The usage text printed for invalid `board ladder` arguments. */
@@ -183,7 +184,7 @@ function hasLanded(repo, run) {
   for (const path of jobs.plans) {
     let plan;
     try {
-      plan = readPlan(path, repo);
+      plan = readJobPlan(path, repo);
     } catch (error) {
       if (!(error instanceof UsageError)) throw error;
       // A stale or invalid remembered plan should leave the other plans usable.

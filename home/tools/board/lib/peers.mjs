@@ -8,12 +8,13 @@ import { UsageError, gitFlag, gitText, runGit } from '../../git-tidy/lib/git.mjs
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
 import { isSessionId } from '../../../hooks/lib/session-store.mjs';
+import { readJobPlan } from './added-pieces.mjs';
 import { readBoard } from './refresh.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { readJobs, landsOfPlan } from './tick-jobs.mjs';
 import { foldersOf, laneOf, liveTessOf, withDeclaredFiles } from './tick-lanes.mjs';
 import { clean, short } from './tick-lines.mjs';
-import { FULL_SHA, isName, readPlan } from './tick-plan.mjs';
+import { FULL_SHA, isName } from './tick-plan.mjs';
 import { PROOF_STALE_MS, readTrust, latestProof } from './trust-log.mjs';
 
 /** The usage line printed for invalid `board peers` arguments. */
@@ -53,7 +54,7 @@ function readPlans(repo) {
   let plansUnreadable = 0;
   for (const path of paths) {
     try {
-      plans.push(readPlan(path, repo));
+      plans.push(readJobPlan(path, repo));
     } catch (error) {
       if (!(error instanceof UsageError)) throw error;
       plansUnreadable += 1;

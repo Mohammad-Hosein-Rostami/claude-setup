@@ -41,6 +41,7 @@ import { commonDirOf } from '../../git-tidy/lib/lane-slots.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
 import { readSessionFile } from '../../../hooks/lib/session-store.mjs';
+import { readJobPlan } from './added-pieces.mjs';
 import { jsonText } from './clean-text.mjs';
 import { isSyncablePath, readSyncRecord, syncRunning } from './sync-record.mjs';
 import { pieceBranch, planState } from './tick-features.mjs';
@@ -48,7 +49,6 @@ import { clashesOf, forgetPlan, landsOfPlan, readJobs, rememberPlans } from './t
 import { agentOn, foldersOf, laneOf, liveTessOf, withDeclaredFiles } from './tick-lanes.mjs';
 import { clean, isMainAgent, short, tickLines } from './tick-lines.mjs';
 import { readMarks, writeMark } from './tick-marks.mjs';
-import { readPlan } from './tick-plan.mjs';
 import { isProofOpen, proofsOf, readTrustLog } from './tick-proofs.mjs';
 import { queuesOf, straysOf } from './tick-queue.mjs';
 import { testBranches } from './tick-tests.mjs';
@@ -191,7 +191,7 @@ function openPlans(repo, given) {
   for (const path of remembered.plans) {
     const known = given.find((entry) => entry.path === path);
     try {
-      plans.push(known ?? { path, plan: readPlan(path, repo) });
+      plans.push(known ?? { path, plan: readJobPlan(path, repo) });
     } catch (error) {
       if (!(error instanceof UsageError)) throw error;
       problems.push({ path, problem: error.message });
@@ -282,7 +282,7 @@ export function runTick(args, loadBoard) {
       return EXIT.shown;
     }
     // a plan given now is read before anything is written: a bad one is exit 2, never remembered
-    const given = [...new Set(options.plans)].map((path) => ({ path, plan: readPlan(path, repo) }));
+    const given = [...new Set(options.plans)].map((path) => ({ path, plan: readJobPlan(path, repo) }));
     if (options.markTess !== null) {
       const file = writeMark({ repo, plan: given[0].plan, feature: options.markTess, sha: options.sha });
       console.log(`marked ${options.markTess} for tess at ${short(options.sha)} (${clean(file)})`);

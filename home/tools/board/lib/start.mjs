@@ -1,6 +1,7 @@
 // Purpose: `board start` (plan-core-best cb-start-1): claims the pool lane of a startable plan piece, or a snapshot for tess, and
 //   prints the brief to send whole, so the boss never writes a claim, a tess mark or a brief by hand. `--fix` first adds an
-//   off-plan fix to a plan as a piece (start-fix.mjs addFix), then starts that piece; a fix piece's brief starts `Fix: <spec>`.
+//   off-plan fix to a plan as a piece (start-fix.mjs addFix; with --job, into the added file: a lex re-plan keeps it, and a piece id
+//   lex's plan has is lex's), then starts that piece; a fix piece's brief starts `Fix: <spec>`.
 //   A new fix piece also gets a `fix` event in the trust log (trust-log.mjs), with `--found` (required: owner, tess, spot,
 //   codex or other, or none for a fix that repairs no defect), and with `--proof-of <piece>` the piece it proves and that
 //   piece's landed sha: the new fix piece gets that piece's `proof` and `guard`. `--proof` claims a snapshot at the sha a
@@ -9,7 +10,7 @@
 // Exports: START_USAGE, runStart(args, session) -> exit code, startPiece({ repo, tick, pieceId, job }), startTess({ repo, tick,
 //   featureId, job, qa }) and startProof({ repo, tick, pieceId, job }) -> { lines, exit }.
 // Facts: the tick's own: `board tick --json` runs as a child process, so the queue, the lanes and their agents are the
-//   ones the tick prints, from the one tick code; the pieces and features of the job's plan from tick-plan.mjs readPlan. The claim
+//   ones the tick prints, from the one tick code; the pieces and features of the job's plan from added-pieces.mjs readJobPlan. The claim
 //   is git-tidy's (lane-cli.mjs claimPrepared: claimLane under the pool lock, then the deps prep), at the base's tip: the base is
 //   the branch checked out in the main checkout, so no `--base` is given.
 // Invariants: a piece is claimed only when the tick calls it startable (after, waits, overlap, clash), the base has no finding
@@ -31,6 +32,7 @@ import { UsageError, gitText } from '../../git-tidy/lib/git.mjs';
 import { claimPrepared, laneExit } from '../../git-tidy/lib/lane-cli.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
+import { readJobPlan } from './added-pieces.mjs';
 import { devBrief } from './start-dev.mjs';
 import { FixRefusal, addFix } from './start-fix.mjs';
 import { proofBrief, proofDetail, proofRunningWhy } from './start-proof.mjs';
@@ -38,7 +40,7 @@ import { QUICK, isFirstFull, notDueWhy, releaseCommand, tessBrief } from './star
 import { pieceBranch } from './tick-features.mjs';
 import { clean, short } from './tick-lines.mjs';
 import { writeMark } from './tick-marks.mjs';
-import { isName, readPlan } from './tick-plan.mjs';
+import { isName } from './tick-plan.mjs';
 import { queueLine } from './tick-queue.mjs';
 import { FOUND, NO_DEFECT, appendTrust } from './trust-log.mjs';
 
@@ -117,7 +119,7 @@ function jobWith(repo, tick, { id, job, kind }) {
   if (tick.jobs.length === 0) throw new UsageError('no plan is remembered for this repository: tick once with --plan <abs pieces.json>');
   const listOf = (plan) => (kind === 'piece' ? plan.pieces : plan.features);
   const found = tick.jobs.filter((entry) => job === null || entry.job === job)
-    .map((entry) => ({ entry, plan: readPlan(entry.path, repo) }))
+    .map((entry) => ({ entry, plan: readJobPlan(entry.path, repo) }))
     .filter(({ plan }) => listOf(plan).some((item) => item.id === id));
   const where = job === null ? `the remembered plans (jobs ${tick.jobs.map((entry) => entry.job).join(', ')})` : `job ${clean(job)}`;
   if (found.length === 0) throw new UsageError(`no ${kind} ${clean(id)} in ${where}`);

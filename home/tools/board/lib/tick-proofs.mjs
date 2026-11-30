@@ -59,7 +59,7 @@ export function fixIdOf(root, round) {
   return `${root.slice(0, MAX_NAME_CHARS - suffix.length - HASH_CHARS - 1)}-${hash}${suffix}`;
 }
 
-/** A fix piece start --fix put in the job's plan stands for its fix event when that trust record was not written (plan followups-1 Decision 8). */
+/** A fix piece start --fix added to the job (the added file, lib/added-pieces.mjs) stands for its fix event when that trust record was not written (plan followups-1 Decision 8). */
 function planFix(plan, proofOf, id, sha) {
   return plan.pieces.some((each) => each.id === id) ? { piece: id, proofOf, sha } : null;
 }

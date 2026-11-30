@@ -7,10 +7,11 @@ import { isAbsolute } from 'node:path';
 import { UsageError } from '../../git-tidy/lib/git.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
+import { readJobPlan } from './added-pieces.mjs';
 import { dayText, systemTimeZone } from './local-clock.mjs';
 import { landsOfPlan, readJobs } from './tick-jobs.mjs';
 import { clean } from './tick-lines.mjs';
-import { FULL_SHA, isName, readPlan } from './tick-plan.mjs';
+import { FULL_SHA, isName } from './tick-plan.mjs';
 import { jobPieces, repairEvents, trustCounts } from './trust-counts.mjs';
 import { readTrust } from './trust-log.mjs';
 import { cleanName, isFix, isFoundMove, printReview } from './trust-review.mjs';
@@ -60,9 +61,9 @@ export function jobEvent(path, repo) {
   return { kind: 'job', job: plan.job, path, base: plan.base, pieces: jobPieces(plan) };
 }
 
-function readPlanOrNull(path, repo) {
+function readPlanOrNull(path, repo, env) {
   try {
-    return readPlan(path, repo);
+    return readJobPlan(path, repo, env);
   } catch (error) {
     if (error instanceof UsageError) return null;
     throw error;
@@ -93,7 +94,7 @@ function readTrustView(repo, env) {
   const plansByPath = new Map();
   const planAt = (path) => {
     if (typeof path !== 'string') return null;
-    if (!plansByPath.has(path)) plansByPath.set(path, readPlanOrNull(path, repo));
+    if (!plansByPath.has(path)) plansByPath.set(path, readPlanOrNull(path, repo, env));
     return plansByPath.get(path);
   };
   const plans = paths.map(planAt).filter((plan) => plan !== null);
