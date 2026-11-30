@@ -222,7 +222,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   and start no new piece: then only resume, release and sync lines print. While the agents are unknown (see **agents**) only the
   sync lines print, and the header ends `; agents unknown: land nothing until a tick reads them`. A `tidy` finding never holds a step back.
   **report**: last, on every tick, one for each job whose pieces have all landed (a `rolling` job too, whenever they all have),
-  while no tess runs on a feature whose mark has no `done` (with no tess running, such a mark means that tess died, so it holds
+  while no feature tess runs on a feature whose mark has no `done` (a proof tess, `tess <slot> proof <piece>`, does not count; with none running, such a mark means that tess died, so it holds
   nothing back), no feature has a `must-fix` waiting for its fix, and every landed piece with a proof has a result: `pass`,
   `vacuous`, or `fail` with its fix started or its run moved up a layer after it. A trust log that cannot be read holds every job with a landed proof piece. It names the pieces landed, the job's proofs that
   passed first try and its fixes after land (what they count: [The trust command](#the-trust-command)), the features checked by tess
@@ -590,7 +590,7 @@ check and the mark are not under one lock.
 `--qa` takes tess's levels (`quick`, the default, `smoke`, `checks`, `full`, `review`, `tests`, `edge`, `deps`, `ui`,
 `repro`, `e2e`; several with spaces or commas), only on the owner's ask. `suite: yes` only for the first `full` tess at that
 sha (no mark at it has `full`), so one full suite runs per sha. Whatever the `--qa` level, a feature with no land is refused
-(`<feature> has no land yet: tess checks landed work`), and so is one a tess is on while a tess runs (`tess is on <feature> at
+(`<feature> has no land yet: tess checks landed work`), and so is one a tess is on while a feature tess runs (`tess is on <feature> at
 <sha8>`). A mark that cannot be written after the
 claim is refused with the command that releases the spare snapshot.
 
