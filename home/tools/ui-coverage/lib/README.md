@@ -6,7 +6,7 @@ A matrix says which surfaces x locales x widths x states must be checked. These 
 - `shape.mjs`: checks the layout of `matrix.json` by hand (no schema library); returns problems and never throws.
 - `states.mjs`: the one list of default states for each kind of control (hover, open, error, ...).
 - `cells.mjs`: the set of cells the matrix demands, expanding it into `todo` cells, and merging `ui-check` results into it.
-- `frames.mjs`: the Figma frame inventory of `check` (frames file, unmapped and missing frames, compare records) and the `frames:` report line.
+- `frames.mjs`: the Figma frame inventory of `check` (frames file, unmapped and missing frames, compare records), the size checks against the frames file (`frame-source-stale`; `frame-size`: a matrix width that differs from Figma, a frame width missing from `widths`, or a frame with no usable size in Figma; `frame-baseline`: a cached baseline that is missing, unusable or of another size; each for frames and for the component-set variants the matrix maps), and the `frames:` and `frame sizes:` report lines.
 - `accepted.mjs`: which failing compare cells an `accepted` entry with a reason covers, and the entries `ui-check attribute` classes pixels with.
 - `reuse.mjs`: proves a control really uses the component the matrix names (the `mountedAt` line).
 - `check.mjs`: the `check` command's logic: validate, merge results, list every reason the matrix is not done.

@@ -21,7 +21,7 @@
 - `mirror.mjs` - the `rtl-mirror` pass of `batch`: the in-page collector of `[data-testid]` boxes, the pure mirror decision, and the update of the rtl records and their reports.
 - `pixels.mjs` - the pixel gate - odiff (threshold 0.1, anti-aliasing ignored) with size-mismatch padding.
 - `render-key.mjs` - what else goes into the reuse key: ui-check's code, the Figma files, and the host (OS build, fonts, Playwright, TZ and LANG).
-- `rendered-checks.mjs` - pure decisions for `raw-i18n-key`, `focus-indicator`, `focus-ring-width` (report-only), `rtl-physical-align`, `tap-target`, `low-res-image` (with `cssDrawnSize`, the drawn size of a CSS image).
+- `rendered-checks.mjs` - pure decisions for `raw-i18n-key`, `focus-indicator`, `focus-ring-width` (report-only), `rtl-physical-align`, `low-res-image` (with `cssDrawnSize`, the drawn size of a CSS image) and the `target-size?` hint (`tap-target` is decided in the page, `audit.mjs`).
 - `report.mjs` - write report.json and a report.md capped at 40 lines.
 - `spec.mjs` - flatten a Figma REST node tree into a list of boxes relative to the frame root.
 - `inputs.mjs` - a state's render inputs for `run --reuse`: the inputs collector (requests, sockets, service workers), the key, the replay of recorded GET requests, the reuse verdict (it ignores random reads after a random proof) and the copy of a reused state's folder and records.
