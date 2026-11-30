@@ -1,6 +1,7 @@
 # 0044: lower layers find every site; scores charge the run that wrote the lines
 
 - Status: accepted. Date: 2026-11-30. Owner direction of 2026-11-30 (plan lower-layers).
+  Superseded in part by [0045](0045-proofs-graded-by-wrong-builds.md) (Decision 6, the 300-character proof cap).
 - Relates to: [0041](0041-the-ladder.md) (Supersedes in part: Decision 6's file-window attribution),
   [0042](0042-honest-scores.md) (Supersedes in part: Decision 15, the file window stays) and
   [0039](0039-proofs-after-the-land.md) (proofs run on main after the land).
@@ -69,7 +70,9 @@ Option B. Plan lower-layers' Decisions 1-12 and 15 are the full source; this is 
 - 12. A layer-1 proof failure still moves the run to layer 2, with no layer-1 fix round: 55 of 55 recorded proofs passed, so
   there is no evidence either way. Reversal: two layer-1 proof failures in 10 whose cause dev-debug names a slip (default).
 - 15. Scratchpad file names carry the branch (`commit-msg-<branch>.txt`, `proof-<piece>.txt`; each `/` as `-`), because
-  lanes and helpers of one session share that folder (default).
+  lanes and helpers of one session share that folder (default). Since 014c81a7 (plan ll-names-sites), lex's names carry
+  `<job>` instead (`detail-lex-<job>.md`, `reply-lex-<job>.txt`), and tess's carry `<key>` (the brief's job, feature and the
+  first 8 characters of main).
 
 ## Consequences
 

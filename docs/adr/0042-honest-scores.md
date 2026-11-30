@@ -1,7 +1,8 @@
 # 0042: honest scores: graded proofs, named finders, counted repairs, random spot checks
 
 - Status: accepted. Date: 2026-11-30. Owner direction of 2026-11-30 (plan final-round).
-  Superseded in part by [0044](0044-lower-layers.md) (fix attribution).
+  Superseded in part by [0044](0044-lower-layers.md) (fix attribution) and [0045](0045-proofs-graded-by-wrong-builds.md)
+  (proof grades).
 - Relates to: [0041](0041-the-ladder.md) (superseded in part: the pass definition, Decision 5's "fixes after a land
   (`--found`)" and Decision 8's widening bar), [0038](0038-setup-v3.md) (the trust log it builds on) and
   [0039](0039-proofs-after-the-land.md) (proofs run on main after the land).
