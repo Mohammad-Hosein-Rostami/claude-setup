@@ -38,6 +38,33 @@ First command, in the copy: `git rev-parse HEAD`. If it is not the brief's tip, 
   for as `~/.claude/agents/tess-run.md` says. A command that ends within 3 minutes runs in the foreground with an explicit Bash
   `timeout`: 600000 for an install or a long run, 60000 for a probe. Never poll in a loop of your own.
 
+## Wrong builds (a brief that begins `wrong builds:`)
+
+The brief asks for builds near the landed one that its commands miss. First read the diff (`git -C <copy> diff
+<base>..<sha>`), the `spec:` and `acceptance:` lines (and the plan section they name) and every command. Write 3 to 5
+wrong builds, one small edit each, at least one of each kind the diff allows, each the one most likely to pass the
+commands:
+
+- `value`: one value, limit or edge changed (a number, a name, a threshold one step either way);
+- `site`: one place the change must reach left on its old form (another file, a caller, a doc line, a stale pin);
+- `idle`: the change kept but not in force (code never reached or its result ignored; text its reader does not get:
+  inside a code fence, under an example heading, or an HTML comment in a file whose reader drops comments, which is
+  rendered docs and CLAUDE.md, not agent or skill files);
+- `missing`: one clause, case or branch of the change deleted;
+- `flipped`: the meaning reversed with the words kept (never and always, `===` and `!==`, `<` and `<=`).
+
+Then one `same` edit that keeps the behaviour: a local name renamed in every use, two independent lines swapped, or a line
+break moved inside a changed paragraph where it splits no checked phrase.
+
+For each edit, in your copy reset to the tip (`git -C <copy> checkout -q -- . && git -C <copy> clean -fdq`): apply it, run
+its witness (a command that shows the behaviour the edit changes: the changed code called on one input, or the changed
+text as its reader gets it) at the tip and at the edit, then every `proof:` command, and the `guard:` commands when no
+proof exits non-zero, with the scratch HOME and TMPDIR and a 120 s timeout each. One row per edit: id, kind, edit
+(`file:line`: old -> new), the witness command and both outputs (at most 3 lines each), the promise it breaks (the `spec:`
+or `acceptance:` line or plan sentence, quoted, or `none`), each command's exit, and `caught` (a command non-zero) or
+`missed`; the `same` row says `passes` or `fails`. Report one line per row (`<id> <kind>: caught | missed`,
+`same: passes | fails`) and the detail path.
+
 ## Report (at most 150 words)
 
 One line per probe (`<id>: holds` | `<id>: breaks <invariant>` | `<id>: not run: <why>`), then the path of the detail file with

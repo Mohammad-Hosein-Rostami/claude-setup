@@ -56,8 +56,10 @@ tasks, `/compact` at a natural seam, hand specs over by file path.
 ## Proofs, splits and effort
 
 Each landed piece gets one short tess, in the background: its one or two proof commands (never the whole suite), run by the
-Haiku `tess-run` ([ADR 0039](adr/0039-proofs-after-the-land.md)). Helpers start at once, mostly on Sonnet or Haiku, with an
-effort per call: `medium` for a lookup, a run, an exact edit list or a clear part under about 30 changed lines, `high` for any
-other part, `xhigh` only on Opus for a hard part, never `low`, and never `max` without the owner. Opus is for `lex`, `dev`
-and `max`, a lex part whose result picks the design, the one dev part a plan marks `hard:`, `dev-debug`, a `dev-pixel` plateau,
-and `second-opinion` and `dev-review` on a job you asked Codex for ([ADR 0040](adr/0040-split-wide-sonnet-first.md)).
+Haiku `tess-run` ([ADR 0039](adr/0039-proofs-after-the-land.md)), with one Sonnet `tess-edge` that tries wrong builds against
+them (two on 1 in 4 proofs, [ADR 0045](adr/0045-proofs-graded-by-wrong-builds.md)). Helpers start at once, mostly on Sonnet or
+Haiku, with an effort per call: `medium` for a lookup, a run, an exact edit list or a clear part under about 30 changed lines,
+`high` for any other part, `xhigh` only on Opus for a hard part, never `low`, and never `max` without the owner. Opus is for
+`lex`, `dev` and `max`, a lex part whose result picks the design, the one dev part a plan marks `hard:`, `dev-debug`, a
+`dev-pixel` plateau, and `second-opinion` and `dev-review` on a job you asked Codex for
+([ADR 0040](adr/0040-split-wide-sonnet-first.md)).

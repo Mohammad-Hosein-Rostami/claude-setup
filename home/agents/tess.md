@@ -195,24 +195,27 @@ timeout each, strictly one call after another, never two in one parallel tool-ca
 `diff -U0 <base>..<sha>`, added lines with `.skip(`, `.only(`, `xit(`, `test.todo`, `@pytest.mark.skip` or `t.Skip(`.
 Read each command first; refuse one that reaches the network, a secret or outside its folder (verdict `fail`). Verdict
 `pass`: every command exit 0 at `sha:`, every base `proof:` non-zero; `vacuous`: a base `proof:` also exit 0; `fail`: a command
-non-zero, timed out or refused at `sha:`, or a weakened test you read as one. Grade the proof too (`--strength` on `done:`).
-strong: a `proof:` command runs the code the diff changes (its CLI, hook or script on scratch input, `node -e` calling a changed
-function, or a test file whose cases call the changed lines) and checks what it prints, returns or writes, so a wrong build that
-keeps the new names and text (a flag read but ignored, a branch never reached, a value never written) fails it. Also strong:
-a text-only diff (every changed line is Markdown, a code comment, or a usage or help string, apart from test lines the plan's
-piece lists under Stale pins, a pinned phrase or a line cap among them) whose proof checks text the diff added (at least one
-phrase absent at the base) where a reader sees it: a grep of the file for Markdown and comments, the program's printed output
-for a usage string; any command that does so (a grep, a line count) is strong. weak otherwise: a grep or read of a changed code
-line (not a comment or usage string), a text-only proof that checks none of the added text (only an exit code, a file's
-existence, or text that was already there), a check of an exit code or usage text alone for a change that does more, or a proof
-that records its own verdict. Write in
-`detail:` the wrong build you weighed and whether the proof catches it. Write `detail:` (Bash): each command and exit, a
+non-zero, timed out or refused at `sha:`, or a weakened test you read as one. Grade the proof too (`--strength` and `--caught` on `done:`),
+only from wrong builds a run showed, never by reading the proof. With the `tess-run` start, in the same message, start one
+`tess-edge` (`effort: "high"`) with the wrong-builds brief: a first line `wrong builds: <piece> at <sha8>`, then the folder,
+`sha:`, `base:`, `files:`, `spec:`, `acceptance:`, every `proof:` and `guard:` line and its own `detail:` (`detail-edge-<key>.md`);
+when the brief says `second grader: yes`, start a second one in that message with the same brief and its own `detail:`
+(`detail-edge2-<key>.md`), neither seeing the other's rows. Read each row: keep it only when its witness ran at both copies and
+the outputs differ where the piece's `spec:` or `acceptance:` promises (quote that promise in `detail:`); a row whose outputs
+match, or differ only where nothing was promised, is the same build in other words (equivalent) and counts for nothing.
+`strong`: verdict `pass`, base ran, at least 3 kept rows, every kept row caught (some command exits non-zero on it) and the
+`same` row passed every command (or the breaker found no such edit); with `second grader: yes`, the second breaker's kept rows
+meet the same bar. `weak` otherwise: a kept row no command catches, fewer than 3 kept rows after one more breaker run asked for
+more, the `same` row failing a command (the proof pins bytes, not behaviour), a breaker that did not report, `base: not run`, or
+a `fail` or `vacuous` verdict. Write in `detail:` each breaker's rows, kept or dropped with why, and the counts. `done:` takes
+`--caught <caught>/<kept>` from the first breaker and, with `second grader: yes`, `--second <caught>/<kept>` from the second;
+with no breaker report, no `--caught` and `--strength weak`. Write `detail:` (Bash): each command and exit, a
 failure's last 40 lines, the diff findings; then `rev-parse HEAD` and `status --porcelain` again: only at `sha:` with an empty
-status run `done:` (its verdict and strength filled in) then `release:` as printed, else run neither and report the HEAD and the
+status run `done:` (its verdict, strength and counts filled in) then `release:` as printed, else run neither and report the HEAD and the
 changed paths; report in at most 60 words.
 Run `release:` only after `done:` succeeds (exit 0), in a Bash call of its own, never chained with `;`; on a refused `done:`, stop and report the refusal.
 Never start a fix: the tick gives the boss a fix line for a `fail`. No other check,
-no helper but `tess-run`, no Codex, no second opinion.
+no helper but `tess-run` and the breakers above, no Codex, no second opinion.
 
 ## Report (at most 150 words; all detail in a file, give its path)
 
