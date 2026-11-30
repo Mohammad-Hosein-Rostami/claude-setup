@@ -17,9 +17,8 @@ const POOL_IGNORE = '.claude/\n'; // old-place lane folders and Claude Code's ow
 // The step the refusal prints to move a lane to the checked-out base: `git config <key> <base>`.
 const MOVE_STEP = /move the lane on purpose: git config (\S+) (\S+), then land again/;
 
-/** Runs land.mjs with `args` from `repo`, with a fresh temp HOME (where the ledger goes). */
-function land(repo, args) {
-  const home = realpathSync(makeTempDir('land-base-home-'));
+/** Runs land.mjs with `args` from `repo`, with `home` (a fresh temp HOME by default) as HOME; it holds the ledger and the pool lanes. */
+function land(repo, args, home = realpathSync(makeTempDir('land-base-home-'))) {
   return spawnSync(process.execPath, [LAND, ...args], { cwd: repo, encoding: 'utf8', env: { ...CLEAN_ENV, HOME: home, USERPROFILE: home } });
 }
 
@@ -31,7 +30,7 @@ function configOf(repo, key) {
 
 /**
  * A repo whose lane/a is claimed from the pool on main (so recorded on main) with one commit, and whose main checkout then
- * switched to `feat`, made from main with a commit of its own.
+ * switched to `feat`, made from main with a commit of its own. Returns `{ repo, home }`, `home` the HOME of the claim.
  */
 function laneOfMainWhileOnFeat() {
   const repo = makeRepo();
@@ -42,36 +41,36 @@ function laneOfMainWhileOnFeat() {
   commit(poolPath(repo, 1, env), 'lane.txt');
   git(repo, 'switch', '-q', '-c', 'feat');
   commit(repo, 'feat.txt');
-  return repo;
+  return { repo, home: env.HOME };
 }
 
 test('a lane claimed on main is refused while feat is checked out, and lands once main is checked out again', () => {
-  const repo = laneOfMainWhileOnFeat();
+  const { repo, home } = laneOfMainWhileOnFeat();
   const before = snapshot(repo);
-  const refused = land(repo, [LANE, '--repo', repo]);
+  const refused = land(repo, [LANE, '--repo', repo], home);
   assert.equal(refused.status, 1, refused.stdout);
   assert.ok(refused.stderr.includes(`${LANE} was claimed on main, but ${repo} has feat checked out; nothing changed`), refused.stderr);
   assert.ok(refused.stderr.includes(`git switch main in ${repo}`), refused.stderr);
   assert.equal(snapshot(repo), before, 'neither feat nor the lane moved');
 
   git(repo, 'switch', '-q', 'main');
-  const landed = land(repo, [LANE, '--repo', repo]);
+  const landed = land(repo, [LANE, '--repo', repo], home);
   assert.equal(landed.status, 0, landed.stderr);
   assert.match(landed.stdout, /^landed lane\/a on main at [0-9a-f]{40} \(1 commit\(s\)\)$/m);
   assert.equal(configOf(repo, 'branch.main.cs-base'), 'true');
 });
 
 test('after the printed git config step a lane claimed on main lands on feat, which is then marked as a base', () => {
-  const repo = laneOfMainWhileOnFeat();
+  const { repo, home } = laneOfMainWhileOnFeat();
   const featBefore = git(repo, 'rev-parse', 'feat');
-  const refused = land(repo, [LANE, '--repo', repo]);
+  const refused = land(repo, [LANE, '--repo', repo], home);
   assert.equal(refused.status, 1, refused.stdout);
   const step = MOVE_STEP.exec(refused.stderr);
   assert.ok(step, refused.stderr);
   assert.deepEqual(step.slice(1), [`branch.${LANE}.cs-lane-base`, 'feat']);
   git(repo, 'config', step[1], step[2]);
 
-  const landed = land(repo, [LANE, '--repo', repo]);
+  const landed = land(repo, [LANE, '--repo', repo], home);
   assert.equal(landed.status, 0, landed.stderr);
   assert.match(landed.stdout, /^landed lane\/a on feat at [0-9a-f]{40} \(1 commit\(s\)\)$/m);
   assert.equal(git(repo, 'merge-base', featBefore, 'feat'), featBefore, 'feat only moved forward');
