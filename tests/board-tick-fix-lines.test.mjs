@@ -34,7 +34,7 @@ const TESS_DETAIL = 'details/tess-gap-piece.md'; // a path of at most 500 charac
 const BOARD_CLI = 'node ~/.claude/tools/board/board.mjs';
 const WAKE_TEXT = "wake lex-brainstorm first (found: tess, with tess's detail), then on its aligned brief run this as printed"
   + ' and send its brief with an aligned: <its brief> line after it';
-const TEST_LINE_TEXT = "if tess passed it (a failing repro gets lex-brainstorm's rounds, then a Fix: piece on its branch)";
+const TEST_LINE_TEXT = "with the repository's whole test command for <suite> if tess passed it (a failing repro gets lex-brainstorm's rounds, then a Fix: piece on its branch)";
 const SYNC_TAIL = "tell the owner once, then lex-brainstorm's rounds and a Fix piece; retry";
 const LEX_BRAINSTORM = 'lex-brainstorm';
 const INVISIBLE_BRANCH = 'test/g\u200B\u202Eap'; // a zero-width space and a right-to-left override: git accepts both in a branch name
@@ -207,9 +207,9 @@ function worldWithTestBranch(branch) {
   return world;
 }
 
-const landCommand = (world, branch) => `node ~/.claude/tools/land/land.mjs ${branch} --repo ${world.repo}`;
+const landCommand = (world, branch) => `node ~/.claude/tools/land/land.mjs ${branch} --repo ${world.repo} --test '<suite>'`;
 
-test('a test branch left with commits prints the lex-brainstorm land text and the unchanged land command', () => {
+test('a test branch left with commits prints the lex-brainstorm land text and the land command with the whole suite', () => {
   const world = worldWithTestBranch('test/gap');
   assert.deepEqual(doLines(tick(world, [])), [`do 1: land test/gap ${TEST_LINE_TEXT}: ${landCommand(world, 'test/gap')}`]);
 });
@@ -299,11 +299,11 @@ test('the README round-3 lines are what the tick prints for a third failed proof
 test('the README test-branch line, command included, is what the tick prints for a test branch left to land', () => {
   const world = worldWithTestBranch('test/gap');
   const printed = templateOf(doLines(tick(world, []))[0], [
-    ['land test/gap if', 'land <test branch> if'],
+    ['land test/gap with', 'land <test branch> with'],
     ['land.mjs test/gap', 'land.mjs <test branch>'],
     [`--repo ${world.repo}`, '--repo <repo>'],
   ]);
-  assert.equal(printed, readmeLineOf('land <test branch> if tess passed it'));
+  assert.equal(printed, readmeLineOf('land <test branch> with the repository'));
 });
 
 test('the README sync-failed line, command included, is what the tick prints for a failing sync', () => {

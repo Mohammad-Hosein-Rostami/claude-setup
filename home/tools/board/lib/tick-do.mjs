@@ -214,15 +214,16 @@ function startDevSteps(tick) {
 
 /**
  * One land line per test branch tess left: a ready pool lane on `test/*`, then a `test/*` branch with commits and no plan piece
- * or live agent on it (a plan piece's branch lands as that piece); at most NAMED_TESTS.
+ * or live agent on it (a plan piece's branch lands as that piece); at most NAMED_TESTS. Each lands with `--test '<suite>'`,
+ * the repository's whole test command.
  */
 function testSteps(tick) {
   const lanes = tick.lanes.filter((lane) => isTestBranch(lane.branch) && lane.isReady).map((lane) => lane.branch);
   const left = tick.tests.filter((test) => test.commits > 0 && test.piece === null && (test.agent === null || test.agent.state === DONE)).map((test) => test.branch);
   return [...lanes, ...left].slice(0, NAMED_TESTS).map((branch) => step(
     'test-branch',
-    `land ${clean(branch)} if tess passed it (a failing repro gets lex-brainstorm's rounds, then a Fix: piece on its branch)`,
-    landCommand(tick, branch),
+    `land ${clean(branch)} with the repository's whole test command for <suite> if tess passed it (a failing repro gets lex-brainstorm's rounds, then a Fix: piece on its branch)`,
+    `${landCommand(tick, branch)} --test ${SUITE_PLACEHOLDER}`,
   ));
 }
 
