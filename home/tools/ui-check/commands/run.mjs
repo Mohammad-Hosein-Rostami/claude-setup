@@ -2,13 +2,14 @@
 // then the numbers: per-state counts, failing rows with crop paths (native scale, at most 2,576 px on the long edge, lib/crops.mjs),
 // the round table against `--prev`, the "0 worse" table against `--no-worse <reference run>`, the `--self-test` determinism check, and the
 // `same:` table against `--same <base run>` (lib/same-run.mjs: per responsive capture identical / equal / changed / new / missing / refused).
-// Exports: options, runRoot, run. Exit 0 every record passes, the matrix check passes, nothing is worse and the self-test is clean / 1 otherwise /
+// Exports: options, runRoot, reportLines, run. Exit 0 every record passes, the matrix check passes, nothing is worse and the self-test is clean / 1 otherwise /
 // 2 usage or setup error (an open states entry without a url, a bad flag, an unreadable ledger, a --same base in this run's own --out
 // folder or with no head or this run's own head).
 // Invariants: images are printed only for failures, as crops; PASS and FAIL are the numbers, never a look at an image. `--step
 // <plan>.s<N>` and the commit sha of HEAD are stored in ledger.json, so a baseline run on the base tip is that step's start record.
 // The ledger also stores `root`, the git top-level of the folder the run started in, and with `--same` its `same` section; `--same` never
 // changes the exit code. The output has a `time:` line after the counts line (the batch's wall, per-phase sums, the self-test's wall; lib/timing.mjs).
+// All printed lines come from reportLines, in this order.
 // The matrix's `rule` and the project's recorded viewing conditions (`ui-coverage conditions`) are stored in every record and the ledger.
 // Under the strict rule (P3f) a compare failing only on its pixel finding is attributed (lib/attribution-records.mjs): it passes only when
 // every leftover pixel is accepted (matrix entry with a reason) or text anti-aliasing; results.json is rewritten first.
@@ -153,6 +154,37 @@ function countsLine(records) {
   return `records: ${records.length}, pass ${records.length - fail}, fail ${fail}`;
 }
 
+/**
+ * Every line `run` prints, in print order; pure, so the order is checkable without a browser.
+ * @param {object} parts
+ * @param {{rule: string, conditions: object|null}} parts.facts matrix rule and recorded viewing conditions
+ * @param {object} parts.batch executeBatch's result: `records`, `lines?`, `ledger?` (with optional `timing`), `rounds?`
+ * @param {object|null} [parts.noWorse] compareReference's result, or null
+ * @param {string[]|null} [parts.same] sameLines' lines, or null
+ * @param {{ok: boolean, lines: string[], ms: number}|null} [parts.determinism] selfTest's result, or null
+ * @param {{code: number, out: string}} parts.check coverage's check result
+ * @param {boolean} parts.ok the run's verdict
+ * @param {string} parts.outDir the run folder
+ * @returns {string[]} the lines
+ */
+export function reportLines({ facts, batch, noWorse = null, same = null, determinism = null, check, ok, outDir }) {
+  return [
+    `rule: ${facts.rule}`,
+    describeConditions(facts.conditions),
+    countsLine(batch.records),
+    ...(batch.ledger?.timing ? [formatTiming({ ...batch.ledger.timing, selfTestMs: determinism?.ms })] : []),
+    ...(batch.lines ?? []),
+    ...failingLines(batch.records),
+    ...(batch.rounds ? ['rounds (against --prev):', ...formatRounds(batch.rounds)] : []),
+    ...(noWorse ? formatReference(noWorse) : []),
+    ...(same ?? []),
+    ...(determinism?.lines ?? []),
+    'ui-coverage check:',
+    check.out,
+    `result: ${ok ? 'PASS' : 'FAIL'} run - ${countsLine(batch.records)} - results ${path.join(outDir, 'results.json')}`,
+  ];
+}
+
 /** The matrix facts a run uses: its pass rule (`rule: strict` from `ui-coverage init --rule strict`) and the project's recorded conditions. */
 function matrixFacts(matrix, strictFlag) {
   let parsed;
@@ -194,20 +226,11 @@ export async function run(argv) {
   const batchValues = { states: statesFile, only: values.only, out: outDir, jobs: values.jobs, project: values.project, prev: values.prev };
   const measured = await executeBatch(batchValues, { step: values.step ?? null, head, root: runRoot(), runDir: outDir, ...facts });
   const batch = facts.rule === 'strict' ? { ...measured, ...attributeStrict(measured, matrix) } : measured; // P3f class rule
-  const lines = [`rule: ${facts.rule}`, describeConditions(facts.conditions), countsLine(batch.records)];
-  const timeAt = lines.length; // the time line goes right after the counts line, once the self-test's wall is known
-  lines.push(...(batch.lines ?? []), ...failingLines(batch.records));
-  if (batch.rounds) lines.push('rounds (against --prev):', ...formatRounds(batch.rounds));
   const noWorse = reference && batch.ledger ? compareReference(batch.ledger, reference) : null;
-  if (noWorse) lines.push(...formatReference(noWorse));
-  if (sameBase) lines.push(...await sameLines(sameBase, batch));
+  const same = sameBase ? await sameLines(sameBase, batch) : null;
   const determinism = values['self-test'] ? await selfTest(batchValues, batch) : null;
-  if (determinism) lines.push(...determinism.lines);
-  if (batch.ledger?.timing) lines.splice(timeAt, 0, formatTiming({ ...batch.ledger.timing, selfTestMs: determinism?.ms }));
   const check = coverage(['check', matrix, '--results', path.join(outDir, 'results.json')]);
-  lines.push('ui-coverage check:', check.out);
   const ok = batch.code === 0 && check.code === 0 && (noWorse?.ok ?? true) && (determinism?.ok ?? true);
-  lines.push(`result: ${ok ? 'PASS' : 'FAIL'} run - ${countsLine(batch.records)} - results ${path.join(outDir, 'results.json')}`);
-  console.log(lines.join('\n'));
+  console.log(reportLines({ facts, batch, noWorse, same, determinism, check, ok, outDir }).join('\n'));
   return ok ? 0 : 1;
 }
