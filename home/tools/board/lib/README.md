@@ -70,8 +70,10 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `start-fix.mjs`: the plan side of `start --fix`: adds an off-plan fix as a piece, to the repository's rolling `fixes` plan or
   to a feature of a remembered plan (one writer at a time, by a lock file; checked by the plan reader before it replaces the plan).
   With `--proof-of` the new piece gets the `proof` and `guard` of the piece it names, and the `fix` record names that piece
-  and its landed sha. `set-proof` records a layer-1 fix's own proof once, before the build, through the same lock and checked
-  rename.
+  and its landed sha.
+- `set-proof.mjs`: the `set-proof` command: records a layer-1 fix's own proof (and guard) once before the build, or replaces it
+  with `--replace`, through start-fix.mjs's lock and checked rename; refuses a planned or landed piece and an unreadable list
+  of remembered plans.
 - `ladder.mjs`: the `ladder` command: records a run's layer in the trust log (`--start`, `--move`), shows the view (`--files`,
   `--run`), ends a pause (`--reopen`), and makes the `layer:` line of dev's brief.
 - `ladder-facts.mjs`: the facts of the view: each run's attempts and their verdicts, and the fixes counted against them, from the

@@ -694,7 +694,7 @@ node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --start <
 node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|codex|other] --why <text>
 node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> [--files <path,...> | --run <id>]
 node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --reopen --why <text>
-node ~/.claude/tools/board/board.mjs set-proof --repo <abs main checkout> --piece <id> [--job <slug>] --proof <command> [--guard <command>]
+node ~/.claude/tools/board/board.mjs set-proof --repo <abs main checkout> --piece <id> [--job <slug>] --proof <command> [--guard <command>] [--replace]
 ```
 
 The order of use:
@@ -727,14 +727,16 @@ first in the file that is above the current layer), so the layer stays right.
 `set-proof` records the `proof` (and the `guard`, when given) of a fix piece in its plan, through the same lock, temp file and
 checked rename as `start --fix`. It prints `set-proof: <id> of job <job> has its proof now`. The plan reader checks the command as
 it checks any proof: one printable line of 1 to 300 characters, and at most 2 commands for `proof` and `guard` together. A
-proof is set once, only on a fix piece, and only before its branch has landed. `set-proof` refuses (exit 1,
-`set-proof refused: <why>`):
+proof is set once, or replaced with `--replace` (the proof, and the guard: the one given, else none), only on a fix piece,
+and only before its branch has landed. `set-proof` refuses (exit 1, `set-proof refused: <why>`):
 
+- `the remembered plans cannot be read: <why>`, while the list of remembered plans cannot be read (torn, a link or too big)
 - `no piece <id> in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`
 - `<id> is in jobs <a> and <b>: add --job <slug>`
 - `<id> is a planned piece: its proofs are lex's; ask lex to change them in the plan`
-- `<id> has a proof already: keep it`, also for a fix started with `--proof-of`, which copied a proof. An empty `proof` or
-  `guard` list (`[]`) is no proof, so set-proof records over it.
+- `<id> has a proof already: to change it before its build (after a send-back), run set-proof again with --replace`, also for
+  a fix started with `--proof-of`, which copied a proof. An empty `proof` or `guard` list (`[]`) is no proof, so set-proof
+  records over it.
 - `<id> has landed: a proof is recorded before the build; start a new fix with board start --fix and set its proof before its build`
 - `another board command is writing <plan path>; run it again`
 - the plan reader's own message for a command it does not accept; the plan is unchanged
