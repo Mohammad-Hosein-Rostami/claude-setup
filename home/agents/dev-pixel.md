@@ -70,9 +70,10 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
    `--reuse`). Never `--jobs 1` unless the self-test's `nondeterministic` finding names that state. A round whose `reuse:` line
    names `reads random values with no self-test proof` adds `--random-proof` once (it implies `--self-test`), so those states may
    reuse from the next round. A state with no ready marker keeps the 1.5 s wait under `--settle ready`: give each gallery state a
-   `ready` selector. The widths come from the matrix; check every one. Between full rounds, after each fix, run
-   `ui-check compare --url <state url> --cache <dir> --map <map> --root <root>` on the frame (seconds) and read its element rows;
-   run the full round with `--reuse` once compare passes.
+   `ready` selector. The widths come from the matrix; check every one: the pixel compare runs only at each Figma frame's own
+   size, re-read from Figma at every job start (Start); every other width gets only the responsive, UX and standard checks, no
+   pixel compare. Between full rounds, after each fix, run `ui-check compare --url <state url> --cache <dir> --map <map> --root
+   <root>` on the frame (seconds) and read its element rows; run the full round with `--reuse` once compare passes.
 3. Fix only the failing rows, every root cause once: causes in different elements or states may share a round; a shared cause
    (font, theme, a design-system component) gets its own round first; the per-state table still shows each change. Then run the
    next round. No round limit: go on until every state passes

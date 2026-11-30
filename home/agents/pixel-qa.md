@@ -31,7 +31,7 @@ conditions (else `ui-coverage conditions`). Load `ui-coverage` (Skill tool).
    `git merge-base --is-ancestor <base> HEAD` must pass; otherwise report "not the tree that lands" and stop, with no verdict.
 2. Run `ui-coverage check <M>` first: the gate fails while it shows a frame-size, frame-baseline or frame-source-stale problem; a
    check run with --frames-cached counts only when dev-pixel's report names the saved copy and its read date. Run once, through the recorder: `node ~/.claude/tools/ui-proof/ui-proof.mjs record --as pixel-qa -- --matrix <M> --base-url <U> --no-worse <reference run> --self-test
-   --out <dir>` (add `--strict` when the matrix has `rule: strict`; the widths come from the matrix). Use no `--reuse` and no `--settle ready` (the recorder refuses them): the gate renders every state with the full settle. Exit 2 is a setup problem:
+   --out <dir>` (add `--strict` when the matrix has `rule: strict`; the widths come from the matrix: the pixel compare runs only at each Figma frame's own size, re-read from Figma at every job start, and every other width gets only the responsive, UX and standard checks, no pixel compare). Use no `--reuse` and no `--settle ready` (the recorder refuses them): the gate renders every state with the full settle. Exit 2 is a setup problem:
    report it, do not loop. Quote its `result:` and `frames:` lines.
 3. Review page: `node ~/.claude/tools/ui-proof/ui-proof.mjs review-page --results <dir> --out <dir>/review --matrix <M>`; give
    the `index.html` path.
