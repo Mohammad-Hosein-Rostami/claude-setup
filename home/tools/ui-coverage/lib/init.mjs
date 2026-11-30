@@ -148,7 +148,7 @@ export function fromMatrix(source, { fromDir = '.', toDir = '.' } = {}) {
 }
 
 /**
- * A `ui-check batch --states` file moved from fromDir to toDir: each string `steps` path and each `figma.map` path is made relative to toDir
+ * A `ui-check batch --states` file moved from fromDir to toDir: each string `steps` path and the `map` path of each Figma frame (`figma` is one frame or a list of frames) is made relative to toDir
  * (ui-check resolves both from the states file's folder); inline steps, urls and defaults are kept. Pure.
  * @param {{states: object[]}} statesFile a parsed states file
  * @param {string} fromDir the folder the states file was in
@@ -156,10 +156,11 @@ export function fromMatrix(source, { fromDir = '.', toDir = '.' } = {}) {
  * @returns {object} the states file with rebased paths
  */
 export function rebaseStates(statesFile, fromDir, toDir) {
+  const rebaseFrame = (frame) => (typeof frame?.map === 'string' ? { ...frame, map: rebasePath(frame.map, fromDir, toDir) } : frame);
   const rebaseState = (state) => ({
     ...state,
     ...(typeof state.steps === 'string' ? { steps: rebasePath(state.steps, fromDir, toDir) } : {}),
-    ...(typeof state.figma?.map === 'string' ? { figma: { ...state.figma, map: rebasePath(state.figma.map, fromDir, toDir) } } : {}),
+    ...(state.figma === undefined ? {} : { figma: Array.isArray(state.figma) ? state.figma.map(rebaseFrame) : rebaseFrame(state.figma) }),
   });
   return { ...statesFile, states: statesFile.states.map(rebaseState) };
 }
