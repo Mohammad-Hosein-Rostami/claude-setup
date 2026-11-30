@@ -14,6 +14,7 @@ skills:
   - frontend-performance
   - frontend-security
   - i18n-build
+  - browser-build
 mcpServers:
   - playwright:
       type: stdio
