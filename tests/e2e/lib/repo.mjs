@@ -2,7 +2,8 @@
 // Exports: SLUG_SOURCE, SLUG_TEST, LANE_A_HEADER, LANE_B_TAIL, commitArgs(message, extra), mustGit(ctx, args, options),
 // readmeText(readme), makeLibrary(ctx, options), addWorktree(ctx, name, branch), commitAll(ctx, cwd, message).
 // Why: every scenario that lets Claude work, land or push needs a real repo whose only remote is a bare repo in the run root
-// (owner rule: no outward action; E6 pushes only there). The bare repo is made with `git clone --bare`, so setup pushes nothing.
+// (owner rule: no outward action; E6 pushes only there). The bare repo is made with `git clone --bare` and cs.autoPush is false,
+// so land and the lane-push hook push nothing (ADR 0051); only E6's owner push reaches origin.
 // `src/slug.mjs` has a header line and a last line far apart, so E7's three lanes change different hunks of one file.
 // Invariants: every path is under the scenario folder; commits carry a fixed identity and no signing, so they work under the temp
 // HOME; `testScript: false` leaves package.json without a test script (land then runs no test unless --test is given, E7).
@@ -84,6 +85,7 @@ export function makeLibrary(ctx, { testScript = true, readme = '', files = {} } 
   commitAll(ctx, repo, 'chore: the slug library');
   mustGit(ctx, ['clone', '--quiet', '--bare', repo, origin], { cwd: ctx.dir });
   mustGit(ctx, ['remote', 'add', 'origin', origin], { cwd: repo });
+  mustGit(ctx, ['config', 'cs.autoPush', 'false'], { cwd: repo });
   mustGit(ctx, ['fetch', '--quiet', 'origin'], { cwd: repo });
   mustGit(ctx, ['branch', '--quiet', '--set-upstream-to=origin/main', 'main'], { cwd: repo });
   return { repo, origin };

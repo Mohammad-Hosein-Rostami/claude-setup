@@ -30,9 +30,13 @@ function gitEnvironment() {
   return env;
 }
 
-/** Runs `git <args>` in `cwd` (with `input` as stdin when given); returns `{ status, stdout, stderr }` and never throws for a non-zero exit. */
-export function runGit(cwd, args, input = undefined, { timeoutMs = undefined } = {}) {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: gitEnvironment(), maxBuffer: MAX_OUTPUT_BYTES, input, timeout: timeoutMs });
+/**
+ * Runs `git <args>` in `cwd` (with `input` as stdin when given); returns `{ status, stdout, stderr }` and never throws for a non-zero
+ * exit. `timeoutMs` kills git after that long (the call then throws); `extraEnv` holds variables added over the cleaned environment.
+ */
+export function runGit(cwd, args, input = undefined, { timeoutMs = undefined, extraEnv = undefined } = {}) {
+  const env = { ...gitEnvironment(), ...extraEnv };
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8', env, maxBuffer: MAX_OUTPUT_BYTES, input, timeout: timeoutMs });
   if (result.error) throw new Error(`cannot run git: ${result.error.message}`);
   return { status: result.status, stdout: result.stdout, stderr: result.stderr.trim() };
 }

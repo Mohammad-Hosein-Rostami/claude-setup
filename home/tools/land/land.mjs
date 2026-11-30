@@ -26,7 +26,9 @@
 //   it, and a base that moved meanwhile is refused. A rebase that stops is aborted, so the lane is left as it was.
 // - After the fast-forward the base is marked as a base (`branch.<base>.cs-base`), so no later sweep deletes it once the owner
 //   works on another branch; a mark that cannot be written is one stderr warning, and the landing goes on and exits 0.
-// - Never pushes and never forces: a pool folder (`.cs-lanes/<name>-<8 hex>/lane-<n>`, or an old-place `.claude/worktrees/lane-<n>`) is detached and unlocked by git-tidy's
+// - After the land, push.mjs pushes the base to its remote (never forced) and deletes the landed lane/* branch's remote copy; a
+//   failed push prints one line and changes neither the landing nor the exit code.
+// - Never forces: a pool folder (`.cs-lanes/<name>-<8 hex>/lane-<n>`, or an old-place `.claude/worktrees/lane-<n>`) is detached and unlocked by git-tidy's
 //   detachLandedSlot (../git-tidy/lib/lane-pool.mjs) under the pool lock; the detach never removes or unlocks it (the lane folder
 //   step after the sweep moves or removes free ones, below); one it cannot free stays locked and land exits 1 naming the `lane release`
 //   step. A worktree outside the pool that holds the branch (read under that lock) is unlocked when locked, then removed with
@@ -250,6 +252,19 @@ async function startSync(checkout) {
   }
 }
 
+/**
+ * Pushes the base after a landing and prints its lines (push.mjs pushAfterLand, which never throws). A module that fails to load
+ * (imported only here, as the tick's) is one `not pushed:` line, so land's exit stays its own.
+ */
+async function pushAfter(landing) {
+  try {
+    const { pushAfterLand } = await import('./push.mjs');
+    await pushAfterLand(landing);
+  } catch (error) {
+    console.log(`not pushed: ${firstLine(String(error?.message ?? error))}`);
+  }
+}
+
 async function main(argv) {
   let options = null;
   let landing = null;
@@ -267,7 +282,8 @@ async function main(argv) {
     return EXIT_REFUSED;
   } finally {
     // once `landed ...` printed, the base moved: the machines follow it and the tick shows the next round, also after a stop in
-    // the clean-up (exit 1); the sync starts first, so the tick shows it running
+    // the clean-up (exit 1); the push goes first, also after such a stop, then the sync starts, so the tick shows it running
+    if (landing !== null) await pushAfter(landing);
     if (landing !== null && options.sync) await startSync(landing.checkout);
     if (landing !== null && options.tick) await printTick(landing.checkout);
   }
