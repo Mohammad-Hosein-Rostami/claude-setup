@@ -1,6 +1,8 @@
 # 0041: the ladder: three layers, a proof for each fast change, narrowing by the board, widening by the owner
 
 - Status: accepted. Date: 2026-11-30. Owner direction of 2026-11-30 (plan ladder).
+  Superseded in part by [0042](0042-honest-scores.md): a pass needs a strong proof, a layer-1 pass a spot draw, widening
+  spot-checked passes; every fix names its finder.
 - Relates to: [0037](0037-workflow-v2.md) (it stands: no risk tool, hold, risky-land tess or model raise comes back; its
   kept state-design rule is layer 2), [0038](0038-setup-v3.md) and [0040](0040-split-wide-sonnet-first.md) (proofs and the
   trust log are the ladder's check and record).
