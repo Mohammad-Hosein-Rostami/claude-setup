@@ -17,7 +17,7 @@ import { cleanEnv } from './clean-env.mjs';
 import { madeUpToken } from './e2e-fixtures.mjs';
 import { LOGIN_LINE, PREFLIGHT_ARGS } from './e2e/lib/login.mjs';
 import { RUN_PREFIX } from './e2e/lib/scratch.mjs';
-import { makeTempDir, testTempRoot } from './temp-dir-helpers.mjs';
+import { makeTempDir, shortTempRoot, testTempRoot } from './temp-dir-helpers.mjs';
 
 const RUNNER = fileURLToPath(new URL('./e2e/run.mjs', import.meta.url));
 const RUNNER_TIMEOUT_MS = 120_000;
@@ -66,14 +66,13 @@ process.stderr.write('fatal: made-up git failure\\n');
 process.exit(128);
 `;
 
-// A case folder under the caller's TMPDIR can pass the 80-char runner temp root (macOS `mktemp -d` TMPDIRs are 60+ chars), so the
-// cases are made under /tmp where it exists; Windows keeps its default root.
-const SHORT_ROOT = process.platform === 'win32' ? undefined : '/tmp';
+// The runner gets each case folder as its TMPDIR and makes its run root there only while that folder is short (testTempRoot),
+// so the folders are made under shortTempRoot(): under a longer one the runner goes to /tmp, outside the folder the checks read.
 
 /** A case folder: TMPDIR, a temp HOME with made-up owner files, a fake claude first on PATH, and the made-up login token of a
  * `claude-as` terminal (the first login source, so the runner never reads an account store; e2e-login-run.test.mjs reads one). */
 function makeCase(fakeClaude = LIMIT_CLAUDE) {
-  const dir = makeTempDir('e2er-', SHORT_ROOT);
+  const dir = makeTempDir('e2er-', shortTempRoot());
   assert.equal(testTempRoot(dir), dir, 'the case folder is short enough to be the runner temp root');
   const home = join(dir, 'home');
   mkdirSync(join(home, '.claude'), { recursive: true });
@@ -112,7 +111,7 @@ const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { re
 
 test('skip switch: --all without CS_E2E_LIVE=1 exits 2, starts no claude and makes no run root', async () => {
   const stack = fakeStack();
-  const tmp = makeTempDir('e2er-');
+  const tmp = makeTempDir('e2er-', shortTempRoot());
   for (const value of [undefined, '0', 'yes']) {
     const env = { ...stack.env, TMPDIR: tmp, CS_E2E_LIVE: value };
     if (value === undefined) delete env.CS_E2E_LIVE;
