@@ -889,14 +889,16 @@ counts against an attempt when all of these hold:
 - it has no `--proof-of`;
 - it is not older than the trust log's first `layer` event: a fix from before the ladder was used never counts and is not in
   the `unattributed` line;
-- it matches an attempt in one of three ways, tried in this order:
+- it waits or matches an attempt, tried in this order:
   - its job is a run: it counts against the last attempt of that run;
   - its piece has landed (the first land of its branch at or after the fix): `git blame` at that land's base
     (`lib/ladder-cause.mjs`) names the commit that wrote each line the fix changed, and the fix counts against each attempt whose
     land holds such a commit. A pure insertion is blamed on the line before it. Test files are blamed only when the fix changed
     nothing else. Only files the fix modified are blamed, not added or deleted ones. A line older than every recorded land counts
     against no one. Only the newest 20 landed fixes are blamed;
-  - otherwise (not landed yet, only added or deleted files, an older landed fix past those 20, or any git failure): one of its
+  - its job is no run and its piece has not landed yet (no land of its branch at or after the fix): until the fix lands it
+    charges no one (`board ladder` shows `fixes not landed: <n>`);
+  - otherwise (only added or deleted files, an older landed fix past those 20, or any git failure): one of its
     piece's files is in a land of an attempt that came before the fix and no more than 72 hours before it, and the fix counts
     against the attempt of the newest such land.
 
@@ -928,13 +930,14 @@ The lines come in this order:
   `L3: no settled runs; open 0`.
 - (c) The closed areas: `closed for L1: home/tools/board (2 fails, 0 owner- or spot-found in its last 4)`, or `closed for L1: none`. The
   areas are sorted by name and joined by commas, 5 at most, then `, +2 more` for the rest.
-- (d) The detection line: `detection: 1 of the last 8 layer-1 starts bounced`. It counts the last 10 settled layer-1 attempts.
+- (d) The detection line: `detection: 1 of the last 8 settled layer-1 starts bounced`. It counts the last 10 settled layer-1 attempts.
   From 3 bounces on, the line ends `: you pick too low; read their why lines` (the ladder skill's rule: 3 of the last 10 layer-1
   starts bounced means you pick too low).
 - (e) The spot line, right after the detection line: `spot checks: 1 in 3 (default)`. After a `spot-rate` event it reads
   `spot checks: <1 in N | every layer-1 run | off> (set <YYYY-MM-DD>: <why>)`, with the day and the `--why` of that event.
 - (f) Only when above 0, in this order: `trust: 2 unreadable lines` (lines of the trust log that did not parse),
-  `ledger: 1 unreadable lines` (the same for the land ledger) and `unattributed: 3 fixes`.
+  `ledger: 1 unreadable lines` (the same for the land ledger), `unattributed: 3 fixes` and
+  `fixes not landed: 1 (they charge no one until they land)` (counted fixes not under a run whose piece has not landed yet).
 - (g) With `--files`, one line for each path (below).
 
 The pause rule: layer 1 is paused when, among the last 10 settled layer-1 attempts since the newest `ladder-open` event, 3

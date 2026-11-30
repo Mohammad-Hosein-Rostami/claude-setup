@@ -96,9 +96,9 @@ wrong builds were run, or not graded at all)), `fail` (moved up after a build, a
 a spot check, Codex or another: under
 its job (`--job <run>`) at any time, or on lines it landed: once the fix has landed, `git blame` at the fix's base names the land
 that wrote each line the fix changed (a fix that only adds lines: the line before each insertion; test files only when it changed
-nothing else), and that land's attempt fails, while a line older than every recorded land charges no one; until the fix lands,
-or when git cannot tell, any attempt that landed one of its files in the 72 h before it; also a picked spot check whose tess
-review found a must-fix, which a later ok never clears), `bounce` (moved up before any build: a detection miss, not a quality
+nothing else), and that land's attempt fails, while a line older than every recorded land charges no one; until the fix lands
+it charges no one (`board ladder` shows `fixes not landed: <n>`); when git cannot tell, any attempt that landed one of its
+files in the 72 h before it; also a picked spot check whose tess review found a must-fix, which a later ok never clears), `bounce` (moved up before any build: a detection miss, not a quality
 fail), `open` (not settled yet; at layer 1 also `spot not drawn` until you run `--spot <run>`, and `spot check pending` until
 tess's review of a picked run's feature has a verdict). Per layer it shows the last 10 settled attempts. A fix of docs or
 comments weighs the same as any other: Markdown here is agent behaviour.

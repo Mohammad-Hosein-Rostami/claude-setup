@@ -90,12 +90,14 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   lines of each landed fix before it counts fixes. It writes nothing.
 - `ladder-fixes.mjs`: the fixes counted against those attempts (an owner- or spot-found one marks the attempt owner-found; a fix
   older than the trust log's first `layer` event never counts; a fix with `causes`, from `ladder-cause.mjs`, counts against those
-  attempts only, and one without falls back to the 72-hour file rule), and the 72-hour window and keys that `ladder-facts.mjs`
-  shares.
+  attempts only, and one without (git failed) falls back to the 72-hour file rule; a pending fix, not under a run and its piece
+  not landed yet (marked by `ladder-cause.mjs`), counts against no one and is counted: `attributeFixes` returns
+  `{ unattributed, pending }`), and the 72-hour window and keys that `ladder-facts.mjs` shares.
 - `ladder-cause.mjs`: which attempts wrote the lines a landed fix changed: `git blame` at the fix land's base of each line its diff
   changed (an insertion: the line before it; test files only when the fix changed nothing else), each commit mapped to the land
   that holds it on main's first-parent line; the newest 20 landed fixes only (`MAX_BLAME_FIXES`). Any git failure leaves the fix to
-  the file rule. Reads git only; writes nothing.
+  the file rule. `isPendingFix` tells a counted fix not under a run whose piece has not landed; `blameFixes` returns it as a copy
+  with `pending: true`. Reads git only; writes nothing.
 - `ladder-spot.mjs`: the spot check of a layer-1 run: the rate in force (1 in 3 until a `spot-rate` event), the draw (a run
   whose first proof was weak, old, vacuous or ungraded is always picked while the rate is above 0; a run's first `spot` event
   stands, a second call prints it and never draws again), and a run's spot state: not drawn, not picked,
