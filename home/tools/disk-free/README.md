@@ -58,7 +58,7 @@ The bound of each store this setup or Claude Code fills (2026-11-21):
 | `~/.cache/figma` | 30 days idle | disk-clean `figma-pulls` |
 | stores of removed parts (recall index, estimate, done-check, commit-gate, ask queue, checkpoint and job files, 2026-11-24; Bash-check, agent-start and suite-queue state and the decision log, 2026-11-25) | removed once | `scripts/install.sh` (its one-time cleanup of known old paths, `scripts/install/retired-state.mjs`) |
 | transcripts, tool results, file history | `cleanupPeriodDays` (default 30; `claude purge --all --dry-run` prints the size) | Claude Code itself: disk-clean adds no rule there |
-| lane folders | free and idle 24 h (old place inside the project: once free) | removed after every land (git-tidy lane reclaim), or by hand with lane reclaim |
+| lane folders | free and idle 24 h; old place inside the project: moved into the lane home once free | removed (idle) or moved (old place) after every land (git-tidy lane reclaim), or by hand with lane reclaim |
 | other lane worktrees | until landed | land and git-tidy prune (Claude Code's own cleanup keeps unpushed worktrees) |
 
 Never removed: the folder of the current session (`--session`, `$CLAUDE_CODE_SESSION_ID`, else `$CLAUDE_SESSION_ID`), the session with the newest transcript, a running

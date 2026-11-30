@@ -3,8 +3,8 @@
 //   fast-forward the base checkout to it and record that in the land ledger (ledger.mjs), then clear the lane away (a pool folder
 //   of `git-tidy lane claim` is kept for the next lane, any other worktree is removed) and delete its branch, then every other
 //   branch whose content is all on the base, and print what is left and why (sweep.mjs; the steps after the fast-forward are in
-//   after-landing.mjs), then removes free old-place and idle lane folders (git-tidy reclaim, 60 s budget), then, in the setup's own
-//   repository, starts the machine sync in the background (sync-after.mjs), then the tick of the base checkout (tick-after.mjs:
+//   after-landing.mjs), then moves free old-place lane folders into the lane home and removes idle ones (git-tidy reclaim, 60 s
+//   budget), then, in the setup's own repository, starts the machine sync in the background (sync-after.mjs), then the tick of the base checkout (tick-after.mjs:
 //   `board tick` with the remembered plans), so the next round shows at once. It runs no review.
 // Usage: node ~/.claude/tools/land/land.mjs <branch> [--repo <path>] [--test <command>] [--test-timeout <seconds>] [--no-tick]
 //   [--no-sync]
@@ -28,7 +28,7 @@
 //   works on another branch; a mark that cannot be written is one stderr warning, and the landing goes on and exits 0.
 // - Never pushes and never forces: a pool folder (`.cs-lanes/<name>-<8 hex>/lane-<n>`, or an old-place `.claude/worktrees/lane-<n>`) is detached and unlocked by git-tidy's
 //   detachLandedSlot (../git-tidy/lib/lane-pool.mjs) under the pool lock; the detach never removes or unlocks it (the lane folder
-//   step after the sweep removes free ones, below); one it cannot free stays locked and land exits 1 naming the `lane release`
+//   step after the sweep moves or removes free ones, below); one it cannot free stays locked and land exits 1 naming the `lane release`
 //   step. A worktree outside the pool that holds the branch (read under that lock) is unlocked when locked, then removed with
 //   `git worktree remove`; the branch goes with `git branch -d`, and a branch already gone (a `lane release` during the land) is a
 //   line, not a stop. Git runs without a shell and without the variables that pick a repository (../git-tidy/lib/git.mjs).
@@ -43,10 +43,11 @@
 // - The clean-up after the landing runs `git-tidy prune --apply` over the repository: a branch goes only when its tip is on
 //   the base or merging it would change nothing, and only after it is written to the deletion log. A clean-up that fails (a
 //   deletion log that is not a regular file) is printed on stderr and removes nothing more; the landing stands and exits 0.
-// - After the sweep, the lane folder step (after-landing.mjs, git-tidy reclaimLanes with a 60 s budget) removes the repository's free
-//   old-place lane folders and its free folders idle 24 h, one pool-lock hold each, and prints `lane folder <path> removed (<why>)`,
-//   `lane folder <path> not removed: <why>` and `lane folders: <n> left for the next land (<why>)`; a failure is one stderr line and
-//   never changes the exit. When the lane home cannot be read (a bad HOME), land's detach treats a `lane-<n>` worktree outside the
+// - After the sweep, the lane folder step (after-landing.mjs, git-tidy reclaimLanes with a 60 s budget) moves the repository's free
+//   old-place lane folders into the lane home and removes its free folders idle 24 h, one pool-lock hold each, and prints
+//   `lane folder <path> moved to <path> (<why>)`, `lane folder <path> removed (<why>)`, `lane folder <path> kept, not moved|removed: <why>`,
+//   `lane folder <path> not moved|removed: <why>` and `lane folders: <n> left for the next land (<why>)`; a failure is one stderr line
+//   and never changes the exit. When the lane home cannot be read (a bad HOME), land's detach treats a `lane-<n>` worktree outside the
 //   old place as a pool folder (detached and kept), and this step prints the problem.
 // - The tick prints whenever `landed ...` was printed (the base moved), also when land then exits 1, and only when the base that
 //   moved is the base the tick reads (the main checkout's branch); else one `tick skipped:` line. It never changes land's exit: a
