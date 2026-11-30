@@ -99,7 +99,7 @@ do <n>: start dev on <piece> (job <slug>[, branch <branch>]): node ~/.claude/too
 do <n>: land <test branch> if tess passed it (a failing repro gets a Fix: piece on its branch): node ~/.claude/tools/land/land.mjs <test branch> --repo <repo>
 do <n>: sync in the background (base <sha>, synced <sha>|never|unknown[; <machine> behind, ...]): node <repo>/scripts/sync-machines.mjs --repo <repo>
 do <n>: sync failed <n> times since <HH:MM> (<first problem>): tell the owner once, then a Fix piece; retry: node <repo>/scripts/sync-machines.mjs --repo <repo>
-do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> first try, fixes after land <x> (owner <o>), <n>/<n> features checked by tess, base <name> with no finding[, <sync line>]; add from the reports the open questions, follow-ups and what was not run; then forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>
+do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> first try (strong <s>, guard only <g>), fixes after land <x> (owner <o>), <n>/<n> features checked by tess, base <name> with no finding[, <sync line>]; add from the reports the open questions, follow-ups and what was not run; then forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>
 ```
 
 - **base**: the branch checked out in the main checkout of `--repo`, by its own name (`git-tidy`'s base, never assumed to be
@@ -226,7 +226,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   while no feature tess runs on a feature whose mark has no `done` (a proof tess, `tess <slot> proof <piece>`, does not count; with none running, such a mark means that tess died, so it holds
   nothing back), no feature has a `must-fix` waiting for its fix, and every landed piece with a proof has a result: `pass`,
   `vacuous`, or `fail` with its fix started or its run moved up a layer after it. A trust log that cannot be read holds every job with a landed proof piece. It names the pieces landed, the job's proofs that
-  passed first try and its fixes after land (what they count: [The trust command](#the-trust-command)), the features checked by tess
+  passed first try (how many of them were strong, and how many landed pieces were guard only) and its fixes after land (what they count: [The trust command](#the-trust-command)), the features checked by tess
   and the base, with the `sync` status line when there is one. While the trust log cannot be read, the proof and fix part of the
   line reads `, proofs and fixes unknown (the trust log cannot be read)`. The boss reports the job to the owner, adds the open questions,
   follow-ups and what was not run from the agents' reports, and then runs its command, which forgets the job (`--forget-plan`):
@@ -250,7 +250,7 @@ files, folders with why and `lockedAtMs`, `agents` (the session board's agents),
 `lands` (the plan's lands in the land ledger, each its ledger line), `queue` (each piece with its `files`,
 `after`, `waits`, `overlaps`, `isClash` and `isStartable`), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
 tess's `verdict` on a mark holding all its lands, or null, `isChecked` and `tessOn`, the sha of that mark while tess has not
-returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, vacuous, failed, pending, unproved, guardOnly, fixes: { all, owner, tess, codex, other, unknown } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record) and `isProofOpen` (some proof has no result yet; false with `BOARD_PROOFS=off`); `clashes`,
+returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, strong, weak, ungraded, vacuous, failed, pending, unproved, guardOnly, fixes: { all, owner, tess, codex, other, unknown } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record) and `isProofOpen` (some proof has no result yet; false with `BOARD_PROOFS=off`); `clashes`,
 `planProblems`, `listProblem`, `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`, and `isProofsOn`, `trustSkipped` (trust lines that did not parse) and `trustUnreadable`: null, or why the trust log cannot be read); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
 side ones, each `{ "kind", "subject" }`; `lanes[].claimedOn` is the base a lane was claimed on (null with no record); `tests` holds the
 test branches, each `{ "branch", "commits", "folder", "piece", "agent" }` (`folder`, `piece` and `agent` null when none).
@@ -402,7 +402,7 @@ are keyed by the git common dir.
 
 `trust` shows how the jobs of a repository went: how many of their proofs passed on the first try, how many fixes came after
 they landed, and whether the last 10 forgotten jobs meet the bar. It is for the owner and the boss; with `--review` it also
-prints the brief for the evidence review (`lib/trust-view.mjs`).
+prints the brief for the evidence review (the view is `lib/trust-view.mjs`, the brief `lib/trust-review.mjs`).
 
 ```sh
 node ~/.claude/tools/board/board.mjs trust --repo <abs main checkout> [--job <slug>] [--review]
@@ -415,20 +415,23 @@ at all (no event and no line that fails to parse) it prints `trust: no records y
 One line per job:
 
 ```text
-trust <job>: landed <n>/<m>; proofs first try <p>/<q> (vacuous <v>, failed <f>, pending <w>, unproved <u>, guard only <g>); fixes after land <x> (owner <o>, tess <t>, codex <c>, other <r>, unknown <k>)
+trust <job>: landed <n>/<m>; proofs first try <p>/<q> (strong <s>, weak <wk>, ungraded <ug>, vacuous <v>, failed <f>, pending <w>, unproved <u>, guard only <g>); fixes after land <x> (owner <o>, tess <t>, codex <c>, other <r>, unknown <k>)
 ```
 
 - `m`: the pieces of the plan. `n`: the pieces with a land of their branch in the land ledger after the plan's `base` (the
   newest land of the branch counts).
-- `q`: the landed pieces that have a `proof` (a piece with only a `guard` is in `g`; a job forgotten before `g` existed counts it
-  in `q`). For each, the results are the `proof` events of the trust log for that
+- `q`: the landed pieces that have a `proof` (a piece with only a `guard` is in `g`). For each, the results are the `proof` events of the trust log for that
   piece at the sha it landed as, in file order.
-- `p`: the pieces of `q` whose first result is `pass` or `vacuous`. `v`: those whose first result is `vacuous` (so `v` is part
+- `p`: the pieces of `q` whose first result is `pass`. `v`: those whose first result is `vacuous` (so `v` is part of `q`, not
   of `p`). `f`: the pieces with a `fail` among their results, first or later.
+- `s`, `wk` and `ug`: the pieces of `p` by the strength tess graded on that first pass: `strong`, `weak`, or `ungraded` when
+  the event has no strength or an unknown one (a proof recorded before `--strength` existed). `s + wk + ug` is `p`.
 - `w` and `u`: the pieces of `q` with no result yet. `w` (pending) while proofs are on, for a remembered job; `u` (unproved)
   with `BOARD_PROOFS=off` and for every forgotten job, as no proof will run for it.
 - `g` (guard only): the landed pieces with a `guard` and no `proof`: a guard shows the area still passes, not that the change
-  works, so they are not in `q`, the first-try share or the bar.
+  works, so they are not in `q`, the first-try share or the bar. A job forgotten before `g` existed has pieces that cannot tell a
+  proof from a guard: the view takes the pieces of the plan at the job event's `path` when that plan can be read and has the
+  same job; otherwise each such piece with a proof or guard counts in `g`, never as a pass.
 - `x`: the `fix` events of the job in the trust log, and each ladder move that has a `found` (`board ladder --move ... --found
   <who>`) and whose run is the job's slug (it counts only in that job). Only when its run is the slug of no job known to the
   command does it count in each job that has a piece with that id. A move with no `found` is not counted. `o`, `t`, `c` and `r`
@@ -469,13 +472,13 @@ bar: unknown (the land ledger cannot be read: <why>)
 ```
 
 `not yet` while fewer than 10 jobs were forgotten. The bar is met when, summed over the 10: no fix was found by the owner
-(`o` is 0), no landed proof piece is unproved (`u` is 0), and at least 90% of the proofs passed on the first try (`p` is at
-least 90% of `q`, with `q` above 0); guard-only pieces (`g`) are not counted. Otherwise `not met` lists each failing part, in
+(`o` is 0), no landed proof piece is unproved (`u` is 0), and at least 90% of the proofs passed strong on the first try (`s` is at
+least 90% of `q`, with `q` above 0; a weak, ungraded or vacuous first result does not count); guard-only pieces (`g`) are not counted. Otherwise `not met` lists each failing part, in
 this order, joined with `; `:
 
 - `owner fixes <o>`
 - `unproved <u>`
-- `first try <p>/<q> under 90%`
+- `strong first try <s>/<q> under 90%`
 - `<k> jobs unknown`: <k> of the 10 were forgotten with an unreadable plan.
 - `unknown <n>`: <n> trust log lines do not parse.
 

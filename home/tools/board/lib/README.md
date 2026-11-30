@@ -57,8 +57,8 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   `layer` (from `ladder`) and `ladder-open` (from `ladder --reopen`). Append only, no lock; a read skips and counts the lines it cannot parse.
   `currentLayer` gives a run's layer from its `layer` events, and `runOf` the run a fix piece belongs to. `PROOF_STALE_MS` is the
   20 minutes after which a `proof-start` with no verdict reads as dead (the tick, `peers` and `start --proof` share it).
-- `trust-view.mjs`: the `trust` command: the per-job trust lines, the trust bar, the review-due line and the `--review` brief;
-  also the `job` event.
+- `trust-view.mjs`: the `trust` command: the per-job trust lines, the trust bar and the review-due line; also the `job` event.
+- `trust-review.mjs`: the evidence review `board trust --review` prints, and its `review` event.
 - `trust-counts.mjs`: the per-job counts that the tick's report line and the `trust` command share.
 - `start.mjs`: the `start` command: from the tick's facts (`tick --json`), claims the lane of a startable piece, or a snapshot
   and then the tess mark (`--tess`) or the `proof-start` record (`--proof`), and prints dev's or tess's brief.
