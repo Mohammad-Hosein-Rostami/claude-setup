@@ -7,6 +7,8 @@
 // (change, no-gain, PLATEAU). executeBatch is the shared core `run` calls. A capture-only CSP bypass comes from states-file defaults.bypassCSP.
 // Writes <out>/results.json (records are read by `ui-coverage check --results`, see lib/batch-records.mjs) and <out>/summary.md; while it runs
 // <out>/results.partial.json holds the finished states, and `--resume` reuses them and the passing states of an earlier results.json.
+// Every rendered state gets <state dir>/inputs.json (its key and what its pages loaded, lib/inputs.mjs) unless a record has an error finding; values.reuse
+// (`run --reuse <earlier run>`, lib/reuse.mjs) copies the states whose inputs are unchanged from that run: their records carry `reused`, the ledger and result `reuse`.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,9 +16,11 @@ import { parse, need } from '../lib/args.mjs';
 import { compareRecords, errorRecords, exitCodeFor, withRunFacts, readPriorRecords, removePartialResults, responsiveRecords, withCloseFailures, withPart, writeBatchResults, writePartialResults } from '../lib/batch-records.mjs';
 import { makeLimiter, parseJobs, partitionStates, progressLine, resumeFilter, runPool } from '../lib/batch-schedule.mjs';
 import { loadChromium, launch } from '../lib/browser.mjs';
-import { buildLedger, compareRounds, formatRounds, readLedger, writeLedger } from '../lib/ledger.mjs';
+import { buildLedger, COMPARATOR, compareRounds, formatRounds, readLedger, writeLedger } from '../lib/ledger.mjs';
 import { readCache } from '../lib/cache.mjs';
 import { UsageError } from '../lib/errors.mjs';
+import { figmaSha, inputsCollector, inputsKey, toolSha } from '../lib/inputs.mjs';
+import { reuseFrom } from '../lib/reuse.mjs';
 import { addSameAsDefaultHints } from '../lib/same-as-default.mjs';
 import { loadStatesFile, selectSurfaces } from '../lib/states.mjs';
 import { startClock, stopClock } from '../lib/timing.mjs';
@@ -46,11 +50,12 @@ function frameWidth(state) {
   }
 }
 
-async function compareState(browser, state, dir) {
+async function compareState(browser, state, dir, inputs) {
   const cache = readCache(state.figma.cache);
   const { map, skips } = state.figma.map ? loadMap(state.figma.map, cache.spec) : { map: null, skips: {} };
   const framed = pageOptions({ url: state.url, 'bypass-csp': state.bypassCSP, 'no-autofocus': false }, cache.meta, state.steps, state.context);
-  const pageOpts = state.size ? { ...framed, width: state.size.width, height: state.size.height } : framed; // a frame that is part of a page
+  const sized = state.size ? { ...framed, width: state.size.width, height: state.size.height } : framed; // a frame that is part of a page
+  const pageOpts = { ...sized, ...(inputs ? { inputs } : {}) };
   const { root } = state.figma;
   const outDir = path.join(dir, 'compare');
   const strict = state.rule === 'strict';
@@ -60,8 +65,8 @@ async function compareState(browser, state, dir) {
   return compareRecords(state, { ...result, images }, { root, maxDiff, width: pageOpts.width, scale: pageOpts.scale });
 }
 
-async function responsiveState(browser, state, dir, limit) {
-  const target = { url: state.url, height: RESPONSIVE.height, steps: state.steps, bypassCSP: state.bypassCSP, maxFocusStops: state.maxFocusStops, autofocus: true, sameInAllLocales: state.sameInAllLocales, saveTexts: true, ...state.context };
+async function responsiveState(browser, state, dir, { limit, inputs }) {
+  const target = { url: state.url, height: RESPONSIVE.height, steps: state.steps, bypassCSP: state.bypassCSP, maxFocusStops: state.maxFocusStops, autofocus: true, sameInAllLocales: state.sameInAllLocales, saveTexts: true, ...state.context, ...(inputs ? { inputs } : {}) };
   const result = await auditAll(browser, { widths: state.widths, target, outDir: path.join(dir, 'responsive'), limit });
   return responsiveRecords(state, state.widths, result);
 }
@@ -112,15 +117,16 @@ function scopeBrowser(browser) {
 
 /**
  * Run one part of a state in its own scoped view of the browser; the state's folder exists before anything runs, so each record's
- * evidence path exists. @param {'compare'|'responsive'} part @param {Function} [limit] the run's page-load limiter (responsive widths only)
+ * evidence path exists. @param {'compare'|'responsive'} part @param {{limit?: Function, inputs?: object}} [how] limit = the run's page-load
+ * limiter (responsive widths only); inputs = the state's inputsCollector (lib/inputs.mjs), attached to every context the part opens
  * @returns {Promise<object[]>} the part's records (an error becomes failing records, see guarded)
  */
-export async function runPart(sharedBrowser, state, outRoot, part, limit) {
+export async function runPart(sharedBrowser, state, outRoot, part, { limit, inputs } = {}) {
   const browser = scopeBrowser(sharedBrowser);
   const dir = path.join(outRoot, stateDirName(state));
   fs.mkdirSync(dir, { recursive: true });
-  if (part === 'compare') return guarded(browser, { state, dir, part, slots: [frameWidth(state)], job: compareState });
-  return guarded(browser, { state, dir, part, slots: state.widths, job: (view, s, d) => responsiveState(view, s, d, limit) });
+  if (part === 'compare') return guarded(browser, { state, dir, part, slots: [frameWidth(state)], job: (view, s, d) => compareState(view, s, d, inputs) });
+  return guarded(browser, { state, dir, part, slots: state.widths, job: (view, s, d) => responsiveState(view, s, d, { limit, inputs }) });
 }
 
 /** Run every part of one state, compare then responsive, with no limiter (kept for tests and single-state callers). */
@@ -181,10 +187,22 @@ function nothingToRun(outDir, all, only) {
   return 1;
 }
 
+/** Write <state dir>/inputs.json (`{key, inputs}`, read by a later `--reuse`) for each state that ran, once all its contexts are closed. A state with an error finding
+ * (a part threw, a context did not close) gets none and loses one left by an earlier run in the same --out: freezing such a run would keep its error in every later round. */
+async function writeInputsFiles(outDir, states, { collectors, recordsOf, keys }) {
+  for (const state of states.filter((s) => collectors.has(s.index))) {
+    const inputs = await collectors.get(state.index).done();
+    const file = path.join(outDir, stateDirName(state), 'inputs.json');
+    if (recordsOf.get(state.index).some((r) => r.findings.some((f) => f.check === 'error'))) fs.rmSync(file, { force: true });
+    else fs.writeFileSync(file, JSON.stringify({ key: keys.get(state.index), inputs }, null, 2));
+  }
+}
+
 /** Run the todo states (scheduleParts: responsive page loads `jobs` at a time across the run, then compare captures `compareJobs` at a time); records come back in `states` order. */
-async function runAll(browser, { states, todo, reused, jobs, compareJobs, outDir }) {
+async function runAll(browser, { states, todo, reused, jobs, compareJobs, outDir, keys }) {
   const done = new Map(reused);
   const workMs = new Map(); // per state index: ms of its own page work, slot waits left out (what the progress line showed when widths ran in sequence)
+  const collectors = new Map(); // per state index: the inputsCollector both parts of the state attach to
   let finished = 0;
   const ordered = () => states.filter((s) => done.has(s.index)).flatMap((s) => done.get(s.index));
   const limit = makeLimiter(jobs);
@@ -196,9 +214,13 @@ async function runAll(browser, { states, todo, reused, jobs, compareJobs, outDir
       workMs.set(state.index, (workMs.get(state.index) ?? 0) + Date.now() - started);
     }
   };
+  const inputsOf = (state) => {
+    if (!collectors.has(state.index)) collectors.set(state.index, inputsCollector({ origin: new URL(state.url).origin, stateCookies: state.context.cookies }));
+    return collectors.get(state.index);
+  };
   const run = (state, part) => (part === 'compare'
-    ? timedWork(state, () => runPart(browser, state, outDir, part))
-    : runPart(browser, state, outDir, part, (fn) => limit(() => timedWork(state, fn))));
+    ? timedWork(state, () => runPart(browser, state, outDir, part, { inputs: inputsOf(state) }))
+    : runPart(browser, state, outDir, part, { limit: (fn) => limit(() => timedWork(state, fn)), inputs: inputsOf(state) }));
   const onDone = (state, records) => {
     done.set(state.index, records);
     finished += 1;
@@ -206,19 +228,29 @@ async function runAll(browser, { states, todo, reused, jobs, compareJobs, outDir
     writePartialResults(outDir, ordered());
   };
   await scheduleParts(todo, { compareJobs, run, onDone });
+  await writeInputsFiles(outDir, todo, { collectors, recordsOf: done, keys });
   return ordered();
 }
 
 /** The renderer facts a ledger keeps (a reference from another platform or Chromium is never compared). */
 const rendererOf = (browser) => ({ platform: `${os.platform()}-${os.arch()}`, chromium: browser?.version() ?? 'not launched (every state reused)' });
 
+/** The inputs key of each state to run, by state index (lib/inputs.mjs), computed once right after launch (the renderer is part of it) and before any page loads,
+ * so a Figma file edited mid-run makes the next round render, never reuse records made against the old file. @returns {Map<number, string>} */
+function inputsKeys(browser, todo, conditions) {
+  const tool = toolSha();
+  const renderer = rendererOf(browser);
+  return new Map(todo.map((state) => [state.index, inputsKey({ state, toolSha: tool, renderer, comparator: COMPARATOR, rule: state.rule, conditions, figmaSha: figmaSha(state) })]));
+}
+
 /**
  * Run the states of a parsed `batch` flag set and write results.json, summary.md and ledger.json (shared by `batch` and `run`).
- * @param {Record<string, unknown>} values parsed flags (states, only, out, jobs, compare-jobs, resume, project, prev)
+ * @param {Record<string, unknown>} values parsed flags (states, only, out, jobs, compare-jobs, resume, project, prev); reuse = an earlier run
+ *   folder (from `run --reuse`, which has checked it): the states to run whose inputs are unchanged since that run are copied, not rendered
  * @param {{step?: string|null, rule?: string, conditions?: object|null, head?: string|null, pick?: (states: object[]) => object[]}} [meta] facts the ledger stores (from `run`); pick narrows the selected states (run's self-test)
- * @returns {Promise<{code: number, records: object[], outDir: string, summary: string|null, ledger: object|null, rounds: object[]|null}>}
- *   rounds is the `--prev` comparison (null without --prev)
- * @throws {UsageError} on bad flags, an unreadable states file or an unreadable --prev ledger
+ * @returns {Promise<{code: number, records: object[], outDir: string, summary: string|null, ledger: object|null, rounds: object[]|null, reuse?: object|null}>}
+ *   rounds is the `--prev` comparison (null without --prev); reuse is `{from, reused, rendered, whys: [{why, count}], indexes}`, null without values.reuse or nothing to run
+ * @throws {UsageError} on bad flags, an unreadable states file, an unreadable --prev ledger or an unreadable --reuse results.json
  */
 export async function executeBatch(values, meta = {}) {
   const startedAt = Date.now(); // the ledger's wall: from here to results written
@@ -240,14 +272,18 @@ export async function executeBatch(values, meta = {}) {
   const browser = todo.length > 0 ? await launch(loadChromium(values.project)) : null;
   const clock = startClock();
   try {
-    const records = withRunFacts(addSameAsDefaultHints(await runAll(browser, { states, todo, reused, jobs, compareJobs, outDir }), states), meta);
+    const keys = inputsKeys(browser, todo, meta.conditions ?? null);
+    const reuse = values.reuse !== undefined && todo.length > 0 ? await reuseFrom({ from: path.resolve(values.reuse), todo, keys, outDir, dirOf: stateDirName }) : null;
+    const work = { todo: reuse?.todo ?? todo, reused: new Map([...reused, ...(reuse?.kept ?? [])]) };
+    const records = withRunFacts(addSameAsDefaultHints(await runAll(browser, { states, ...work, jobs, compareJobs, outDir, keys }), states), meta);
     const { summary } = writeBatchResults(outDir, records);
     removePartialResults(outDir);
     const timing = { wallMs: Date.now() - startedAt, phases: { ...clock } };
-    const ledger = buildLedger(records, { renderer: rendererOf(browser), ...meta, timing });
+    const counts = reuse ? { reuse: { from: reuse.summary.from, reused: reuse.summary.reused, rendered: reuse.summary.rendered } } : {};
+    const ledger = { ...buildLedger(records, { renderer: rendererOf(browser), ...meta, timing }), ...counts };
     const rounds = prev ? compareRounds(ledger, prev) : null;
     writeLedger(outDir, ledger);
-    return { code: exitCodeFor(records), records, outDir, summary, ledger, rounds };
+    return { code: exitCodeFor(records), records, outDir, summary, ledger, rounds, reuse: reuse?.summary ?? null };
   } finally {
     stopClock();
     await browser?.close();
