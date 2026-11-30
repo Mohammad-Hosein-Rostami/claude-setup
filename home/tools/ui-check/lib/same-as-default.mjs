@@ -2,7 +2,7 @@
 // locale and in another one. Each responsive run saves its comparable texts beside the screenshot (`texts-w<width>.json`, a plain list of strings; results.json
 // stays as it was); after all states ran, the other locales are compared with the first and the hints are added to their report.json, report.md and record.
 // Exports: writeComparableTexts, addSameAsDefaultHints, textsFileName. Invariants: idempotent (a second pass, e.g. after `--resume`, replaces the earlier
-// `same-as-default?` hints instead of adding to them); a record without a texts file (compare record, error record) is skipped; records are not mutated.
+// `same-as-default?` hints instead of adding to them); a record without a texts file (compare record, error record) is skipped; records are not mutated; a rewrite of report.json keeps every field other than the hints and the summary's `hints:` line.
 import fs from 'node:fs';
 import path from 'node:path';
 import { stateKey } from './batch-schedule.mjs';
@@ -25,14 +25,14 @@ function readTexts(record) {
   return file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
 }
 
-/** Replace the `same-as-default?` hints of one width in report.json and redraw report.md; returns the number of hints that width now has. */
+/** Replace the `same-as-default?` hints of one width in report.json and redraw report.md; the other report.json fields (findings, page errors) stay as they were; returns the number of hints that width now has. */
 function replaceHints(dir, width, added) {
   const jsonPath = path.join(dir, 'report.json');
   const report = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
   const hints = [...report.hints.filter((h) => !(h.check === CHECK && h.width === width)), ...added.map((h) => ({ width, ...h }))];
   const summary = report.summary.map((line) => (/^hints: \d+$/.test(line) ? `hints: ${hints.length}` : line));
   const rowOf = (f) => [f.width, f.check, f.element, f.detail];
-  writeReport(dir, { title: report.title, verdict: report.verdict, summary, head: report.head, rows: report.rows, hints: { head: report.head, rows: hints.map(rowOf) }, data: { findings: report.findings, hints } });
+  writeReport(dir, { title: report.title, verdict: report.verdict, summary, head: report.head, rows: report.rows, hints: { head: report.head, rows: hints.map(rowOf) }, data: { ...report, summary, hints } });
   return hints.filter((h) => h.width === width).length;
 }
 
