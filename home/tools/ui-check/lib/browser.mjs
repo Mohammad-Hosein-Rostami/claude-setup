@@ -5,7 +5,7 @@
 // focused explicitly because Chromium skips autofocus in about one load in seven, which flips the focus ring between runs.
 // Opt-in context (locale, colour scheme, localStorage and cookies for the --url origin, expected direction) is applied before the page
 // loads; defaults (no locale, light, nothing set, no direction check) leave a run exactly as it was.
-// An optional inputs collector (lib/inputs.mjs) is attached to each new context before the page loads.
+// An optional inputs collector (lib/inputs.mjs) is attached, and awaited, to each new context before the page loads; it adds the clock probe.
 // An optional init script is added to each new context before the page loads.
 // The load, idle, marker, frames, settle, steps and freeze waits are timed into the active run clock (lib/timing.mjs); with none, nothing changes.
 // The default settle is the fixed 1.5 s after network idle, as before; a ready marker and two animation frames replace it only when asked.
@@ -104,7 +104,7 @@ export function settleSteps({ settle = 'full', ready }) {
  * Open a page with deterministic rendering settings and wait until it is stable.
  * @param {object} browser Playwright browser
  * @param {{url: string, width: number, height: number, scale?: number, steps?: object[], bypassCSP?: boolean, autofocus?: boolean,
- *   locale?: string, colorScheme?: 'light'|'dark', storage?: {name: string, value: string}[], cookies?: {name: string, value: string}[], expectDir?: 'ltr'|'rtl', settle?: 'full'|'ready', ready?: string, inputs?: {attach: (context: object) => void}, initScript?: {fn: Function, arg?: unknown}}} opts
+ *   locale?: string, colorScheme?: 'light'|'dark', storage?: {name: string, value: string}[], cookies?: {name: string, value: string}[], expectDir?: 'ltr'|'rtl', settle?: 'full'|'ready', ready?: string, inputs?: {attach: (context: object) => Promise<void>}, initScript?: {fn: Function, arg?: unknown}}} opts
  *   viewport equals the Figma frame; steps (validated, see steps.mjs) run after the page settles and the autofocus field is focused, before the freeze style;
  *   bypassCSP (default false, test-only) lets the injected freeze style through a page CSP; autofocus (default true) focuses the page's `[autofocus]` field,
  *   false keeps the unfocused state for a Figma frame that shows it; locale sets navigator.language and Accept-Language; colorScheme defaults to light;
@@ -127,7 +127,7 @@ export async function openPage(browser, opts) {
     ...(locale === undefined ? {} : { locale }),
     ...(bypassCSP ? { bypassCSP: true } : {}),
   });
-  inputs?.attach(context); // run --reuse: records every request, socket and service worker of the state (lib/inputs.mjs)
+  await inputs?.attach(context); // run --reuse: records every request, socket, worker and clock read of the state (lib/inputs.mjs)
   if (storage.length > 0) await seedStorage(context, url, storage);
   if (cookies.length > 0) await seedCookies(context, url, cookies);
   if (initScript) await context.addInitScript(initScript.fn, initScript.arg);
