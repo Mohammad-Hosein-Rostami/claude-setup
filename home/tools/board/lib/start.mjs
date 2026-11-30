@@ -222,7 +222,7 @@ export function startTess({ repo, tick, featureId, job, qa }) {
  * @throws {UsageError} an unknown or ambiguous piece, or a plan that no longer reads
  */
 export function startProof({ repo, tick, pieceId, job }) {
-  const { entry, item: piece } = jobWith(repo, tick, { id: pieceId, job, kind: 'piece' });
+  const { entry, plan, item: piece } = jobWith(repo, tick, { id: pieceId, job, kind: 'piece' });
   const proof = piece.proof ?? [];
   const guard = piece.guard ?? [];
   if (proof.length === 0 && guard.length === 0) return refused(`${piece.id} has no proof or guard in the plan of job ${entry.job}`);
@@ -239,7 +239,7 @@ export function startProof({ repo, tick, pieceId, job }) {
   if (!appendTrust(repo.dir, { kind: 'proof-start', ...proofOf })) {
     return refused(`snapshot ${claimed.slot} is claimed, but the proof-start record was not written (the trust log cannot be made or written); release it: ${releaseCommand(repo, claimed.folder)}`);
   }
-  const brief = proofBrief({ repo, ...proofOf, base: land.from, folder: claimed.folder, detail, files: piece.files, proof, guard });
+  const brief = proofBrief({ repo, ...proofOf, base: land.from, folder: claimed.folder, detail, planPiece: piece, plan });
   const lines = [`snapshot ${claimed.slot} at ${short(land.to)}; proof of ${piece.id} started (job ${entry.job})`,
     `start tess with description "tess ${claimed.slot} proof ${piece.id}" and this brief, whole:`, ...brief];
   return { lines, exit: EXIT.started };
