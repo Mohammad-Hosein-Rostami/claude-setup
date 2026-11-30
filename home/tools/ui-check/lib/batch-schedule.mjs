@@ -1,13 +1,18 @@
 // Purpose: how `batch` schedules its work: --jobs and --compare-jobs parsing, the page-load limiter (at most --jobs pages at once across a run),
 // the split into states without and with a `figma` part (whose compare captures run after all other page work: pixel captures are load-sensitive),
 // which states the `run --self-test` second batch captures again, a small worker pool, the one-line progress text, and which states --resume skips.
-// Exports: DEFAULT_JOBS, parseJobs, makeLimiter, partitionStates, selfTestStates, runPool, progressLine, resumeFilter, stateKey. Invariants: pure (no browser, no disk);
+// Exports: DEFAULT_JOBS, parseJobs, makeLimiter, settleAll, partitionStates, selfTestStates, runPool, progressLine, resumeFilter, stateKey. Invariants: pure (no browser, no disk);
 // a skipped state is reused only when every one of its previous records passed, covers all of its widths and (with a `figma` part) includes a compare record.
 import { UsageError } from './errors.mjs';
 
 export const DEFAULT_JOBS = 4;
 const MS_PER_SECOND = 1000;
 const NONE = '-';
+
+/** Fail fast on a count that is not a whole number >= 1: 0 or NaN would make makeLimiter wait forever and runPool run nothing. */
+function checkConcurrency(n) {
+  if (!Number.isInteger(n) || n < 1) throw new RangeError(`concurrency must be a whole number >= 1, got ${n}`);
+}
 
 /** Identity of a state in results.json (the same triple `ui-coverage check` matches on). */
 export const stateKey = ({ surface, state, locale }) => JSON.stringify([surface, state, locale ?? null]);
@@ -27,12 +32,26 @@ export function parseJobs(text, flag = '--jobs') {
 }
 
 /**
+ * Await every promise, then reject with the first rejection in array order, if any. Unlike Promise.all, it never rejects while
+ * other work still runs, so a caller that closes the shared browser afterwards never closes it under a running page.
+ * @template T @param {Promise<T>[]} promises @returns {Promise<T[]>} the values, in array order
+ */
+export async function settleAll(promises) {
+  const settled = await Promise.allSettled(promises);
+  const failed = settled.find((result) => result.status === 'rejected');
+  if (failed) throw failed.reason;
+  return settled.map((result) => result.value);
+}
+
+/**
  * A limiter for page loads shared by a whole run: `limit(fn)` calls `fn` once fewer than `n` earlier calls are still running, in call
  * order, and returns `fn()`'s promise (its value or its rejection). A slot freed by a finished call goes straight to the oldest waiter.
  * @param {number} n concurrency, >= 1
  * @returns {<T>(fn: () => Promise<T>) => Promise<T>}
+ * @throws {RangeError} when n is not a whole number >= 1
  */
 export function makeLimiter(n) {
+  checkConcurrency(n);
   let running = 0;
   const waiting = [];
   return async (fn) => {
@@ -63,9 +82,11 @@ export function selfTestStates(states) {
  * @param {unknown[]} items
  * @param {number} jobs concurrency, >= 1
  * @param {(item: unknown) => Promise<void>} worker
- * @returns {Promise<void>} rejects with the first worker error
+ * @returns {Promise<void>} once every running worker has settled; rejects with the first worker error (lane order)
+ * @throws {RangeError} when jobs is not a whole number >= 1 (as a rejection)
  */
 export async function runPool(items, jobs, worker) {
+  checkConcurrency(jobs);
   let next = 0;
   const lane = async () => {
     while (next < items.length) {
@@ -74,7 +95,7 @@ export async function runPool(items, jobs, worker) {
       await worker(item);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(jobs, items.length) }, lane));
+  await settleAll(Array.from({ length: Math.min(jobs, items.length) }, lane));
 }
 
 /**

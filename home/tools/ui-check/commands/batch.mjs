@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parse, need } from '../lib/args.mjs';
 import { compareRecords, errorRecords, exitCodeFor, withRunFacts, readPriorRecords, removePartialResults, responsiveRecords, withCloseFailures, withPart, writeBatchResults, writePartialResults } from '../lib/batch-records.mjs';
-import { makeLimiter, parseJobs, partitionStates, progressLine, resumeFilter, runPool } from '../lib/batch-schedule.mjs';
+import { makeLimiter, parseJobs, partitionStates, progressLine, resumeFilter, runPool, settleAll } from '../lib/batch-schedule.mjs';
 import { loadChromium, launch } from '../lib/browser.mjs';
 import { buildLedger, COMPARATOR, compareRounds, formatRounds, readLedger, writeLedger } from '../lib/ledger.mjs';
 import { readCache } from '../lib/cache.mjs';
@@ -148,7 +148,7 @@ export async function runState(sharedBrowser, state, outRoot) {
 
 /**
  * The order of a run's work: first every responsive part at once (`run` caps their page loads with the run's limiter); then, once all of
- * them have finished, the compare parts, `compareJobs` at a time, so a pixel capture never shares the machine with responsive page work.
+ * them have finished, the compare parts, `compareJobs` at a time, so a pixel capture never shares the machine with responsive page work. A rejected part rejects only once every started part has settled (settleAll), so the caller never closes the browser under a running page; after a rejected responsive part no compare part starts.
  * @param {object[]} todo states to run
  * @param {{compareJobs?: number, run: (state: object, part: 'compare'|'responsive') => Promise<object[]>, onDone?: (state: object, records: object[]) => void}} how
  *   run gives one part's records; onDone is called once per state, after its last part
@@ -158,7 +158,7 @@ export async function scheduleParts(todo, { compareJobs = 1, run, onDone }) {
   const compareOf = new Map();
   const responsiveOf = new Map();
   const recordsOf = (state) => [...(compareOf.get(state) ?? []), ...(responsiveOf.get(state) ?? [])];
-  await Promise.all(todo.filter((state) => state.widths).map(async (state) => {
+  await settleAll(todo.filter((state) => state.widths).map(async (state) => {
     responsiveOf.set(state, await run(state, 'responsive'));
     if (!state.figma) onDone?.(state, recordsOf(state));
   }));

@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parse, need, toNumber } from '../lib/args.mjs';
 import { auditInPage } from '../lib/audit.mjs';
+import { settleAll } from '../lib/batch-schedule.mjs';
 import { bidiFieldFindings, bidiPlaceholderFindings, isHint } from '../lib/bidi.mjs';
 import { loadChromium, launch, openPage } from '../lib/browser.mjs';
 import { walkFocus } from '../lib/focus-audit.mjs';
@@ -132,10 +133,7 @@ async function auditWidths(browser, { widths, target, outDir, limit }) {
     for (const width of widths) audited.push(await auditOne(width));
     return audited;
   }
-  const settled = await Promise.allSettled(widths.map((width) => limit(() => auditOne(width))));
-  const failed = settled.find((result) => result.status === 'rejected');
-  if (failed) throw failed.reason;
-  return settled.map((result) => result.value);
+  return settleAll(widths.map((width) => limit(() => auditOne(width))));
 }
 
 /**
