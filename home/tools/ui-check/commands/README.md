@@ -13,3 +13,4 @@
 - `figma-diff.mjs` - `figma-diff` - per state with a `figma` part (the first frame of a list): built parts and texts not in Figma, Figma texts and drawings not built, wording differences; each row classed fix / keep / ask the owner.
 - `attribute.mjs` - `attribute` - per compare record, each leftover colour-metric pixel to the topmost Figma node and a class (accepted, text anti-aliasing, flagged text, graphic, other); one row per class per state, crops baseline | actual | diff per cluster; a recount that differs from the record exits 2.
 - `breakpoints.mjs` - `breakpoints` - read the `@media` conditions and `matchMedia` queries of one page; prints `breakpoints:`, `widths:` (ready for `--widths`), `unread:` with its items, and `container queries:`.
+- `frame.mjs` - `frame` - from a `figma-pull` cache folder, print the frame's size and pull date, then one line per node with its box, text and style values, to build from; no Figma call, never writes the cache.
