@@ -1,8 +1,8 @@
 // Purpose: `git-tidy check`: is the history one straight line, and which branches and worktrees are leftovers (merged, or copies of newer work).
-// Exports: runCheck, UNLANDED_AFTER_HOURS.
+// Exports: runCheck, laneHomeProblem, UNLANDED_AFTER_HOURS.
 // Invariants: reads only. A finding is a fact (merge commit, merged branch or worktree, stale worktree, a folder whose branch moved
 //   under it, edits in the base folder) and sets exit 1;
-//   a hint (kind ends in `?`) is context and never does; an info item (a not-started lane in a locked worktree, the lane folder count)
+//   a hint (kind ends in `?`) is context and never does; an info item (a not-started lane in a locked worktree, the lane folder count or why it is unknown)
 //   is neither. Items are `{ kind, subject, detail }`. A git command that fails
 //   throws (exit 2): a check that cannot read must never report clean.
 import { copyFindings } from './copies.mjs';
@@ -13,7 +13,7 @@ import { isBackupTag } from './tags.mjs';
 import { tangledRefs } from './tangled.mjs';
 import { changedFileCount, currentBranch, ignoredFiles, inProgressOperation, listWorktrees } from './repo.mjs';
 import { isNotStarted } from './reflog.mjs';
-import { LOCK_REASON_PREFIX, poolSlots } from './lane-slots.mjs';
+import { LOCK_REASON_PREFIX, poolFolderOf, poolSlots } from './lane-slots.mjs';
 import { shellWord } from './shell-word.mjs';
 
 const IGNORED_SHOWN = 5;
@@ -180,10 +180,32 @@ function notStartedLanes(repo, leftovers, worktrees) {
 
 const notStartedInfo = (notStarted) => [...notStarted].map(([branch, path]) => item('not-started-lane', branch, `in ${path} (locked, no commit of its own yet)`));
 
+/**
+ * Why the lane home (lane-home.mjs `laneHomeOf`) cannot be found, as one line, or null when it can.
+ * A bad or missing HOME: the check and the board tick report it and go on, while claims fail on it with their own message.
+ * @param {object} repo
+ * @param {object[]} [worktrees] the repository's worktrees, read when not given
+ * @returns {string | null} `lane home: <first line of the error>`, or null
+ */
+export function laneHomeProblem(repo, worktrees = listWorktrees(repo)) {
+  try {
+    // with `worktrees` given, poolFolderOf throws only its UsageError and laneHomeOf's errors; listWorktrees runs outside the
+    // try, so a git failure still throws and a check that cannot read never reports clean
+    poolFolderOf(repo, worktrees);
+    return null;
+  } catch (error) {
+    if (error instanceof UsageError) return null; // no main worktree folder: no pool, poolSlots says so itself
+    return `lane home: ${error.message.split('\n')[0]}`;
+  }
+}
+
 // `lane folders: <n> free[, <m> busy][, <k> missing]`: one info line for the pool (lane-slots.mjs); idle folders are neither findings
-// nor hints. A repository without a main worktree folder has no pool.
+// nor hints. A repository without a main worktree folder has no pool. `lane folders: unknown (lane home: <why>)` when the lane
+// home cannot be found, as with a bad or missing HOME.
 function laneFolderInfo(repo) {
   if (repo.bare) return [];
+  const problem = laneHomeProblem(repo);
+  if (problem !== null) return [item('lane-folders', 'unknown', `(${problem})`)];
   let slots;
   try {
     slots = poolSlots(repo);

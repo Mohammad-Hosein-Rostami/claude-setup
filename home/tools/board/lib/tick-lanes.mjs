@@ -5,9 +5,10 @@
 //   marked when it is a proof tess.
 // Exports: devDescription(job, pieceId), agentOn(agents, branch, { claimedAtMs, name, byLabelOnly }), laneOf(repo, mainSha, slot, agents, piece),
 //   withDeclaredFiles(lane, pieces), foldersOf(repo), liveTessOf(agents).
-// Invariants: reads git and the board's agents only, writes nothing; plumbing (diff-tree, status -z) only, so no textconv or
+// Invariants: reads git and the board's agents only, writes nothing, but for that one stderr line; plumbing (diff-tree, status -z) only, so no textconv or
 //   external diff program the repository names runs, and a path's spaces are kept.
 import { readLaneBase } from '../../git-tidy/lib/base-record.mjs';
+import { laneHomeProblem } from '../../git-tidy/lib/check.mjs';
 import { gitText, runGit } from '../../git-tidy/lib/git.mjs';
 import { poolSlots } from '../../git-tidy/lib/lane-pool.mjs';
 import { slotKey } from '../../git-tidy/lib/lane-slots.mjs';
@@ -103,9 +104,17 @@ export function withDeclaredFiles(lane, pieces) {
 /**
  * The pool's folders, each with its lock: the time it was taken (`lockedAtMs`, null when unlocked or unknown) for the snapshot
  * age, and its reason (`lockReason`, null when unlocked), which a release line passes as `--expect`.
+ * With a lane home that cannot be found (a bad or missing HOME) it prints one stderr line and lists no folders.
  */
 export function foldersOf(repo) {
-  const trees = new Map(listWorktrees(repo).map((tree) => [slotKey(tree.path), tree]));
+  const worktrees = listWorktrees(repo);
+  const problem = laneHomeProblem(repo, worktrees);
+  if (problem !== null) {
+    // tick and peers print the folders: stderr reaches the reader while their stdout and `--json` stay as before
+    console.error(`board: lane folders: unknown (${clean(problem)})`);
+    return [];
+  }
+  const trees = new Map(worktrees.map((tree) => [slotKey(tree.path), tree]));
   return poolSlots(repo).map((slot) => {
     const tree = trees.get(slotKey(slot.folder));
     return { ...slot, lockedAtMs: tree?.lockedAtMs ?? null, lockReason: tree?.lockReason ?? null };
