@@ -1,17 +1,19 @@
 // Purpose: Read the facts behind the `board ladder` view.
-// Exports: SETTLE_MS, LAST, AREA_WINDOW, LAYER_NAMES, areaOf(path), attemptPieces(attempt, pieces), ladderFacts(repo, { now, env }).
+// Exports: SETTLE_MS (re-exported from ladder-fixes.mjs), LAST, AREA_WINDOW, LAYER_NAMES, areaOf(path),
+//   attemptPieces(attempt, pieces), ladderFacts(repo, { now, env }).
 // Invariants: Reads only the trust log, land ledger, remembered plans and git diff-tree results.
 //   Writes nothing and never prints.
 import { UsageError } from '../../git-tidy/lib/git.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
+import { SETTLE_MS, attributeFixes, newestFirst, pieceKey } from './ladder-fixes.mjs';
 import { filesOfLand } from './peers.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { readJobs } from './tick-jobs.mjs';
 import { isName, readPlan } from './tick-plan.mjs';
 import { FOUND, readTrust } from './trust-log.mjs';
 
-/** Settling and file-based fix attribution window in milliseconds. */
-export const SETTLE_MS = 72 * 60 * 60 * 1000;
+export { SETTLE_MS };
+
 /** Number of settled attempts used for recent layer scores. */
 export const LAST = 10;
 /** Number of settled attempts used for each area's score. */
@@ -33,9 +35,7 @@ export function areaOf(path) {
   return folders.slice(0, AREA_DEPTH).join('/') || '.';
 }
 
-const pieceKey = (job, id) => (typeof job === 'string' && typeof id === 'string' ? JSON.stringify([job, id]) : null);
 const proofKey = (job, id, sha) => JSON.stringify([job, id, sha]);
-const newestFirst = (a, b) => Date.parse(b.at) - Date.parse(a.at);
 
 function readPlanPieces(repo, env) {
   const pieces = new Map();
@@ -231,42 +231,6 @@ function finishAttempt(attempt, { pieces, piecesUnknown, lands }, proofs, now) {
   };
 }
 
-function findOverlappingAttempt(lands, files, fixTime) {
-  const fixFiles = new Set(files);
-  return lands.find(({ at, files: landedFiles }) => {
-    const age = fixTime - Date.parse(at);
-    return age > 0 && age <= SETTLE_MS && landedFiles.some((file) => fixFiles.has(file));
-  })?.attempt;
-}
-
-function attributeFixes(attempts, fixes, planPieces) {
-  const lastByRun = new Map(attempts.filter(({ next }) => next === null).map((attempt) => [attempt.run, attempt]));
-  const lands = attempts.flatMap((attempt) => attempt.lands.filter(({ files }) => files !== null)
-    .map(({ at, files }) => ({ at, files, attempt }))).sort(newestFirst);
-  let unattributed = 0;
-  for (const { job, piece, proofOf, found, at } of fixes) {
-    if (!FOUND.includes(found) || typeof proofOf === 'string') continue;
-    let attempt = lastByRun.get(job);
-    if (attempt === undefined) {
-      const planned = planPieces.get(pieceKey(job, piece));
-      if (planned === undefined) {
-        unattributed += 1;
-        continue;
-      }
-      attempt = findOverlappingAttempt(lands, planned.files, Date.parse(at));
-    }
-    if (attempt === undefined) continue;
-    const isOwner = found === 'owner';
-    attempt.verdict = 'fail';
-    attempt.owner ||= isOwner;
-    attempt.settlesInMs = 0;
-    attempt.openReason = null;
-    attempt.fixes.all += 1;
-    attempt.fixes.owner += Number(isOwner);
-  }
-  return unattributed;
-}
-
 /**
  * Reads the runs, lands, proofs and attributed defects for the ladder view.
  * @param {{ dir: string }} repo the open repository
@@ -291,7 +255,10 @@ export function ladderFacts(repo, { now, env }) {
     const runFacts = { pieces: piecesAt(pieces, lands, proofs), piecesUnknown, lands };
     for (const span of spans) attempts.push(finishAttempt(span, runFacts, proofs, now));
   }
-  const unattributed = attributeFixes(attempts, fixes, planPieces);
+  // Fixes from before the ladder was used belong to no attempt.
+  const firstLayerAt = events.filter(({ kind }) => kind === 'layer')
+    .reduce((first, { at }) => Math.min(first, Date.parse(at)), Infinity);
+  const unattributed = attributeFixes(attempts, fixes, planPieces, firstLayerAt);
   const reopenAt = events.filter(({ kind }) => kind === 'ladder-open').sort(newestFirst)[0]?.at ?? null;
   return { attempts, unreadable, skippedLedger, unattributed, reopenAt };
 }

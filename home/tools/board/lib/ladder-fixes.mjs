@@ -8,8 +8,10 @@ import { FOUND } from './trust-log.mjs';
 /** Settling and file-based fix attribution window in milliseconds. */
 export const SETTLE_MS = 72 * 60 * 60 * 1000;
 
+/** The map key of a plan piece by job and id, or null when either is not a string. */
 export const pieceKey = (job, id) => (typeof job === 'string' && typeof id === 'string' ? JSON.stringify([job, id]) : null);
-export const newestFirst = (a, b) => Date.parse(b.at) - Date.parse(a.at);
+/** A sort comparator that puts the newest `at` first. */
+export const newestFirst =(a, b) => Date.parse(b.at) - Date.parse(a.at);
 
 function findOverlappingAttempt(lands, files, fixTime) {
   const fixFiles = new Set(files);
