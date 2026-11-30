@@ -12,8 +12,8 @@
 //   fixes job, whose pieces are added over time) reads false when absent. An old plan's feature `risk` is read and ignored.
 //   A piece's optional `proof` and `guard` are lists of one-line printable commands of at most MAX_PROOF_CHARS, at most 4 proof and 8
 //   guard commands (MAX_PROOFS, MAX_GUARDS; an empty list is no proof); an old board drops both fields. A piece's optional
-//   `repairs` (1 to MAX_REPAIRS `{ job, piece, found }` entries: job and piece names, found one of trust-log.mjs FOUND) names the earlier jobs' landed pieces it
-//   repairs; it is kept only when given.
+//   `repairs` (1 to MAX_REPAIRS `{ job, piece, found }` entries: job and piece names, found one of trust-log.mjs FOUND) names the
+//   earlier jobs' landed pieces it repairs; it is kept only when given.
 import { UsageError, runGit } from '../../git-tidy/lib/git.mjs';
 import { checkBranchName } from '../../git-tidy/lib/lane-pool.mjs';
 import { baseNames } from '../../git-tidy/lib/lane-release.mjs';
