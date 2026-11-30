@@ -250,6 +250,15 @@ region is cut into several crops), because a bigger image reaches the model shru
 for a passing state. A crop explains a failing row; PASS and FAIL are the numbers. Last line: `result: PASS|FAIL run - ...`.
 Exit 0 only when every record passes, the matrix check passes, `--no-worse` finds nothing worse and `--self-test` is clean.
 
+Time line: right after the counts line, `time: wall <s>s; <phase> <s>s, ...; self-test <s>s (phase sums add up parallel work)`, in seconds
+with one decimal. For example `time: wall 2.5s; load 1.0s, settle 1.5s; self-test 0.4s (phase sums add up parallel work)`. `wall` is the
+batch from its start (the browser launch included) to the written results; the self-test is not in it. A phase is shown only when it took
+time, in this order: `load` (the page load event), `idle` (the network-idle wait), `settle` (the fixed 1.5 s wait), `steps` (the states'
+interaction steps), `freeze` (freeze style, fonts, eager images), `audit`, `screenshot` and `focus` (responsive: the in-page audit, the
+full-page screenshot, the focus walks), `capture`, `elements` and `pixels` (compare: the root capture, the element check with drawn fonts,
+the pixel gate). Each phase is summed over every page of the run, so with `--jobs` above 1 the sums can exceed the wall. `; self-test <s>s`
+is there only with `--self-test`. When no state ran there is no time line; when a resume kept every state, it shows only the wall.
+
 Round ledger (`lib/ledger.mjs`, also written by `batch`): `<out>/ledger.json` holds the comparator (name, version, options: today
 odiff, threshold 0.1, anti-aliasing ignored), the renderer (platform, Chromium version), the `--step` label, the commit sha of HEAD,
 and per compare state (diagnostic states excluded) the sha256 of the capture, the leftover pixels, the failing element rows and the
@@ -260,7 +269,8 @@ that worktree; null outside git) and `captures`: per responsive record (state x 
 missing or unreadable), `findings` (finding ids `check element`, hints left out) and `pageErrors` (the page's uncaught errors,
 Playwright `pageerror`: throws and unhandled rejections, not `console.error`; at most 50, 300 characters each). Every responsive record
 in `results.json` with a screenshot carries `capture` and `pageErrors`; page errors never change a verdict. Older ledgers without
-these fields read as before.
+these fields read as before. `timing` holds `{ wallMs, phases: { <phase>: ms } }`, the numbers of the time line; it is never compared (`--prev`,
+`--no-worse` and `--same` ignore it), and records in `results.json` get no field for it. `batch` prints no time line; its timing is in the ledger.
 - `--prev RUN` (the previous round's `--out` folder or its `ledger.json`): per state `identical` (same sha256 and counts), `gain`, `no-gain` (a failing state
   whose pixels and rows did not go down) or `new`, with the change in pixels and rows; `PLATEAU` after 2 no-gain rounds in a row:
   change approach (figma-pixel-perfect step 5), never lower the bar.
@@ -472,4 +482,4 @@ record with images, a missing image or cache, a recount that differs).
 whose only failing finding is the pixel finding, with the matrix's accepted entries. One that passes the class rule (every leftover
 pixel accepted or text anti-aliasing) becomes a `pass` record without its pixel finding and with `attribution` (px per class);
 `results.json`, `summary.md` and `ledger.json` are rewritten before `ui-coverage check` reads them. The class rows are printed after the
-counts line; a recount that differs exits 2.
+counts and time lines; a recount that differs exits 2.

@@ -21,10 +21,11 @@
 - `rendered-checks.mjs` - pure decisions for `raw-i18n-key`, `focus-indicator`, `focus-ring-width` (report-only), `rtl-physical-align`, `tap-target`.
 - `report.mjs` - write report.json and a report.md capped at 40 lines.
 - `spec.mjs` - flatten a Figma REST node tree into a list of boxes relative to the frame root.
-- `ledger.mjs` - the round ledger (`ledger.json`): compare rows (`states`) with `--prev` and `--no-worse`, plus `root` and the responsive `captures` (sha256, finding ids, page errors) that `--same` reads.
+- `ledger.mjs` - the round ledger (`ledger.json`): compare rows (`states`) with `--prev` and `--no-worse`, plus `root` and the responsive `captures` (sha256, finding ids, page errors) that `--same` reads, and `timing` (the run's wall and per-phase ms, never compared).
 - `same-run.mjs` - `run --same <base run>`: per responsive capture identical / equal (pixel-identical) / changed / new / missing / other-renderer / refused, with new finding ids and new page errors; a capture counts only when its bytes, read now from a plain file inside its run folder, hash to its recorded sha256.
 - `same-as-default.mjs` - the `same-as-default?` pass of `batch`: saves each page's comparable texts beside its report, compares later locales with the first, updates their report and record.
 - `states.mjs` - `batch --states` file schema validation (errors name `states[i].field`) and `--only` selection.
 - `steps.mjs` - opt-in `--steps` interaction steps: schema validation (fixed action table, step-numbered UsageErrors) and the runner; format in ../README.md.
+- `timing.mjs` - the run clock (`startClock`, `stopClock`, `timed`) and the `time:` line of `run` (`formatTiming`); standalone `compare` and `responsive` keep no clock.
 - `tolerances.mjs` - the single tolerance table used by the element check. Documented in standards/figma.md.
 - `translation-hints.mjs` - pure decisions for the hints `ltr-run-in-rtl?`, `untranslated?` and `same-as-default?`, and the allow-list parser.
