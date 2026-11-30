@@ -14,8 +14,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeLimiter, stateKey } from './batch-schedule.mjs';
 import { CACHE_FILES } from './cache.mjs';
+import { CLOCK_MARKER, clockProbe, clockReadOf } from './clock-probe.mjs';
 
 const SECRET_HEADERS = ['cookie', 'authorization'];
+// Response headers left out of headersSha: `date` is each response's own clock; `connection`, `keep-alive` and `transfer-encoding` belong to
+// the connection and never reach the page; `set-cookie` is handled on its own (cookiesSet).
+const UNKEYED_RESPONSE_HEADERS = ['date', 'connection', 'keep-alive', 'transfer-encoding', 'set-cookie'];
 // A data: or blob: URL's bytes come from the document or a script whose body is already recorded, so it is no input of its own.
 const SKIPPED_SCHEMES = ['data:', 'blob:'];
 const OWN_PROTOCOLS = ['http:', 'https:'];
@@ -54,7 +58,21 @@ function hasOnlyOwnCookies(header, ownCookies) {
   return sent.length === ownCookies.length && sent.every((pair, i) => pair === ownCookies[i]);
 }
 
-/** Read one finished request into `seen`: an own request with its status and body hash, or the URL of a request that is not the state's own. */
+/**
+ * sha256 (hex) of the response headers that can change a render (Content-Type, Content-Security-Policy, Link ...), so a replay with the same
+ * body but other headers is seen as changed.
+ * @param {Record<string, string>} headers a Playwright allHeaders() object, or a fetch Headers object as plain entries
+ * @returns {string} the hash of the JSON of `[name, value]` pairs, names lowercased and in code-unit order, UNKEYED_RESPONSE_HEADERS left out
+ */
+function headersShaOf(headers) {
+  const pairs = Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]).filter(([name]) => !UNKEYED_RESPONSE_HEADERS.includes(name));
+  return hashHex(JSON.stringify(pairs.sort(([a], [b]) => compareText(a, b))));
+}
+
+/**
+ * Read one finished request into `seen`: an own request with its status and the hashes of its body and response headers, or the URL of a
+ * request that is not the state's own. An own response that sets a cookie also adds its URL to `seen.cookiesSet`; the cookie is never kept.
+ */
 async function recordFinished(request, seen, { origin, ownCookies }) {
   const response = await request.response();
   const headers = await request.allHeaders();
@@ -67,21 +85,40 @@ async function recordFinished(request, seen, { origin, ownCookies }) {
     return;
   }
   const body = await response.body();
+  const responseHeaders = await response.allHeaders();
+  // A cookie the server sets can change what later requests get, and a replay never sees it: the state renders.
+  if (responseHeaders['set-cookie'] !== undefined) seen.cookiesSet.add(request.url());
   // `cookie: true` tells the replay to send the state's own cookies: without them it could miss a cookie-dependent change. The value is never stored.
   const cookie = headers.cookie === undefined ? {} : { cookie: true };
-  seen.requests.push({ method: request.method(), url: request.url(), status: response.status(), sha256: hashHex(body), headers: withoutSecrets(headers), ...cookie });
+  seen.requests.push({
+    method: request.method(), url: request.url(), status: response.status(), sha256: hashHex(body), headers: withoutSecrets(headers),
+    headersSha: headersShaOf(responseHeaders), ...cookie,
+  });
+}
+
+/** Record what one page does beyond its requests: its websockets, its web workers and the clock probe's console lines. */
+function watchPage(page, seen) {
+  page.on('websocket', (socket) => seen.sockets.push(withoutQuery(socket.url())));
+  page.on('console', (message) => {
+    const api = clockReadOf(message.text());
+    if (api !== null) seen.clockReads.add(api);
+  });
+  page.on('worker', () => { seen.workers += 1; });
 }
 
 /**
  * Collect the render inputs of one state from every browser context its parts open (its compare and responsive parts share one collector).
  * @param {{origin: string, stateCookies?: {name: string, value: string}[]}} state origin = the origin of the state's URL; stateCookies = the cookies the state sets
- * @returns {{attach: (context: object) => void, done: () => Promise<{requests: object[], failed: number, sockets: string[], serviceWorkers: number, foreign: string[]}>}}
- *   attach = call right after a context is made, before its first page; done = call once every context of the state is closed
+ * @returns {{attach: (context: object) => Promise<void>, done: () => Promise<{requests: object[], failed: number, sockets: string[], serviceWorkers: number,
+ *   foreign: string[], clockReads: string[], workers: number, cookiesSet: string[]}>}} attach = await right after a context is made, before its
+ *   first page: it adds the listeners, then the clock probe (lib/clock-probe.mjs) as an init script, and rejects when that cannot be added;
+ *   done = call once every context of the state is closed; clockReads = the APIs the probe reported, cookiesSet = the URLs whose response
+ *   set a cookie (both sorted, unique); workers = web workers started
  */
 export function inputsCollector({ origin, stateCookies = [] }) {
   const own = { origin, ownCookies: stateCookies.map((c) => `${c.name}=${c.value}`).sort() };
-  const seen = { open: new Set(), pending: [], requests: [], foreign: [], sockets: [], failed: 0, serviceWorkers: 0 };
-  const attach = (context) => {
+  const seen = { open: new Set(), pending: [], requests: [], foreign: [], sockets: [], failed: 0, serviceWorkers: 0, clockReads: new Set(), workers: 0, cookiesSet: new Set() };
+  const attach = async (context) => {
     context.on('request', (request) => { if (!isSkipped(request.url())) seen.open.add(request); });
     context.on('requestfinished', (request) => {
       if (isSkipped(request.url())) return;
@@ -95,10 +132,11 @@ export function inputsCollector({ origin, stateCookies = [] }) {
       seen.open.delete(request);
       seen.failed += 1;
     });
-    context.on('page', (page) => page.on('websocket', (socket) => seen.sockets.push(withoutQuery(socket.url()))));
+    context.on('page', (page) => watchPage(page, seen));
     // Counted on the event, not with context.serviceWorkers() in done(): done() runs after every context of the state is closed
     // (auditWidth and guarded close them), when that list is gone.
     context.on('serviceworker', () => { seen.serviceWorkers += 1; });
+    await context.addInitScript(clockProbe, CLOCK_MARKER); // last: every listener is in place before the only wait
   };
   const done = async () => {
     await Promise.all(seen.pending);
@@ -109,6 +147,9 @@ export function inputsCollector({ origin, stateCookies = [] }) {
       sockets: [...new Set(seen.sockets)].sort(),
       serviceWorkers: seen.serviceWorkers,
       foreign: [...new Set(seen.foreign)].sort(),
+      clockReads: [...seen.clockReads].sort(),
+      workers: seen.workers,
+      cookiesSet: [...seen.cookiesSet].sort(),
     };
   };
   return { attach, done };
