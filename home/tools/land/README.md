@@ -274,7 +274,7 @@ worktree list and the clean checks are git-tidy's (`../git-tidy/lib/repo.mjs`), 
 `process-tree.mjs`, which codex and the e2e runner use too; the pool folder detach is git-tidy's (`../git-tidy/lib/lane-pool.mjs`). Files: `land.mjs`
 (the CLI and its steps up to the fast-forward), `after-landing.mjs` (the base mark, the ledger line, the lane's clean-up and step 7), `ledger.mjs` (the land ledger), `sweep.mjs` (step 6: the sweep and the `left:` block),
 `test-gate.mjs` (the test step), `run-test.mjs` (runs the command), `process-tree.mjs` (ends a command's process tree; `isPidAlive`), `refusal.mjs` (the refusal and the
-clean check), `push.mjs` (the push after a landing), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-test-gate.test.mjs`, `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.
+clean check), `push.mjs` (the push after a landing and the lane push), `push-lane.mjs` (the lane push the lane-push hook starts after a commit), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-test-gate.test.mjs`, `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.
 
 ## Push after the land
 
@@ -304,3 +304,23 @@ it). One line says what happened:
 A failed push never undoes the land and never changes land's exit code. `git config cs.autoPush false` (or
 `git config --global cs.autoPush false`) turns the push off and prints `not pushed: turned off (git config cs.autoPush false)`;
 any other value, or none, leaves it on.
+
+A lane branch is also pushed while you work, not only at the land. The lane-push hook (`home/hooks/README.md`) starts
+`push-lane.mjs <folder>` after a Bash call that ran `git commit`, `rebase`, `cherry-pick`, `am` or `revert`, and it calls
+`pushLane` in `push.mjs`. It acts only when the folder's checked-out branch starts with `lane/`, `cs.autoPush` is not `false`
+and there is a remote: `branch.<base>.remote` of the lane's base (`branch.<lane>.cs-lane-base`), else `origin` when the
+repository has one; with none, or `.`, nothing is pushed. The remote copy is a backup. A lane is rebased freely, so its copy
+moves with `--force-with-lease` at the sha that `git ls-remote` just showed (a copy that does not exist yet must still not
+exist), never `-u` and never `--force`, with no prompt and a 20 s limit. A remote copy that is neither an ancestor of the lane's
+tip nor in the lane's reflog was never this lane's, and it is never overwritten. The push takes the lane lock, the one land
+takes to delete the copy. When another push of the lane holds it, this one leaves `<lock>.again` and stops, and the holder
+pushes the newest tip in one more round, at most 3 rounds. It prints nothing; one line per event goes to
+`<git common dir>/cs-lane-push/log`, each as `<ISO time> <line>` with a URL's user and password shown as `***`. At 262,144
+bytes the log moves to `log.1` and a new one starts. The lines:
+
+- `pushed <lane> to <remote> at <sha7>`.
+- `lane push of <lane> failed: <why>`, where `<why>` is git's first error line or `no answer from <remote> within 20 s`; the
+  next commit tries again.
+- `remote copy <remote>/<lane> holds <sha7>, which this lane never had; not overwritten`.
+
+`git config cs.autoPush false` turns this push off too.
