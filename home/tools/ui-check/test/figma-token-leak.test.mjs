@@ -228,6 +228,17 @@ test('replay: a refused connection keeps only its system error code in the resul
   assert.ok(!hasSecret(JSON.stringify(values)));
 });
 
+test('replay: a cause code that is not code-shaped gives `request failed` with no parentheses and none of the code', async () => {
+  const notCodeShaped = [`bad ${SECRET}`, 'econnreset', 'ABC DEF', `${REFUSED}\n${SECRET}`];
+  for (const code of notCodeShaped) {
+    stubFetch(rejectWith(leakyFetchError(code)));
+    const values = await replayValues({ method: 'GET', url: REPLAY_URL, headers: {} });
+    assert.deepEqual(values, [{ error: 'request failed' }], JSON.stringify(code));
+    assert.ok(!hasSecret(JSON.stringify(values)), JSON.stringify(code));
+    mock.restoreAll();
+  }
+});
+
 /** Run `cli.mjs figma-refresh` in a child process with a temp HOME and only the given extra env; stdout and stderr are returned. */
 function runRefresh(extraEnv) {
   const home = path.join(getRoot(), 'home');
