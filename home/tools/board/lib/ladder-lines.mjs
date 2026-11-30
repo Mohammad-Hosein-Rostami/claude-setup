@@ -33,7 +33,7 @@ const countOpen = (attempts, layer) => attempts.filter((attempt) => attempt.laye
 
 /**
  * Whether layer 1 is paused: the newest LAST settled layer-1 attempts started after the last reopen hold
- * PAUSE_FAILS fails or PAUSE_OWNER owner-found fails.
+ * PAUSE_FAILS fails or PAUSE_OWNER owner- or spot-found fails.
  * @param {object} facts from ladderFacts
  * @returns {{ isPaused: boolean, fails: number, owner: number, count: number }}
  */
@@ -49,7 +49,7 @@ export function pauseOf(facts) {
 function pauseLine(facts) {
   const pause = pauseOf(facts);
   if (pause.isPaused) {
-    return `ladder: L1 paused (${pause.fails} fails, ${pause.owner} owner-found in the last ${pause.count}): `
+    return `ladder: L1 paused (${pause.fails} fails, ${pause.owner} owner- or spot-found in the last ${pause.count}): `
       + 'start every job at layer 2 until the evidence review runs board ladder --reopen';
   }
   return facts.attempts.length === 0 ? 'ladder: L1 open (no runs recorded yet)' : 'ladder: L1 open';
@@ -60,10 +60,11 @@ function layerLine(attempts, n) {
   const open = countOpen(attempts, n);
   if (settled.length === 0) return `L${n}: no settled runs; open ${open}`;
   return `L${n} last ${settled.length}: pass ${countVerdict(settled, 'pass')}, unproved ${countVerdict(settled, 'unproved')}, `
-    + `fail ${countVerdict(settled, 'fail')} (owner ${countOwnerFails(settled)}), bounce ${countVerdict(settled, 'bounce')}; open ${open}`;
+    + `fail ${countVerdict(settled, 'fail')} (owner or spot ${countOwnerFails(settled)}), `
+    + `bounce ${countVerdict(settled, 'bounce')}; open ${open}`;
 }
 
-/** The closed areas by name, each with its layer-1 fail and owner-found counts over its newest AREA_WINDOW attempts. */
+/** The closed areas by name, each with its layer-1 fail and owner- or spot-found counts over its newest AREA_WINDOW attempts. */
 function closedAreas(attempts) {
   const settled = attempts.filter((attempt) => isSettled(attempt) && attempt.files !== null);
   const areas = [...new Set(settled.flatMap((attempt) => attempt.files.map(areaOf)))].sort();
@@ -80,7 +81,7 @@ function closedAreas(attempts) {
 
 function areasLine(closed) {
   if (closed.size === 0) return 'closed for L1: none';
-  const entries = [...closed].map(([area, c]) => `${clean(area)} (${c.fails} fails, ${c.owner} owner-found in its last ${c.window})`);
+  const entries = [...closed].map(([area, c]) => `${clean(area)} (${c.fails} fails, ${c.owner} owner- or spot-found in its last ${c.window})`);
   const more = entries.length > AREA_NAMES ? `, +${entries.length - AREA_NAMES} more` : '';
   return `closed for L1: ${entries.slice(0, AREA_NAMES).join(', ')}${more}`;
 }
@@ -130,13 +131,15 @@ function runStatus(last) {
 function runCounts(mine, last, settled) {
   const landed = last.pieces.filter((piece) => piece.landedTo !== null);
   const proved = landed.filter((piece) => piece.hasProof);
-  const firstTry = proved.filter((piece) => piece.firstResult === 'pass' || piece.firstResult === 'vacuous').length;
-  const vacuous = proved.filter((piece) => piece.firstResult === 'vacuous').length;
+  const firstTry = proved.filter(({ firstResult }) => firstResult?.verdict === 'pass').length;
+  const strong = proved.filter(({ firstResult }) => firstResult?.verdict === 'pass' && firstResult.strength === 'strong').length;
+  const vacuous = proved.filter(({ firstResult }) => firstResult?.verdict === 'vacuous').length;
   const foundBy = (attempt) => typeof attempt.next?.found === 'string';
   const fixes = sum(mine, (attempt) => attempt.fixes.all) + mine.filter(foundBy).length;
-  const owner = sum(mine, (attempt) => attempt.fixes.owner) + mine.filter((attempt) => attempt.next?.found === 'owner').length;
-  return `landed ${landed.length}/${last.pieces.length}, proofs first try ${firstTry}/${proved.length} (vacuous ${vacuous}), `
-    + `fixes after land ${fixes} (owner ${owner}); layer ${last.layer} last ${settled.length}: `
+  const isOwnerFound = (attempt) => ['owner', 'spot'].includes(attempt.next?.found);
+  const owner = sum(mine, (attempt) => attempt.fixes.owner) + mine.filter(isOwnerFound).length;
+  return `landed ${landed.length}/${last.pieces.length}, proofs first try ${firstTry}/${proved.length} (strong ${strong}, vacuous ${vacuous}), `
+    + `fixes after land ${fixes} (owner or spot ${owner}); layer ${last.layer} last ${settled.length}: `
     + `pass ${countVerdict(settled, 'pass')}, fail ${countVerdict(settled, 'fail')}`;
 }
 
