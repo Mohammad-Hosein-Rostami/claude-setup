@@ -1,20 +1,58 @@
-// Purpose: minimal Figma REST client (node trees + PNG exports) and the file version. Never logs or returns the token.
-// Exports: fetchNode(fileKey, nodeId, depth?), fetchNodes(fileKey, nodeIds, depth?), fetchBaseline, fetchImages, fetchFileVersion.
+// Purpose: minimal Figma REST client (node trees + PNG exports) and the file version, and the token it sends (env FIGMA_TOKEN, else on macOS the keychain item figma-token). The token is never logged or put in a result or an error.
+// Exports: fetchNode(fileKey, nodeId, depth?), fetchNodes(fileKey, nodeIds, depth?), fetchBaseline, fetchImages, fetchFileVersion,
+// figmaToken({env, platform, home, realHome, keychain}?), readKeychain(service, run?).
 // Invariants: error messages carry status codes only; fetchNodes and fetchImages each make ONE API call however many
 // ids they get (the image downloads that follow go to Figma's signed URLs, which take no token); fetchFileVersion never
 // throws for a network, HTTP or answer failure (it returns `{ status }`), only for a missing token.
+import { execFileSync } from 'node:child_process';
+import os from 'node:os';
 import { UsageError } from './errors.mjs';
 
 const API = 'https://api.figma.com/v1';
+const KEYCHAIN_SERVICE = 'figma-token';
+// A locked keychain or an access prompt waits for a person; it must not hang a run.
+const KEYCHAIN_TIMEOUT_MS = 10000;
 
-function token() {
-  const value = process.env.FIGMA_TOKEN;
-  if (!value) throw new UsageError('FIGMA_TOKEN is not set (see docs/setup.md); or use the MCP fallback cache layout');
+/**
+ * Read a generic password from the macOS keychain by service name.
+ * @param {string} service keychain item name
+ * @param {typeof execFileSync} [run] stub for execFileSync
+ * @returns {string | null} the password, or null when none was read
+ */
+export function readKeychain(service, run = execFileSync) {
+  try {
+    const value = run('/usr/bin/security', ['find-generic-password', '-s', service, '-w'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: KEYCHAIN_TIMEOUT_MS,
+    }).trim();
+    return value || null;
+  } catch {
+    // A missing item (security exits 44), a locked keychain, a denied prompt and a timeout all mean "no token from the
+    // keychain"; figmaToken's UsageError says so.
+    return null;
+  }
+}
+
+/**
+ * Find the Figma token: env FIGMA_TOKEN wins; else, on macOS with the real home, the keychain item figma-token. The
+ * token never goes into a log or an error.
+ * @param {object} [options] each field is a seam for a caller that stubs the machine
+ * @returns {string} the token
+ * @throws {UsageError} when neither source gives a token
+ */
+export function figmaToken({ env = process.env, platform = process.platform, home = os.homedir(), realHome, keychain = readKeychain } = {}) {
+  if (env.FIGMA_TOKEN) return env.FIGMA_TOKEN;
+  // os.homedir() follows HOME, so a run under a temporary HOME (the tests) never reaches the keychain. realHome is read
+  // only on macOS, after the env check: os.userInfo() throws for a user with no passwd entry (a container), and that
+  // must not break an env token on Linux.
+  const value = platform === 'darwin' && home === (realHome ?? os.userInfo().homedir) ? keychain(KEYCHAIN_SERVICE) : null;
+  if (!value) throw new UsageError('FIGMA_TOKEN is not set and no figma-token keychain item was read (see docs/setup.md); or use the MCP fallback cache layout');
   return value;
 }
 
 async function getJson(url) {
-  const res = await fetch(url, { headers: { 'X-Figma-Token': token() } });
+  const res = await fetch(url, { headers: { 'X-Figma-Token': figmaToken() } });
   if (!res.ok) throw new Error(`Figma API ${res.status} for ${new URL(url).pathname}`);
   return res.json();
 }
@@ -81,10 +119,10 @@ export async function fetchBaseline(fileKey, nodeId, scale) {
  * @param {string} fileKey Figma file key
  * @returns {Promise<{version: string} | {status: string}>} the version, or why there is none: the HTTP status (`403`: the
  *   token lacks the file_metadata:read scope), `no version in the answer`, or the network error's message
- * @throws {UsageError} only when FIGMA_TOKEN is not set, as every call here; never for a network, HTTP or answer failure
+ * @throws {UsageError} only when no token is found (figmaToken), as every call here; never for a network, HTTP or answer failure
  */
 export async function fetchFileVersion(fileKey) {
-  const headers = { 'X-Figma-Token': token() };
+  const headers = { 'X-Figma-Token': figmaToken() };
   try {
     const res = await fetch(`${API}/files/${encodeURIComponent(fileKey)}/meta`, { headers });
     if (!res.ok) return { status: String(res.status) };
