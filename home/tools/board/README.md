@@ -450,7 +450,7 @@ whose plan could not be read when it was forgotten (its `job` event has no piece
 when the name is not known.
 
 **Which jobs show.** The jobs forgotten, oldest first (the last 10 only), then the remembered plans in list order. A forgotten
-job is counted from the plan as saved in its `job` event. A job forgotten twice counts once, by its newest event. A job
+job is counted from the plan as saved in its `job` event (one saved before `g` existed: see `g` above). A job forgotten twice counts once, by its newest event. A job
 that is remembered again after a forget shows once, as remembered (the bar below still counts its forget). A `job` event
 that is hand-edited into a shape the tick never writes is skipped. `--job <slug>` shows only that job's line, remembered or
 forgotten; with no such job it is exit 2 and says `no job <slug> in the remembered plans or the trust log`. The bar and the
