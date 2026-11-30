@@ -20,7 +20,8 @@
 //   script, the sync record and whether a sync runs (sync-record.mjs); the last agent-tree sync record (agent-tree README), read
 //   only. When the board could not be read whole (`agentsProblem`, refresh.mjs tickBoard), no lane is ready and tick-do.mjs
 //   prints only sync lines. Nothing comes from an agent's words.
-//   The trust log (tick-proofs.mjs) gives each landed piece with a proof its latest record, fix, `run`, `layer` and `movedAfter`.
+//   The trust log (tick-proofs.mjs) gives each landed piece with a proof its latest record, fix, `run`, `layer` and `movedAfter`,
+//   and the fix pieces whose run moved up before their land (out of the queue, tick-queue.mjs).
 //   An unreadable log feeds one `proof unknown` line and the rest of the tick prints.
 //   `BOARD_PROOFS=off` disables proof lines and the job-done hold.
 // Invariants: writes only the remembered plans list (an add or a forget; under its lock; a forget that removed a plan also appends
@@ -43,6 +44,7 @@ import { readLandEntries } from '../../land/ledger.mjs';
 import { readSessionFile } from '../../../hooks/lib/session-store.mjs';
 import { readJobPlan } from './added-pieces.mjs';
 import { jsonText } from './clean-text.mjs';
+import { FIX_PREFIX } from './start-fix.mjs';
 import { isSyncablePath, readSyncRecord, syncRunning } from './sync-record.mjs';
 import { pieceBranch, planState } from './tick-features.mjs';
 import { clashesOf, forgetPlan, landsOfPlan, readJobs, rememberPlans } from './tick-jobs.mjs';
@@ -200,6 +202,12 @@ function openPlans(repo, given) {
   return { plans, problems, listProblem: remembered.problem };
 }
 
+const MOVED_STAGES = new Set(['entry', 'built']); // plan strong-checks Decision 13: a move before the land takes a fix out of the queue (a `landed` move does not)
+
+/** The ids of the plan's fix pieces whose ladder run moved up (a `layer` event of stage entry or built). */
+const movedFixes = (plan, events) => new Set(plan.pieces.filter((piece) => piece.acceptance?.startsWith(FIX_PREFIX)
+  && events.some((event) => event.kind === 'layer' && event.run === piece.id && MOVED_STAGES.has(event.stage))).map((piece) => piece.id));
+
 /**
  * One job's facts: its queue, features and ledger lands (`lands`), and whether it is done: every piece landed, no feature tess
  * (not a proof tess) running on a feature whose mark has no `done`, no must-fix waiting for its fix, and a result for each landed
@@ -235,7 +243,7 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
   const works = plans.map(({ path, plan }) => {
     const entries = landsOfPlan(repo, plan, ledger.entries);
     const marks = readMarks(repo, plan.job);
-    return { path, plan, entries, work: planState(repo, plan, { lanes, entries, marks }),
+    return { path, plan, entries, work: planState(repo, plan, { lanes, entries, marks, moved: movedFixes(plan, trust.events) }),
       proofs: proofsOf(plan, entries, trust.events, marks),
       counts: trustCounts({ job: plan.job, pieces: jobPieces(plan), entries, events: trust.events, isPending: isProofsOn, jobs: plans.map(({ plan: each }) => each.job) }),
     };

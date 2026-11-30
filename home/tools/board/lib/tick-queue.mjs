@@ -5,12 +5,14 @@
 // Invariants: a piece is startable only when its `after` pieces have landed, each branch of its `waits` has a land in the ledger,
 //   no plan names its branch twice (clash), no lane shares a file with it, and no startable piece before it (plan order, then
 //   piece order, across every job) shares a file with it: so the pieces `next:` claims never meet each other. Pure: the lanes and
-//   ledger entries come from tick.mjs.
+//   ledger entries come from tick.mjs. A fix piece whose run moved up (tick.mjs) sits at the end of its job's queue as `moved up
+//   (lex plans it)`, never startable, in no overlap.
 import { cleanText } from './clean-text.mjs';
 import { pieceBranch } from './tick-features.mjs';
 
 // cleanText reads only `ascii` from a look: these lines keep non-ASCII names as they are and carry no colour
 const PLAIN_LOOK = { ascii: false };
+const MOVED_STATE = 'moved up (lex plans it)';
 
 const clean = (text) => cleanText(text, PLAIN_LOOK);
 const sharedFiles = (first, second) => first.filter((path) => second.includes(path));
@@ -34,8 +36,11 @@ function queueEntry(piece, { overlaps, clashed }) {
   const touched = overlaps.filter((pair) => pair.isPiece && pair.job === piece.job && pair.first === piece.id).map((pair) => pair.second);
   const isClash = clashed.has(pieceBranch(piece));
   const isStartable = piece.after.length === 0 && piece.waits.length === 0 && touched.length === 0 && !isClash;
-  return { id: piece.id, branch: piece.branch, files: piece.files, after: piece.after, waits: piece.waits, overlaps: touched, isClash, isStartable };
+  return { id: piece.id, branch: piece.branch, files: piece.files, after: piece.after, waits: piece.waits, overlaps: touched, isClash, isStartable, isMoved: false };
 }
+
+/** A fix piece whose run moved up, in its job's queue: never startable, no files, so it overlaps nothing. */
+const movedEntry = (id) => ({ id, branch: null, files: [], after: [], waits: [], overlaps: [], isClash: false, isStartable: false, isMoved: true });
 
 /**
  * Keeps the startable pieces file-disjoint: in queue order, a startable piece that shares a file with one kept before it waits for
@@ -58,12 +63,12 @@ function keepDisjoint(queues) {
 /**
  * Every job's queue and the overlaps of the tick.
  * @param {object} facts the tick's facts
- * @param {{ plan: object, work: { waiting: object[] } }[]} facts.works each plan with its planState, in the list's order
+ * @param {{ plan: object, work: { waiting: object[], moved: string[] } }[]} facts.works each plan with its planState, in the list's order
  * @param {{ branch: string, files: string[] }[]} facts.lanes the lanes in flight, with the declared files of their pieces
  * @param {{ branch: string }[]} facts.entries the whole land ledger: a `waits` branch counts once it has a land there
  * @param {Set<string>} facts.clashed the branches two plans both name
- * @returns {{ queues: object[][], overlaps: object[] }} one queue per work (queueEntry's fields), and the lane pairs, the pieces
- *   that touch a lane and the startable pieces that share a file
+ * @returns {{ queues: object[][], overlaps: object[] }} one queue per work (queueEntry's fields; the moved fixes last, `isMoved`),
+ *   and the lane pairs, the pieces that touch a lane and the startable pieces that share a file
  */
 export function queuesOf({ works, lanes, entries, clashed }) {
   const landedBranches = new Set(entries.map(({ branch }) => branch));
@@ -71,7 +76,7 @@ export function queuesOf({ works, lanes, entries, clashed }) {
   const candidates = waiting.flat().filter((piece) => piece.after.length === 0 && piece.waits.length === 0);
   const laneOverlaps = overlapsOf(lanes, candidates);
   const { queues, pairs } = keepDisjoint(waiting.map((pieces) => pieces.map((piece) => queueEntry(piece, { overlaps: laneOverlaps, clashed }))));
-  return { queues, overlaps: [...laneOverlaps, ...pairs] };
+  return { queues: queues.map((queue, at) => [...queue, ...works[at].work.moved.map(movedEntry)]), overlaps: [...laneOverlaps, ...pairs] };
 }
 
 /** `stray` lanes: a lane of a plan piece (of any job) that changed files the piece does not declare. */
@@ -85,6 +90,7 @@ export function straysOf(lanes, pieces) {
 
 /** Why a waiting piece can or cannot start: `startable`, else every blocker it has, joined by `; `. */
 function pieceState(piece) {
+  if (piece.isMoved) return MOVED_STATE;
   if (piece.isStartable) return 'startable';
   return [
     piece.isClash ? 'clash' : '',

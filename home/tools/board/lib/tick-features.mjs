@@ -7,7 +7,8 @@
 //   the mark's sha that touches the feature's landed files (landedFiles; a fix on a branch that is no plan piece). A git call that
 //   fails counts as not covered (so never checked) or as the fix landed; a git call that cannot list the files of a must-fix
 //   feature's land throws. `tessOn` marks a tess started and not returned: whether it still runs is tick.mjs jobOf's rule. Reads
-//   git, nothing else; the plan, ledger entries and marks come checked (tick-plan.mjs, tick-marks.mjs, land/ledger.mjs).
+//   git, nothing else. A moved fix (a fix piece whose run moved up, tick.mjs) not landed and in no lane is neither waiting nor counted
+//   in its feature. The plan, ledger entries and marks come checked (tick-plan.mjs, tick-marks.mjs, land/ledger.mjs).
 import { runGit } from '../../git-tidy/lib/git.mjs';
 
 const LANE_PREFIX = 'lane/';
@@ -72,11 +73,13 @@ function landedFiles(repo, plan, feature) {
  * @param {{ branch: string }[]} facts.lanes the lanes in flight
  * @param {{ branch: string, from: string, to: string }[]} facts.entries the plan's lands in the ledger, oldest first
  * @param {Record<string, { sha: string, at: string, done?: { verdict: string } }>} facts.marks the job's tess marks (readMarks)
- * @returns {{ waiting: object[], features: object[] }} the waiting pieces (their `after` cut to the unlanded ones) and each feature
- *   with `lands: [{ piece, from, to }]` in ledger order, its `verdict` and `tessOn`
+ * @param {Set<string>} [facts.moved] the ids of the plan's fix pieces whose run moved up (tick.mjs)
+ * @returns {{ waiting: object[], moved: string[], features: object[] }} the waiting pieces (their `after` cut to the unlanded ones),
+ *   the moved fixes that are not landed and in no lane (plan order), and each feature (without them) with
+ *   `lands: [{ piece, from, to }]` in ledger order, its `verdict` and `tessOn`
  * @throws {Error} when git cannot list the files of a must-fix feature's land
  */
-export function planState(repo, plan, { lanes, entries, marks }) {
+export function planState(repo, plan, { lanes, entries, marks, moved = new Set() }) {
   const pieceOfBranch = new Map(plan.pieces.map((piece) => [pieceBranch(piece), piece.id]));
   // every land of a plan piece, oldest first as the ledger holds them
   const planLands = entries.filter(({ branch }) => pieceOfBranch.has(branch))
@@ -84,10 +87,13 @@ export function planState(repo, plan, { lanes, entries, marks }) {
   const landedIds = new Set(planLands.map(({ piece }) => piece));
   const isLanded = (id) => landedIds.has(id);
   const inFlight = new Set(lanes.map((lane) => lane.branch));
-  const waiting = plan.pieces.filter((piece) => !isLanded(piece.id) && !inFlight.has(pieceBranch(piece)))
+  const open = plan.pieces.filter((piece) => !isLanded(piece.id) && !inFlight.has(pieceBranch(piece)));
+  const movedIds = open.filter((piece) => moved.has(piece.id)).map((piece) => piece.id);
+  const waiting = open.filter((piece) => !movedIds.includes(piece.id))
     .map((piece) => ({ ...piece, after: piece.after.filter((id) => !isLanded(id)) }));
+  const counted = { ...plan, pieces: plan.pieces.filter((piece) => !movedIds.includes(piece.id)) };
   // own keys only: a feature named `constructor` must not read Object.prototype's as its mark
   const markOf = (id) => (Object.hasOwn(marks, id) ? marks[id] : undefined);
-  const features = plan.features.map((feature) => featureState(repo, feature, plan, planLands, markOf(feature.id)));
-  return { waiting, features };
+  const features = plan.features.map((feature) => featureState(repo, feature, counted, planLands, markOf(feature.id)));
+  return { waiting, moved: movedIds, features };
 }

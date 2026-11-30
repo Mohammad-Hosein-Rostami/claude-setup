@@ -88,14 +88,14 @@ function paceText(lands, left) {
  * A piece is in a lane when it is neither landed nor waiting (tick-features.mjs planState); the pieces left are all the pieces
  * not landed, the ones in lanes included: each of them still needs a land.
  * @param {{ job: string, path: string, features: { landed: number, pieces: number, isChecked: boolean }[], queue: object[],
- *   lands: { at: string }[] }} job one of the tick's jobs (tick.mjs jobOf): `queue` holds one entry per waiting piece, `lands`
- *   the plan's lands in the land ledger (tick-jobs.mjs landsOfPlan), each with its ISO time
+ *   lands: { at: string }[] }} job one of the tick's jobs (tick.mjs jobOf): `queue` holds one entry per waiting piece and one per
+ *   moved-up fix (these count nowhere), `lands` the plan's lands in the land ledger (tick-jobs.mjs landsOfPlan), each with its ISO time
  * @returns {string} `job <slug> (<pieces.json>): <n>/<n> landed, <n> in lanes, <n> waiting; <n>/<n> features checked; <pace>`
  */
 export function jobLine(job) {
   const total = sum(job.features.map((feature) => feature.pieces));
   const landed = sum(job.features.map((feature) => feature.landed));
-  const waiting = job.queue.length;
+  const waiting = job.queue.filter((piece) => !piece.isMoved).length;
   const checked = job.features.filter((feature) => feature.isChecked).length;
   const progress = `${landed}/${total} landed, ${total - landed - waiting} in lanes, ${waiting} waiting`;
   return `job ${job.job} (${clean(job.path)}): ${progress}; ${checked}/${job.features.length} features checked; ${paceText(job.lands, total - landed)}`;
