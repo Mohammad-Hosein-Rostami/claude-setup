@@ -69,6 +69,12 @@
             "type": "command",
             "command": "node \"{{CLAUDE_HOME}}/hooks/loop-note.mjs\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node \"{{CLAUDE_HOME}}/hooks/lane-push.mjs\"",
+            "timeout": 10,
+            "async": true
           }
         ]
       }
@@ -81,6 +87,12 @@
             "type": "command",
             "command": "node \"{{CLAUDE_HOME}}/hooks/loop-note.mjs\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node \"{{CLAUDE_HOME}}/hooks/lane-push.mjs\"",
+            "timeout": 10,
+            "async": true
           }
         ]
       }
