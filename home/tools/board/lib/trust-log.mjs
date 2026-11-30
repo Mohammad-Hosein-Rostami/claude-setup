@@ -1,7 +1,7 @@
 // Purpose: the per-repository trust log: one JSON line per event, read later by the trust view. `board start --fix` appends a
 //   `fix` event for each new fix piece; `board done --proof` appends a `proof` event; `board start --proof` a `proof-start`,
 //   `board tick --forget-plan` a `job`, `board trust --review` a `review` and `board ladder` a `layer` event.
-// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, PROOF_VERDICTS, LAYER_STAGES, appendTrust, readTrust, latestProof, currentLayer, runOf.
+// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, PROOF_VERDICTS, PROOF_STALE_MS, LAYER_STAGES, appendTrust, readTrust, latestProof, currentLayer, runOf.
 // File: <repoStateDir>/trust.jsonl, that is <HOME>/.claude/state/board/repos/<repo-key>/trust.jsonl.
 // Line: {"v": 1, "at": "<ISO time>", "kind": "<kind>", ...}. The kinds:
 //   `fix` = { job, feature, piece, found, proofOf?, sha? }, written by `board start --fix` for a new fix piece (proofOf and sha,
@@ -37,6 +37,8 @@ export const UNKNOWN_FOUND = 'unknown';
 export const PROOF_VERDICTS = Object.freeze(['pass', 'fail', 'vacuous']);
 /** The stages of a `layer` event: `start` comes from `board ladder --start`, the others from `--move`. */
 export const LAYER_STAGES = Object.freeze(['start', 'entry', 'built', 'landed']);
+// A proof-start younger than this may still have a live tess; an older one with no verdict is a tess that died.
+export const PROOF_STALE_MS = 20 * 60 * 1000;
 
 const PROOF_KINDS = Object.freeze(['proof', 'proof-start']);
 const VERSION = 1;

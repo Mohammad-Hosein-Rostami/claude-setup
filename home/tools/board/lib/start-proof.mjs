@@ -11,10 +11,8 @@ import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { releaseCommand } from './start-tess.mjs';
 import { repoStateDir } from './tick-jobs.mjs';
 import { clean, short } from './tick-lines.mjs';
-import { latestProof, readTrust } from './trust-log.mjs';
+import { PROOF_STALE_MS, latestProof, readTrust } from './trust-log.mjs';
 
-// plan v3 State design: a `proof-start` under this age is a proof still running; an older one is a tess that died
-const PROOF_FRESH_MS = 20 * 60 * 1000;
 const MS_PER_MINUTE = 60 * 1000;
 const PROOFS_FOLDER = 'proofs';
 const FOLDER_MODE = 0o700;
@@ -36,7 +34,7 @@ export function proofRunningWhy(repo, { job, piece, sha }, nowMs) {
   const latest = latestProof(events, job, piece, sha);
   if (latest?.kind !== 'proof-start') return null;
   const age = nowMs - Date.parse(latest.at);
-  if (age >= PROOF_FRESH_MS) return null;
+  if (age >= PROOF_STALE_MS) return null;
   return `a proof of ${piece} at ${short(sha)} started ${Math.floor(age / MS_PER_MINUTE)} min ago: wait for its verdict`;
 }
 

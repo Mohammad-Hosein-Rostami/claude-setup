@@ -22,8 +22,9 @@
 import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { cleanText } from './clean-text.mjs';
+import { fixIdOf } from './tick-proofs.mjs';
 import { syncLine, syncSteps } from './tick-sync.mjs';
-import { PROOF_VERDICTS } from './trust-log.mjs';
+import { PROOF_STALE_MS, PROOF_VERDICTS } from './trust-log.mjs';
 
 const MAX_DEV = 3;
 const MAX_TESS = 3;
@@ -34,8 +35,6 @@ const NAMED_TESTS = 3; // test branches offered per tick: each land prints the n
 const MS_PER_HOUR = 60 * 60 * 1000;
 // plan section 5.7: a younger snapshot may be one whose tess the boss is starting now, or another session's tess (not on this board)
 const MIN_RELEASE_AGE_MS = MS_PER_HOUR;
-// A proof-start without a verdict may still have a live tess. Use the same window as start-proof.mjs.
-const PROOF_STALE_MS = 20 * 60 * 1000;
 // Plan v3 Decision 3 and home/CLAUDE.md route the third failed round to lex.
 const REDESIGN_ROUND = 3;
 // A proof detail path can be up to 1024 characters, beyond the --spec limit in start-fix.mjs.
@@ -152,7 +151,7 @@ function proofFixStep(tick, job, proof) {
   const spec = isSpecDetail(proof.record.detail)
     ? proof.record.detail
     : `proof of ${proof.piece} failed at ${short(proof.sha)}: tess's report has the failing output`;
-  const command = `${START} --repo ${word(tick.repo)} --fix ${proof.root}-f${proof.round} --files ${word(proof.files.join(','))}`
+  const command = `${START} --repo ${word(tick.repo)} --fix ${fixIdOf(proof.root, proof.round)} --files ${word(proof.files.join(','))}`
     + ` --spec ${word(spec)} --found tess --proof-of ${proof.piece} --job ${job.job} --feature ${proof.feature}`;
   const text = `proof failed on ${proof.piece} at ${short(proof.sha)} (round ${proof.round}): start its fix`;
   return step('proof-fix', text, command);

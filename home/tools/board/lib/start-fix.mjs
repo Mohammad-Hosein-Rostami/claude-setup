@@ -29,7 +29,7 @@ import { FILE_MODE, lstatOrNull, privateFolder } from '../../../hooks/lib/sessio
 import { pieceBranch } from './tick-features.mjs';
 import { readJobs, rememberPlans, repoStateDir, withStateLock } from './tick-jobs.mjs';
 import { clean } from './tick-lines.mjs';
-import { isName, readPlan } from './tick-plan.mjs';
+import { MAX_NAME_CHARS, isName, readPlan } from './tick-plan.mjs';
 
 /** The start of a fix piece's `acceptance`, and so of its dev brief: dev.md's Fix mode is a brief that starts `Fix:`. */
 export const FIX_PREFIX = 'Fix: ';
@@ -166,6 +166,7 @@ function replacePlan(repo, planPath, { raw, mode }) {
  * @throws {UsageError} a bad id or branch name, an unknown job or feature, a plan that does not read, the lock busy
  */
 export function addFix({ repo, tick, id, files, spec, branch, job, feature, proofOf = null, env = process.env }) {
+  if (!isName(id)) throw new UsageError(`--fix needs an id of letters, digits, - and _, at most ${MAX_NAME_CHARS} characters`);
   const paths = fixFiles(files);
   checkSpec(spec);
   const target = targetPlan(repo, tick, { job, feature, env });

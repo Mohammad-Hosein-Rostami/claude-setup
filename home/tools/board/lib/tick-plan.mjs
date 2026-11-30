@@ -1,6 +1,6 @@
 // Purpose: the plan's pieces.json, which `board tick` reads beside git for each job (lex writes it next to the plan); the job's
 //   tess marks are tick-marks.mjs's.
-// Exports: readPlan(path, repo) -> plan; FULL_SHA, isName(value) and isObject(value), the checks tick-marks.mjs shares;
+// Exports: readPlan(path, repo) -> plan; FULL_SHA, MAX_NAME_CHARS, isName(value) and isObject(value), the checks tick-marks.mjs shares;
 //   isPrintableLine(text, maxChars) (shared with board.mjs `done --proof`).
 // Invariants: the boundary of the tick: every plan is checked here, so tick.mjs trusts what it gets; a missing or bad plan throws
 //   UsageError, never a guess (the message starts `plan <path>: `). Job, feature and piece ids are safe file names (NAME, a subset
@@ -19,7 +19,9 @@ import { readPlainFile } from '../../../hooks/lib/plain-file.mjs';
 import { pieceBranch } from './tick-features.mjs';
 
 const MAX_PLAN_BYTES = 1024 * 1024;
-const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+/** The most characters a job, feature or piece id may have (NAME). */
+export const MAX_NAME_CHARS = 64;
+const NAME = new RegExp(`^[A-Za-z0-9][A-Za-z0-9_-]{0,${MAX_NAME_CHARS - 1}}$`);
 export const FULL_SHA = /^[0-9a-f]{40}$/;
 const SHORT_SHA = 8;
 const FORMAT_HINT = 'see "pieces.json" in ~/.claude/tools/board/README.md';
@@ -71,7 +73,7 @@ function proofProblem(piece) {
 
 /** The first thing wrong with one piece entry, or null. */
 function pieceProblem(piece, featureIds, pieceIds) {
-  if (!isObject(piece) || !isName(piece.id)) return 'a piece needs an "id" of letters, digits, - and _';
+  if (!isObject(piece) || !isName(piece.id)) return `a piece needs an "id" of letters, digits, - and _, at most ${MAX_NAME_CHARS} characters`;
   if (!featureIds.includes(piece.feature)) return `piece ${piece.id} names no feature of the plan`;
   if (!isPathList(piece.files)) return `piece ${piece.id} needs "files": a non-empty list of repository-relative paths`;
   const after = piece.after ?? [];

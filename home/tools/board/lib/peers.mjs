@@ -14,7 +14,7 @@ import { readJobs, landsOfPlan } from './tick-jobs.mjs';
 import { foldersOf, laneOf, liveTessOf, withDeclaredFiles } from './tick-lanes.mjs';
 import { clean, short } from './tick-lines.mjs';
 import { FULL_SHA, isName, readPlan } from './tick-plan.mjs';
-import { readTrust, latestProof } from './trust-log.mjs';
+import { PROOF_STALE_MS, readTrust, latestProof } from './trust-log.mjs';
 
 /** The usage line printed for invalid `board peers` arguments. */
 export const PEERS_USAGE = 'usage: board.mjs peers --repo <abs main checkout> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]';
@@ -28,7 +28,6 @@ const LAND_LINES = 3;
 const TOUCH_LINES = 2;
 const MAX_DIFFED_LANDS = 20;
 const LAND_TIME_CHARS = 16; // ISO time through minutes
-const PROOF_STALE_MS = 20 * 60 * 1000; // age after which a proof run with no verdict reads as dead; v3-pf3 adds the tick's own constant of the same value
 
 function parsePeersArgs(args) {
   const options = { repo: null, job: null, piece: null, since: null };

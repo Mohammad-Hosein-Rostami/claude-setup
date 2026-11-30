@@ -1,11 +1,13 @@
 // Purpose: the proof facts of each job's landed pieces in `board tick`, including their ladder run (trust-log.mjs runOf),
 //   its current layer and whether it moved up after a failed proof.
-// Exports: readTrustLog(repoDir), proofsOf(plan, entries, events), isProofOpen(proof).
+// Exports: readTrustLog(repoDir), fixIdOf(root, round), proofsOf(plan, entries, events), isProofOpen(proof).
 // Invariants: pure apart from readTrustLog's read, which never throws.
 //   A fix event counts only when its piece and proofOf are both valid names.
 //   A fail whose run moved up after it is closed like one with a fix (plan ladder).
+//   A fix id is at most MAX_NAME_CHARS (a cut root with 6 hex of its sha-256); a failed proof whose fix id is a piece of the job's plan counts as fixed.
+import { createHash } from 'node:crypto';
 import { pieceBranch } from './tick-features.mjs';
-import { isName } from './tick-plan.mjs';
+import { MAX_NAME_CHARS, isName } from './tick-plan.mjs';
 import { currentLayer, latestProof, readTrust, runOf } from './trust-log.mjs';
 
 /**
@@ -23,6 +25,8 @@ export function readTrustLog(repoDir) {
   }
 }
 
+const HASH_CHARS = 6; // hex of the root's sha-256 that keeps two cut roots apart
+
 const hasProof = (piece) => (piece.proof?.length ?? 0) + (piece.guard?.length ?? 0) > 0;
 
 /** Finds the first piece of a fix chain so P, P-f1 and P-f2 count rounds together (plan v3 Decision 3). */
@@ -36,6 +40,25 @@ function rootOf(fixes, piece) {
     current = fix.proofOf;
   }
   return current;
+}
+
+/**
+ * Gets the id of the fix piece for a failed proof: `<root>-f<round>`, with a root too long for it cut and given 6 hex of its sha-256.
+ * @param {string} root the first piece of the fix chain (a valid name)
+ * @param {number} round the fix round, from 1
+ * @returns {string} an id of at most MAX_NAME_CHARS characters that is a valid name. Never throws.
+ */
+export function fixIdOf(root, round) {
+  const suffix = `-f${round}`;
+  const id = `${root}${suffix}`;
+  if (id.length <= MAX_NAME_CHARS) return id;
+  const hash = createHash('sha256').update(root).digest('hex').slice(0, HASH_CHARS);
+  return `${root.slice(0, MAX_NAME_CHARS - suffix.length - HASH_CHARS - 1)}-${hash}${suffix}`;
+}
+
+/** A fix piece start --fix put in the job's plan stands for its fix event when that trust record was not written (plan followups-1 Decision 8). */
+function planFix(plan, proofOf, id, sha) {
+  return plan.pieces.some((each) => each.id === id) ? { piece: id, proofOf, sha } : null;
 }
 
 /** Whether the run moved up (a `layer` event other than its start) after this failed proof record: the move replaces its fix. */
@@ -61,13 +84,14 @@ export function proofsOf(plan, entries, events) {
     const land = entries.findLast((entry) => entry.branch === pieceBranch(piece));
     if (land === undefined) return [];
     const root = rootOf(fixes, piece.id);
+    const round = 1 + fixes.filter((fix) => rootOf(fixes, fix.proofOf) === root).length;
+    const fix = fixes.findLast((each) => each.proofOf === piece.id && each.sha === land.to) ?? planFix(plan, piece.id, fixIdOf(root, round), land.to);
     const record = latestProof(events, plan.job, piece.id, land.to);
     const run = runOf(events, { job: plan.job, piece: piece.id });
     return [{
       piece: piece.id, feature: piece.feature, files: piece.files, sha: land.to, base: land.from,
       record,
-      fix: fixes.findLast((fix) => fix.proofOf === piece.id && fix.sha === land.to) ?? null,
-      root, round: 1 + fixes.filter((fix) => rootOf(fixes, fix.proofOf) === root).length,
+      fix, root, round,
       run, layer: run === null ? null : currentLayer(events, run)?.layer ?? null,
       movedAfter: isMovedAfter(events, run, record),
     }];
