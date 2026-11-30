@@ -45,9 +45,9 @@ Run tests (the second needs the ui-check deps that `install.sh` installs; `npm r
 
 No test runs by itself: a commit and a push run none, and `land` runs one only with `--test`; the boss starts
 `tess` only when you ask or a check is really needed (the `qa-plan` skill, "When tess runs"). The one exception is a
-piece's proof: the proof commands its plan names (at most 4, with up to 8 guards) run on main after its land, in a tess the boss starts in the
-background, and never hold the land. Run the whole suite by hand (or ask `tess`) when you want to know everything still
-works.
+piece's proof: the proof commands its plan names (at most 4, with up to 8 guards) run on main after its land, in a tess
+the boss starts in the background, and never hold the land. Run the whole suite by hand (or ask `tess`) when you want to
+know everything still works.
 
 Windows: `powershell -ExecutionPolicy Bypass -File scripts\install.ps1 [-Update [-To <tag>]] [-Uninstall]` (not verified on Windows yet). Needs git (Git for Windows).
 Existing targets are moved to
