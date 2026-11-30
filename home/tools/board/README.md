@@ -273,7 +273,7 @@ repository, a missing or bad `--plan` or marks file (the message names what is w
 
 lex writes it next to the plan; the tick reads it with `--plan` and remembers it. Ids (`job`, features, pieces) are letters,
 digits, `-` and `_` (at most 64, starting with a letter or digit); `base` is the full sha of the base when the plan was written (a
-commit of the repository); `files` is a non-empty list of repository-relative paths; `after`, `branch` and `waits` are optional,
+commit of the repository); `files` is a non-empty list of repository-relative paths; `after`, `branch`, `waits` and `repairs` are optional,
 and so are the texts a brief takes: a feature's `spec`, `qa` and `acceptance`, a piece's `acceptance` (strings) and `proof` and `guard` (lists of commands), and the plan's
 `rolling` (`true` or `false`, anything else is a bad plan; false when absent). `rolling` is written only by `board start --fix`: its
 pieces are added over time:
@@ -282,11 +282,12 @@ pieces are added over time:
 { "job": "<slug>", "repo": "<abs>", "base": "<40-hex>",
   "features": [{ "id": "login", "spec": "<plan path>#<section>", "qa": "quick look", "acceptance": "<text>" }],
   "pieces": [{ "id": "login-1", "feature": "login", "files": ["<repo-relative path>"], "after": ["<piece id>"], "branch": "test/<topic>",
-    "waits": ["<branch of another job>"], "acceptance": "<text>", "proof": ["<command>"], "guard": ["<command>"] }] }
+    "waits": ["<branch of another job>"], "repairs": [{ "job": "<slug>", "piece": "<id>", "found": "tess" }],
+    "acceptance": "<text>", "proof": ["<command>"], "guard": ["<command>"] }] }
 ```
 
 The tick knows these fields: `job`, `repo`, `base`, `rolling`; a feature's `id`, `qa`, `spec` and `acceptance`; a piece's `id`,
-`feature`, `files`, `after`, `branch`, `waits`, `acceptance`, `proof` and `guard`. It ignores any other field (`test` included), so a plan may
+`feature`, `files`, `after`, `branch`, `waits`, `repairs`, `acceptance`, `proof` and `guard`. It ignores any other field (`test` included), so a plan may
 carry notes for lex or dev. An old plan's feature `risk` is read and ignored.
 
 A piece's `proof` lists commands that fail at the base and pass once the piece is built: they show it works. Its `guard`
@@ -298,6 +299,14 @@ exit 2 and name the piece: `piece <id> needs "proof" and "guard" as lists of one
 characters, at most 2 in all)`, inside the usual `plan <path>: it is not a valid pieces.json: ...; see ...` message. The tick
 keeps both fields in the plan it reads, only when given. An older board ignores them, so a plan with proofs still reads
 there.
+
+A piece's `repairs` names the earlier work it repairs: 1 to 4 entries of `{ "job", "piece", "found" }`. `job` and `piece` are names
+(letters, digits, `-` and `_`); `found` is who found the defect: `owner`, `tess`, `spot`, `codex` or `other` (`none` is not a
+finder here). Anything else makes the tick exit 2 and name the piece: `piece <id> needs "repairs" as a list of at most 4 { job,
+piece, found } entries (found: owner, tess, spot, codex or other)`, inside the usual `plan <path>: it is not a valid pieces.json:
+...; see ...` message. The tick keeps the field in the plan it reads, only when given. Once the piece lands, `board trust` and
+`board ladder` count each entry as a fix after land of the named job, even when that job is another plan ([The trust
+command](#the-trust-command)).
 
 A piece's branch is its `branch`, else `lane/<piece id>`. A `Fix:` piece names tess-write's repro branch (`test/<topic>`), so
 it lands under that name and the tick counts it. A `branch` must be a name `lane claim --branch` takes and no base branch, and
@@ -454,7 +463,9 @@ trust <job>: landed <n>/<m>; proofs first try <p>/<q> (strong <s>, weak <wk>, un
   <who>`) and whose run is the job's slug (it counts only in that job). Only when its run is the slug of no job known to the
   command does it count in each job that has a piece with that id. A move with no `found` is not counted. `o`, `sp`, `t`, `c`
   and `r` count them by `found` (`owner`, `spot`, `tess`, `codex`, `other`); `k` counts the rest: `unknown`, no `found` on a
-  fix, or a value that is none of these.
+  fix, or a value that is none of these. `x` also holds one fix per `repairs` entry of a landed piece that names this job, by its
+  `found`: from any plan of the job or of another job, remembered or forgotten, the same repair counted once. A repair whose branch
+  has not landed counts nothing. The review-due line, the review brief and the tick's report line do not count these entries.
 - `nd` (no defect): the `fix` events with `found` `none` (`start --fix --found none`: new work or a planned follow-up). They
   are not in `x`.
 
@@ -853,6 +864,8 @@ counts against an attempt when all of these hold:
   `unattributed` line.
 
 The attempt becomes `fail` (owner- or spot-found when `--found` was `owner` or `spot`) and is settled.
+
+The `repairs` entries of a landed piece count here as `fix` events dated at that piece's newest land.
 
 A layer-1 attempt that has no move after it and would be `pass` or `unproved` also goes through its spot check, by the run's
 `spot` event, its `spot-found` lines and the tess mark of the run's feature (a mark started at or after the draw, with tess's `done` verdict):
