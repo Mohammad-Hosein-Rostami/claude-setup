@@ -117,7 +117,7 @@ Steps, in order; nothing changes until every check has passed:
    - Output, on stdout: `lane folder <path> removed (<why>)` for each removal (`<why>` is `idle, landed, clean` in the new
      place, `free, in the old place inside the project` in the old place); `lane folder <path> not removed: <why>` for each
      removal that failed; and, when any folder is left, one line `lane folders: <n> left for the next land (<why of the first
-     left one>)` (`the time budget of 60 s is spent`, or the pool lock's message). Nothing removed, failed or left prints no line.
+     left one>)` (`left for later: the time budget of 60 s is spent`, or `left for later: ` and the pool lock's message). Nothing removed, failed or left prints no line.
    - A failure of the whole step (a bad HOME, git failing) prints one line on stderr: `land: <branch> landed on <base> at
      <sha>; the lane folder clean-up was skipped: <why>`. The step never changes land's exit code.
 

@@ -127,8 +127,8 @@ function reclaimAfter({ dir, base }, branch, tip) {
 
 /**
  * After the fast-forward: marks the base, writes the ledger line, clears the lane away, sweeps the other branches and removes the
- * free old-place and idle lane folders (reclaimAfter), printing one line per step. A ledger line that cannot be written throws LandRefusal before the clean-up: with the lane kept, a re-run
- * records it (the tick counts a piece as landed only by its ledger line).
+ * free old-place and idle lane folders (reclaimAfter), printing one line per step. A ledger line that cannot be written throws
+ * LandRefusal before the clean-up: with the lane kept, a re-run records it (the tick counts a piece as landed only by its ledger line).
  * @param {{checkout: {dir: string, base: string}, branch: string, baseSha: string, laneTip: string, tip: string, count: string}}
  *   landing what land.mjs fastForwardLane landed: the base's sha before, the lane's tip before the rebase, the landed sha and
  *   the commit count
