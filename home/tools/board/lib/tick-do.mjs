@@ -128,7 +128,7 @@ function isProofDue({ record }, nowMs) {
 
 const isProofFailed = ({ record, fix, movedAfter }) => record?.kind === 'proof' && record.verdict === 'fail' && fix === null && !movedAfter;
 const isProofPassed = ({ record }) => record?.kind === 'proof' && (record.verdict === 'pass' || record.verdict === 'vacuous');
-const isSpecDetail =(detail) => typeof detail === 'string' && detail.length <= MAX_FIX_SPEC_CHARS;
+const isSpecDetail = (detail) => typeof detail === 'string' && detail.length <= MAX_FIX_SPEC_CHARS;
 
 /** The `board ladder --move` command that moves a run up to `layer`, landed, found by tess. */
 const moveCommand = (tick, run, layer, why) => `${LADDER} --repo ${word(tick.repo)} --move ${word(run)} --layer ${layer} --stage landed --found tess --why ${word(why)}`;
