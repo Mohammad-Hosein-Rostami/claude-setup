@@ -101,6 +101,23 @@ test('a failed first proof fails the attempt although its pieces are unknown (fa
     { verdict: 'open', openReason: 'pieces unknown' });
 });
 
+test('a failed first proof fails the attempt whatever its grade: strong, weak or ungraded', () => {
+  const once = { pieces: [piece('j', 'p')], lands: [land('j', 'p', SHA_X, SECOND_AT)] };
+  for (const strength of ['strong', 'weak', null]) {
+    assert.deepEqual(verdict(once, proofsOf(['j', 'p', SHA_X, { verdict: 'fail', strength }])), { verdict: 'fail' }, String(strength));
+  }
+});
+
+test('a weak failed first proof at the re-land fails the attempt although the first land passed strong', () => {
+  const proofs = proofsOf(['j', 'p', SHA_X, PASS_STRONG], ['j', 'p', SHA_Y, { verdict: 'fail', strength: 'weak' }]);
+  assert.deepEqual(verdict(reland, proofs), { verdict: 'fail' });
+});
+
+test('a failed first proof fails the attempt although no piece is known to be landed (not open "pieces unknown")', () => {
+  const noPieces = { pieces: [], piecesUnknown: true, lands: [land('j', 'p', SHA_X, SECOND_AT)] };
+  assert.deepEqual(verdict(noPieces, proofsOf(['j', 'p', SHA_X, { verdict: 'fail', strength: null }])), { verdict: 'fail' });
+});
+
 test('a failed first proof of a fix piece of another job fails the attempt, whichever land comes first', () => {
   const pieces = [piece('j', 'p'), piece('k', 'q')];
   const proofs = proofsOf(['j', 'p', SHA_X, PASS_STRONG], ['k', 'q', SHA_Y, FAIL]);
