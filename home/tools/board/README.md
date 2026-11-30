@@ -335,7 +335,7 @@ that can run at the same time share a file; the tick shows it when they do.
 tess runs `done` when it returns, before it releases its folder, so the board knows it returned and with which verdict:
 
 ```sh
-node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix
+node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix [--tests <test/a,test/b>]
 ```
 
 It writes `done: { verdict, at }` into the job's tess mark of that feature, under the same lock as `--mark-tess`, and prints
@@ -360,12 +360,21 @@ never clears it. An `ok` verdict writes no `spot-found` line. When the trust log
 `board done: the spot-found record of <feature> at <sha8> was not written (the trust log cannot be read or written)`; the mark is
 already written, and running the same `done` again is safe.
 
+With `--tests <test/a,test/b>`, once the mark is written (any verdict), `done` also appends one `tests` event to the trust log
+for each branch: `{ job, piece: null, feature, branch, verdict: "ready" }`. The list is 1 to 8 comma-joined test branches, each
+checked as in the third form below before the mark is written. A bad list exits 2 and writes nothing:
+`--tests takes 1 to 8 test branches, comma-joined (test/<topic>,test/<topic>)` or `--tests: "<branch>" is no test branch: ...`.
+A refused `done` (exit 1, no mark) writes no `tests` event. When the events cannot be written, `done` exits 2 with
+`board done: the test links of <feature> at <sha8> were not written (the trust log cannot be written)`; the mark is already
+written, and running the same `done` again is safe (the newest link counts).
+
 Exit 0 recorded; 1 the feature's mark is not the one named, nothing written: `no tess mark for <feature> at <sha8>: its mark is at
 <mark sha8>`, or `no tess mark for <feature> at <sha8>: it was marked again at <mark at> (a later tess)` when `--at` differs; 2
 usage: a `--repo` that is not an absolute path or a git repository, a job or feature that is not a name, a sha that is not 40 hex
-characters, an `--at` that is no time, another verdict, no mark and a job that is no remembered plan (`job <slug> is no
+characters, an `--at` that is no time, a `--tests` list that is not 1 to 8 test branches, another verdict, no mark and a job
+that is no remembered plan (`job <slug> is no
 remembered plan: tick once with --plan <its pieces.json>`), a feature not in it or a sha not on the base, marks that cannot be
-read or written, or the lock busy.
+read or written, the test links not written, or the lock busy.
 
 A second form records a proof run's verdict. tess runs it after a proof run of a landed piece; `<sha>` is the landed commit the proof ran on:
 
@@ -402,6 +411,36 @@ a `--caught` or `--second` that is not `<caught>/<shown>`
 a `--detail` that is not one absolute line of at most 1024 characters, a trust log or land ledger that cannot be read. It is
 also 2 when the record cannot be written:
 `board done: the proof record of <piece> at <sha8> was not written (the trust log cannot be made or written)`.
+
+A third form records tess's tests-first result for a piece:
+
+```sh
+node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --tests <piece> --branch test/<topic> --verdict ready|none [--why <text>]
+```
+
+`board done --repo <abs> --job <slug> --tests <piece> --branch test/<topic> --verdict ready|none [--why <text>]` records tess's
+tests-first result for a piece: `ready` with its branch, or `none` with why. `ready` needs `--branch`; `none` needs `--why`, and
+a `--branch` given with `none` is checked and recorded. It appends one `tests` event to the trust log (see below),
+`{ job, piece, feature: null, branch, verdict, why? }` (`branch` is null when not given), and prints
+`done: tests of <piece>: ready on <branch>` or `done: tests of <piece>: none (<why>)`. It takes only a piece of a remembered plan
+of the job, and writes no tess mark.
+
+A branch must match `test/<topic>`, each part of letters, digits, `.`, `_` and `-` (more parts are split by `/`), and pass
+`git check-ref-format --branch`.
+
+Exit 1 refused, nothing written:
+
+- `done refused: job <job> is no remembered plan: tick once with --plan <its pieces.json>`
+- `done refused: piece <piece> is not in the plan of job <job>`
+- `done refused: --branch "<branch>" is no test branch: test/<topic>, each part of letters, digits, ., _ and -`
+- `done refused: --branch "<branch>" is no test branch: git check-ref-format --branch refuses it`
+- `done refused: the test link of <piece> was not written (the trust log cannot be made or written)`
+
+Exit 0 recorded; 2 usage, nothing written (`board done: <problem>. <usage>`): a `--repo` that is not an absolute path or a git
+repository, a job or piece that is not a name (`--job and --tests need names of letters, digits, - and _`), another verdict
+(`--verdict takes ready or none`), `--verdict ready` without a branch (`--verdict ready needs --branch test/<topic>`),
+`--verdict none` without a reason (`--verdict none needs --why <text>`), a `--why` that is not one printable line of at most 300
+characters (`--why needs one printable line of at most 300 characters`), or a list of remembered plans that cannot be read.
 
 ## The peers command
 
@@ -1030,8 +1069,8 @@ the fixes plan. It holds one JSON line per event (`lib/trust-log.mjs`):
 { "v": 1, "at": "<ISO time>", "kind": "<kind>" }
 ```
 
-`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are ten
-kinds today, `fix`, `proof`, `proof-start`, `job`, `review`, `layer`, `ladder-open`, `spot`, `spot-rate` and `spot-found`. The `fix` event:
+`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are
+eleven kinds today, `fix`, `proof`, `proof-start`, `job`, `review`, `layer`, `ladder-open`, `spot`, `spot-rate`, `spot-found` and `tests`. The `fix` event:
 
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "fix", "job": "<job>", "feature": "<feature>", "piece": "<id>", "found": "owner|tess|spot|codex|other|none|unknown" }
@@ -1121,6 +1160,16 @@ scores `fail` whatever the tess mark says later, so a later `ok` never clears it
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "spot-found", "run": "<run>", "job": "<job>", "feature": "<feature>", "sha": "<40-hex>" }
 ```
+
+`tests` = { job, piece, feature, branch, verdict, why? }, written by `board done --tests` (piece, verdict `ready` or `none`) and by
+`board done --tess --tests` (feature, verdict `ready`). The one not given is null.
+
+```json
+{ "v": 1, "at": "<ISO time>", "kind": "tests", "job": "<job>", "piece": "<id>", "feature": null, "branch": "test/<topic>", "verdict": "ready" }
+```
+
+The newest `tests` event per piece or feature and branch counts (`testLinks` in `lib/trust-log.mjs`); the same link again writes a
+second event.
 
 `latestProof` (`lib/trust-log.mjs`) gives the newest `proof` or `proof-start` record of a job's piece at one sha. Each landed sha has its own
 records.

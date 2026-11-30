@@ -58,7 +58,8 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `trust-log.mjs`: the per-repository trust log, one JSON line per event: `fix` (from `start --fix`), `proof` (from
   `done --proof`), `proof-start` (from `start --proof`), `job` (from `tick --forget-plan`), `review` (from `trust --review`),
   `layer` (from `ladder`), `ladder-open` (from `ladder --reopen`), `spot` (from `ladder --spot`), `spot-rate` (from
-  `ladder --spot-rate`) and `spot-found` (from `done --verdict must-fix`). Append only, no lock; a read skips and counts the lines it cannot parse.
+  `ladder --spot-rate`), `spot-found` (from `done --verdict must-fix`) and `tests` (from `done --tests` and `done --tess --tests`). Append only, no lock; a read skips and counts the lines it cannot parse.
+  `testLinks` gives the newest test link per piece or feature and branch.
   `currentLayer` gives a run's layer from its `layer` events, and `runOf` the run a fix piece belongs to. `PROOF_STALE_MS` is the
   20 minutes after which a `proof-start` with no verdict reads as dead (the tick, `peers` and `start --proof` share it).
   `withGrades`/`gradeOf` give each proof event the grade it counts for (`old`, `weak` once a wrong build was missed).
@@ -77,6 +78,7 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   feature's `spec:`, the piece's `acceptance:` and its `second grader:` line.
 - `done-proof.mjs`: `board done --proof`: tess's proof verdict and grade, taken only for a proof run the board started at a
   landed sha; a strong grade only with its wrong-build counts.
+- `done-tests.mjs`: `board done --tests`, tess's tests-first links: a piece's `ready` test branch or `none` with why, only for a piece of a remembered plan; also the `--tess --tests` links and the test-branch name check (`test/<topic>`, then git's).
 - `start-fix.mjs`: the plan side of `start --fix`: adds an off-plan fix as a piece, to the repository's rolling `fixes` plan,
   or for a lex job into the board's own added file (one writer at a time, by a lock file; checked by the plan reader before it
   replaces the file). With `--proof-of` the new piece gets no `proof`: its `guard` is the proof and guard commands of the piece it
