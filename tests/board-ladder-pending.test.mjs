@@ -184,6 +184,24 @@ test('a pending-marked fix that is not counted (found none, or a proofOf) is nei
   assert.deepEqual(attributeFixes([attemptOf()], fixes, new Map(), NO_FIRST_LAYER), { unattributed: 0, pending: 0 });
 });
 
+// A fix from before the trust log's first `layer` event belongs to no attempt: it is never counted, not even as pending.
+const FIRST_LAYER_AT = FIX_MS;
+const FIX_BEFORE_FIRST_LAYER_MS = 1;
+
+test('a pending-marked fix older than the first layer event is not counted, pending or unattributed', () => {
+  const fix = fixOf({ pending: true, at: new Date(FIRST_LAYER_AT - FIX_BEFORE_FIRST_LAYER_MS).toISOString() });
+  const result = attributeFixes([attemptOf()], [fix], planOf(plannedPiece()), FIRST_LAYER_AT);
+  assert.deepEqual(result, { unattributed: 0, pending: 0 });
+});
+
+test('a pending-marked fix exactly at the first layer event, or after it, is counted pending', () => {
+  for (const offsetMs of [0, FIX_BEFORE_FIRST_LAYER_MS]) {
+    const fix = fixOf({ pending: true, at: new Date(FIRST_LAYER_AT + offsetMs).toISOString() });
+    const result = attributeFixes([attemptOf()], [fix], planOf(plannedPiece()), FIRST_LAYER_AT);
+    assert.deepEqual(result, { unattributed: 0, pending: 1 }, `${offsetMs} ms after the first layer event`);
+  }
+});
+
 // ladderLines: the smallest facts the view needs.
 const viewFacts = (extra = {}) => ({
   attempts: [], unreadable: 0, skippedLedger: 0, unattributed: 0, reopenAt: null, spotRate: { rate: 0, why: null, at: null }, ...extra,
@@ -389,4 +407,16 @@ test('a proofOf fix is neither pending nor unattributed, and charges no run', ()
   assert.equal(facts.pendingFixes, 0);
   assert.equal(facts.unattributed, 0);
   assert.deepEqual(chargedRuns(facts), []);
+}));
+
+test('an unlanded fix recorded before the run\'s layer start is never counted pending and the view shows no line for it', () => inWorld((world) => {
+  addRun(world);
+  addFix(world, { event: { at: hoursAgo(LAYER_START_H + FIX_AT_H) } });
+
+  const facts = ladderFacts(world);
+
+  assert.equal(facts.pendingFixes, 0);
+  assert.equal(facts.unattributed, 0);
+  assert.deepEqual(chargedRuns(facts), []);
+  assert.deepEqual(pendingLines(ladderView(world)), []);
 }));
