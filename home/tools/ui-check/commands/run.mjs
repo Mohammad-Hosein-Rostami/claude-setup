@@ -9,7 +9,7 @@
 // <plan>.s<N>` and the commit sha of HEAD are stored in ledger.json, so a baseline run on the base tip is that step's start record.
 // The ledger also stores `root`, the git top-level of the folder the run started in, and with `--same` its `same` section; `--same` never
 // changes the exit code. The output has a `time:` line after the counts line (the batch's wall, per-phase sums, the self-test's wall; lib/timing.mjs).
-// All printed lines come from reportLines, in this order.
+// Every printed line comes from reportLines (pure, so the line order can be checked without a browser).
 // The matrix's `rule` and the project's recorded viewing conditions (`ui-coverage conditions`) are stored in every record and the ledger.
 // Under the strict rule (P3f) a compare failing only on its pixel finding is attributed (lib/attribution-records.mjs): it passes only when
 // every leftover pixel is accepted (matrix entry with a reason) or text anti-aliasing; results.json is rewritten first.
