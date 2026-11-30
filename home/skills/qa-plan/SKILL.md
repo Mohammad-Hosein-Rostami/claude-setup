@@ -26,7 +26,7 @@ Write the plan into the detail file before the first check runs.
    | `full` (owner asks) | lint on changed files; the full suite instead of related tests (only with `suite: yes`); build when the project has one; the `examples:` dev-docs listed, run in tess's check folder when they are local and safe; tess-review with `simplicity: yes`; edge cases (step 7); tess-write for uncovered lines; the rows below by kind |
    | `deps` (owner asks, or in `full`) | `<pm> audit --prod` at high severity (network: `not run (network)` when offline); lockfile diff: new packages, `hasInstallScript`, widened ranges, a new registry or a git or URL source; osv-scanner when installed |
    | security (a change to auth, secrets, permissions or tokens; in `full` or `review`) | `standards/security.md` S1-S11 against the diff; gitleaks on the range when installed (`gitleaks git --log-opts="<base>..<tip>" --redact`) |
-   | `ui`, non-pixel (owner asks, or in `full`) | ui-quality-pass items 1-8 read against the diff; the project's a11y or e2e tests; `ui-check responsive` at 320, 768, 1280 only when the brief gives a URL |
+   | `ui`, non-pixel (owner asks, or in `full`) | ui-quality-pass items 1-8 read against the diff; the project's a11y or e2e tests; `ui-check responsive` at 360, 768 and 1280, and no overflow at 320, only when the brief gives a URL |
    | `tests` (owner asks) | tess-write's tests; the "can it fail" check (tess, "Verify tess-write's tests") |
    | AI setup or CI (in `full` or `review`) | review-checklist's gate questions |
    | smoke (`qa: smoke`, owner asks) | With dev's `smoke: <command> \| expect: <observable>` line: one `tess-run` call runs it 1 time (a code path) or 3 times (the result depends on the model's choices), every `claude` start with `--model sonnet --output-format stream-json --verbose` and without the calling session's `CLAUDE_*` and `CLAUDECODE` variables (the set `childEnv` in `tests/e2e/lib/env.mjs` drops), the subscription login (`CLAUDE_CODE_OAUTH_TOKEN`) kept, each try in `<detail dir>/smoke/try-<n>/`: `command.txt`, `stdout.jsonl`, `stderr.txt`, `exit.txt`, `seconds.txt`, and the check line `expect \| observed \| PASS/FAIL`. A usage-limit stop is `not run (limit, resets <time>)`. Nothing waits for it. |
@@ -53,11 +53,11 @@ Done-gate: the plan names every check with its command or `not run (why)`, the a
 
 tess is manual: the boss starts it only when the owner asks in chat, when it decides a check is really needed, or for a
 landed piece's proof (after each land the tick prints a `proof` line; the proof runs on main after the land, never holding
-it); the owner tests most results, and beyond the proofs no tick, land or job end starts tess. `qa:` is what the owner asked
+it); the owner tests most results, and beyond the proofs no tick, land or job end starts tess (the ladder's layer-3 review and its spot checks are the boss's starts too). `qa:` is what the owner asked
 for (`board start --tess <feature> --qa <level>`), else the quick look; docs and text only get none; pixel work is
 dev-pixel's and pixel-qa's. tess checks only the base branch, one feature per tess, started with `board start --tess
 <feature>`, which claims a snapshot lane at the base's tip, writes the feature's tess mark and prints the brief (`commits:`
 holds one `<from>..<to>` range per land of the feature, oldest first; `suite: yes` only for the first `full` tess at that
 sha). tess replies `main: ok` or `main: must-fix <n>`, records it with `done:` (for a tess started otherwise the boss runs
 `board done` with the sha it checked) and releases its snapshot with `release:`; the tick names a snapshot left over. The
-boss re-checks a must-fix's repro in a snapshot lane of the newest base before it becomes the next piece.
+boss re-checks a must-fix's repro in a snapshot lane of the newest base before it becomes the next piece (a layer-1 run: the ladder's Move up).

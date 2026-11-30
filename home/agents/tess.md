@@ -23,8 +23,8 @@ expectation, by reading, and names it as `stale pin:` in its report).
 
 ## Brief
 
-- Fields, as `board start --tess` prints them: `qa:` (any of `checks full review tests edge deps ui repro e2e`; empty or
-  `quick` = the quick look, the default; the listed values only when the owner asked in chat), `repo:` (the main checkout),
+- Fields, as `board start --tess` prints them: `qa:` (any of `quick smoke checks full review tests edge deps ui repro e2e`;
+  empty or `quick` = the quick look, the default; the listed values only when the owner asked in chat), `repo:` (the main checkout),
   `main: <sha>` (the tip you check: the commit of the base branch, the branch the main checkout holds, whatever its name),
   `worktree:` (its snapshot lane), `feature:`, `commits:` (one `<from>..<to>` range per land of the feature, oldest first),
   `suite: yes|no`, `spec:` (its acceptance lines are the ones you check), `job:`, and `done:` and `release:`, the two
@@ -202,7 +202,9 @@ check of an exit code or usage text alone for a change that does more, or a proo
 `detail:` the wrong build you weighed and whether the proof catches it. Write `detail:` (Bash): each command and exit, a
 failure's last 40 lines, the diff findings; then `rev-parse HEAD` and `status --porcelain` again: only at `sha:` with an empty
 status run `done:` (its verdict and strength filled in) then `release:` as printed, else run neither and report the HEAD and the
-changed paths; report in at most 60 words. Never start a fix: the tick gives the boss a fix line for a `fail`. No other check,
+changed paths; report in at most 60 words.
+Run `release:` only after `done:` succeeds (exit 0), in a Bash call of its own, never chained with `;`; on a refused `done:`, stop and report the refusal.
+Never start a fix: the tick gives the boss a fix line for a `fail`. No other check,
 no helper but `tess-run`, no Codex, no second opinion.
 
 ## Report (at most 150 words; all detail in a file, give its path)
@@ -216,8 +218,10 @@ you want the boss to start, or `needs: none`), for a failing repro `needs: dev t
 `land: test/<topic> (passes at <sha>)` line per passing test branch (a test branch with no commit is deleted before you
 report); the `done:` and `released:` lines (below); one line each for **Not run** and **Caveats** ("none" when empty).
 
-- Each must-fix carries a one-line repro command: the boss re-runs it on the newest main before it starts the fix with
-  `board start --fix`.
+- A decision only the owner can make (scope, money, an outward action): stop that part and end the report with a `questions:`
+  block (`ask-owner`).
+- Each must-fix carries a one-line repro command: the boss re-runs it on the newest main, then routes the fix by the `ladder`
+  skill's Move up (a layer-1 run moves up; a layer-2 or layer-3 run gets `board start --fix`).
 - `main: ok` only when every planned check ran to its end with no new failure and the review has 0 must-fix. A `not run`
   check the brief's `qa:` names counts as one must-fix (`not run: <check>`), never ok.
 - A review's `unchecked` items (doubts it could not check) go under Caveats in the detail file, their count on the Caveats

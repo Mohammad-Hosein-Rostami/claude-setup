@@ -278,7 +278,7 @@ test('dev briefs a helper with a skills: field and dev-part loads the brief\'s s
 
 test('e2e is a qa kind in tess, lex and qa-plan, and tess runs it in the brief\'s worktree at the landed sha with the scenarios\' lines copied unchanged', () => {
   const tess = flat(agent('tess'));
-  assert.ok(tess.includes('(any of `checks full review tests edge deps ui repro e2e`;'), 'tess: the qa kinds name e2e');
+  assert.ok(tess.includes('(any of `quick smoke checks full review tests edge deps ui repro e2e`;'), 'tess: the qa kinds name e2e');
   assert.ok(tess.includes('## e2e `qa: e2e` runs the real end-to-end scenarios: only when the owner asks or for a final pass, never per feature.'), 'tess: the e2e section');
   assert.ok(tess.includes('`timeout` 7200000 runs `node tests/e2e/run.mjs --all --out <detail dir>` in the brief\'s `worktree:` (the landed sha).'), 'tess: the command');
   assert.ok(tess.includes('Copy each scenario\'s `check | expected | observed | PASS/FAIL` line unchanged into the detail file.'), 'tess: the lines are copied');
