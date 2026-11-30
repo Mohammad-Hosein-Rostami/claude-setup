@@ -10,11 +10,14 @@
 // gets one), and only an `ok` there checks the feature; a must-fix also writes a `spot-found` trust line for each picked spot run
 // of the feature (lib/ladder-spot.mjs), so a later ok never clears it; with `--proof`, the verdict of a piece's proof run at that sha is
 // appended to the trust log (lib/done-proof.mjs), no plan needed, only for a proof run `start --proof` began at a landed sha;
+// `--proof ... --regrade <sha>` records instead a re-grade of the piece at the land of its linked tests, only for a run
+// `start --proof --regrade` began at that sha;
 // with `--tests <piece>`, tess's tests-first result for a piece (`ready` on its `test/*` branch, or `none` with why) is appended to the
 // trust log as a `tests` event (lib/done-tests.mjs), for a piece of a remembered plan; `--tess` with `--tests <test/a,test/b>` also
 // appends one `tests` event per branch once the mark is written.
 // `start` claims the lane of a startable plan piece, or a snapshot for tess (then its mark), and prints the brief to send (lib/start.mjs); `--proof`
-// claims a snapshot at a landed piece's sha for tess's proof run (lib/start-proof.mjs builds its brief); `--fix`
+// claims a snapshot at a landed piece's sha for tess's proof run (lib/start-proof.mjs builds its brief), or at the newest land of the
+// piece's linked test branches when one landed after it (`--regrade` starts a re-grade there); `--fix`
 // first adds an off-plan fix to a plan as a piece (lib/start-fix.mjs). `peers` prints a short read-only status of main, the lanes
 // in flight with their agents and files, the newest lands, the open proofs and, with `--piece`, what touches that piece's files
 // (lib/peers.mjs); it writes nothing of its own. `trust` prints the evidence view of the proofs and fixes of the remembered and
@@ -28,9 +31,9 @@
 //        node board.mjs tick --repo <abs> --plan <abs> --mark-tess <feature> --sha <40-hex>
 //        node board.mjs tick --repo <abs> --forget-plan <abs pieces.json>
 //        node board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix [--tests <test/a,test/b>]
-//        node board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--caught <caught>/<shown>] [--second <caught>/<shown>] [--detail <abs path>]
+//        node board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> [--regrade <40-hex>] --verdict pass|fail|vacuous --strength strong|weak [--caught <caught>/<shown>] [--second <caught>/<shown>] [--detail <abs path>]
 //        node board.mjs done --repo <abs> --job <slug> --tests <piece> (--branch test/<topic> --verdict ready | --verdict none --why <text>) [--why <text>]
-//        node board.mjs start --repo <abs> --piece <id> [--job <slug>] [--session <id>]   |   --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]   |   --proof <piece> [--job <slug>] [--session <id>]
+//        node board.mjs start --repo <abs> --piece <id> [--job <slug>] [--session <id>]   |   --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]   |   --proof <piece> [--regrade] [--job <slug>] [--session <id>]
 //        node board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] --found owner|tess|spot|codex|other|none [--proof-of <piece>] [--session <id>]
 //        node board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]   (session default CLAUDE_CODE_SESSION_ID)
 //        node board.mjs trust --repo <abs> [--job <slug>] [--review]
@@ -43,7 +46,7 @@
 // (it prints the refresh command to run); tick 0 shown, 1 findings, 2 usage or a bad plan (lib/tick.mjs); done 0 recorded, 1 the
 // feature's mark is at another sha or `--at`, 2 usage (no mark and no remembered plan, a feature not in it, a sha not on the base)
 // or marks that cannot be read or written, or a must-fix whose spot-found record is not written, or test links not written (2), done --proof 0 recorded, 1 refused
-// (done --proof: no proof run started for it, a sha the ledger does not name, or a strong grade without its wrong-build counts),
+// (done --proof: no proof run (or, with --regrade, no re-grade run) started for it, a sha the ledger does not name, or a strong grade without its wrong-build counts),
 // 2 usage (nothing written) or the record not written, done --tests 0 recorded, 1 refused (no remembered plan of the job, the piece not in it,
 // a branch that is no test branch, the trust log not written), 2 usage (nothing written);
 // start 0 started or brief again, 1 refused, 2 usage (lib/start.mjs); peers 0 shown, 2 usage (lib/peers.mjs); trust 0 shown, 2 usage (lib/trust-view.mjs);
@@ -60,9 +63,9 @@ const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.m
   + '       board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json] (run `board.mjs tick` for all of it)\n'
   + '       board.mjs tick --repo <abs> --forget-plan <abs pieces.json>\n'
   + '       board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix [--tests <test/a,test/b>]\n'
-  + '       board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--caught <caught>/<shown>] [--second <caught>/<shown>] [--detail <abs path>]\n'
+  + '       board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> [--regrade <40-hex>] --verdict pass|fail|vacuous --strength strong|weak [--caught <caught>/<shown>] [--second <caught>/<shown>] [--detail <abs path>]\n'
   + '       board.mjs done --repo <abs> --job <slug> --tests <piece> (--branch test/<topic> --verdict ready | --verdict none --why <text>) [--why <text>]\n'
-  + '       board.mjs start --repo <abs> --piece <id> [--job <slug>] [--session <id>] | --tess <feature> [--job <slug>] [--qa <level>] [--session <id>] | --proof <piece> [--job <slug>] [--session <id>]\n'
+  + '       board.mjs start --repo <abs> --piece <id> [--job <slug>] [--session <id>] | --tess <feature> [--job <slug>] [--qa <level>] [--session <id>] | --proof <piece> [--regrade] [--job <slug>] [--session <id>]\n'
   + '       board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] --found owner|tess|spot|codex|other|none [--proof-of <piece>] [--session <id>]\n'
   + '       board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]\n'
   + '       board.mjs trust --repo <abs> [--job <slug>] [--review]\n'
