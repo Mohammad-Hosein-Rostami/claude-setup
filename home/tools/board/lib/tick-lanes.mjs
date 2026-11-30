@@ -5,7 +5,7 @@
 //   marked when it is a proof tess.
 // Exports: devDescription(job, pieceId), agentOn(agents, branch, { claimedAtMs, name, byLabelOnly }), laneOf(repo, mainSha, slot, agents, piece),
 //   withDeclaredFiles(lane, pieces), foldersOf(repo), liveTessOf(agents).
-// Invariants: reads git and the board's agents only, writes nothing, but for that one stderr line; plumbing (diff-tree, status -z) only, so no textconv or
+// Invariants: reads git and the board's agents only, writes nothing but foldersOf's one stderr line when the lane home cannot be found; plumbing (diff-tree, status -z) only, so no textconv or
 //   external diff program the repository names runs, and a path's spaces are kept.
 import { readLaneBase } from '../../git-tidy/lib/base-record.mjs';
 import { laneHomeProblem } from '../../git-tidy/lib/check.mjs';
