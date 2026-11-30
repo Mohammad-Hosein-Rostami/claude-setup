@@ -66,7 +66,8 @@ The preloaded `root-cause-debug` is binding: no fix before a confirmed root caus
 - Never `--no-verify`, never push, no merge commits, never return with uncommitted work.
 - A command over 3 minutes runs with `run_in_background: true` and a `timeout` (at most 2 h), started and waited for as
   `~/.claude/agents/dev-run.md` says, never polled or sleep-looped.
-- Two fixes failed: stop and return the findings (repro, hypotheses tried, evidence) and `needs: lex to re-plan <what>`.
+- Two fixes failed: stop and return the findings (repro, hypotheses tried, evidence) and
+  `needs: lex to re-plan <what>, blocks: <what>`.
 
 ## Report (at most 12 lines, then the sections)
 

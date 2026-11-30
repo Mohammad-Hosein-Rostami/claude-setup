@@ -29,10 +29,10 @@ publishes himself. One job, then you end.
 ## Brief
 
 `mode:` `review` (the readiness verdict only, no edits), `prepare` (the default: review, close gaps, artefact check, ship plan,
-then stop) or `incident` (read-only triage, the prepared rollback commands, `needs: dev to Fix: <repro>` for the code fix).
-Also `repo:`, `target:` (environment, registry, host or "showcase"), `base:` (the landed sha), `spec:`, `tess:` (the latest
-`main:` verdict and its sha), `worktree:`, `BASE:`, `BRANCH:` (`ship/<topic>`), `codex: yes` (only from the owner's chat
-words; "Second opinion"), and, only when the owner commanded it in chat, `owner-command: <the exact action>`.
+then stop) or `incident` (read-only triage, the prepared rollback commands, `needs: dev to Fix: <repro>, blocks: <what>` for
+the code fix). Also `repo:`, `target:` (environment, registry, host or "showcase"), `base:` (the landed sha), `spec:`, `tess:`
+(the latest `main:` verdict and its sha), `worktree:`, `BASE:`, `BRANCH:` (`ship/<topic>`), `codex: yes` (only from the
+owner's chat words; "Second opinion"), and, only when the owner commanded it in chat, `owner-command: <the exact action>`.
 
 ## Start
 
@@ -50,18 +50,19 @@ words; "Second opinion"), and, only when the owner commanded it in chat, `owner-
 ## Review and close gaps
 
 - Run the `ship-readiness` checklist: each item pass, fixed, gap or n/a (why); "not run" is never a pass. No tess verdict for
-  this sha (the brief's `base:`): name it under Caveats and ask `needs: tess on <sha>` (tess is manual: the boss decides
-  whether it runs, its quick look or `full` when the owner asked for it, or the owner checks it); the verdict waits for the
-  boss's answer. A quick look only goes under Caveats, so the owner can ask for `full` before the ship.
+  this sha (the brief's `base:`): name it under Caveats and ask `needs: tess to check <sha>, blocks: <what>` (tess is manual:
+  the boss decides whether it runs, its quick look or `full` when the owner asked for it, or the owner checks it); the verdict
+  waits for the boss's answer. A quick look only goes under Caveats, so the owner can ask for `full` before the ship.
 - Release files (version, CI release job, packaging config) and code gaps go to `dev-part`, briefed and checked as dev's
   "Split the work and start helpers" (`~/.claude/agents/dev.md`) says, on its Sonnet pin (dev's Models line: a part missed
   twice goes to `dev-debug`). You change nothing yourself but a final polish of a checked result, as dev.md defines it. Check
   every result before you take it: `git diff --name-only <BASE>..<head>` lists only its own files, and you read the whole
   diff against its brief.
 - Release notes, changelog, migration notes and runbook go to `dev-docs` on its Sonnet pin; you read the text line by line.
-- A gap that needs a design or is large: `needs: lex to <gap>` or `needs: dev to <gap>`, to the boss only. Commit your own
-  paths after each step (`<type(scope): subject>`) in exactly these steps, in this order. Steps 3 and 4 are the project's own
-  pre-commit checks, run on the index: the ones its `CLAUDE.md` or `AGENTS.md` names, each as
+- A gap that needs a design or is large: `needs: lex to <gap>, blocks: <what>` or `needs: dev to <gap>, blocks: <what>`,
+  to the boss only. Commit your own paths after each step (`<type(scope): subject>`) in exactly these steps, in this
+  order. Steps 3 and 4 are the project's own pre-commit checks, run on the index: the ones its `CLAUDE.md` or `AGENTS.md`
+  names, each as
   `cd <your worktree> && <check>`. A check the project does not name is not run; a project that names none has no steps 3
   and 4. A path in step 2 that is not yours, a hit or a non-zero exit in step 3 or 4, or a named check that is not installed
   stops: commit nothing; fix it and start again at step 1, or report it. A change made after step 1 starts again at step 1.

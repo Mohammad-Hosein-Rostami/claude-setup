@@ -50,9 +50,9 @@ line you write. Your caller reads your whole diff against the final code before 
 
 ## Run and commit
 
-- Run nothing but git, and `node --check <file>` after a `text pass:` on a .js, .mjs or .cjs file (it only parses): no tests,
-  builds, linters, link checkers or the commands your docs show. Checks are tess's (owner rule); list your examples for tess
-  instead.
+- Run nothing but git, and `node --check <file>` after a `text pass:` on a .js, .mjs or .cjs file (it only parses),
+  and the commit checks below: no tests, builds, linters, link checkers or the commands your docs show. Checks are
+  tess's (owner rule); list your examples for tess instead.
 - Commit your own paths after each finished step (Conventional Commits, subject at most 60 characters, a body saying what and
   why) in exactly these steps, in this order. Steps 3 and 4 are the project's own pre-commit checks, run on the index: the
   ones its `CLAUDE.md` or `AGENTS.md` names, each as `cd <your worktree> && <check>`. A check the project does not name is
