@@ -9,8 +9,8 @@
 // that sha (lib/tick-marks.mjs writeDone; with `--at`, only the mark written then; a feature of a remembered plan with no mark
 // gets one), and only an `ok` there checks the feature; a must-fix also writes a `spot-found` trust line for each picked spot run
 // of the feature (lib/ladder-spot.mjs), so a later ok never clears it; with `--proof`, the verdict of a piece's proof run at that sha is
-// appended to the trust log (lib/trust-log.mjs), no plan needed. `start` claims the
-// lane of a startable plan piece, or a snapshot for tess (then its mark), and prints the brief to send (lib/start.mjs); `--proof`
+// appended to the trust log (lib/done-proof.mjs), no plan needed, only for a proof run `start --proof` began at a landed sha.
+// `start` claims the lane of a startable plan piece, or a snapshot for tess (then its mark), and prints the brief to send (lib/start.mjs); `--proof`
 // claims a snapshot at a landed piece's sha for tess's proof run (lib/start-proof.mjs builds its brief); `--fix`
 // first adds an off-plan fix to a plan as a piece (lib/start-fix.mjs). `peers` prints a short read-only status of main, the lanes
 // in flight with their agents and files, the newest lands, the open proofs and, with `--piece`, what touches that piece's files
@@ -25,7 +25,7 @@
 //        node board.mjs tick --repo <abs> --plan <abs> --mark-tess <feature> --sha <40-hex>
 //        node board.mjs tick --repo <abs> --forget-plan <abs pieces.json>
 //        node board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix
-//        node board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--detail <abs path>]
+//        node board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--caught <caught>/<shown>] [--second <caught>/<shown>] [--detail <abs path>]
 //        node board.mjs start --repo <abs> --piece <id> [--job <slug>] [--session <id>]   |   --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]   |   --proof <piece> [--job <slug>] [--session <id>]
 //        node board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] --found owner|tess|spot|codex|other|none [--proof-of <piece>] [--session <id>]
 //        node board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]   (session default CLAUDE_CODE_SESSION_ID)
@@ -38,8 +38,9 @@
 // Exit: refresh 0 after a refresh (written or not: a refresh never fails loudly); show 0 shown, 1 no board file for the session
 // (it prints the refresh command to run); tick 0 shown, 1 findings, 2 usage or a bad plan (lib/tick.mjs); done 0 recorded, 1 the
 // feature's mark is at another sha or `--at`, 2 usage (no mark and no remembered plan, a feature not in it, a sha not on the base)
-// or marks that cannot be read or written, or a must-fix whose spot-found record is not written, done --proof 0 recorded, 2 usage
-// (nothing written) or the record not written;
+// or marks that cannot be read or written, or a must-fix whose spot-found record is not written, done --proof 0 recorded, 1 refused
+// (done --proof: no proof run started for it, a sha the ledger does not name, or a strong grade without its wrong-build counts),
+// 2 usage (nothing written) or the record not written;
 // start 0 started or brief again, 1 refused, 2 usage (lib/start.mjs); peers 0 shown, 2 usage (lib/peers.mjs); trust 0 shown, 2 usage (lib/trust-view.mjs);
 // ladder 0 recorded or shown, 1 refused, 2 usage (lib/ladder.mjs); set-proof 0 recorded, 1 refused, 2 usage (lib/set-proof.mjs); 2 usage.
 import { realpathSync } from 'node:fs';
@@ -54,7 +55,7 @@ const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.m
   + '       board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json] (run `board.mjs tick` for all of it)\n'
   + '       board.mjs tick --repo <abs> --forget-plan <abs pieces.json>\n'
   + '       board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix\n'
-  + '       board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--detail <abs path>]\n'
+  + '       board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--caught <caught>/<shown>] [--second <caught>/<shown>] [--detail <abs path>]\n'
   + '       board.mjs start --repo <abs> --piece <id> [--job <slug>] [--session <id>] | --tess <feature> [--job <slug>] [--qa <level>] [--session <id>] | --proof <piece> [--job <slug>] [--session <id>]\n'
   + '       board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] --found owner|tess|spot|codex|other|none [--proof-of <piece>] [--session <id>]\n'
   + '       board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]\n'
@@ -67,7 +68,6 @@ const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.m
 const SCRIPT = fileURLToPath(import.meta.url);
 const SHORT_SHA = 8;
 const DONE_EXIT = Object.freeze({ recorded: 0, noMark: 1, usage: 2 });
-const MAX_DETAIL_CHARS = 1024; // the detail path: macOS PATH_MAX; also keeps the trust line under 4 KB (one O_APPEND write)
 // cleanText reads only `ascii` from a look: plain lines keep non-ASCII names as they are and carry no colour
 const PLAIN_LOOK = { ascii: false };
 
@@ -133,13 +133,15 @@ function doneFailure(error, UsageError) {
  * The `done` command, tess's record that it returned: writes tess's verdict into the job's tess mark of the feature at
  * that sha (tick-marks.mjs writeDone, under the marks lock) and prints `done <feature> at <sha8>: <verdict>`. A feature with no
  * mark gets one with the verdict, when its job is a remembered plan. A must-fix then also appends a `spot-found` trust line for
- * each picked spot run of the feature (ladder-spot.mjs recordSpotFound), so a later `ok` never clears it. Imported only when run, as tick is: refresh must never fail
- * on a module only these commands need.
+ * each picked spot run of the feature (ladder-spot.mjs recordSpotFound), so a later `ok` never clears it. `--proof` is
+ * lib/done-proof.mjs runDoneProof. Imported only when run, as tick is: refresh must never fail on a module only these commands need.
  * @param {string[]} args the arguments after `done`
  * @returns {Promise<number>} the exit code (DONE_EXIT): usage also when the `spot-found` record of a must-fix is not written
  */
 async function done(args) {
-  if (args.includes('--proof')) return doneProof(args);
+  if (args.includes('--proof')) {
+    return (await import('./lib/done-proof.mjs')).runDoneProof(args, { flagValue, usage: USAGE, doneFailure });
+  }
   const [{ UsageError }, { openRepo }, { writeDone }, { recordSpotFound }] = await Promise.all([
     import('../git-tidy/lib/git.mjs'), import('../git-tidy/lib/repo.mjs'), import('./lib/tick-marks.mjs'), import('./lib/ladder-spot.mjs'),
   ]);
@@ -164,50 +166,6 @@ async function done(args) {
       return DONE_EXIT.usage;
     }
     console.log(`done ${feature} at ${sha8}: ${verdict}${result.markedNow ? ' (marked now: no tess mark was there)' : ''}`);
-    return DONE_EXIT.recorded;
-  } catch (error) {
-    return doneFailure(error, UsageError);
-  }
-}
-
-/** The first problem with the arguments of `done --proof`, or null; `flags` are the values read by flagValue. */
-function proofDoneProblem(args, flags, { FULL_SHA, isName, isPrintableLine, PROOF_VERDICTS, PROOF_STRENGTHS }) {
-  const { repoDir, job, piece, sha, verdict, strength, detail } = flags;
-  if (!isAbsolute(repoDir ?? '')) return 'done needs --repo <absolute path of the main checkout>';
-  if (args.includes('--tess') || args.includes('--at')) return 'done --proof takes no --tess or --at';
-  if (!isName(job) || !isName(piece)) return '--job and --proof need names of letters, digits, - and _';
-  if (!FULL_SHA.test(sha ?? '')) return '--sha needs the full 40-hex sha the proof ran on (the landed commit)';
-  if (!PROOF_VERDICTS.includes(verdict)) return `--verdict takes ${PROOF_VERDICTS.join(', ')}`;
-  if (!PROOF_STRENGTHS.includes(strength)) return '--strength takes strong or weak (how much the proof shows: home/agents/tess.md Proof mode)';
-  if (args.includes('--detail') && !(isAbsolute(detail ?? '') && isPrintableLine(detail, MAX_DETAIL_CHARS))) {
-    return `--detail needs an absolute path of one line, at most ${MAX_DETAIL_CHARS} characters`;
-  }
-  return null;
-}
-
-/**
- * The `done --proof` command: appends a `proof` event, the verdict of a piece's proof run at a sha, to the repository's trust
- * log (trust-log.mjs) and prints `done proof <piece> at <sha8>: <verdict>`. It needs no plan.
- * @param {string[]} args the arguments after `done`
- * @returns {Promise<number>} the exit code (DONE_EXIT): recorded, or usage (nothing written, or the record not written)
- */
-async function doneProof(args) {
-  const [{ UsageError }, { openRepo }, tickPlan, trustLog] = await Promise.all([
-    import('../git-tidy/lib/git.mjs'), import('../git-tidy/lib/repo.mjs'), import('./lib/tick-plan.mjs'), import('./lib/trust-log.mjs'),
-  ]);
-  const [repoDir, job, piece, sha, verdict, strength, detail] =
-    ['--repo', '--job', '--proof', '--sha', '--verdict', '--strength', '--detail'].map((name) => flagValue(args, name));
-  try {
-    const problem = proofDoneProblem(args, { repoDir, job, piece, sha, verdict, strength, detail }, { ...tickPlan, ...trustLog });
-    if (problem !== null) throw new UsageError(`${problem}. ${USAGE}`);
-    const repo = openRepo(repoDir, null);
-    const sha8 = sha.slice(0, SHORT_SHA);
-    const event = { kind: 'proof', job, piece, sha, verdict, strength, ...(detail === undefined ? {} : { detail }) };
-    if (!trustLog.appendTrust(repo.dir, event)) {
-      console.error(`board done: the proof record of ${piece} at ${sha8} was not written (the trust log cannot be made or written)`);
-      return DONE_EXIT.usage;
-    }
-    console.log(`done proof ${piece} at ${sha8}: ${verdict}`);
     return DONE_EXIT.recorded;
   } catch (error) {
     return doneFailure(error, UsageError);
