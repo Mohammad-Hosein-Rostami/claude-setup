@@ -224,6 +224,8 @@ export function verdictOf(attempt, proofs, now) {
   if (landedHere.some(({ firstResult }) => firstResult?.verdict === 'fail')) return { verdict: 'fail' };
   const openReason = openReasonOf(attempt, landedHere);
   if (openReason !== null) return { verdict: 'open', openReason };
+  // A pass must mean a checked behaviour (ADR 0042): no proof, a vacuous one (it passed at base too) or a weak one (a
+  // wrong build passes it too) says nothing about this build, so the attempt is unproved rather than pass.
   const isUnproved = landedHere.some(({ hasProof, firstResult }) =>
     !hasProof || firstResult.verdict !== 'pass' || firstResult.strength !== 'strong');
   const verdict = isUnproved ? 'unproved' : 'pass';
