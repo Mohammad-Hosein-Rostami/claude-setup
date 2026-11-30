@@ -36,7 +36,8 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `tick-sync.mjs`: the tick's sync `do` steps and the `sync` status line.
 - `tick-proofs.mjs`: the proof side of the tick's facts: reads the trust log (it never fails the tick), each landed piece's
   newest proof record and fix, its fix round, its ladder run and layer, whether the run moved up after a fail, and whether a proof still holds its
-  job.
+  job. It makes each fix's id (`fixIdOf`: at most 64 characters, a long root cut with 6 hex of its sha-256) and counts a fail as
+  fixed when its fix piece is in the job's plan.
 - `sync-record.mjs`: the sync record `scripts/sync-machines.mjs` writes after each run and the tick reads, sync's repo-path
   check and its run lock.
 - `tick-tests.mjs`: the `test/*` branches not landed on main (the `tests not landed` line), with their commits, folder and plan
@@ -54,7 +55,8 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `trust-log.mjs`: the per-repository trust log, one JSON line per event: `fix` (from `start --fix`), `proof` (from
   `done --proof`), `proof-start` (from `start --proof`), `job` (from `tick --forget-plan`), `review` (from `trust --review`),
   `layer` (from `ladder`) and `ladder-open` (from `ladder --reopen`). Append only, no lock; a read skips and counts the lines it cannot parse.
-  `currentLayer` gives a run's layer from its `layer` events, and `runOf` the run a fix piece belongs to.
+  `currentLayer` gives a run's layer from its `layer` events, and `runOf` the run a fix piece belongs to. `PROOF_STALE_MS` is the
+  20 minutes after which a `proof-start` with no verdict reads as dead (the tick, `peers` and `start --proof` share it).
 - `trust-view.mjs`: the `trust` command: the per-job trust lines, the trust bar, the review-due line and the `--review` brief;
   also the `job` event.
 - `trust-counts.mjs`: the per-job counts that the tick's report line and the `trust` command share.

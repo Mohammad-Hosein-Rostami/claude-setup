@@ -198,8 +198,10 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   boss runs it: tess proves the landed sha in the background, and `board done --proof` records `pass`, `vacuous` or `fail`. A
   `fail` with no fix started for that piece at that sha gets the fix line. `<root>` is the first piece of the fix chain (`P`
   for `P`, `P-f1`, `P-f2`) and the round is 1 plus the fixes started with `--proof-of` a piece of that chain, so the ids go
-  `P-f1`, `P-f2`; from round 3 the line says to start lex to redesign it, with no command. That is the form for a piece with no
-  run (no ladder record). Otherwise the line follows the layer of the piece's run ([The ladder commands](#the-ladder-commands)):
+  `P-f1`, `P-f2`; from round 3 the line says to start lex to redesign it, with no command. A root too long for a 64-character
+  id is cut, with 6 hex of its sha-256 before `-f<n>`. The line stops once the fix piece is in the job's plan, even when its
+  trust record was not written. That is the form for a piece with no run (no ladder record). Otherwise the line follows the
+  layer of the piece's run ([The ladder commands](#the-ladder-commands)):
   the run is the job when the trust log has a `layer` record for it, else the piece, else the piece the fix is a proof of. At
   layer 1, at any round, the line says to move the run up to layer 2 and then start lex, with the `ladder --move` command and
   the fail record's detail path. At layer 2, from round 3, the redesign line has the `ladder --move` command to layer 3; at layer
@@ -644,8 +646,9 @@ The same `--fix` again (same id, files, branch and spec) writes nothing and star
 `already claimed in lane-<n>; brief again:`. `--fix` refuses (exit 1, `start refused: <why>`): a file that is empty, absolute,
 holds `..`, NUL or a line break; a spec that is empty, over 500 characters or more than one line; an id the plan already has
 as a feature or piece with other files, branch or spec; a `lane/<id>` that exists, or a branch that has landed before; and,
-without `--job`, a remembered plan of lex's whose job is `fixes`. A bad id or branch name is usage (exit 2). When the start is
-refused after the fix was added (the piece overlaps a lane, the base has a finding), its first line ends `the fix is
+without `--job`, a remembered plan of lex's whose job is `fixes`. A bad id or branch name is usage (exit 2), before anything is
+written; an id that is not 1 to 64 letters, digits, `-` and `_` gives `--fix needs an id of letters, digits, - and _, at most
+64 characters`. When the start is refused after the fix was added (the piece overlaps a lane, the base has a finding), its first line ends `the fix is
 queued as piece <id> of job <job>: start it with node ~/.claude/tools/board/board.mjs start --repo <repo> --piece <id> --job
 <job> once the tick says startable`; the tick shows it in the queue meanwhile. A lex re-plan that rewrites its pieces.json
 drops a piece `--fix` appended to it (`docs/adr/0023-off-plan-fix-start.md`).
