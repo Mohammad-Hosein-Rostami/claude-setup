@@ -3,17 +3,16 @@
 // the rule, the viewing conditions, the settle setting and the Figma baseline, spec, meta and map files) plus what its pages loaded:
 // every finished request (method, URL, status, sha256 of the body, request headers), failed or unfinished requests, websockets,
 // service workers and requests that are not the state's own.
-// Exports: inputsCollector, toolSha, figmaSha, inputsKey, replay, replayedOf, reuseVerdict, reusedRecords.
+// Exports: inputsCollector, inputsKey, replay, replayedOf, reuseVerdict, reusedRecords (toolSha and figmaSha are in lib/render-key.mjs).
 // Invariants: inputs.json never holds a `cookie` or `authorization` value (a request that sent one beyond the state's own cookies makes
 // the state not reusable); the collector records only requests to the state's own http(s) origin (the caller filters again before a
 // replay) and replay sends only GET requests; a state with no recorded request (a file: page, a collector that was never attached)
 // never reuses; a reused state's records point only into the new run folder, and the earlier run folder is only read.
-// Pure apart from the listed I/O: Playwright listeners, file reads (toolSha, figmaSha), fetch (replay), the folder copy (reusedRecords).
+// Pure apart from the listed I/O: Playwright listeners and the clock probe init script, fetch (replay), the folder copy (reusedRecords).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeLimiter, stateKey } from './batch-schedule.mjs';
-import { CACHE_FILES } from './cache.mjs';
 import { CLOCK_MARKER, clockProbe, clockReadOf } from './clock-probe.mjs';
 
 const SECRET_HEADERS = ['cookie', 'authorization'];
@@ -25,9 +24,6 @@ const SKIPPED_SCHEMES = ['data:', 'blob:'];
 const OWN_PROTOCOLS = ['http:', 'https:'];
 const REPLAY_CONCURRENCY = 8;
 const REPLAY_TIMEOUT_MS = 10_000; // one replayed request, its body included
-const MISSING = 'missing';
-const TOOL_DIR = path.dirname(import.meta.dirname); // ui-check's folder (this file is in its lib/)
-const TOOL_FOLDERS = ['lib', 'commands'];
 const DIFFERING = Object.freeze({ error: 'replays of one url differ' });
 const NOTHING_RECORDED = Object.freeze({ requests: [], failed: 0, sockets: [], serviceWorkers: 0, foreign: [] });
 
@@ -153,40 +149,6 @@ export function inputsCollector({ origin, stateCookies = [] }) {
     };
   };
   return { attach, done };
-}
-
-/** sha256 (hex) of ui-check's own source: every `*.mjs` file of its `lib/` and `commands/`, named `lib/x.mjs`, in name order. */
-export function toolSha() {
-  const names = TOOL_FOLDERS.flatMap((folder) => fs.readdirSync(path.join(TOOL_DIR, folder)).filter((name) => name.endsWith('.mjs')).map((name) => `${folder}/${name}`));
-  const hash = crypto.createHash('sha256');
-  for (const name of names.sort()) hash.update(name).update('\0').update(fs.readFileSync(path.join(TOOL_DIR, name))).update('\0');
-  return hash.digest('hex');
-}
-
-/** A file's bytes, or the text `missing` when a file-system error (ENOENT, EACCES ...) stops the read; any other error is thrown. */
-function bytesOrMissing(file) {
-  try {
-    return fs.readFileSync(file);
-  } catch (error) {
-    if (typeof error.code === 'string') return MISSING;
-    throw error;
-  }
-}
-
-/**
- * sha256 (hex) of the Figma files a state's compare reads: baseline.png, spec.json and meta.json of its cache, then its map file when set.
- * @param {object} state normalised state
- * @returns {string} '' for a state without `figma`; a file that cannot be read counts as the text `missing` (the compare then fails on it,
- *   so no inputs.json is written for that run)
- * @throws any error that is not a file-system error
- */
-export function figmaSha(state) {
-  if (!state.figma) return '';
-  const files = CACHE_FILES.map((name) => ({ name, file: path.join(state.figma.cache, name) }));
-  if (state.figma.map) files.push({ name: state.figma.map, file: state.figma.map });
-  const hash = crypto.createHash('sha256');
-  for (const { name, file } of files) hash.update(name).update('\0').update(bytesOrMissing(file)).update('\0');
-  return hash.digest('hex');
 }
 
 /** A copy with object keys sorted at every depth (arrays keep their order), so equal data always gives the same JSON text. */
