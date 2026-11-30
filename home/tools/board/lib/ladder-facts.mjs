@@ -208,8 +208,8 @@ function openReasonOf({ pieces, piecesUnknown, lands }, landedHere) {
 }
 
 /**
- * The verdict of one attempt before late fixes. A move ends it; a first proof that failed fails it; a pass needs every
- * landed piece to have a proof whose first result passed graded strong (ADR 0042), else it is unproved.
+ * The verdict of one attempt before late fixes. A move ends it; a first proof that failed at any land fails it; a pass
+ * needs every landed piece to have a proof whose first result passed graded strong (ADR 0042), else it is unproved.
  * @param {{ next: object | null, pieces: object[], piecesUnknown?: boolean, lands: object[] }} attempt the attempt's facts
  * @param {Map<string, object | null>} proofs the first proof results, from firstProofs
  * @param {number} now the clock in milliseconds
@@ -223,7 +223,7 @@ export function verdictOf(attempt, proofs, now) {
   }
 
   const landedHere = piecesAt(pieces, lands, proofs).filter(({ landedTo }) => landedTo !== null);
-  if (landedHere.some(({ firstResult }) => firstResult?.verdict === 'fail')) return { verdict: 'fail' };
+  if (lands.some(({ job, piece, to }) => proofs.get(proofKey(job, piece, to))?.verdict === 'fail')) return { verdict: 'fail' };
   const openReason = openReasonOf(attempt, landedHere);
   if (openReason !== null) return { verdict: 'open', openReason };
   // A pass must mean a checked behaviour (ADR 0042): no proof, a vacuous one (it passed at base too) or a weak one (a
