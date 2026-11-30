@@ -1,5 +1,5 @@
 // Purpose: the steps `board tick` ends with (plan-core-best cb-do-1): a `next:` header and numbered `do` lines, each one exact step
-//   in the order to run it (land, resume, release, proof, start dev, test branches, sync, report), worked out from the tick's facts
+//   in the order to run it (land, resume, release, proof, spot, start dev, test branches, sync, report), worked out from the tick's facts
 //   (tick.mjs tickFacts), so the boss runs printed steps and writes no claim, release or sync command by hand. The sync steps and
 //   the `sync` status line are tick-sync.mjs's.
 // Exports: doSteps(tick) -> { header, steps: { kind, text, command }[] }, isSnapshot(slot).
@@ -19,6 +19,8 @@
 //   proof starts capped by free tess slots and all proof lines hidden when `BOARD_PROOFS=off` (tick.mjs's `isProofsOn`).
 //   A failed proof whose run (trust-log.mjs runOf) is on the ladder prints the ladder's `--move` (layer 1 at once, layer 2 at
 //   round 3) or, at round 3 of layer 3, a stop for the owner with no command. Once the run has moved, that fail prints no line.
+//   A layer-1 proof that passed or was vacuous prints its spot draw, then, once picked and no feature tess is on its feature, the
+//   start of tess's review of that feature (hidden with BOARD_PROOFS=off).
 import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { cleanText } from './clean-text.mjs';
@@ -125,7 +127,8 @@ function isProofDue({ record }, nowMs) {
 }
 
 const isProofFailed = ({ record, fix, movedAfter }) => record?.kind === 'proof' && record.verdict === 'fail' && fix === null && !movedAfter;
-const isSpecDetail = (detail) => typeof detail === 'string' && detail.length <= MAX_FIX_SPEC_CHARS;
+const isProofPassed = ({ record }) => record?.kind === 'proof' && (record.verdict === 'pass' || record.verdict === 'vacuous');
+const isSpecDetail =(detail) => typeof detail === 'string' && detail.length <= MAX_FIX_SPEC_CHARS;
 
 /** The `board ladder --move` command that moves a run up to `layer`, landed, found by tess. */
 const moveCommand = (tick, run, layer, why) => `${LADDER} --repo ${word(tick.repo)} --move ${word(run)} --layer ${layer} --stage landed --found tess --why ${word(why)}`;
@@ -176,6 +179,27 @@ function proofSteps(tick, nowMs) {
     });
   const fixes = proofs.filter(({ proof }) => isProofFailed(proof)).map(({ job, proof }) => proofFixStep(tick, job, proof));
   return [...starts, ...fixes];
+}
+
+/**
+ * The spot check of each layer-1 proof that passed or was vacuous (plan final-round fr-spothold): the draw while the run has
+ * none, then, once picked, the tess review of its feature while no feature tess is on it (as tick.mjs jobOf isTessWorking), so a
+ * dead tess never leaves the job held with no line. One line per command: two proofs of one run or feature print it once.
+ */
+function spotSteps(tick) {
+  if (!tick.isProofsOn) return [];
+  const isFeatureTessRunning = tick.liveTess.some(({ isProof }) => !isProof);
+  const steps = tick.jobs.flatMap((job) => job.proofs.filter(isProofPassed).flatMap((proof) => {
+    if (proof.spot === 'undrawn') {
+      const text = `draw the spot check of layer-1 run ${clean(proof.run)} (job ${clean(job.job)})`;
+      return [step('spot', text, `${LADDER} --repo ${word(tick.repo)} --spot ${word(proof.run)}`)];
+    }
+    const tessOn = job.features.find((feature) => feature.id === proof.feature)?.tessOn ?? null;
+    if (proof.spot !== 'pending' || (tessOn !== null && isFeatureTessRunning)) return [];
+    const text = `the spot check picked run ${clean(proof.run)}: start tess for a review of feature ${clean(proof.feature)}, then send it the brief start prints`;
+    return [step('spot', text, `${START} --repo ${word(tick.repo)} --tess ${word(proof.feature)} --job ${word(job.job)} --qa review`)];
+  }));
+  return steps.filter((each, at) => steps.findIndex((other) => other.command === each.command) === at);
 }
 
 /** One start line per startable piece, every job in plan order, while fewer than MAX_DEV dev lanes are in flight. */
@@ -234,7 +258,7 @@ function headerOf(tick, count) {
 /**
  * The steps to run now, in the order to run them.
  * @param {object} tick tick.mjs tickFacts's result
- * @returns {{ header: string, steps: { kind: 'land'|'resume'|'release'|'proof'|'proof-fix'|'start-dev'|'test-branch'|'sync'
+ * @returns {{ header: string, steps: { kind: 'land'|'resume'|'release'|'proof'|'proof-fix'|'spot'|'start-dev'|'test-branch'|'sync'
  *   |'sync-failed'|'report', text: string, command: string|null }[] }} the `next:` line and each step: what it is and why, and the command
  *   to run as printed (null for a step with no command: resume, `proof unknown`, the lex line of a run not at layer 2, and the layer-3 stop)
  */
@@ -244,7 +268,7 @@ export function doSteps(tick) {
   const isStopped = tick.main.findings.length > 0 || tick.ledgerUnreadable !== null;
   const steps = isAgentsUnknown ? syncSteps(tick) : isStopped
     ? [...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...syncSteps(tick)]
-    : [...landSteps(tick), ...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...proofSteps(tick, nowMs),
+    : [...landSteps(tick), ...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...proofSteps(tick, nowMs), ...spotSteps(tick),
       ...startDevSteps(tick), ...testSteps(tick), ...syncSteps(tick), ...reportSteps(tick)];
   return { header: headerOf(tick, steps.length) + (isAgentsUnknown ? AGENTS_UNKNOWN_TAIL : ''), steps };
 }
