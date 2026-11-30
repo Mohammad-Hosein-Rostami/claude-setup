@@ -46,10 +46,11 @@ export function jobPieces(plan) {
 export function repairEvents(pieces, entries) {
   const events = new Map();
   for (const piece of pieces) {
-    if (!Array.isArray(piece.repairs)) continue;
+    if (!Array.isArray(piece?.repairs)) continue;
     const land = entries.findLast((entry) => entry.branch === pieceBranch(piece));
     if (land === undefined) continue;
-    // a job record is read back from the trust log, which a person may edit: an entry without names is skipped
+    // a job record is read back from the trust log, which a person may edit: a piece or entry that is no object, or an entry
+    // without names, is skipped
     const named = piece.repairs.filter((entry) => typeof entry?.job === 'string' && typeof entry?.piece === 'string');
     for (const { job, piece: repaired, found } of named) {
       const key = JSON.stringify([piece.id, job, repaired]);
