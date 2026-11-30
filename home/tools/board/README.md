@@ -778,6 +778,7 @@ The order of use:
 `ladder --start` appends a `layer` event with stage `start` to [the trust log](#the-trust-log) and prints
 `ladder: <run> starts at layer <n>`. A run that has not moved can be started again: the newest start wins. `ladder --move`
 appends a `layer` event with the `--stage` given and prints `ladder: <run> moves up from layer <n> to <m> (<stage>)`.
+A move at stage `entry` is refused once the run has landed: a landed run moves at `built` or `landed`.
 `--found` is for `--move` only. `--why` is one printable line of at most 300 characters.
 
 `ladder --spot <run>` takes only `--repo`. The first call for a run draws 1 in N, where N is the rate in force (0 is off), and
@@ -812,7 +813,9 @@ proof is picked at any rate above 0.
 - `<run> has moved: its start is fixed`, for a `--start` after a move
 - `<run> has landed: its start is fixed`, for a `--start` after a land of the run's branch (`lane/<run>`, or the piece's own
   `branch`), or of any piece of a job named `<run>`
-- `the remembered plans cannot be read: <why>`, for a `--start` while the list of remembered plans cannot be read
+- `<run> has landed: move it with --stage built or landed`, for a `--move --stage entry` after a land, by the same check as
+  `--start`
+- `the remembered plans cannot be read: <why>`, for a `--start` or a `--move --stage entry` while the list of remembered plans cannot be read
   (torn, a link or too big): the land check needs it
 - `<run> has no start: run --start first`
 - `layer 3 is the top: stop and ask the owner`
