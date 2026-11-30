@@ -1148,4 +1148,4 @@ The board holds no job, step or estimate facts and no `where` tree (plan 2026-11
 
 Not yet shown: the tidy-gate verdict.
 
-Files: `board.mjs` (the `refresh`, `show` and `tick` commands), `lib/` (see `lib/README.md`).
+Files: `board.mjs` (the `refresh`, `show`, `tick`, `done`, `start`, `peers`, `trust`, `ladder` and `set-proof` commands), `lib/` (see `lib/README.md`).

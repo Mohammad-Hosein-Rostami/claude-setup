@@ -100,3 +100,6 @@ marks a state only, never an agent or a branch.
 - `render.mjs`: the status line rows, in order: agents summary, git, lanes and session.
 - `layout.mjs`: the row budget and the status line's one agents summary row.
 - `git-rows.mjs`: the status line's git rows (the session's repository and its lanes, else one row per used repository).
+- `show.mjs`: the `show` command's lines, outside the status line: the board of a session as plain lines, for a person or a script
+  reading it, a head line with the board's write time and whether its last refresh kept old data, then one line per agent in the
+  board's order.
