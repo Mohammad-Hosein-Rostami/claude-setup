@@ -341,7 +341,7 @@ A `file:` state always renders.
 
 - `defaults.devSockets` (array of URL parts, for example `["ws://localhost:5173/"]`): a socket whose URL contains one of them does not stop reuse. It is for a dev server's reload socket (for Vite, the socket at the server root). Any other socket makes the state render.
 - Use the dev server for build rounds. A production-build server changes its one bundle on any code change, so every state renders again.
-- Exit 2 before anything runs: `--reuse` names this run's own `--out` (compared by real path, as for `--same`), or RUN has no `ledger.json` and `results.json` (a run killed midway is never reused).
+- Exit 2 before anything runs: `--reuse` names this run's own `--out` (compared by real path, as for `--same`), or RUN lacks `ledger.json` or `results.json` (only a finished run writes both; a run killed midway is never reused).
 - With `--resume` too, reuse applies to the states `--resume` did not keep.
 - Known gap: the key holds the renderer's platform and Chromium version, not the fonts installed on the machine or the OS version. The text of `report.md` and `report.json` inside a copied folder still names the old folder.
 

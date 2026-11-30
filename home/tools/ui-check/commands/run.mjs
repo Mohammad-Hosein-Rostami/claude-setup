@@ -4,7 +4,7 @@
 // `same:` table against `--same <base run>` (lib/same-run.mjs: per responsive capture identical / equal / changed / new / missing / refused).
 // Exports: options, runRoot, reportLines, run. Exit 0 every record passes, the matrix check passes, nothing is worse and the self-test is clean / 1 otherwise /
 // 2 usage or setup error (an open states entry without a url, a bad flag, an unreadable ledger, a --same base in this run's own --out
-// folder or with no head or this run's own head, a --reuse folder that is this run's own --out or has no ledger.json and results.json).
+// folder or with no head or this run's own head, a --reuse folder that is this run's own --out or lacks ledger.json or results.json).
 // Invariants: images are printed only for failures, as crops; PASS and FAIL are the numbers, never a look at an image. `--step
 // <plan>.s<N>` and the commit sha of HEAD are stored in ledger.json, so a baseline run on the base tip is that step's start record.
 // The ledger also stores `root`, the git top-level of the folder the run started in, and with `--same` its `same` section; `--same` never
@@ -141,7 +141,7 @@ function checkReuseFolder(flag, outDir) {
   const from = path.resolve(flag);
   if (sameFolder(from, outDir)) throw new UsageError(`--reuse names this run's own --out folder (${flag}); give the previous round's run folder`);
   if (!fs.existsSync(path.join(from, 'ledger.json')) || !fs.existsSync(path.join(from, 'results.json'))) {
-    throw new UsageError(`--reuse ${flag}: no ledger.json and results.json there; reuse needs a finished run (a run killed midway is never reused)`);
+    throw new UsageError(`--reuse ${flag}: needs both ledger.json and results.json there, which only a finished run writes (a run killed midway is never reused)`);
   }
   return from;
 }

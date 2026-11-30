@@ -21,7 +21,9 @@
 - `rendered-checks.mjs` - pure decisions for `raw-i18n-key`, `focus-indicator`, `focus-ring-width` (report-only), `rtl-physical-align`, `tap-target`.
 - `report.mjs` - write report.json and a report.md capped at 40 lines.
 - `spec.mjs` - flatten a Figma REST node tree into a list of boxes relative to the frame root.
+- `inputs.mjs` - a state's render inputs for `run --reuse`: the inputs collector (requests, sockets, service workers), the key, the replay of recorded GET requests, the reuse verdict and the copy of a reused state's folder and records.
 - `ledger.mjs` - the round ledger (`ledger.json`): compare rows (`states`) with `--prev` and `--no-worse`, plus `root` and the responsive `captures` (sha256, finding ids, page errors) that `--same` reads, and `timing` (the run's wall and per-phase ms, never compared).
+- `reuse.mjs` - the `--reuse` step of `batch`: reads the earlier run's records and inputs.json files, replays once, and splits the states into copied and rendered.
 - `same-run.mjs` - `run --same <base run>`: per responsive capture identical / equal (pixel-identical) / changed / new / missing / other-renderer / refused, with new finding ids and new page errors; a capture counts only when its bytes, read now from a plain file inside its run folder, hash to its recorded sha256.
 - `same-as-default.mjs` - the `same-as-default?` pass of `batch`: saves each page's comparable texts beside its report, compares later locales with the first, updates their report and record.
 - `states.mjs` - `batch --states` file schema validation (errors name `states[i].field`) and `--only` selection.
