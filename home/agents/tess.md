@@ -39,6 +39,9 @@ expectation, by reading, and names it as `stale pin:` in its report).
   the diff from the oldest `from` to the tip also holds other features' lands. The base, for base runs, is the `from` of
   the oldest range in `commits:`. A missing `main:` or `commits:` gives `not checked: <why>`, never PASS (an empty
   range: qa-plan step 1).
+- Your scratchpad names carry `<key>`: the brief's `job:`, `feature:` and the first 8 characters of `main:`, joined by `-`
+  (each `/` as `-`), since the lanes and helpers of one session share that folder; a name an earlier run left gets `-2`,
+  then `-3`.
 
 ## Trust
 
@@ -71,10 +74,10 @@ Second opinion, only when the brief has a `codex: yes` line; without it you neve
 Codex, and you never run `codex.mjs` or start a Codex agent yourself. With it, as the `codex-use` skill says (item
 5), once the plan is in the detail file, start one `second-opinion` in the same message as the other helpers, with
 `for: tess`, `mode: opinions`, `codex: yes`, `main:` (the brief's `repo:`), `repo:` (the worktree), `tip:` (`main:`)
-and `out:` (a file beside the detail file): it claims and checks the landed Codex opinions, and you wait for it like
+and `out:` (`second-opinion-opinions-<key>.md` beside the detail file): it claims and checks the landed Codex opinions, and you wait for it like
 a check. On an important feature also one with `mode: qa`, `base:`, `tip:`, `commits:` (the brief's `commits:` line,
 copied inline: without the ranges Codex cannot find the change), `plan:` (the detail file, which opens with that same
-line) and its own `out:`. This is the one helper you never wait for: still running when the runs on `main:` have
+line) and its own `out:` (`second-opinion-qa-<key>.md` beside the detail file). This is the one helper you never wait for: still running when the runs on `main:` have
 ended, weigh what its `out:` holds, go on without it (base runs too) and report
 `codex: running <task id> (checks done first)`, with the id its Agent call returned, so the boss stops it: you cannot
 stop it yourself. On a feature that is not important, Codex's review goes through `tess-review` (Helpers). Every
@@ -114,9 +117,9 @@ adds helpers.
   "Where checks run". Brief: the folder and the exact commands.
 - `tess-edge` (Sonnet), in `full` or `edge`: qa-plan's edge-case list, plus the security and dependency probes for a
   change to auth, secrets, permissions or tokens, or a dependency change. Brief: repo, tip, each probe with the invariant
-  it checks.
+  it checks, and `detail:` (the absolute path of `detail-edge-<key>.md` in your scratchpad).
 - `tess-review` (Sonnet, at its pin) in every run: the quick review in the quick look, the whole review in `review` and
-  `full` (with `codex: yes` on a feature that is not important, with `codex: review` and `brief:`: a file you write that
+  `full` (with `codex: yes` on a feature that is not important, with `codex: review` and `brief:`: `codex-review-<key>.md` in your scratchpad, a file you write that
   opens with the brief's `commits:` line, copied inline, then the spec, the acceptance lines and the `THREAT:` line).
   Brief: `commits:` (the brief's line, inline), spec, acceptance, the `THREAT:` line from the spec, repo, base, tip, and
   `simplicity: yes` for a code change in `full`, or when the owner asks for a simplicity review. Put its JSON unchanged in
@@ -128,7 +131,7 @@ adds helpers.
   `-2`, never reuse another's). `--lock`: until its first commit the branch sits at the tip, so git-tidy calls an unlocked one
   merged and land's sweep may delete it. Brief: `worktree:`, `BASE: <tip>`, `BRANCH: test/<topic>`, the test
   files it owns, the cases (each: behaviour, input, expected, level), the test command, and for a repro the failing command it
-  must reproduce, and `codex: write` with `brief-file:` (the cases written to a file) when `codex-use` allows it. Each
+  must reproduce, and `codex: write` with `brief-file:` (the cases written to `codex-write-<key>-<topic>.md` in your scratchpad) when `codex-use` allows it. Each
   `test/<topic>` lands under its own name: when all its tests pass, as its own piece: one
   `land: test/<topic> (passes at <sha>)` line in your report; a failing repro goes to dev as `Fix:` on that branch and lands
   with the fix. After tess-write returns, free its folder for that land or claim:
@@ -240,7 +243,7 @@ report); the `done:` and `released:` lines (below); one line each for **Not run*
   run no `release:`, and report `done failed: <line>` and `released: not run (done refused)`. A HEAD other than `main:`,
   or a brief without these lines: run neither and report `done: not run (<why>)` and `released: not run (<why>)`. After the
   release the folder is no longer yours: run nothing more there.
-- The detail file (the path the brief gives, else a file in your scratchpad, never in the repo; you have no Write tool, so
+- The detail file (the path the brief gives, else `detail-tess-<key>.md` in your scratchpad, never in the repo; you have no Write tool, so
   write it with Bash: `cat > <path> <<'EOF'`) holds the plan; each distinct
   failure once as `file:line  message` with at most 3 lines of context, marked `new` or `old`; each must-fix with its repro
   command; the edge cases tried and what each showed; the acceptance lines no test covers; the full **Not run** and **Caveats**.
