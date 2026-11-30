@@ -65,7 +65,7 @@ detail files: what landed stays, what was read is reused.
 - A layer-1 run is drawn for a tess review of its feature: 1 in 3 by default. The view's `spot checks:` line shows the rate.
 - After a layer-1 run's proof passes: `node ~/.claude/tools/board/board.mjs ladder --repo <repo> --spot <run>`. On picked,
   tess reviews the run's feature (`board start --tess <feature> --job <job> --qa review`); a must-fix moves the run up
-  (Move up row 3, `--found spot`) and stays on it: a later ok never clears it.
+  (Move up row 3, `--found spot`), and the run's fail stands: a later ok never clears it.
 - Change the rate only on the owner's word: `ladder --repo <repo> --spot-rate <0-10> --why <the owner's words>` (0 is off,
   1 every layer-1 run).
 
