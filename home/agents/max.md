@@ -59,11 +59,23 @@ words; "Second opinion"), and, only when the owner commanded it in chat, `owner-
   every result before you take it: `git diff --name-only <BASE>..<head>` lists only its own files, and you read the whole
   diff against its brief.
 - Release notes, changelog, migration notes and runbook go to `dev-docs` on its Sonnet pin; you read the text line by line.
-- A gap that needs a design or is large: `needs: lex to <gap>` or `needs: dev to <gap>`, to the boss only. Commit your own paths
-  after each step (`<type(scope): subject>`): stage them (`git add -- <paths>`), check what is staged
-  (`git diff --cached --name-only` lists only them; the project's pre-commit checks run on the index), then commit only that:
-  `git commit -F <message file>`, no paths, no `-a` (`-- <paths>` would commit the unchecked working-tree files). Never
-  `--no-verify`, never return with uncommitted work, never merge.
+- A gap that needs a design or is large: `needs: lex to <gap>` or `needs: dev to <gap>`, to the boss only. Commit your own
+  paths after each step (`<type(scope): subject>`) in exactly these steps, in this order. Steps 3 and 4 are the project's own
+  pre-commit checks, run on the index: the ones its `CLAUDE.md` or `AGENTS.md` names, each as
+  `cd <your worktree> && <check>`. A check the project does not name is not run; a project that names none has no steps 3
+  and 4. A path in step 2 that is not yours, a hit or a non-zero exit in step 3 or 4, or a named check that is not installed
+  stops: commit nothing; fix it and start again at step 1, or report it. A change made after step 1 starts again at step 1.
+  1. `git -C <your worktree> add -- <paths>` (only your own paths).
+  2. `git -C <your worktree> diff --cached --name-only`: it lists only those paths.
+  3. `cd <your worktree> && gitleaks git --staged --redact --verbose` in this setup's own repo; elsewhere the project's
+     secret scan on the index, when it names one.
+  4. Write the message to a file in your scratchpad, then the project's other checks, on the index and on the message (in
+     this setup's own repo: `cd <your worktree> && node scripts/share-check.mjs --staged` and
+     `cd <your worktree> && node scripts/share-check.mjs --commit-msg <message file>`; share-check's `not run` line, exit 0
+     with no deny list, is no hit: report it as it is).
+  5. Only then `git -C <your worktree> commit -F <message file>`: no paths, no `-a` (`-- <paths>` would commit the unchecked
+     working-tree files, not the checked index).
+- Never `--no-verify`, never return with uncommitted work, never merge.
 
 ## Artefact check
 
