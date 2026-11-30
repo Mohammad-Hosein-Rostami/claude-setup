@@ -1,6 +1,8 @@
 // Purpose: the plan's pieces.json, which `board tick` reads beside git for each job (lex writes it next to the plan); the job's
 //   tess marks are tick-marks.mjs's.
-// Exports: readPlan(path, repo) -> plan; FULL_SHA, MAX_NAME_CHARS, isName(value) and isObject(value), the checks tick-marks.mjs shares;
+// Exports: readPlan(path, repo) -> plan, and its steps lib/added-pieces.mjs takes one by one to merge the board's added pieces:
+//   readRawPlan(path) -> parsed JSON, planProblemIn(raw, repo) -> problem | null, checkRawPlan(path, raw, repo), normalPlan(raw) -> plan;
+//   FULL_SHA, MAX_NAME_CHARS, isName(value) and isObject(value), the checks tick-marks.mjs shares;
 //   MAX_PROOFS and MAX_GUARDS, the per-piece command caps; isPrintableLine(text, maxChars) (shared with board.mjs `done --proof`); proofProblem(piece), the check of a piece's proof and guard (a plan's proof calls it).
 // Invariants: the boundary of the tick: every plan is checked here, so tick.mjs trusts what it gets; a missing or bad plan throws
 //   UsageError, never a guess (the message starts `plan <path>: `). Job, feature and piece ids are safe file names (NAME, a subset
@@ -182,6 +184,50 @@ function branchProblem(repo, pieces) {
   return `pieces ${pieces[first].id} and ${pieces[second].id} name the same branch ${branches[second]}`;
 }
 
+const planRefusal = (path, problem, cause) => new UsageError(`plan ${path}: ${problem}`, { cause });
+
+/**
+ * Reads a pieces.json as JSON, unchecked: readPlan's first step, which lib/added-pieces.mjs takes on its own to read lex's file once.
+ * @param {string} path the absolute path of the plan's pieces.json
+ * @returns {unknown} the parsed JSON, of any shape
+ * @throws {UsageError} `plan <path>: <problem>`: the file is missing, unreadable or not JSON
+ */
+export function readRawPlan(path) {
+  let text;
+  try {
+    text = readPlainFile(path, MAX_PLAN_BYTES);
+  } catch (error) {
+    throw planRefusal(path, error.code === 'ENOENT' ? 'there is no such file' : `it cannot be read (${error.message})`, error);
+  }
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw planRefusal(path, `it is not JSON (${error.message}); ${FORMAT_HINT}`, error);
+  }
+}
+
+/**
+ * The first thing wrong with a parsed pieces.json, in its format or in this repository, or null.
+ * @param {unknown} raw the parsed JSON (readRawPlan's)
+ * @param {{ dir: string }} repo openRepo's result (see readPlan)
+ * @returns {string | null} the problem text, or null when the plan is valid
+ */
+export function planProblemIn(raw, repo) {
+  return planProblem(raw) ?? repoProblem(repo, raw);
+}
+
+/**
+ * Refuses a parsed pieces.json that planProblemIn finds wrong.
+ * @param {string} path the plan's path, for the message
+ * @param {unknown} raw the parsed JSON (readRawPlan's)
+ * @param {{ dir: string }} repo openRepo's result (see readPlan)
+ * @throws {UsageError} `plan <path>: it is not a valid pieces.json: <problem>; <hint>`
+ */
+export function checkRawPlan(path, raw, repo) {
+  const problem = planProblemIn(raw, repo);
+  if (problem !== null) throw planRefusal(path, `it is not a valid pieces.json: ${problem}; ${FORMAT_HINT}`);
+}
+
 /**
  * Reads and checks a pieces.json.
  * @param {string} path the absolute path of the plan's pieces.json
@@ -195,21 +241,17 @@ function branchProblem(repo, pieces) {
  * @throws {UsageError} `plan <path>: <problem>`: the file is missing, unreadable, not JSON or not in the pieces.json format
  */
 export function readPlan(path, repo) {
-  const refuse = (problem, cause) => new UsageError(`plan ${path}: ${problem}`, { cause });
-  let text;
-  try {
-    text = readPlainFile(path, MAX_PLAN_BYTES);
-  } catch (error) {
-    throw refuse(error.code === 'ENOENT' ? 'there is no such file' : `it cannot be read (${error.message})`, error);
-  }
-  let plan;
-  try {
-    plan = JSON.parse(text);
-  } catch (error) {
-    throw refuse(`it is not JSON (${error.message}); ${FORMAT_HINT}`, error);
-  }
-  const problem = planProblem(plan) ?? repoProblem(repo, plan);
-  if (problem !== null) throw refuse(`it is not a valid pieces.json: ${problem}; ${FORMAT_HINT}`);
+  const raw = readRawPlan(path);
+  checkRawPlan(path, raw, repo);
+  return normalPlan(raw);
+}
+
+/**
+ * The plan as readPlan returns it, from a parsed pieces.json that checkRawPlan passed.
+ * @param {object} plan the checked parsed JSON
+ * @returns {object} readPlan's plan (see its @returns)
+ */
+export function normalPlan(plan) {
   return {
     job: plan.job,
     base: plan.base,
