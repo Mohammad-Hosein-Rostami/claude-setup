@@ -78,7 +78,7 @@ detail files: what landed stays, what was read is reused.
 `board ladder` scores each attempt (a run at one layer) from the trust log and the land ledger: `pass` (every piece landed,
 each proof passed first try at its landed sha and tess graded it strong, no move, no fix under its job and none on its files
 within 72 h), `unproved` (the same, but a piece had no proof, only a guard, or a vacuous one, or one tess graded weak (or not
-at all)), `fail` (moved up after a build, a failed proof, or a fix found by the owner, tess, Codex or another: under its job
+at all)), `fail` (moved up after a build, a failed proof, or a fix found by the owner, tess, a spot check, Codex or another: under its job
 (`--job <run>`) at any time, or on a file it landed within 72 h; also a picked spot check whose tess review found a
 must-fix, which a later ok never clears), `bounce` (moved up before any build: a detection miss, not a quality fail), `open` (not settled yet; at layer 1
 also `spot not drawn` until you run `--spot <run>`, and `spot check pending` until tess's review of a picked run's feature
