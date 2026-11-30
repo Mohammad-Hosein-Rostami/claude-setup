@@ -4,7 +4,7 @@
 // state fails). Beside the compare rows (`states`) it keeps `root` (the git top-level the run started in) and `captures`: per
 // responsive record (state x width) the capture file, its sha256, its finding ids and its page errors, which `run --same`
 // (lib/same-run.mjs) compares with a base run. Exports: LEDGER_FILE, COMPARATOR, keyOf, sha256Of, buildLedger, writeLedger,
-// readLedgerFile, readLedger, mismatchLine, compareRounds, compareReference, formatRounds, formatReference.
+// readLedgerFile, readLedger, mismatchLine, sameCapture, compareRounds, compareReference, formatRounds, formatReference.
 // Invariants: a reference made with another comparator (name, version, options) or another renderer (platform, Chromium version,
 // pixel ratio) is never compared: the result fails closed with the different-comparator or different-renderer line, and a new
 // reference is taken on the base tip, never on the lane tip. Diagnostic records never enter a ledger. A capture that cannot be
@@ -129,7 +129,7 @@ const gained = (now, before) => COUNTS.some((k) => (now[k] ?? 0) < (before[k] ??
  * The same capture as the other row: the same sha256 and the same counts. A ledger row's file is not kept, so its hash cannot be read
  * again; a recorded hash that matches with other counts (a hand-edited row) is not identical and is judged on its counts.
  */
-const sameCapture = (row, other) => row.sha256 === other.sha256 && COUNTS.every((k) => (row[k] ?? 0) === (other[k] ?? 0));
+export const sameCapture = (row, other) => row.sha256 === other.sha256 && COUNTS.every((k) => (row[k] ?? 0) === (other[k] ?? 0));
 
 /**
  * Compare a round with the previous one and annotate its rows (mutates `current.states`: `noGainRounds`, so the next round can see the streak).

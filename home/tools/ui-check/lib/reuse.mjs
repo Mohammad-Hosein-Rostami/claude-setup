@@ -1,8 +1,9 @@
 // Purpose: the `--reuse` step of `batch` (`run --reuse <earlier run folder>`): which of the states to run an earlier run already rendered
 // with byte-identical inputs (lib/inputs.mjs); their folders are copied into this run's --out and their records kept, the rest render.
-// Exports: reuseFrom. Invariants: the earlier run folder is only read (two rounds may read one folder at once); its inputs.json files are
-// outside input, so a file this tool would not write counts as no earlier inputs; only GET requests to the state's own http(s) origin
-// are replayed, one fetch per unique method, URL and headers across all states; when in doubt, a state renders.
+// Exports: reuseFrom, isInputsFile. Invariants: the earlier run folder is only read (two rounds may read one folder at once); its inputs.json
+// files (`{key, inputs, nondeterministic?, randomSame?}`) are outside input, so a file this tool would not write counts as no earlier inputs;
+// only GET requests to the state's own http(s) origin are replayed, one fetch per unique method, URL and headers across all states; when in
+// doubt, a state renders.
 // The earlier run's self-test (<from>/self-test) is read too: a state whose two captures differed there never reuses, its new inputs.json
 // carries `nondeterministic: true` so the mark lasts through a chain of rounds, and an unreadable self-test ledger makes every state render.
 import fs from 'node:fs';
@@ -43,12 +44,16 @@ function isRecordedRequest(request) {
 }
 
 /**
- * True when a parsed inputs.json has the shape batch writes: `{key, inputs, nondeterministic?}` with a requests list, the clockReads, workers
- * and cookiesSet fields (a file without them was written by an older ui-check) and, when present, numeric counts and string lists. The file
- * is outside input (an older run, a broken write, a hand edit): any other shape must make the state render, never pass the verdict on a guess.
+ * True when a parsed inputs.json has the shape batch writes: `{key, inputs, nondeterministic?, randomSame?}` (randomSame added by
+ * `run --random-proof`, lib/random-proof.mjs) with a requests list, the clockReads, workers and cookiesSet fields (a file without them was
+ * written by an older ui-check) and, when present, booleans, numeric counts and string lists. The file is outside input (an older run, a
+ * broken write, a hand edit): any other shape must make the state render, never pass the verdict on a guess.
+ * @param {unknown} prev the parsed file
+ * @returns {boolean}
  */
-function isInputsFile(prev) {
-  if (!isPlainObject(prev) || typeof prev.key !== 'string' || !isPlainObject(prev.inputs) || !isAbsentOr(prev.nondeterministic, isBoolean)) return false;
+export function isInputsFile(prev) {
+  if (!isPlainObject(prev) || typeof prev.key !== 'string' || !isPlainObject(prev.inputs) || !isAbsentOr(prev.nondeterministic, isBoolean)
+    || !isAbsentOr(prev.randomSame, isBoolean)) return false;
   const { requests, failed, serviceWorkers, sockets, foreign, clockReads, workers, cookiesSet } = prev.inputs;
   return Array.isArray(requests) && requests.every(isRecordedRequest) && isAbsentOr(failed, isNumber) && isAbsentOr(serviceWorkers, isNumber)
     && isAbsentOr(sockets, isStringList) && isAbsentOr(foreign, isStringList)

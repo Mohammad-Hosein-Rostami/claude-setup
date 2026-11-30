@@ -8,14 +8,14 @@
 // Invariants: inputs.json never holds a `cookie`, `set-cookie` or `authorization` value (a request that sent one beyond the state's own
 // cookies makes the state not reusable; response headers are kept only as a hash); the collector records only requests to the state's own
 // http(s) origin (the caller filters again before a replay) and replay sends only GET requests; a state with no recorded request (a file:
-// page, a collector that was never attached) never reuses; a state that reads the clock or random values, runs a web worker or sets a
-// cookie never reuses; a reused state's records point only into the new run folder, and the earlier run folder is only read.
+// page, a collector that was never attached) never reuses; a state that reads the clock, or random values with no self-test proof (`randomSame`), runs a
+// web worker or sets a cookie never reuses; a reused state's records point only into the new run folder, and the earlier run folder is only read.
 // Pure apart from the listed I/O: Playwright listeners and the clock probe init script, fetch (replay), the folder copy (reusedRecords).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeLimiter, stateKey } from './batch-schedule.mjs';
-import { CLOCK_MARKER, clockProbe, clockReadOf } from './clock-probe.mjs';
+import { CLOCK_MARKER, clockProbe, clockReadOf, RANDOM_READS } from './clock-probe.mjs';
 
 const SECRET_HEADERS = ['cookie', 'authorization'];
 // Response headers left out of headersSha: `date` is each response's own clock; `connection`, `keep-alive` and `transfer-encoding` belong to
@@ -228,8 +228,8 @@ export function replayedOf(requests, results) {
   return replayed;
 }
 
-/** The first recorded fact that makes the state render whatever the replay says, or null. */
-function recordedWhy({ requests, failed, sockets, serviceWorkers, foreign, clockReads, workers, cookiesSet }, devSockets) {
+/** The first recorded fact that makes the state render whatever the replay says, or null; randomSame true = random reads do not count. */
+function recordedWhy({ requests, failed, sockets, serviceWorkers, foreign, clockReads, workers, cookiesSet }, devSockets, randomSame) {
   const notGet = requests.find((request) => request.method !== 'GET');
   if (notGet) return `${notGet.method} ${notGet.url}`;
   if (foreign.length > 0) return `outside request ${foreign[0]}`;
@@ -237,7 +237,8 @@ function recordedWhy({ requests, failed, sockets, serviceWorkers, foreign, clock
   const live = sockets.find((url) => !devSockets.some((entry) => url.includes(entry)));
   if (live !== undefined) return `websocket ${live}`;
   if (serviceWorkers > 0) return 'service worker';
-  if (clockReads.length > 0) return `reads the clock or random values (${clockReads.join(', ')})`;
+  if (clockReads.some((read) => !RANDOM_READS.includes(read))) return `reads the clock or random values (${clockReads.join(', ')})`;
+  if (clockReads.length > 0 && !randomSame) return `reads random values with no self-test proof (${clockReads.join(', ')})`;
   if (workers > 0) return 'web worker'; // the clock probe does not run inside a worker, so its reads are never seen
   if (cookiesSet.length > 0) return `sets a cookie ${cookiesSet[0]}`;
   return null;
@@ -255,10 +256,10 @@ function changedWhy(requests, replayed) {
 
 /**
  * Whether a state can reuse its earlier run's result; the first reason found, in this order, makes it render.
- * @param {{prev: {key: string, inputs?: object, nondeterministic?: boolean}|null, key: string, replayed: Map<string, object>,
- *   devSockets?: string[]}} facts prev = the earlier inputs.json (a field missing in its `inputs` counts as nothing recorded;
- *   nondeterministic true = its render differed from itself in an earlier run); replayed = replayedOf for this state;
- *   devSockets = parts of a dev server's reload socket URL, the only websockets that do not stop a reuse
+ * @param {{prev: {key: string, inputs?: object, nondeterministic?: boolean, randomSame?: boolean}|null, key: string, replayed: Map<string, object>,
+ *   devSockets?: string[]}} facts prev = the earlier inputs.json (a field missing in its `inputs` counts as nothing recorded; nondeterministic
+ *   true = its render differed from itself in an earlier run; randomSame true = random reads do not count (`run --random-proof` saw identical renders));
+ *   replayed = replayedOf for this state; devSockets = parts of a dev server's reload socket URL, the only websockets that do not stop a reuse
  * @returns {{reuse: boolean, why: string}} why = what makes the state render, or 'unchanged'
  */
 export function reuseVerdict({ prev, key, replayed, devSockets = [] }) {
@@ -268,7 +269,7 @@ export function reuseVerdict({ prev, key, replayed, devSockets = [] }) {
   const recorded = { ...NOTHING_RECORDED, ...prev.inputs };
   // An http(s) render always records its document request: none means a file: page or a collector that was never attached.
   if (recorded.requests.length === 0) return refused('no recorded requests');
-  const why = recordedWhy(recorded, devSockets) ?? changedWhy(recorded.requests, replayed);
+  const why = recordedWhy(recorded, devSockets, prev.randomSame === true) ?? changedWhy(recorded.requests, replayed);
   return why === null ? { reuse: true, why: 'unchanged' } : refused(why);
 }
 

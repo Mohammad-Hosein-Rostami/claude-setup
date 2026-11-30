@@ -1,7 +1,8 @@
 // Purpose: the clock probe of `run --reuse`. A page function that lib/inputs.mjs adds to every batch context as an init script: in each
 // frame it reports the first read of each clock or random source as a console.debug line that starts with CLOCK_MARKER. A page that reads
-// one can paint other pixels from the same bytes, so its state renders and never reuses.
-// Exports: CLOCK_MARKER, clockProbe, clockReadOf.
+// one can paint other pixels from the same bytes, so its state renders: always after a clock read, and after random reads only (RANDOM_READS)
+// until `run --random-proof` rendered it identically twice.
+// Exports: CLOCK_MARKER, RANDOM_READS, clockProbe, clockReadOf.
 // Invariants: Playwright serialises clockProbe (addInitScript(fn, arg)), so it uses nothing but its own body and `marker`. It changes no value
 // the page reads: every watched function is a Proxy that forwards through Reflect (only a watched function's source text loses its name,
 // V8's text for a proxy), and Date stays the constructor of its dates. It never throws into the page: an install that throws reports
@@ -12,9 +13,16 @@
 export const CLOCK_MARKER = 'ui-check clock read: ';
 
 /**
+ * The random sources, by the names watchMethod reports for them in clockProbe. Why: their reads may be ignored once `run --random-proof`
+ * proved the state renders identically twice (lib/random-proof.mjs); every other name, `probe not installed` included, is a clock read.
+ */
+export const RANDOM_READS = Object.freeze(['Math.random', 'crypto.getRandomValues', 'crypto.randomUUID']);
+
+/**
  * Watch every clock and random source of a frame and report the first read of each as one console.debug line, `marker + <api name>`.
  * Why: a page that reads the clock or random values can paint other pixels on another load of the same bytes, so its earlier render is
- * no proof of this one. Runs in every frame before the page's own scripts, as `context.addInitScript(clockProbe, CLOCK_MARKER)`.
+ * no proof of this one (for random reads only, until `run --random-proof` rendered it identically twice). Runs in every frame before the
+ * page's own scripts, as `context.addInitScript(clockProbe, CLOCK_MARKER)`.
  * @param {string} marker CLOCK_MARKER, passed in because the function is serialised without its module
  * @returns {void}
  * Errors: none reach the page; an install that throws reports `marker + 'probe not installed'`, which counts as a read.
