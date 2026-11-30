@@ -4,6 +4,8 @@
 // Usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768,1280 --surfaces login,signup [--frames frames.json] [--locale-checks rules|full] [--locale-widths 320,1440]
 //        (refuses to overwrite an existing file; the skeleton has TODO placeholders that `check` rejects; --frames, a file
 //        written by `ui-check figma-frames`, adds the `figma` section and every frame as unmapped)
+//        ui-coverage.mjs init <new matrix.json> --from <old matrix.json>
+//        (--from copies an earlier matrix (no cells, no accepted differences) and its folder's states.json, paths rebased; it refuses the other init flags)
 //        ui-coverage.mjs expand <matrix.json> [--out <file>]    (also appends the frames of the matrix's figma.framesFile that the matrix lacks)
 //        ui-coverage.mjs check <matrix.json> [--results <file>]... [--verbose]    (--verbose lists every problem, not the groups; repeat --results; each file is an array of
 //        `{surface,state,locale,width,status,evidence}` records, or an object with a `results` array)
@@ -15,12 +17,12 @@
 // Invariants: logic lives in lib/ (pure); this file only parses arguments, reads and writes files and prints. `check`
 // never writes; it resolves relative evidence and mountedAt paths from the matrix file's directory (or its `root`). `expand` refuses to write a structurally broken matrix (exit 1, problems on stderr).
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { checkMatrix } from './lib/check.mjs';
 import { expandMatrix } from './lib/cells.mjs';
 import { readFramesFile } from './lib/frames.mjs';
 import { conditionsFile, describeConditions, parseConditions, readConditions, writeConditions } from './lib/conditions.mjs';
-import { initMatrix, parseBreakpoints, parseLocaleChecks, parseLocales, parseRule, parseSchemes, parseSurfaces, parseWidths } from './lib/init.mjs';
+import { fromMatrix, initMatrix, parseBreakpoints, parseLocaleChecks, parseLocales, parseRule, parseSchemes, parseSurfaces, parseWidths, rebaseStates } from './lib/init.mjs';
 import { formatReport } from './lib/report.mjs';
 import { validateStructure } from './lib/shape.mjs';
 import { scaffoldStates } from './lib/scaffold.mjs';
@@ -30,7 +32,9 @@ const EXIT_PROBLEMS = 1;
 const EXIT_USAGE = 2;
 const JSON_INDENT = 2;
 const DEFAULT_STATES_FILE = 'states.json';
-const USAGE = 'usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768 --surfaces login,signup [--frames frames.json] [--rule strict] [--breakpoints 600,900] [--schemes light,dark] [--locale-checks rules|full] [--locale-widths 320,1440] | conditions [--project DIR] [--zoom 100 --pixel-ratio 2 --theme light --data TEXT [--rtl fa] [--schemes light,dark]] | expand <matrix.json> [--out <file>] | scaffold <matrix.json> [--out <states.json>] | check <matrix.json> [--results <file>]... [--verbose] | states';
+// The init flags that shape a fresh matrix; --from copies what they set, so it refuses every one (never ignored, never half-applied).
+const SHAPING_FLAGS = ['--locales', '--widths', '--surfaces', '--frames', '--rule', '--breakpoints', '--schemes', '--locale-checks', '--locale-widths'];
+const USAGE = 'usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768 --surfaces login,signup [--frames frames.json] [--rule strict] [--breakpoints 600,900|none] [--schemes light,dark] [--locale-checks rules|full] [--locale-widths 320,1440] | init <matrix.json> --from <old matrix.json> | conditions [--project DIR] [--zoom 100 --pixel-ratio 2 --theme light --data TEXT [--rtl fa] [--schemes light,dark]] | expand <matrix.json> [--out <file>] | scaffold <matrix.json> [--out <states.json>] | check <matrix.json> [--results <file>]... [--verbose] | states';
 
 class UsageError extends Error {}
 
@@ -94,10 +98,54 @@ function initOptions(flags, framesSource) {
   };
 }
 
+// The refusals of `init --from`; the same-path check runs before the exists check so its message names --from.
+function refuseWithFrom(path, from, flags) {
+  if (resolve(from) === resolve(path)) throw new UsageError(`--from ${from} is the new matrix itself: give the matrix of the earlier task`);
+  const given = SHAPING_FLAGS.filter((flag) => flags[flag].length > 0);
+  if (given.length > 0) throw new UsageError(`${given.join(', ')}: --from copies them (edit the new matrix to change a copied value)`);
+}
+
+// The earlier matrix of `init --from`, read and structure-checked.
+function sourceMatrix(from) {
+  if (!isFile(from)) throw new UsageError(`--from ${from}: no such matrix file`);
+  const source = readJson(from);
+  const problems = validateStructure(source);
+  if (problems.length > 0) throw new UsageError(`--from ${from} is not a sound matrix: ${problems.map((p) => p.message).join('; ')}`);
+  return source;
+}
+
+// The old folder's states file rebased for the new folder; null when the new folder already has one (never overwritten) or the old one has none.
+function copiedStates(fromDir, toDir) {
+  const source = join(fromDir, DEFAULT_STATES_FILE);
+  const target = join(toDir, DEFAULT_STATES_FILE);
+  if (existsSync(target)) return null;
+  const data = existingStates(source);
+  return data === null ? null : { source, target, file: rebaseStates(data, fromDir, toDir) };
+}
+
+// `init --from`: writes the new matrix with the structure of the old one, and the old folder's states file when the new folder has none.
+function initFrom(path, from) {
+  const source = sourceMatrix(from);
+  const fromDir = dirname(resolve(from));
+  const toDir = dirname(resolve(path));
+  const states = copiedStates(fromDir, toDir);
+  const matrix = expandMatrix(fromMatrix(source, { fromDir, toDir }));
+  writeFileSync(path, `${JSON.stringify(matrix, null, JSON_INDENT)}\n`);
+  console.log(`${path}: copied from ${from}: ${matrix.surfaces.length} surfaces; re-run the searches (searched) and re-accept differences; frame sizes come from Figma: run figma-refresh for each frame`);
+  if (states) {
+    writeFileSync(states.target, `${JSON.stringify(states.file, null, JSON_INDENT)}\n`);
+    console.log(`${states.target}: copied from ${states.source}, steps and figma.map paths rebased`);
+  }
+  return 0;
+}
+
 function init(argv) {
-  const { flags, positional } = parseArgs(argv, ['--locales', '--widths', '--surfaces', '--frames', '--rule', '--breakpoints', '--schemes', '--locale-checks', '--locale-widths']);
+  const { flags, positional } = parseArgs(argv, [...SHAPING_FLAGS, '--from']);
   const path = matrixPath(positional);
+  const from = flags['--from'][0];
+  if (from !== undefined) refuseWithFrom(path, from, flags);
   if (existsSync(path)) throw new UsageError(`${path} already exists; init never overwrites a matrix (delete it or pick another name)`);
+  if (from !== undefined) return initFrom(path, from);
   const framesSource = framesSourceOf(flags['--frames'][0], path);
   let matrix;
   try {

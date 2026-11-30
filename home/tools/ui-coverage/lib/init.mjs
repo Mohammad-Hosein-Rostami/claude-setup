@@ -1,18 +1,30 @@
 // Purpose: write the skeleton of a new matrix: locales, widths and surfaces from the command line, TODO placeholders for
 // everything the task has to find out, and a todo cell for every surface x locale x width (with `rules` locale checks, the later
 // locales get only their locale cells at the locale widths), so `check` rejects it with
-// `todo` problems only until the placeholders are replaced.
-// Exports: initMatrix({locales, widths, surfaces, framesSource, rule, breakpoints, schemes, localeChecks, localeWidths}), parseLocales(text), parseWidths(text, flag), parseSurfaces(text),
-//   parseBreakpoints(text), parseRule(text), parseSchemes(text), parseLocaleChecks(text), DEFAULT_BREAKPOINTS.
+// `todo` problems only until the placeholders are replaced. `init --from` copies an earlier matrix instead: fromMatrix and rebaseStates.
+// Exports: initMatrix({locales, widths, surfaces, framesSource, rule, breakpoints, schemes, localeChecks, localeWidths}), fromMatrix(source, {fromDir, toDir}), rebaseStates(statesFile, fromDir, toDir),
+//   parseLocales(text), parseWidths(text, flag), parseSurfaces(text),
+//   parseBreakpoints(text) (accepts `none`), parseRule(text), parseSchemes(text), parseLocaleChecks(text), DEFAULT_BREAKPOINTS.
 // Invariants: pure; the parse functions throw a TypeError with a message for the person (the CLI turns it into exit 2).
 //   Every placeholder starts with `TODO` (see isPlaceholder in shape.mjs); surfaces start as `screen` with `controls: []`.
+import { isAbsolute, relative, resolve } from 'node:path';
 import { expandMatrix } from './cells.mjs';
-import { LOCALE_CHECKS, LOCALE_RULES, validateStructure } from './shape.mjs';
+import { LOCALE_CHECKS, LOCALE_RULES, isText, validateStructure } from './shape.mjs';
 
+const NO_BREAKPOINTS = 'none';
 const TODO_SOURCE = 'TODO: path of the file that renders this surface';
 const TODO_SEARCH = 'TODO: the search command you ran, with its hit count (even 0 hits)';
+const TODO_REVIEW_URL = 'TODO: URL or path of the live review page';
+const TODO_MOCK_EXCLUDED = 'TODO: the build and grep command that proves no dev-only mock ships, with its output';
+// The task-independent run keys of a matrix, copied as they are; cells, accepted, settled and every other key belong to the old task and are left out.
+const COPIED_RUN_KEYS = ['locales', 'widths', 'stateWidths', 'stateWidthsReason', 'rule', 'breakpoints', 'schemes', 'localeChecks', 'localeWidths', 'localeWidthsReason'];
 const LOCALE_WIDTHS_REASON = 'owner 2026-11-30: other languages are checked by rules and cheap checks, not a full run per language';
 const splitList = (text) => String(text ?? '').split(',').map((part) => part.trim()).filter(Boolean);
+// The per-task parts every new matrix starts with; a function so no two matrices share one object.
+const taskPlaceholders = () => ({ searched: { backend: [TODO_SEARCH], siblings: [TODO_SEARCH], reference: [TODO_SEARCH] }, deliverable: { reviewUrl: TODO_REVIEW_URL, mockExcluded: TODO_MOCK_EXCLUDED } });
+// A path relative to fromDir made relative to toDir; an absolute path is kept; `.` for the folder itself (path.relative returns '' for the same path).
+const rebasePath = (file, fromDir, toDir) => (isAbsolute(file) ? file : relative(toDir, resolve(fromDir, file)) || '.');
+const pickKeys = (source, keys) => Object.fromEntries(keys.filter((key) => source[key] !== undefined).map((key) => [key, source[key]]));
 
 /** Parses `en:ltr,fa:rtl` into `[{tag, dir}]`. */
 export function parseLocales(text) {
@@ -42,10 +54,11 @@ export function parseSurfaces(text) {
 /** The R118 default breakpoints (MUI 600, 900, 1200, 1536), used when a Figma matrix gets no --breakpoints (UNCONFIRMED: owner question 7). */
 export const DEFAULT_BREAKPOINTS = Object.freeze([600, 900, 1200, 1536]);
 
-/** Parses `600,900` into breakpoints (integers above 1). */
+/** Parses `600,900` into breakpoints (integers above 1), or `none` into no breakpoints (the layout has one regime). */
 export function parseBreakpoints(text) {
+  if (text === NO_BREAKPOINTS) return [];
   const values = splitList(text).map(Number);
-  if (values.length === 0 || !values.every((bp) => Number.isInteger(bp) && bp > 1)) throw new TypeError(`--breakpoints needs integers above 1 like 600,900,1200,1536, got "${text ?? ''}"`);
+  if (values.length === 0 || !values.every((bp) => Number.isInteger(bp) && bp > 1)) throw new TypeError(`--breakpoints needs integers above 1 like 600,900,1200,1536, or none, got "${text ?? ''}"`);
   return values;
 }
 
@@ -104,12 +117,49 @@ export function initMatrix({ locales, widths, surfaces, framesSource, rule, brea
     ...(bps.length > 0 ? { breakpoints: [...bps] } : {}),
     ...(schemes ? { schemes } : {}),
     ...(localeChecks === LOCALE_RULES ? { localeChecks, localeWidths: localeWidths ?? defaultLocaleWidths(all, frames), localeWidthsReason: LOCALE_WIDTHS_REASON } : {}),
-    searched: { backend: [TODO_SEARCH], siblings: [TODO_SEARCH], reference: [TODO_SEARCH] },
-    deliverable: { reviewUrl: 'TODO: URL or path of the live review page', mockExcluded: 'TODO: the build and grep command that proves no dev-only mock ships, with its output' },
+    ...taskPlaceholders(),
     surfaces: surfaces.map((id) => ({ id, kind: 'screen', source: TODO_SOURCE, controls: [] })),
     ...(framesSource ? { figma: { file: framesSource.data.file, framesFile: framesSource.path } } : {}),
   };
   const problems = validateStructure(matrix);
   if (problems.length > 0) throw new TypeError(problems.map((p) => p.message).join('; '));
   return expandMatrix(matrix, frames);
+}
+
+/**
+ * The structure of an earlier task's matrix for a new task: copies the run keys, surfaces (with controls) and frames (with their cell mapping);
+ * `figma.framesFile` and `root` are rebased from fromDir to toDir; `searched` and `deliverable` are reset to the placeholders init writes;
+ * no `cells`, `accepted` or `settled`. Pure: never mutates `source` (nested values are shared).
+ * @param {object} source a structurally sound matrix (the caller validates it)
+ * @param {{fromDir?: string, toDir?: string}} [folders] the folder of the old matrix file and of the new one
+ * @returns {object} a matrix without cells (run expandMatrix for the todo cells)
+ */
+export function fromMatrix(source, { fromDir = '.', toDir = '.' } = {}) {
+  // mountedAt paths resolve from `root` (default: the matrix folder); pointing `root` at the old base keeps them naming the same files.
+  const root = rebasePath(isText(source.root) ? source.root.trim() : '.', fromDir, toDir);
+  return {
+    ...pickKeys(source, COPIED_RUN_KEYS),
+    ...(root === '.' ? {} : { root }),
+    ...taskPlaceholders(),
+    ...pickKeys(source, ['surfaces']),
+    ...(source.figma ? { figma: { ...source.figma, framesFile: rebasePath(source.figma.framesFile, fromDir, toDir) } } : {}),
+    ...pickKeys(source, ['frames']),
+  };
+}
+
+/**
+ * A `ui-check batch --states` file moved from fromDir to toDir: each string `steps` path and each `figma.map` path is made relative to toDir
+ * (ui-check resolves both from the states file's folder); inline steps, urls and defaults are kept. Pure.
+ * @param {{states: object[]}} statesFile a parsed states file
+ * @param {string} fromDir the folder the states file was in
+ * @param {string} toDir the folder it moves to
+ * @returns {object} the states file with rebased paths
+ */
+export function rebaseStates(statesFile, fromDir, toDir) {
+  const rebaseState = (state) => ({
+    ...state,
+    ...(typeof state.steps === 'string' ? { steps: rebasePath(state.steps, fromDir, toDir) } : {}),
+    ...(typeof state.figma?.map === 'string' ? { figma: { ...state.figma, map: rebasePath(state.figma.map, fromDir, toDir) } } : {}),
+  });
+  return { ...statesFile, states: statesFile.states.map(rebaseState) };
 }
