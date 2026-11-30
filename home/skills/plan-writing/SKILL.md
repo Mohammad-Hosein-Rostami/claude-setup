@@ -26,7 +26,8 @@ A plan adds no tests: no new test case or file, no test-first piece and no `test
 them. An existing test that pins a rule a piece changes is in that piece (Stale pins), so dev updates it by reading, without
 running it (the Pieces section tells dev so).
 
-`### <id>: <outcome> (feature <f>; after <ids>)`, then:
+`### <id>: <outcome> (feature <f>; after <ids>)`, then: A piece the ladder's layer-1 rules (ladder skill, rule 3) would let
+dev take alone ends its heading with `fast-candidate`, so the evidence review counts picks that went too high.
 - Files: every file it changes, new ones marked `(new)`, with the tests that pin its old rules and the docs, comments and help
   text it makes stale.
 - Rule: one `old -> new` line per behaviour it changes (output, exit code, default, flag, refusal, format); `none` if none.
@@ -39,8 +40,12 @@ running it (the Pieces section tells dev so).
   it must return, never a test run; lex dry-runs them at the base, and the boss, the owner or a tess the boss starts reads them
   after the land. Each fails on the base or on a broken change.
 - Proof: at most 2 commands in all, run by tess on main after the land (never lex or dev; a failure becomes a fix piece):
-  `proof:` exits 0 once landed, non-zero before; `guard:` existing test files of the area that must stay green. Each under 2
-  min, no network, secret or write outside its folder and TMPDIR; `Proof: none (<why>)` only when nothing runnable shows it.
+  `proof:` exits 0 once landed, non-zero before, and it is strong: it runs the changed code and checks what it prints,
+  returns or writes, so a wrong build that keeps the new names fails it (checking text alone is strong only when every
+  changed line is text a person reads, checked where it is shown); a proof that records its own verdict, or checks only an
+  exit code or usage text of a change that does more, is weak, and tess grades it so; each command at most 300 characters;
+  `guard:` existing test files of the area that must stay green. Each under 2 min, no network, secret or write outside its
+  folder and TMPDIR; `Proof: none (<why>)` only when nothing runnable shows it.
 - Cases: each input and state it meets (empty, missing, huge or hostile input, two runs at once, existing state, a crash midway)
   with the result expected; the P-ids of `~/.claude/rules/principles.md` that fit; `helpers:` and their files;
   `hard: <files or function>: <why>` on the one part only Opus should build (dev raises just that part, never to Codex).
@@ -79,8 +84,9 @@ Before the report; each result, with its command, goes in the plan's Contact che
    it, the loop that runs it, its error and missing-input paths) and every other place that does the same operation.
 3. Rules against cases: evaluate each new rule or predicate on every existing test case of its area, first the cases it
    must not match. A rule that can delete or overwrite data also gets a probe in a scratch copy.
-4. Acceptance dry-run: run each acceptance command at the base, read each reading line there and write what each shows now.
-   A line the base already passes, or a broken change would pass, is rewritten. Proofs are not run: say why each fails there.
+4. Acceptance dry-run: run each acceptance command at the base, read each reading line there and write what each shows now. A
+   line the base already passes, or a broken change would pass, is rewritten. Proofs are not run: for each, say why it fails
+   there and the wrong build it catches.
 5. Fit: `git -C <repo> ls-tree -r --name-only <base> -- <files>` lists every file not marked `(new)`; on a scratch clone (`git
    clone -q --local <repo> <scratch>/clone`), with no session id and a scratch HOME, the tick does not exit 2 (it checks
    `files`, `after`, `waits` and proofs): `env -u CLAUDE_CODE_SESSION_ID HOME=<scratch>/home node ~/.claude/tools/board/board.mjs
