@@ -59,7 +59,7 @@ export function printReview(repo, view, env, trustLines) {
     '1. Give each fix above its cause class: platform fact, case not stated, caller left out, edge or regression, misread brief, skill knowledge, stale test.',
     '2. Give each its fix on the ladder: a check in a tool, a platform-facts.md entry, a principle, agent or skill text.',
     '3. A finding seen twice is a candidate for the ladder; seen three times, it is overdue.',
-    `4. Run node ~/.claude/tools/board/board.mjs ladder --repo ${clean(repo.dir)}: for each layer, its fails and bounces with their why lines. For layer 1, propose one widening step (the ladder skill's Scores and learning) only when its last 10 settled runs hold at least 9 pass and no fail, as an owner question with that evidence. When layer 1 is paused, find the causes and, once they are fixed, give the boss board ladder --reopen --why <text>.`,
+    `4. Run node ~/.claude/tools/board/board.mjs ladder --repo ${clean(repo.dir)}: for each layer, its fails and bounces with their why lines. For layer 1, propose one widening step (the ladder skill's Scores and learning) only when its last 10 settled runs hold at least 9 pass, no fail and at least 2 passes spot-checked clean, as an owner question with that evidence. When layer 1 is paused, find the causes and, once they are fixed, give the boss board ladder --reopen --why <text>.`,
     '5. Write the fixes as a plan with pieces.',
   );
   const script = resolve(dirname(realpathSync(fileURLToPath(import.meta.url))), '..', '..', '..', '..', 'scripts', 'agent-usage.mjs');

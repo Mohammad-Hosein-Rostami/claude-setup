@@ -1,8 +1,8 @@
 // Purpose: `board ladder` records the layer the boss picked with `--start`, one-way moves up with `--move` and the end of
-//   a layer-1 pause with `--reopen`; with none of them it prints the ladder view (`--files` for a change's areas, `--run`
-//   for one run).
+//   a layer-1 pause with `--reopen`; `--spot` draws a layer-1 run's spot check and `--spot-rate` sets how often
+//   (lib/ladder-spot.mjs). With none of them it prints the ladder view (`--files` for a change's areas, `--run` for one run).
 // Exports: LADDER_USAGE, runLadder(args) -> exit code, layerLines(repoDir, { job, piece }) -> string[].
-// Invariants: writes are one trust-log append per record (a layer or a ladder-open) and openRepo's base housekeeping in
+// Invariants: writes are one trust-log append per record (a layer, a ladder-open, a spot or a spot-rate) and openRepo's base housekeeping in
 //   git config. The check and append are separate. Concurrent moves can both append, and currentLayer ignores a move at
 //   or below the layer it has already read. Printed runs, reasons and paths go through clean.
 //   Exit 0 recorded or shown, 1 refused, 2 usage or unexpected failure.
@@ -12,6 +12,7 @@ import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
 import { ladderFacts, LAYER_NAMES } from './ladder-facts.mjs';
 import { ladderLines, pauseOf } from './ladder-lines.mjs';
+import { runSpot, runSpotRate } from './ladder-spot.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { landsOfPlan, readJobs, repoStateDir } from './tick-jobs.mjs';
 import { clean } from './tick-lines.mjs';
@@ -22,7 +23,9 @@ import { FOUND, LAYER_STAGES, TRUST_FILE, appendTrust, currentLayer, readTrust }
 export const LADDER_USAGE = 'usage: board.mjs ladder --repo <abs main checkout> --start <run> --layer <1|2|3> --why <text>\n'
   + '       board.mjs ladder --repo <abs main checkout> --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|spot|codex|other] --why <text>\n'
   + '       board.mjs ladder --repo <abs main checkout> [--files <path,...> | --run <id>]\n'
-  + '       board.mjs ladder --repo <abs main checkout> --reopen --why <text>';
+  + '       board.mjs ladder --repo <abs main checkout> --reopen --why <text>\n'
+  + '       board.mjs ladder --repo <abs main checkout> --spot <run>\n'
+  + '       board.mjs ladder --repo <abs main checkout> --spot-rate <0-10> --why <text>';
 const EXIT = Object.freeze({ recorded: 0, shown: 0, refused: 1, usage: 2 });
 const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/])/;
 const DRIVE = /^[A-Za-z]:/; // `C:\x`, and `C:x`, which Windows reads against that drive's own folder
@@ -37,12 +40,15 @@ const VALUE_FLAGS = Object.freeze({
   '--found': 'found',
   '--files': 'files',
   '--run': 'run',
+  '--spot': 'spot',
+  '--spot-rate': 'spotRate',
 });
 const MAX_WHY_CHARS = 300;
 const MAX_FILES = 10;
 const TOP_LAYER = 3;
 const START_LAYERS = /^[1-3]$/;
 const MOVE_LAYERS = /^[23]$/;
+const SPOT_RATES = /^(10|[0-9])$/;
 const MOVE_STAGES = Object.freeze(LAYER_STAGES.filter((stage) => stage !== 'start'));
 
 class LadderRefusal extends Error {}
@@ -93,6 +99,22 @@ function checkReopenFlags({ layer, stage, found, files, run, why }) {
   checkWhy(why);
 }
 
+function checkSpotFlags(form, options) {
+  const { layer, why, stage, found, files, run, spot, spotRate } = options;
+  if (form === 'spot') {
+    if ([layer, why, stage, found, files, run].some((value) => value !== null)) {
+      throw new UsageError(`--spot takes only --repo. ${LADDER_USAGE}`);
+    }
+    if (!isName(spot)) throw new UsageError(`a run id needs letters, digits, - and _. ${LADDER_USAGE}`);
+    return;
+  }
+  if ([layer, stage, found, files, run].some((value) => value !== null)) {
+    throw new UsageError(`--spot-rate takes only --repo and --why. ${LADDER_USAGE}`);
+  }
+  checkWhy(why);
+  if (!SPOT_RATES.test(spotRate)) throw new UsageError(`--spot-rate takes a whole number from 0 to 10. ${LADDER_USAGE}`);
+}
+
 function checkWriteFlags(form, options) {
   const { files, run: viewRun, layer, why, stage, found } = options;
   if (files !== null || viewRun !== null) throw new UsageError(`--files and --run go with the view, not --${form}. ${LADDER_USAGE}`);
@@ -105,7 +127,7 @@ function checkWriteFlags(form, options) {
 
 /** Reads the flags into one options object; `--reopen` is the only flag with no value. */
 function readFlags(args) {
-  const options = { repo: '', start: null, move: null, layer: null, why: null, stage: null, found: null, files: null, run: null, isReopen: false };
+  const options = { repo: '', start: null, move: null, layer: null, why: null, stage: null, found: null, files: null, run: null, spot: null, spotRate: null, isReopen: false };
   for (let at = 0; at < args.length; at += 1) {
     const flag = args[at];
     if (flag === '--reopen') {
@@ -121,13 +143,15 @@ function readFlags(args) {
   return options;
 }
 
-/** The form the flags name: 'start', 'move', 'reopen', or 'view' when none is given. */
-function formOf({ start, move, isReopen }) {
+/** The form the flags name: 'start', 'move', 'reopen', 'spot', 'spotRate', or 'view' when none is given. */
+function formOf({ start, move, isReopen, spot, spotRate }) {
   const forms = [];
   if (start !== null) forms.push('start');
   if (move !== null) forms.push('move');
   if (isReopen) forms.push('reopen');
-  if (forms.length > 1) throw new UsageError(`ladder takes at most one of --start, --move and --reopen. ${LADDER_USAGE}`);
+  if (spot !== null) forms.push('spot');
+  if (spotRate !== null) forms.push('spotRate');
+  if (forms.length > 1) throw new UsageError(`ladder takes at most one of --start, --move, --reopen, --spot and --spot-rate. ${LADDER_USAGE}`);
   return forms[0] ?? 'view';
 }
 
@@ -141,6 +165,10 @@ function parseLadderArgs(args) {
   if (form === 'reopen') {
     checkReopenFlags(options);
     return parsed;
+  }
+  if (form === 'spot' || form === 'spotRate') {
+    checkSpotFlags(form, options);
+    return { ...parsed, spot: options.spot, spotRate: options.spotRate };
   }
   return { ...parsed, ...checkWriteFlags(form, options) };
 }
@@ -211,7 +239,8 @@ function showLadder(repo, { files, viewRun }) {
 const WRITE_FORMS = Object.freeze({ start: startRun, move: moveRun, reopen: reopenLadder });
 
 /**
- * Runs `board ladder`, printing the recorded layer or the ladder view on stdout, or the reason for failure on stderr.
+ * Runs `board ladder`, printing the recorded layer, the spot result or the ladder view on stdout, or the reason for failure
+ * on stderr.
  * @param {string[]} args the arguments after `ladder`
  * @returns {number} 0 when recorded or shown, 1 when refused, 2 on usage or an unexpected failure
  */
@@ -222,6 +251,16 @@ export function runLadder(args) {
     if (options.form === 'view') {
       console.log(showLadder(repo, options));
       return EXIT.shown;
+    }
+    if (options.form === 'spot' || options.form === 'spotRate') {
+      const { code, lines } = options.form === 'spot'
+        ? runSpot(repo, options.spot, hasLanded)
+        : runSpotRate(repo, Number(options.spotRate), options.why);
+      for (const line of lines) {
+        if (code === EXIT.recorded) console.log(clean(line));
+        else console.error(clean(line));
+      }
+      return code;
     }
     console.log(clean(WRITE_FORMS[options.form](repo, options)));
     return EXIT.recorded;

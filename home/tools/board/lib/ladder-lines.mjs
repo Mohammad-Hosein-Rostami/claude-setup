@@ -3,8 +3,9 @@
 //   ladderLines(facts, { files, run, now }) -> string[].
 // Invariants: pure functions of the facts: no I/O and no clock (`now` is an argument). Every run, why, area and path
 //   printed goes through clean; no sha is printed. The view lines come in the order: pause, L1-L3, closed areas,
-//   detection, counts, --files lines.
+//   detection, spot checks, counts, --files lines.
 import { AREA_WINDOW, LAST, LAYER_NAMES, SETTLE_MS, areaOf } from './ladder-facts.mjs';
+import { spotRateText } from './ladder-spot.mjs';
 import { clean } from './tick-lines.mjs';
 
 const PAUSE_FAILS = 3;
@@ -59,7 +60,8 @@ function layerLine(attempts, n) {
   const settled = settledOf(attempts, n);
   const open = countOpen(attempts, n);
   if (settled.length === 0) return `L${n}: no settled runs; open ${open}`;
-  return `L${n} last ${settled.length}: pass ${countVerdict(settled, 'pass')}, unproved ${countVerdict(settled, 'unproved')}, `
+  const checked = n === 1 ? ` (checked ${settled.filter((attempt) => attempt.verdict === 'pass' && attempt.checked === true).length})` : '';
+  return `L${n} last ${settled.length}: pass ${countVerdict(settled, 'pass')}${checked}, unproved ${countVerdict(settled, 'unproved')}, `
     + `fail ${countVerdict(settled, 'fail')} (owner or spot ${countOwnerFails(settled)}), `
     + `bounce ${countVerdict(settled, 'bounce')}; open ${open}`;
 }
@@ -89,6 +91,12 @@ function areasLine(closed) {
 function detectionLine(attempts) {
   const starts = settledOf(attempts, 1);
   return `detection: ${countVerdict(starts, 'bounce')} of the last ${starts.length} layer-1 starts bounced`;
+}
+
+function spotLine({ rate, why, at }) {
+  const text = `spot checks: ${spotRateText(rate)}`;
+  if (at === null) return `${text} (default)`;
+  return `${text} (set ${at.slice(0, 10)}${typeof why === 'string' ? `: ${clean(why)}` : ''})`;
 }
 
 function countsLines(facts) {
@@ -124,7 +132,7 @@ const layerName = (n) => (Object.hasOwn(LAYER_NAMES, n) ? ` (${LAYER_NAMES[n]})`
 function runStatus(last) {
   const from = last.from === null ? '' : ` from layer ${last.from}: ${clean(last.why)}`;
   const settles = last.settlesInMs > 0 ? ` so far, settles in ${Math.ceil(last.settlesInMs / HOUR_MS)} h` : '';
-  const reason = last.openReason === null ? '' : ` (${last.openReason})`;
+  const reason = last.openReason === null ? '' : ` (${clean(last.openReason)})`;
   return `layer ${last.layer}${layerName(last.layer)}${from} -> ${last.verdict}${settles}${reason}`;
 }
 
@@ -151,7 +159,7 @@ function runLine(attempts, run) {
 
 /**
  * The lines `board ladder` prints: the run line when `run` is a string (the caller has checked it has attempts),
- * else the pause, layer, closed-area, detection and count lines, then one line per `--files` path.
+ * else the pause, layer, closed-area, detection, spot-rate and count lines, then one line per `--files` path.
  * @param {object} facts from ladderFacts
  * @param {{ files: string[] | null, run: string | null, now: number }} view paths already split on '/', run id, ms clock
  * @returns {string[]}
@@ -166,6 +174,7 @@ export function ladderLines(facts, { files, run, now }) {
     ...LAYERS.map((n) => layerLine(attempts, n)),
     areasLine(closed),
     detectionLine(attempts),
+    spotLine(facts.spotRate),
     ...countsLines(facts),
     ...fileLines,
   ];

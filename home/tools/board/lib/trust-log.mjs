@@ -1,6 +1,7 @@
 // Purpose: the per-repository trust log: one JSON line per event, read later by the trust view. `board start --fix` appends a
 //   `fix` event for each new fix piece; `board done --proof` appends a `proof` event; `board start --proof` a `proof-start`,
-//   `board tick --forget-plan` a `job`, `board trust --review` a `review` and `board ladder` a `layer` event.
+//   `board tick --forget-plan` a `job`, `board trust --review` a `review`, `board ladder` a `layer`, `board ladder --spot` a `spot` and
+//   `board ladder --spot-rate` a `spot-rate` event.
 // Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, NO_DEFECT, PROOF_VERDICTS, PROOF_STRENGTHS, PROOF_STALE_MS, LAYER_STAGES,
 //   appendTrust, readTrust, latestProof, currentLayer, runOf.
 // File: <repoStateDir>/trust.jsonl, that is <HOME>/.claude/state/board/repos/<repo-key>/trust.jsonl.
@@ -18,7 +19,11 @@
 //   `review` = {}, written by `board trust --review` (trust-view.mjs);
 //   `layer` = { run, layer, stage, why, found? }, written by `board ladder --start` (stage `start`) and `--move` (stage `entry`,
 //   `built` or `landed`; `found`, one of FOUND, only from `--move --found`) (ladder.mjs);
-//   `ladder-open` = { why }, written by `board ladder --reopen` (ladder.mjs).
+//   `ladder-open` = { why }, written by `board ladder --reopen` (ladder.mjs);
+//   `spot` = { run, picked, rate }, written by `board ladder --spot` (ladder-spot.mjs drawSpot): a layer-1 run's spot-check draw at
+//   the rate in force (0 = off, never picked); readers take the run's first one, so a later draw never replaces it;
+//   `spot-rate` = { rate, why }, written by `board ladder --spot-rate` (ladder-spot.mjs; rate 0-10, the newest valid one is in
+//   force, 1 in 3 without one).
 // Invariants:
 // - Append only, no lock: one append of one line under 4 KB per event with O_APPEND, so two writers never interleave, as the land
 //   ledger (land/ledger.mjs) relies on. The file is opened without following a link or waiting on a FIFO, never through a second
