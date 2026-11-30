@@ -867,7 +867,7 @@ counts against an attempt when all of these hold:
   the `unattributed` line;
 - it matches an attempt in one of three ways, tried in this order:
   - its job is a run: it counts against the last attempt of that run;
-  - its piece has landed (the newest land of its branch at or after the fix): `git blame` at that land's base
+  - its piece has landed (the first land of its branch at or after the fix): `git blame` at that land's base
     (`lib/ladder-cause.mjs`) names the commit that wrote each line the fix changed, and the fix counts against each attempt whose
     land holds such a commit. A pure insertion is blamed on the line before it. Test files are blamed only when the fix changed
     nothing else. Only files the fix modified are blamed, not added or deleted ones. A line older than every recorded land counts
