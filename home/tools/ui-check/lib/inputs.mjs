@@ -1,13 +1,15 @@
 // Purpose: the render inputs of one `batch` state, and whether an earlier run's result for that state can be reused (`run --reuse`).
-// A state's inputs are its key (sha256 of the normalised state, ui-check's own lib/ and commands/ source, the renderer, the comparator,
-// the rule, the viewing conditions, the settle setting and the Figma baseline, spec, meta and map files) plus what its pages loaded:
-// every finished request (method, URL, status, sha256 of the body, request headers), failed or unfinished requests, websockets,
-// service workers and requests that are not the state's own.
+// A state's inputs are its key (sha256 of the normalised state, ui-check's own code, the renderer with its Playwright version and render
+// host, the comparator, the rule, the viewing conditions, the settle setting and the Figma files; lib/render-key.mjs) plus what its pages
+// loaded and did: every finished request (method, URL, status, sha256 of the body and of the response headers, request headers), failed or
+// unfinished requests, websockets, service workers, web workers, requests that are not the state's own, the URLs whose response set a
+// cookie, and the clock and random reads the clock probe (lib/clock-probe.mjs) reports.
 // Exports: inputsCollector, inputsKey, replay, replayedOf, reuseVerdict, reusedRecords (toolSha and figmaSha are in lib/render-key.mjs).
-// Invariants: inputs.json never holds a `cookie` or `authorization` value (a request that sent one beyond the state's own cookies makes
-// the state not reusable); the collector records only requests to the state's own http(s) origin (the caller filters again before a
-// replay) and replay sends only GET requests; a state with no recorded request (a file: page, a collector that was never attached)
-// never reuses; a reused state's records point only into the new run folder, and the earlier run folder is only read.
+// Invariants: inputs.json never holds a `cookie`, `set-cookie` or `authorization` value (a request that sent one beyond the state's own
+// cookies makes the state not reusable; response headers are kept only as a hash); the collector records only requests to the state's own
+// http(s) origin (the caller filters again before a replay) and replay sends only GET requests; a state with no recorded request (a file:
+// page, a collector that was never attached) never reuses; a state that reads the clock or random values, runs a web worker or sets a
+// cookie never reuses; a reused state's records point only into the new run folder, and the earlier run folder is only read.
 // Pure apart from the listed I/O: Playwright listeners and the clock probe init script, fetch (replay), the folder copy (reusedRecords).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -25,7 +27,7 @@ const OWN_PROTOCOLS = ['http:', 'https:'];
 const REPLAY_CONCURRENCY = 8;
 const REPLAY_TIMEOUT_MS = 10_000; // one replayed request, its body included
 const DIFFERING = Object.freeze({ error: 'replays of one url differ' });
-const NOTHING_RECORDED = Object.freeze({ requests: [], failed: 0, sockets: [], serviceWorkers: 0, foreign: [] });
+const NOTHING_RECORDED = Object.freeze({ requests: [], failed: 0, sockets: [], serviceWorkers: 0, foreign: [], clockReads: [], workers: 0, cookiesSet: [] });
 
 const hashHex = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const isSkipped = (url) => SKIPPED_SCHEMES.some((scheme) => url.startsWith(scheme));
@@ -181,7 +183,8 @@ async function replayOne(request, timeoutMs) {
   if (request.method !== 'GET') return { error: `not replayed: ${request.method}` };
   try {
     const response = await fetch(request.url, { method: 'GET', headers: request.headers, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
-    return { status: response.status, sha256: hashHex(Buffer.from(await response.arrayBuffer())) };
+    const body = Buffer.from(await response.arrayBuffer());
+    return { status: response.status, sha256: hashHex(body), headersSha: headersShaOf(Object.fromEntries(response.headers)) };
   } catch (error) {
     // A refused, timed-out or invalid request proves nothing unchanged: it is kept as an error, so the state renders.
     return { error: error.message };
@@ -189,12 +192,12 @@ async function replayOne(request, timeoutMs) {
 }
 
 /**
- * Send the recorded requests again and hash each body: one fetch per unique method, URL and headers (two states that send other headers,
- * such as Accept-Language per locale, can get other bodies, so one replay never stands for both).
+ * Send the recorded requests again and hash each body and its response headers: one fetch per unique method, URL and headers (two states
+ * that send other headers, such as Accept-Language per locale, can get other bodies, so one replay never stands for both).
  * @param {{method: string, url: string, headers: Record<string, string>}[]} requests
  * @param {{concurrency?: number, timeoutMs?: number}} [limits] fetches at once; ms per fetch, its body included
- * @returns {Promise<Map<string, {status: number, sha256: string}|{error: string}>>} keyed by the replay identity; only GET is ever sent,
- *   any other method gets `{error: 'not replayed: <METHOD>'}`
+ * @returns {Promise<Map<string, {status: number, sha256: string, headersSha: string}|{error: string}>>} keyed by the replay identity; only
+ *   GET is ever sent, any other method gets `{error: 'not replayed: <METHOD>'}`
  */
 export async function replay(requests, { concurrency = REPLAY_CONCURRENCY, timeoutMs = REPLAY_TIMEOUT_MS } = {}) {
   const unique = new Map(requests.map((request) => [replayKey(request), request]));
@@ -206,7 +209,7 @@ export async function replay(requests, { concurrency = REPLAY_CONCURRENCY, timeo
   return results;
 }
 
-const isSameResult = (a, b) => ['status', 'sha256', 'error'].every((field) => sameValue(a[field], b[field]));
+const isSameResult = (a, b) => ['status', 'sha256', 'headersSha', 'error'].every((field) => sameValue(a[field], b[field]));
 
 /**
  * The replay results of one state's requests, keyed `<METHOD> <url>` (one space) as reuseVerdict reads them.
@@ -226,7 +229,7 @@ export function replayedOf(requests, results) {
 }
 
 /** The first recorded fact that makes the state render whatever the replay says, or null. */
-function recordedWhy({ requests, failed, sockets, serviceWorkers, foreign }, devSockets) {
+function recordedWhy({ requests, failed, sockets, serviceWorkers, foreign, clockReads, workers, cookiesSet }, devSockets) {
   const notGet = requests.find((request) => request.method !== 'GET');
   if (notGet) return `${notGet.method} ${notGet.url}`;
   if (foreign.length > 0) return `outside request ${foreign[0]}`;
@@ -234,28 +237,34 @@ function recordedWhy({ requests, failed, sockets, serviceWorkers, foreign }, dev
   const live = sockets.find((url) => !devSockets.some((entry) => url.includes(entry)));
   if (live !== undefined) return `websocket ${live}`;
   if (serviceWorkers > 0) return 'service worker';
+  if (clockReads.length > 0) return `reads the clock or random values (${clockReads.join(', ')})`;
+  if (workers > 0) return 'web worker'; // the clock probe does not run inside a worker, so its reads are never seen
+  if (cookiesSet.length > 0) return `sets a cookie ${cookiesSet[0]}`;
   return null;
 }
 
-/** `changed <url>` for the first request whose replay is missing, failed, or gave another status or body; else null. */
+/** `changed <url>` for the first request whose replay is missing, failed, or gave another status, body or response headers; else null. */
 function changedWhy(requests, replayed) {
   const changed = requests.find((request) => {
     const now = replayed.get(`${request.method} ${request.url}`);
-    return now === undefined || 'error' in now || !sameValue(now.status, request.status) || !sameValue(now.sha256, request.sha256);
+    return now === undefined || 'error' in now || !sameValue(now.status, request.status) || !sameValue(now.sha256, request.sha256)
+      || !sameValue(now.headersSha, request.headersSha);
   });
   return changed ? `changed ${changed.url}` : null;
 }
 
 /**
  * Whether a state can reuse its earlier run's result; the first reason found, in this order, makes it render.
- * @param {{prev: {key: string, inputs?: object}|null, key: string, replayed: Map<string, object>, devSockets?: string[]}} facts prev = the
- *   earlier inputs.json (a field missing in its `inputs` counts as nothing recorded); replayed = replayedOf for this state;
+ * @param {{prev: {key: string, inputs?: object, nondeterministic?: boolean}|null, key: string, replayed: Map<string, object>,
+ *   devSockets?: string[]}} facts prev = the earlier inputs.json (a field missing in its `inputs` counts as nothing recorded;
+ *   nondeterministic true = its render differed from itself in an earlier run); replayed = replayedOf for this state;
  *   devSockets = parts of a dev server's reload socket URL, the only websockets that do not stop a reuse
  * @returns {{reuse: boolean, why: string}} why = what makes the state render, or 'unchanged'
  */
 export function reuseVerdict({ prev, key, replayed, devSockets = [] }) {
   if (!prev) return refused('no earlier inputs');
   if (prev.key !== key) return refused('state, tool, renderer or design changed');
+  if (prev.nondeterministic === true) return refused('nondeterministic in an earlier run');
   const recorded = { ...NOTHING_RECORDED, ...prev.inputs };
   // An http(s) render always records its document request: none means a file: page or a collector that was never attached.
   if (recorded.requests.length === 0) return refused('no recorded requests');
