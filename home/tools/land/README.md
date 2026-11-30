@@ -125,7 +125,8 @@ Steps, in order; nothing changes until every check has passed:
      (`<why>` is `free, in the old place inside the project`) and `lane folder <path> removed (<why>)` (`idle, landed, clean`);
      `lane folder <path> not moved: <why>` or `not removed: <why>` when git refused or failed (another volume, a folder a program
      holds open on Windows, a submodule: nothing changed); `lane folder <path> kept, not moved: <why>` or `kept, not removed:
-     <why>` when the folder was not free any more or a folder was already at the target (`kept, not moved: a folder is already
+     <why>` when the folder is not free (an old-place one at each land), was used again, its reflog or a nested repository keeps
+     it from removal, or a folder was already at the target (`kept, not moved: a folder is already
      at <path>`; `kept, not moved: moved already, to <path>` when another land moved it first). When any folder is left, one
      line `lane folders: <n> left for the next land (<why of the first left one>)` (`left for later: the time budget of 60 s is
      spent`, or `left for later: ` and the pool lock's message). A folder the step leaves alone prints no line.
