@@ -215,6 +215,7 @@ function moveRun(repo, { run, layer, stage, why, found }) {
   if (current === null) throw new LadderRefusal(`${run} has no start: run --start first`);
   if (current.layer === TOP_LAYER) throw new LadderRefusal(`layer ${TOP_LAYER} is the top: stop and ask the owner`);
   if (layer <= current.layer) throw new LadderRefusal(`moves are one-way: ${run} is at layer ${current.layer}`);
+  if (stage === 'entry' && hasLanded(repo, run)) throw new LadderRefusal(`${run} has landed: move it with --stage built or landed`);
   recordLayer(repo, { kind: 'layer', run, layer, stage, why, ...(found !== null && { found }) });
   return `ladder: ${run} moves up from layer ${current.layer} to ${layer} (${stage})`;
 }
