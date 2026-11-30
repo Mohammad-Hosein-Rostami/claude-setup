@@ -35,7 +35,7 @@ const JSON_INDENT = 2;
 const DEFAULT_STATES_FILE = 'states.json';
 // The init flags that shape a fresh matrix; --from copies what they set, so it refuses every one (never ignored, never half-applied).
 const SHAPING_FLAGS = ['--locales', '--widths', '--surfaces', '--frames', '--rule', '--breakpoints', '--schemes', '--locale-checks', '--locale-widths'];
-const USAGE = 'usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768 --surfaces login,signup [--frames frames.json] [--rule strict] [--breakpoints 600,900|none] [--schemes light,dark] [--locale-checks rules|full] [--locale-widths 320,1440] | init <matrix.json> --from <old matrix.json> | conditions [--project DIR] [--zoom 100 --pixel-ratio 2 --theme light --data TEXT [--rtl fa] [--schemes light,dark]] | expand <matrix.json> [--out <file>] (also gives a listed frame the frames file's width and adds each frame width to widths) | scaffold <matrix.json> [--out <states.json>] | check <matrix.json> [--results <file>]... [--verbose] [--frames-cached] | states';
+const USAGE = 'usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768 --surfaces login,signup [--frames frames.json] [--rule strict] [--breakpoints 600,900|none] [--schemes light,dark] [--locale-checks rules|full] [--locale-widths 320,1440] | init <matrix.json> --from <old matrix.json> | conditions [--project DIR] [--zoom 100 --pixel-ratio 2 --theme light --data TEXT [--rtl fa] [--schemes light,dark]] | expand <matrix.json> [--out <file>] (also gives a listed frame the width in the frames file and adds each frame width to widths and, with localeChecks rules, to localeWidths) | scaffold <matrix.json> [--out <states.json>] | check <matrix.json> [--results <file>]... [--verbose] [--frames-cached] | states';
 
 class UsageError extends Error {}
 
@@ -184,7 +184,7 @@ function expand(argv) {
     process.stderr.write(`[frame-source] figma.framesFile ${matrix.figma.framesFile} cannot be read or is not a frames file: write it with ui-check figma-frames\n`);
     return EXIT_PROBLEMS;
   }
-  const expanded = expandMatrix(matrix, source.frames);
+  const expanded = expandMatrix(matrix, source.frames, { joinLocaleWidths: true });
   frameWidthUpdate(matrix, source.frames).changes.forEach(({ node, from, to }) => console.log(`frame ${node}: width ${from} -> ${to}`));
   const target = flags['--out'][0] ?? path;
   writeFileSync(target, `${JSON.stringify(expanded, null, JSON_INDENT)}\n`);
