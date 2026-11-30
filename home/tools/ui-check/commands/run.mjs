@@ -19,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, need } from '../lib/args.mjs';
 import { attributeStrict } from '../lib/attribution-records.mjs';
+import { selfTestStates } from '../lib/batch-schedule.mjs';
 import { writeCrops } from '../lib/crops.mjs';
 import { UsageError } from '../lib/errors.mjs';
 import { compareReference, formatReference, formatRounds, readLedger, readLedgerFile, writeLedger } from '../lib/ledger.mjs';
@@ -135,13 +136,15 @@ function failingLines(records) {
   });
 }
 
-/** The determinism self-test: a second capture of every compare state must give the same sha256. Returns its own wall in `ms`. */
+/** The determinism self-test: a second capture of every compare state (its compare part only, lib/batch-schedule.mjs selfTestStates) must give the same sha256; with no compare capture nothing runs again. Returns its own wall in `ms`. */
 async function selfTest(values, first) {
   const started = Date.now();
-  const second = await executeBatch({ ...values, prev: undefined, out: path.join(first.outDir, 'self-test') }, { rule: first.ledger?.rule });
+  const compared = first.ledger?.states ?? [];
+  if (compared.length === 0) return { ok: true, lines: ['self-test: PASS - 0 captures identical twice'], ms: Date.now() - started };
+  const second = await executeBatch({ ...values, prev: undefined, out: path.join(first.outDir, 'self-test') }, { rule: first.ledger.rule, pick: selfTestStates });
   const shaOf = new Map(second.ledger?.states.map((row) => [row.key, row.sha256]) ?? []);
-  const differ = (first.ledger?.states ?? []).filter((row) => shaOf.get(row.key) !== row.sha256).map((row) => row.key);
-  const lines = differ.length === 0 ? [`self-test: PASS - ${first.ledger?.states.length ?? 0} captures identical twice`] : [`self-test: FAIL - ${differ.length} nondeterministic: ${differ.join('; ')}`];
+  const differ = compared.filter((row) => shaOf.get(row.key) !== row.sha256).map((row) => row.key);
+  const lines = differ.length === 0 ? [`self-test: PASS - ${compared.length} captures identical twice`] : [`self-test: FAIL - ${differ.length} nondeterministic: ${differ.join('; ')}`];
   return { ok: differ.length === 0, lines, ms: Date.now() - started };
 }
 

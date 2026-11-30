@@ -171,7 +171,7 @@ const rendererOf = (browser) => ({ platform: `${os.platform()}-${os.arch()}`, ch
 /**
  * Run the states of a parsed `batch` flag set and write results.json, summary.md and ledger.json (shared by `batch` and `run`).
  * @param {Record<string, unknown>} values parsed flags (states, only, out, jobs, resume, project, prev)
- * @param {{step?: string|null, rule?: string, conditions?: object|null, head?: string|null}} [meta] facts the ledger stores (from `run`)
+ * @param {{step?: string|null, rule?: string, conditions?: object|null, head?: string|null, pick?: (states: object[]) => object[]}} [meta] facts the ledger stores (from `run`); pick narrows the selected states (run's self-test)
  * @returns {Promise<{code: number, records: object[], outDir: string, summary: string|null, ledger: object|null, rounds: object[]|null}>}
  *   rounds is the `--prev` comparison (null without --prev)
  * @throws {UsageError} on bad flags, an unreadable states file or an unreadable --prev ledger
@@ -186,7 +186,8 @@ export async function executeBatch(values, meta = {}) {
   const prior = values.resume ? readPriorRecords(outDir) : [];
   if (!values.resume) clearStaleResults(outDir);
   const all = loadStatesFile(values.states);
-  const states = selectSurfaces(all, values.only).map((state) => ({ ...state, rule: meta.rule ?? 'default' }));
+  const selected = selectSurfaces(all, values.only).map((state) => ({ ...state, rule: meta.rule ?? 'default' }));
+  const states = meta.pick ? meta.pick(selected) : selected;
   checkGateSizes(states);
   if (states.length === 0) return { code: nothingToRun(outDir, all, values.only), records: [], outDir, summary: null, ledger: null, rounds: null };
   const { todo, reused } = values.resume ? resumeFilter(states, prior) : { todo: states, reused: new Map() };

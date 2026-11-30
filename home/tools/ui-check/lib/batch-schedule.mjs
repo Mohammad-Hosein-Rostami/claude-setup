@@ -1,6 +1,7 @@
 // Purpose: how `batch` schedules its states: --jobs parsing, the split into states that may run in parallel and states that must run alone
-// (a `figma` part: pixel captures are load-sensitive), a small worker pool, the one-line progress text, and which states --resume skips.
-// Exports: DEFAULT_JOBS, parseJobs, partitionStates, runPool, progressLine, resumeFilter, stateKey. Invariants: pure (no browser, no disk);
+// (a `figma` part: pixel captures are load-sensitive), which states the `run --self-test` second batch captures again, a small worker pool,
+// the one-line progress text, and which states --resume skips.
+// Exports: DEFAULT_JOBS, parseJobs, partitionStates, selfTestStates, runPool, progressLine, resumeFilter, stateKey. Invariants: pure (no browser, no disk);
 // a skipped state is reused only when every one of its previous records passed, covers all of its widths and (with a `figma` part) includes a compare record.
 import { UsageError } from './errors.mjs';
 
@@ -27,6 +28,11 @@ export function parseJobs(text) {
 /** Split states: those without a `figma` part may share the browser in parallel, those with one run alone afterwards. File order is kept in both lists. */
 export function partitionStates(states) {
   return { parallel: states.filter((s) => !s.figma), serial: states.filter((s) => s.figma) };
+}
+
+/** The states `run --self-test` captures a second time: those with a `figma` part, each without its `widths` so only its compare part runs. File order is kept. */
+export function selfTestStates(states) {
+  return states.filter((s) => s.figma).map(({ widths, ...rest }) => rest);
 }
 
 /**
