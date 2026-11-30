@@ -93,10 +93,11 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        --found tess`: the boss moves the run up a layer, then starts lex with the job and the proof's detail file. For any other
        piece the boss first wakes `lex-brainstorm` (found: tess, with the proof's detail file), then runs the printed
        command `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the first piece of its fix
-       chain) with an `aligned:` line after the brief it prints; it adds a fix piece that carries that
-       piece's proof and guard as its guard, dev records the fix's own proof with `board set-proof`, and it lands like any piece. From the third round the line says to start lex to redesign the piece: a layer-2 piece gets
-       a `board ladder --move <run> --layer 3` command first, a layer-3 piece stops and asks you instead, and any other
-       piece gets no command. To switch proofs off, set `BOARD_PROOFS=off`
+       chain) with an `aligned:` line after the brief it prints; it adds a fix piece that carries that piece's proof and guard
+       as its guard, dev records the fix's own proof with `board set-proof`, and it lands like any piece. From the third round
+       the line says to start lex to redesign the piece: a layer-2 piece gets a `board ladder --move <run> --layer 3` command
+       first, a layer-3 piece stops and asks you instead, and any other piece gets no command. To switch proofs off, set
+       `BOARD_PROOFS=off`
        where the boss runs: export it in the shell you start Claude from, or put it under `env` in `settings/local.json` and re-run `scripts/install.sh`. A
        running session keeps the environment it started with. While it is off, a land of a piece with a proof counts as
        `unproved`.
