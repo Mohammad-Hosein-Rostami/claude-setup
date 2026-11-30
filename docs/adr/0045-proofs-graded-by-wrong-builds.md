@@ -3,6 +3,8 @@
 - Status: accepted. Date: 2026-11-30. Owner direction of 2026-11-30 (plan grade-honest).
 - Supersedes in part: [0042](0042-honest-scores.md) (Decisions 9 and 10: how a grade is earned) and
   [0044](0044-lower-layers.md) (Decision 6: the 300-character proof cap).
+- Superseded in part by: [0050](0050-strong-checks.md): Decision 4 here (never raise) yields to a re-grade after a test
+  branch lands, which replaces the first grade.
 
 ## Context
 

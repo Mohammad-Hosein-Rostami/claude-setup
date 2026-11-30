@@ -4,6 +4,8 @@
   UNCONFIRMED). Builds on 0010 (round loop, pool lanes) and 0019 (the boss runs the `do` lines); 0010 and 0017 stay as written.
 - Superseded in part by [0037](0037-workflow-v2.md) (2026-11-29): the fixes job's tess batching: no tess round, and a
   fix's feature has no risk.
+- Superseded in part by: [0050](0050-strong-checks.md): a lex re-plan no longer drops a fix that
+  `board start --fix --job` added; the board keeps it in `added-<job>.pieces.json`.
 
 ## Context
 

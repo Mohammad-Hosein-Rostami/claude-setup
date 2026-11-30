@@ -4,6 +4,7 @@
   Superseded in part by [0042](0042-honest-scores.md): a pass needs a strong proof, a layer-1 pass a spot draw, widening
   spot-checked passes; every fix names its finder. Superseded in part by [0044](0044-lower-layers.md) (fix attribution).
   Superseded in part by [0049](0049-brainstorm-every-start.md) (layer 1 opens with `lex-brainstorm`'s question rounds).
+- Superseded in part by: [0050](0050-strong-checks.md): at layers 2 and 3 tess writes tests first from the plan.
 - Relates to: [0037](0037-workflow-v2.md) (it stands: no risk tool, hold, risky-land tess or model raise comes back; its
   kept state-design rule is layer 2), [0038](0038-setup-v3.md) and [0040](0040-split-wide-sonnet-first.md) (proofs and the
   trust log are the ladder's check and record).

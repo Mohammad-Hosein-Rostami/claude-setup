@@ -4,6 +4,8 @@
 - Supersedes in part: [0038](0038-setup-v3.md): Decision items 1 (proofs on the lane before the land, and the `--test`
   binding) and 6 (Codex by default for lex plans, declined), and the Consequences that rest on them; it withdraws 0038's
   claims on 0025 and on 0037's Codex line, which stand.
+- Superseded in part by: [0050](0050-strong-checks.md): at layers 2 and 3 a piece's proof runs once its feature's tests
+  have landed, with those tests.
 
 ## Context
 
