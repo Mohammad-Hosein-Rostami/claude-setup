@@ -1,7 +1,7 @@
 # ui-check/lib
 
 - `args.mjs` - strict CLI flag parsing that reports mistakes as UsageError.
-- `audit.mjs` - in-page responsive audit (serialised into the browser by Playwright).
+- `audit.mjs` - in-page responsive audit (serialised into the browser by Playwright). It also holds `collectImages`, the in-page collector of shown raster images behind `low-res-image` (each URL's natural size read by loading it again).
 - `batch-records.mjs` - `batch` result records ({surface, state, locale, width, status, evidence, findings, part}; a pixel finding has `percent`; a responsive record with a screenshot has `capture` and `pageErrors`), results.json, summary.md and checkpoint writers, prior-record reader for `--resume`.
 - `batch-schedule.mjs` - `batch` scheduling: `--jobs` and `--compare-jobs` parsing, the run-wide page-load limiter (`makeLimiter`), the split into states without and with a compare part, which states the self-test captures again (whole with `--random-proof`), worker pool, `settleAll` (waits for every started part before it throws the first rejection), progress line, `--resume` decision.
 - `bidi.mjs` - the pure `bidi-field` (filled state), `bidi-placeholder` and `bidi-placeholder?` decisions for fields in an rtl context (the containing element, not only `<html>`).
@@ -21,7 +21,7 @@
 - `mirror.mjs` - the `rtl-mirror` pass of `batch`: the in-page collector of `[data-testid]` boxes, the pure mirror decision, and the update of the rtl records and their reports.
 - `pixels.mjs` - the pixel gate - odiff (threshold 0.1, anti-aliasing ignored) with size-mismatch padding.
 - `render-key.mjs` - what else goes into the reuse key: ui-check's code, the Figma files, and the host (OS build, fonts, Playwright, TZ and LANG).
-- `rendered-checks.mjs` - pure decisions for `raw-i18n-key`, `focus-indicator`, `focus-ring-width` (report-only), `rtl-physical-align`, `tap-target`.
+- `rendered-checks.mjs` - pure decisions for `raw-i18n-key`, `focus-indicator`, `focus-ring-width` (report-only), `rtl-physical-align`, `tap-target`, `low-res-image` (with `cssDrawnSize`, the drawn size of a CSS image).
 - `report.mjs` - write report.json and a report.md capped at 40 lines.
 - `spec.mjs` - flatten a Figma REST node tree into a list of boxes relative to the frame root.
 - `inputs.mjs` - a state's render inputs for `run --reuse`: the inputs collector (requests, sockets, service workers), the key, the replay of recorded GET requests, the reuse verdict (it ignores random reads after a random proof) and the copy of a reused state's folder and records.
