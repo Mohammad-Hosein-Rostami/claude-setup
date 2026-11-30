@@ -1,20 +1,18 @@
-// Purpose: show the repository's trust counts, trust bar and evidence review, and give the tick its job event.
+// Purpose: show the repository's trust counts, trust bar and review-due line, and give the tick its job event; the --review brief is trust-review.mjs's.
 // Exports: TRUST_USAGE, jobEvent(path, repo), reviewDueLines({ events, lastReview }), trustLines(repo, options), runTrust(args).
 // Invariants: trust facts come only from the trust log, the remembered and forgotten plans and the land ledger.
-//   The only writes are openRepo's base mark and the review event after printing a nonempty --review brief.
-import { existsSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+//   The only writes are openRepo's base mark and, through trust-review.mjs printReview, the review event after printing a nonempty --review brief.
+import { isAbsolute } from 'node:path';
 import { UsageError } from '../../git-tidy/lib/git.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
 import { dayText, systemTimeZone } from './local-clock.mjs';
-import { FIX_PREFIX } from './start-fix.mjs';
-import { landsOfPlan, readJobs, repoStateDir } from './tick-jobs.mjs';
+import { landsOfPlan, readJobs } from './tick-jobs.mjs';
 import { clean } from './tick-lines.mjs';
 import { FULL_SHA, isName, readPlan } from './tick-plan.mjs';
 import { jobPieces, trustCounts } from './trust-counts.mjs';
-import { TRUST_FILE, appendTrust, readTrust } from './trust-log.mjs';
+import { readTrust } from './trust-log.mjs';
+import { cleanName, isFix, isFoundMove, printReview } from './trust-review.mjs';
 
 /** The usage line printed for invalid `board trust` arguments. */
 export const TRUST_USAGE = 'usage: board.mjs trust --repo <abs main checkout> [--job <slug>] [--review]';
@@ -60,11 +58,6 @@ export function jobEvent(path, repo) {
   if (plan === null) return { kind: 'job', job: null, path, pieces: null };
   return { kind: 'job', job: plan.job, path, base: plan.base, pieces: jobPieces(plan) };
 }
-
-const isFix = (event) => event.kind === 'fix';
-// A ladder move up that has a finder. A start is left out: only a move can be found.
-const isFoundMove = (event) => event.kind === 'layer' && event.stage !== 'start' && event.found !== undefined;
-const cleanName = (name) => clean(typeof name === 'string' ? name : 'unknown');
 
 function readPlanOrNull(path, repo) {
   try {
@@ -209,50 +202,6 @@ export function trustLines(repo, { job, env }) {
   return formatTrustLines(repo, readTrustView(repo, env), job);
 }
 
-// The fix's spec text, or the real reason it is unknown.
-function fixSpec(plan, pieceId) {
-  if (plan === null) return 'spec unknown (its plan cannot be read)';
-  const piece = plan.pieces.find((candidate) => candidate.id === pieceId);
-  if (piece === undefined) return `spec unknown (its plan has no piece ${cleanName(pieceId)})`;
-  if (piece.acceptance === undefined || piece.acceptance === '') return 'spec unknown (its piece has no acceptance)';
-  return piece.acceptance.startsWith(FIX_PREFIX) ? piece.acceptance.slice(FIX_PREFIX.length) : piece.acceptance;
-}
-
-function formatReviewFix(fix, { plans, forgotten, planAt }, timeZone) {
-  const plan = plans.find((plan) => plan.job === fix.job) ?? planAt(forgotten.get(fix.job)?.path);
-  const day = dayText(Date.parse(fix.at), timeZone);
-  return `fix ${cleanName(fix.piece)} (job ${cleanName(fix.job)}, found ${cleanName(fix.found)}, ${day}): ${clean(fixSpec(plan, fix.piece))}`;
-}
-
-function formatReviewMove(move, timeZone) {
-  return `move ${cleanName(move.run)} to layer ${clean(String(move.layer))} (found ${cleanName(move.found)}, ${dayText(Date.parse(move.at), timeZone)}): ${cleanName(move.why)}`;
-}
-
-function printReview(repo, view, env) {
-  const { events, lastReview } = view;
-  const lines = ['analysis: evidence review', ...formatTrustLines(repo, view, null)];
-  const fixes = events.slice(lastReview + 1).filter(isFix);
-  const earlier = events.slice(0, Math.max(0, lastReview)).filter(isFix).length;
-  lines.push(`${lastReview === -1 ? 'fixes' : 'fixes since the last review'}: ${fixes.length}`);
-  const timeZone = systemTimeZone();
-  for (const fix of fixes) lines.push(formatReviewFix(fix, view, timeZone));
-  if (earlier > 0) lines.push(`earlier fixes: ${earlier} (all in ${clean(join(repoStateDir(repo.dir, env), TRUST_FILE))})`);
-  for (const move of events.slice(lastReview + 1).filter(isFoundMove)) lines.push(formatReviewMove(move, timeZone));
-  lines.push(
-    'steps:',
-    '1. Give each fix above its cause class: platform fact, case not stated, caller left out, edge or regression, misread brief, skill knowledge, stale test.',
-    '2. Give each its fix on the ladder: a check in a tool, a platform-facts.md entry, a principle, agent or skill text.',
-    '3. A finding seen twice is a candidate for the ladder; seen three times, it is overdue.',
-    `4. Run node ~/.claude/tools/board/board.mjs ladder --repo ${clean(repo.dir)}: for each layer, its fails and bounces with their why lines. For layer 1, propose one widening step (the ladder skill's Scores and learning) only when its last 10 settled runs hold at least 9 pass and no fail, as an owner question with that evidence. When layer 1 is paused, find the causes and, once they are fixed, give the boss board ladder --reopen --why <text>.`,
-    '5. Write the fixes as a plan with pieces.',
-  );
-  const script = resolve(dirname(realpathSync(fileURLToPath(import.meta.url))), '..', '..', '..', '..', 'scripts', 'agent-usage.mjs');
-  if (existsSync(script)) lines.push(`6. Read the send-backs with: node ${clean(script)}`);
-  console.log(lines.join('\n'));
-  if (appendTrust(repo.dir, { kind: 'review' }, env)) return;
-  console.error('board trust: the review record was not written (the trust log cannot be made or written); the review stays due');
-}
-
 /**
  * Runs `board trust`, printing the view or review to stdout and reporting errors on stderr.
  * @param {string[]} args the arguments after `trust`
@@ -264,7 +213,7 @@ export function runTrust(args) {
     const repo = openRepo(repoDir, null);
     const env = process.env;
     const view = readTrustView(repo, env);
-    if (isReview && view !== null) printReview(repo, view, env);
+    if (isReview && view !== null) printReview(repo, view, env, formatTrustLines(repo, view, null));
     else console.log(formatTrustLines(repo, view, job).join('\n'));
     return EXIT.shown;
   } catch (error) {
