@@ -540,7 +540,9 @@ When the review is not due there is no line.
    `spec unknown (its piece has no acceptance)`. Then, when fixes came before the last review,
    `earlier fixes: <m> (all in <trust log path>)`. Then one line for each ladder move recorded with a `--found` since the last
    review, oldest first: `move <run> to layer <n> (found <found>, <day>): <why>`, where `<why>` is the move's `--why`.
-4. `steps:` and these lines (`<repo>` in step 4 is the repository's path; the sixth only when `scripts/agent-usage.mjs` of the setup repository exists, and
+   Then one line for each bounce since the last review (a `layer` event of stage `entry` with no `--found`), oldest first:
+   `bounce <run> to layer <n> (<day>): <why>`.
+4. `steps:` and these lines (`<repo>` in step 4 is the repository's path; the seventh only when `scripts/agent-usage.mjs` of the setup repository exists, and
    then with its absolute path):
 
 ```text
@@ -548,8 +550,9 @@ When the review is not due there is no line.
 2. Give each its fix on the ladder: a check in a tool, a platform-facts.md entry, a principle, agent or skill text.
 3. A finding seen twice is a candidate for the ladder; seen three times, it is overdue.
 4. Run node ~/.claude/tools/board/board.mjs ladder --repo <repo>: for each layer, its fails and bounces with their why lines. For layer 1, propose one widening step (the ladder skill's Scores and learning) only when its last 10 settled runs hold at least 9 pass, no fail and at least 2 passes spot-checked clean, as an owner question with that evidence. When layer 1 is paused, find the causes and, once they are fixed, give the boss board ladder --reopen --why <text>.
-5. Write the fixes as a plan with pieces.
-6. Read the send-backs with: node <abs path>
+5. Read the fast-candidate pieces (headings ending `fast-candidate`) of the plans these jobs name beside the bounces: one that landed clean at layer 2 or 3 is a pick that went too high.
+6. Write the fixes as a plan with pieces.
+7. Read the send-backs with: node <abs path>
 ```
 
 Then it appends a `review` event to the trust log, which ends the due period. When that cannot be written, stderr says
@@ -890,6 +893,8 @@ The lines come in this order:
 - (c) The closed areas: `closed for L1: home/tools/board (2 fails, 0 owner- or spot-found in its last 4)`, or `closed for L1: none`. The
   areas are sorted by name and joined by commas, 5 at most, then `, +2 more` for the rest.
 - (d) The detection line: `detection: 1 of the last 8 layer-1 starts bounced`. It counts the last 10 settled layer-1 attempts.
+  From 3 bounces on, the line ends `: you pick too low; read their why lines` (the ladder skill's rule: 3 of the last 10 layer-1
+  starts bounced means you pick too low).
 - (e) The spot line, right after the detection line: `spot checks: 1 in 3 (default)`. After a `spot-rate` event it reads
   `spot checks: <1 in N | every layer-1 run | off> (set <YYYY-MM-DD>: <why>)`, with the day and the `--why` of that event.
 - (f) Only when above 0, in this order: `trust: 2 unreadable lines` (lines of the trust log that did not parse),
