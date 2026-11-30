@@ -62,7 +62,9 @@ line, a user or an input state nobody read, so read them all before the first ed
   or every land runs (hooks, settings, the land tool, CI, deploy or migration files); no lock, concurrency, security or
   data-loss work; and one `proof:` command shows the change and is strong: it runs the code the change touches (its CLI on a
   scratch HOME, its hook on a JSON input, or `node -e` calling a changed function) and checks what it prints, returns or
-  writes, so a wrong build that keeps the new names fails it; a grep only when every changed line is text a person reads; an
+  writes, so a wrong build that keeps the new names fails it; for a text-only diff (every changed line Markdown, a comment,
+  usage or help text, stale-pin test lines aside), one that checks added text (a phrase absent at BASE) where a reader sees
+  it is strong, one that checks none of it is weak; an
   existing test file is a `guard:`, never the proof (it passes on BASE); at most 300 characters; by your reading it fails on
   BASE and passes once built; you write it and never run it: tess runs it at the landed sha and at BASE (a repro in the brief
   is that command). A miss (no strong proof included): build nothing, report
