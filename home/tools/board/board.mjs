@@ -23,7 +23,7 @@
 //        node board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json]
 //        node board.mjs tick --repo <abs> --plan <abs> --mark-tess <feature> --sha <40-hex>
 //        node board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix
-//        node board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous [--detail <abs path>]
+//        node board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--detail <abs path>]
 //        node board.mjs start --repo <abs> --piece <id> [--job <slug>]   |   --tess <feature> [--job <slug>] [--qa <level>]   |   --proof <piece> [--job <slug>]
 //        node board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other] [--proof-of <piece>]
 //        node board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]   (session default CLAUDE_CODE_SESSION_ID)
@@ -49,7 +49,7 @@ import { showLines } from './lib/show.mjs';
 const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.mjs show [--session <id>] [--refresh] [--json]\n'
   + '       board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json] (run `board.mjs tick` for all of it)\n'
   + '       board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix\n'
-  + '       board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous [--detail <abs path>]\n'
+  + '       board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--detail <abs path>]\n'
   + '       board.mjs start --repo <abs> --piece <id> [--job <slug>] | --tess <feature> [--job <slug>] [--qa <level>] | --proof <piece> [--job <slug>]\n'
   + '       board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other] [--proof-of <piece>]\n'
   + '       board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]\n'
@@ -159,13 +159,14 @@ async function done(args) {
 }
 
 /** The first problem with the arguments of `done --proof`, or null; `flags` are the values read by flagValue. */
-function proofDoneProblem(args, flags, { FULL_SHA, isName, isPrintableLine, PROOF_VERDICTS }) {
-  const { repoDir, job, piece, sha, verdict, detail } = flags;
+function proofDoneProblem(args, flags, { FULL_SHA, isName, isPrintableLine, PROOF_VERDICTS, PROOF_STRENGTHS }) {
+  const { repoDir, job, piece, sha, verdict, strength, detail } = flags;
   if (!isAbsolute(repoDir ?? '')) return 'done needs --repo <absolute path of the main checkout>';
   if (args.includes('--tess') || args.includes('--at')) return 'done --proof takes no --tess or --at';
   if (!isName(job) || !isName(piece)) return '--job and --proof need names of letters, digits, - and _';
   if (!FULL_SHA.test(sha ?? '')) return '--sha needs the full 40-hex sha the proof ran on (the landed commit)';
   if (!PROOF_VERDICTS.includes(verdict)) return `--verdict takes ${PROOF_VERDICTS.join(', ')}`;
+  if (!PROOF_STRENGTHS.includes(strength)) return '--strength takes strong or weak (how much the proof shows: home/agents/tess.md Proof mode)';
   if (args.includes('--detail') && !(isAbsolute(detail ?? '') && isPrintableLine(detail, MAX_DETAIL_CHARS))) {
     return `--detail needs an absolute path of one line, at most ${MAX_DETAIL_CHARS} characters`;
   }
@@ -182,13 +183,14 @@ async function doneProof(args) {
   const [{ UsageError }, { openRepo }, tickPlan, trustLog] = await Promise.all([
     import('../git-tidy/lib/git.mjs'), import('../git-tidy/lib/repo.mjs'), import('./lib/tick-plan.mjs'), import('./lib/trust-log.mjs'),
   ]);
-  const [repoDir, job, piece, sha, verdict, detail] = ['--repo', '--job', '--proof', '--sha', '--verdict', '--detail'].map((name) => flagValue(args, name));
+  const [repoDir, job, piece, sha, verdict, strength, detail] =
+    ['--repo', '--job', '--proof', '--sha', '--verdict', '--strength', '--detail'].map((name) => flagValue(args, name));
   try {
-    const problem = proofDoneProblem(args, { repoDir, job, piece, sha, verdict, detail }, { ...tickPlan, ...trustLog });
+    const problem = proofDoneProblem(args, { repoDir, job, piece, sha, verdict, strength, detail }, { ...tickPlan, ...trustLog });
     if (problem !== null) throw new UsageError(`${problem}. ${USAGE}`);
     const repo = openRepo(repoDir, null);
     const sha8 = sha.slice(0, SHORT_SHA);
-    const event = { kind: 'proof', job, piece, sha, verdict, ...(detail === undefined ? {} : { detail }) };
+    const event = { kind: 'proof', job, piece, sha, verdict, strength, ...(detail === undefined ? {} : { detail }) };
     if (!trustLog.appendTrust(repo.dir, event)) {
       console.error(`board done: the proof record of ${piece} at ${sha8} was not written (the trust log cannot be made or written)`);
       return DONE_EXIT.usage;

@@ -1,12 +1,14 @@
 // Purpose: the per-repository trust log: one JSON line per event, read later by the trust view. `board start --fix` appends a
 //   `fix` event for each new fix piece; `board done --proof` appends a `proof` event; `board start --proof` a `proof-start`,
 //   `board tick --forget-plan` a `job`, `board trust --review` a `review` and `board ladder` a `layer` event.
-// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, PROOF_VERDICTS, PROOF_STALE_MS, LAYER_STAGES, appendTrust, readTrust, latestProof, currentLayer, runOf.
+// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, PROOF_VERDICTS, PROOF_STRENGTHS, PROOF_STALE_MS, LAYER_STAGES,
+//   appendTrust, readTrust, latestProof, currentLayer, runOf.
 // File: <repoStateDir>/trust.jsonl, that is <HOME>/.claude/state/board/repos/<repo-key>/trust.jsonl.
 // Line: {"v": 1, "at": "<ISO time>", "kind": "<kind>", ...}. The kinds:
 //   `fix` = { job, feature, piece, found, proofOf?, sha? }, written by `board start --fix` for a new fix piece (proofOf and sha,
 //   the newest landed sha of that piece or null, only with `--proof-of`);
-//   `proof` = { job, piece, sha, verdict, detail? }, written by `board done --proof` (verdict one of PROOF_VERDICTS, detail an
+//   `proof` = { job, piece, sha, verdict, strength, detail? }, written by `board done --proof` (verdict one of PROOF_VERDICTS,
+//   strength one of PROOF_STRENGTHS (events written before plan final-round have none and read as ungraded), detail an
 //   absolute path, only when given);
 //   `proof-start` = { job, piece, sha }, a proof run's start, written by `board start --proof` once it claims the snapshot
 //   (latestProof reads it);
@@ -35,6 +37,8 @@ export const FOUND = Object.freeze(['owner', 'tess', 'codex', 'other']);
 export const UNKNOWN_FOUND = 'unknown';
 /** The verdicts of `board done --proof`. */
 export const PROOF_VERDICTS = Object.freeze(['pass', 'fail', 'vacuous']);
+/** How much a proof run showed (board done --proof --strength), graded by tess (home/agents/tess.md Proof mode). */
+export const PROOF_STRENGTHS = Object.freeze(['strong', 'weak']);
 /** The stages of a `layer` event: `start` comes from `board ladder --start`, the others from `--move`. */
 export const LAYER_STAGES = Object.freeze(['start', 'entry', 'built', 'landed']);
 // A proof-start younger than this may still have a live tess; an older one with no verdict is a tess that died.

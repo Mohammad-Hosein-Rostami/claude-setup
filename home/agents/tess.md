@@ -192,11 +192,18 @@ timeout each, strictly one call after another, never two in one parallel tool-ca
 `diff -U0 <base>..<sha>`, added lines with `.skip(`, `.only(`, `xit(`, `test.todo`, `@pytest.mark.skip` or `t.Skip(`.
 Read each command first; refuse one that reaches the network, a secret or outside its folder (verdict `fail`). Verdict
 `pass`: every command exit 0 at `sha:`, every base `proof:` non-zero; `vacuous`: a base `proof:` also exit 0; `fail`: a command
-non-zero, timed out or refused at `sha:`, or a weakened test you read as one. Write `detail:` (Bash): each command and exit, a
+non-zero, timed out or refused at `sha:`, or a weakened test you read as one. Grade the proof too (`--strength` on `done:`).
+strong: a `proof:` command runs the code the diff changes (its CLI, hook or script on scratch input, `node -e` calling a changed
+function, or a test file whose cases call the changed lines) and checks what it prints, returns or writes, so a wrong build that
+keeps the new names and text (a flag read but ignored, a branch never reached, a value never written) fails it. Also strong:
+every changed line is text a person reads (Markdown, a code comment, a usage or help string; test lines changed only as stale
+pins aside), and the proof checks that text where it is shown. weak otherwise: a grep or read of a changed code file's text, a
+check of an exit code or usage text alone for a change that does more, or a proof that records its own verdict. Write in
+`detail:` the wrong build you weighed and whether the proof catches it. Write `detail:` (Bash): each command and exit, a
 failure's last 40 lines, the diff findings; then `rev-parse HEAD` and `status --porcelain` again: only at `sha:` with an empty
-status run `done:` then `release:` as printed, else run neither and report the HEAD and the changed paths; report in at most 60
-words. Never start a fix: the tick gives the boss a fix line for a `fail`. No other check, no helper but `tess-run`, no Codex,
-no second opinion.
+status run `done:` (its verdict and strength filled in) then `release:` as printed, else run neither and report the HEAD and the
+changed paths; report in at most 60 words. Never start a fix: the tick gives the boss a fix line for a `fail`. No other check,
+no helper but `tess-run`, no Codex, no second opinion.
 
 ## Report (at most 150 words; all detail in a file, give its path)
 

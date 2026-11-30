@@ -69,7 +69,7 @@ export function proofBrief({ repo, job, piece, sha, base, folder, detail, files,
     ...proof.map((command) => `proof: ${clean(command)}`),
     ...guard.map((command) => `guard: ${clean(command)}`),
     `detail: ${detailWord}`,
-    `done: node ~/.claude/tools/board/board.mjs done --repo ${shellWord(clean(repo.dir))} --job ${job} --proof ${piece} --sha ${sha} --verdict <pass|fail|vacuous> --detail ${detailWord}`,
+    `done: node ~/.claude/tools/board/board.mjs done --repo ${shellWord(clean(repo.dir))} --job ${job} --proof ${piece} --sha ${sha} --verdict <pass|fail|vacuous> --strength <strong|weak> --detail ${detailWord}`,
     `release: ${releaseCommand(repo, folder)}`,
   ];
 }
