@@ -237,7 +237,7 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
     return {
       path, plan, entries, work: planState(repo, plan, { lanes, entries, marks: readMarks(repo, plan.job) }),
       proofs: proofsOf(plan, entries, trust.events),
-      counts: trustCounts({ job: plan.job, pieces: jobPieces(plan), entries, events: trust.events, isPending: isProofsOn }),
+      counts: trustCounts({ job: plan.job, pieces: jobPieces(plan), entries, events: trust.events, isPending: isProofsOn, jobs: plans.map(({ plan: each }) => each.job) }),
     };
   });
   const clashes = clashesOf(plans.map(({ plan }) => plan));

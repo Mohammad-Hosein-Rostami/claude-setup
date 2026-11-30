@@ -116,16 +116,16 @@ function readTrustView(repo, env) {
   };
 }
 
-function countJob(repo, plan, { entries, events }, isPending) {
-  return trustCounts({ job: plan.job, pieces: plan.pieces, entries: landsOfPlan(repo, plan, entries), events, isPending });
+function countJob(repo, plan, { entries, events }, isPending, jobs) {
+  return trustCounts({ job: plan.job, pieces: plan.pieces, entries: landsOfPlan(repo, plan, entries), events, isPending, jobs });
 }
 
 function formatJob(key, counts, ledgerProblem) {
   const name = cleanName(key);
   if (counts === null) return `trust ${name}: plan unreadable when forgotten`;
-  const { total, landed, proved, firstTry, vacuous, failed, pending, unproved, fixes } = counts;
+  const { total, landed, proved, firstTry, vacuous, failed, pending, unproved, guardOnly, fixes } = counts;
   const results = ledgerProblem === null
-    ? `landed ${landed}/${total}; proofs first try ${firstTry}/${proved} (vacuous ${vacuous}, failed ${failed}, pending ${pending}, unproved ${unproved})`
+    ? `landed ${landed}/${total}; proofs first try ${firstTry}/${proved} (vacuous ${vacuous}, failed ${failed}, pending ${pending}, unproved ${unproved}, guard only ${guardOnly})`
     : `landed unknown/${total}; proofs first try unknown`;
   return `trust ${name}: ${results}; fixes after land ${fixes.all} (owner ${fixes.owner}, tess ${fixes.tess}, codex ${fixes.codex}, other ${fixes.other}, unknown ${fixes.unknown})`;
 }
@@ -162,6 +162,7 @@ function formatTrustLines(repo, view, job) {
   if (view === null) return [NO_RECORDS];
   const { plans, forgotten, plansUnreadable, unreadable, ledgerProblem, isProofsOn } = view;
   const keys = [...forgotten.keys()];
+  const jobs = [...new Set([...plans.map((plan) => plan.job), ...keys])]; // every slug known here, so a move counts in its own job only
   const remembered = job === null ? plans : plans.filter((plan) => plan.job === job);
   const shown = job === null ? keys.slice(-LAST_JOBS).filter((key) => !plans.some((plan) => plan.job === key)) : [];
   if (job !== null && remembered.length === 0) {
@@ -173,12 +174,12 @@ function formatTrustLines(repo, view, job) {
     const event = forgotten.get(key);
     if (event.pieces === null) return null;
     // A row and the bar may need the same counts. Finding a plan's lands runs git.
-    if (!forgottenCounts.has(key)) forgottenCounts.set(key, countJob(repo, event, view, false));
+    if (!forgottenCounts.has(key)) forgottenCounts.set(key, countJob(repo, event, view, false, jobs));
     return forgottenCounts.get(key);
   };
   const lines = shown.map((key) => formatJob(key, countForgotten(key), ledgerProblem));
   for (const plan of remembered) {
-    const counts = countJob(repo, { ...plan, pieces: jobPieces(plan) }, view, isProofsOn);
+    const counts = countJob(repo, { ...plan, pieces: jobPieces(plan) }, view, isProofsOn, jobs);
     lines.push(formatJob(plan.job, counts, ledgerProblem));
   }
   if (plansUnreadable > 0) lines.push(`plans: ${plansUnreadable} unreadable`);
