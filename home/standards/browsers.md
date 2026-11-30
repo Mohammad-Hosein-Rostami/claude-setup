@@ -12,7 +12,7 @@ These are the rules of the `browser-build` skill with their sources, all read 20
 8. Safari does not focus a button on click: never tie focus styles or logic to click focus; use `:focus-visible`. Source: https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button ; https://bugs.webkit.org/show_bug.cgi?id=22261 (WONTFIX, "behaving as intended") ; https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible
 9. Touch targets at least 24 x 24 CSS px (WCAG 2.2 2.5.8; U6). Source: https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html ; U6 (`~/.claude/rules/ui.md`).
 10. Media autoplays only `muted` (with `playsinline`); sound only after a user gesture; handle the `play()` promise's `NotAllowedError`. Source: https://developer.chrome.com/blog/autoplay ; https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay ; https://webkit.org/blog/7734/auto-play-policy-changes-for-macos/ ; `playsinline` on iPhone: https://webkit.org/blog/6784/new-video-policies-for-ios/
-11. Never depend on third-party cookies or third-party storage: Safari blocks them and Firefox partitions them. Source: https://webkit.org/tracking-prevention/ and https://plausible.io/blog/chrome-third-party-cookies (updated 2026-11-13: "Safari blocks third-party cookies by default") ; https://blog.mozilla.org/en/mozilla/firefox-rolls-out-total-cookie-protection-by-default-to-all-users-worldwide/ ; https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/State_Partitioning ; Chrome kept third-party cookies (https://privacysandbox.google.com, 22 Apr 2025 ; https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/Third-party_cookies, modified 2026-06-15: "Google Chrome doesn't block third-party cookies by default, only in Incognito mode"), so the rule holds either way.
+11. Never depend on third-party cookies or third-party storage: Safari blocks them and Firefox partitions them. Source: https://webkit.org/tracking-prevention/ ("ITP by default blocks all third-party cookies") and, independent of WebKit, https://github.com/privacycg/CHIPS (Privacy CG explainer: Safari "chose to block them altogether") ; https://blog.mozilla.org/en/mozilla/firefox-rolls-out-total-cookie-protection-by-default-to-all-users-worldwide/ ; https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/State_Partitioning ; Chrome kept third-party cookies (https://privacysandbox.google.com/blog/privacy-sandbox-next-steps, 22 Apr 2025: "will not be rolling out a new standalone prompt for third-party cookies" ; https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/Third-party_cookies, modified 2026-06-15: "Google Chrome doesn't block third-party cookies by default, only in Incognito mode"), so the rule holds either way.
 12. Raster images carry at least 2 image pixels per CSS pixel (a 2x file or `srcset`) or are SVG; never pixels cut from a design image or a screenshot. Source: https://github.com/GoogleChrome/lighthouse/blob/main/core/audits/image-size-responsive.js (Lighthouse `image-size-responsive`, device pixel ratio capped at 2) ; https://developer.mozilla.org/en-US/docs/Web/HTML/Guides/Responsive_images ; https://web.dev/learn/images/descriptive
 13. Edge runs Chrome's engine (Chromium) at the same version: what works in that Chrome works in Edge, except the changes Microsoft lists as site-impacting. Source: https://learn.microsoft.com/en-us/microsoft-edge/web-platform/site-impacting-changes ; https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnotes-security (Edge takes Chromium's updates; the major version matches, build numbers differ).
 14. Checks run in Chrome only, so when a build uses a `newly` or `limited` feature, its report names the feature and its fallback. Source: the owner's words, 2026-11-30 (as rule 1).
@@ -54,7 +54,7 @@ source. `Baseline`: `widely <date>` = in Chrome, Edge, Firefox and Safari for 30
 | scrollbar-color | 121 | 121 | 64 | 26.2 | 26.2 | newly 2025-12-12 | 121/121/64/26.2/26.2 |
 | overflow: clip | 90 | 90 | 81 | 16 | 16 | widely 2025-03-12 | no entry |
 | overscroll-behavior | 144 | 144 | 150 | - | - | limited | 65/79/59/16.0/16.0 |
-| backdrop-filter (unprefixed) | 76 | 79 | 103 | 18 | 18 | newly 2024-09-16 | 76/17/103/18.0/18.0 |
+| backdrop-filter (unprefixed) | 76 | 79 | 103 | 18 | 18 | newly 2024-09-16 | 76/79/103/18.0/18.0 |
 | mask-image (unprefixed) | 120 | 120 | 53 | 15.4 | 15.4 | widely 2026-06-07 | 120/120/53/15.4/15.4 |
 | line-clamp (unprefixed) | - | - | - | - | - | limited | x14/17/x68/x5/x5.0-5.1 |
 | user-select (unprefixed) | 54 | 79 | 69 | - | - | limited | 54/79/69/27.3/x3.2 |
@@ -163,7 +163,8 @@ MDN's data (browser-compat-data) and caniuse also list beta, nightly and planned
 only at or below the browser's stable release. Stable on 2026-11-30: Chrome 158
 (https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=158 ;
 https://raw.githubusercontent.com/mdn/browser-compat-data/main/browsers/chrome.json, 159 beta), Edge 158
-(https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnote-stable-channel; one source), Firefox 161
+(https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnote-stable-channel ;
+https://raw.githubusercontent.com/mdn/browser-compat-data/main/browsers/edge.json, 159 beta), Firefox 161
 (https://product-details.mozilla.org/1.0/firefox_history_major_releases.json ;
 https://raw.githubusercontent.com/mdn/browser-compat-data/main/browsers/firefox.json, 162 beta) and Safari 27.2
 (https://support.apple.com/en-us/100100; one source), with Safari 27.3 a beta
