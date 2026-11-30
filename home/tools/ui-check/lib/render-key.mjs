@@ -206,7 +206,8 @@ function addConfigInclude(hash, name, seen) {
 
 /**
  * sha256 (hex) of the fontconfig setup the env names, on Linux (Chromium draws through fontconfig there, not on macOS or Windows): the bytes of
- * FONTCONFIG_FILE and of every file it includes, and the files of every font folder they name. '' when no FONTCONFIG_FILE, FONTCONFIG_PATH or
+ * FONTCONFIG_FILE (a folder: every file in it, as an include) and of every file it includes, and the files of every font folder they name.
+ * '' when no FONTCONFIG_FILE, FONTCONFIG_PATH or
  * FONTCONFIG_SYSROOT is set (the default config lives in /etc/fonts, a font folder already). FONTCONFIG_SYSROOT, or a FONTCONFIG_FILE that is
  * unset or relative (looked up in FONTCONFIG_PATH), cannot be resolved exactly: unkeyable.
  */
@@ -214,14 +215,14 @@ function fontconfigSha(env) {
   if (process.platform !== 'linux' || !(env.FONTCONFIG_FILE || env.FONTCONFIG_PATH || env.FONTCONFIG_SYSROOT)) return '';
   const hash = crypto.createHash('sha256');
   if (env.FONTCONFIG_SYSROOT || !path.isAbsolute(env.FONTCONFIG_FILE ?? '')) hash.update(unkeyable('FONTCONFIG_FILE'));
-  else addConfigFile(hash, env.FONTCONFIG_FILE, { files: new Set(), walked: new Set() });
+  else addConfigInclude(hash, env.FONTCONFIG_FILE, { files: new Set(), walked: new Set() });
   return hash.digest('hex');
 }
 
 /**
  * The facts of the machine that change a render beyond the browser version: the exact OS build, the installed fonts, the fontconfig
- * config (Linux), the locale and time zone env, and the Intl time zone and locale the process resolved. Why: the same Chromium draws other pixels on another OS build, with
- * another font file, or with another TZ or LANG.
+ * config (Linux), the locale and time zone env, and the Intl time zone and locale the process resolved. Why: the same Chromium draws
+ * other pixels on another OS build, with another font file, or with another TZ or LANG.
  * @param {Record<string, string|undefined>} [env] the environment (default process.env): its TZ, LANG, LANGUAGE, LC_*, PLAYWRIGHT_* and
  *   FONTCONFIG_* entries are keyed; SystemRoot, LOCALAPPDATA, XDG_DATA_HOME and (fontconfig, Linux) FONTCONFIG_FILE, FONTCONFIG_PATH and
  *   FONTCONFIG_SYSROOT locate OS files, font folders and config files
