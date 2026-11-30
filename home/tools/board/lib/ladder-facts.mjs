@@ -200,17 +200,19 @@ function piecesAt(pieces, lands, proofs) {
   });
 }
 
+// 'proof not run yet' comes last: only it may settle (verdictOf), so a missing land or unknown pieces keep an attempt open.
 function openReasonOf({ pieces, piecesUnknown, lands }, landedHere) {
-  if (landedHere.some(({ hasProof, firstResult }) => hasProof && firstResult === null)) return 'proof not run yet';
   if (!piecesUnknown && (lands.length === 0 || pieces.some(({ landedTo }) => landedTo === null))) return 'not all landed';
   if (piecesUnknown) return 'pieces unknown';
+  if (landedHere.some(({ hasProof, firstResult }) => hasProof && firstResult === null)) return 'proof not run yet';
   return null;
 }
 
 /**
  * The verdict of one attempt before late fixes. A move ends it; a first proof that failed at any land fails it; a pass
  * needs every landed piece to have a proof whose first result passed graded strong (ADR 0042), else it is unproved.
- * An attempt open only because a proof has not run yet settles as unproved once SETTLE_MS has passed since its newest land.
+ * An attempt whose pieces are known and all landed, open only because a proof has not run yet, settles as unproved once
+ * SETTLE_MS has passed since its newest land; a missing land or unknown pieces keep it open however long.
  * @param {{ next: object | null, pieces: object[], piecesUnknown?: boolean, lands: object[] }} attempt the attempt's facts
  * @param {Map<string, object | null>} proofs the first proof results, from firstProofs
  * @param {number} now the clock in milliseconds
@@ -228,7 +230,8 @@ export function verdictOf(attempt, proofs, now) {
   const newestLandTime = lands.reduce((latest, { at }) => Math.max(latest, Date.parse(at)), -Infinity);
   const settlesInMs = Math.max(0, SETTLE_MS - (now - newestLandTime));
   const openReason = openReasonOf(attempt, landedHere);
-  // A proof still not run once the settle window has passed never checked this build: unproved, not open for ever.
+  // Every piece known and landed, a proof still not run once the settle window has passed never checked this build:
+  // unproved, not open for ever.
   if (openReason === 'proof not run yet' && settlesInMs === 0) return { verdict: 'unproved', settlesInMs };
   if (openReason !== null) return { verdict: 'open', openReason };
   // A pass must mean a checked behaviour (ADR 0042): no proof, a vacuous one (it passed at base too) or a weak one (a
