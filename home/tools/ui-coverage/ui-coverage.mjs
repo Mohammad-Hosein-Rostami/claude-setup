@@ -6,9 +6,10 @@
 //        written by `ui-check figma-frames`, adds the `figma` section and every frame as unmapped)
 //        ui-coverage.mjs init <new matrix.json> --from <old matrix.json>
 //        (--from copies an earlier matrix (no cells, no accepted differences) and its folder's states.json, paths rebased; it refuses the other init flags)
-//        ui-coverage.mjs expand <matrix.json> [--out <file>]    (also appends the frames of the matrix's figma.framesFile that the matrix lacks)
-//        ui-coverage.mjs check <matrix.json> [--results <file>]... [--verbose]    (--verbose lists every problem, not the groups; repeat --results; each file is an array of
-//        `{surface,state,locale,width,status,evidence}` records, or an object with a `results` array)
+//        ui-coverage.mjs expand <matrix.json> [--out <file>]    (also appends the frames of the matrix's figma.framesFile that the matrix lacks, gives a listed frame the frames file's width and adds each frame width to widths)
+//        ui-coverage.mjs check <matrix.json> [--results <file>]... [--verbose] [--frames-cached]    (--verbose lists every problem, not the groups; repeat --results; each file is an array of
+//        `{surface,state,locale,width,status,evidence}` records, or an object with a `results` array; --frames-cached counts a saved frames file over 24 hours old
+//        (Figma could not be read; name the copy in the report))
 //        ui-coverage.mjs scaffold <matrix.json> [--out states.json]     (states skeleton for every open cell; keeps an existing --out's entries)
 //        ui-coverage.mjs states                                         (prints the default states per control class)
 //        ui-coverage.mjs conditions [--project DIR] [--zoom N --pixel-ratio N --theme light|dark --data TEXT [--rtl fa,ar] [--schemes light,dark]]
@@ -19,7 +20,7 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { checkMatrix } from './lib/check.mjs';
-import { expandMatrix } from './lib/cells.mjs';
+import { expandMatrix, frameWidthUpdate } from './lib/cells.mjs';
 import { readFramesFile } from './lib/frames.mjs';
 import { conditionsFile, describeConditions, parseConditions, readConditions, writeConditions } from './lib/conditions.mjs';
 import { fromMatrix, initMatrix, parseBreakpoints, parseLocaleChecks, parseLocales, parseRule, parseSchemes, parseSurfaces, parseWidths, rebaseStates } from './lib/init.mjs';
@@ -34,7 +35,7 @@ const JSON_INDENT = 2;
 const DEFAULT_STATES_FILE = 'states.json';
 // The init flags that shape a fresh matrix; --from copies what they set, so it refuses every one (never ignored, never half-applied).
 const SHAPING_FLAGS = ['--locales', '--widths', '--surfaces', '--frames', '--rule', '--breakpoints', '--schemes', '--locale-checks', '--locale-widths'];
-const USAGE = 'usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768 --surfaces login,signup [--frames frames.json] [--rule strict] [--breakpoints 600,900|none] [--schemes light,dark] [--locale-checks rules|full] [--locale-widths 320,1440] | init <matrix.json> --from <old matrix.json> | conditions [--project DIR] [--zoom 100 --pixel-ratio 2 --theme light --data TEXT [--rtl fa] [--schemes light,dark]] | expand <matrix.json> [--out <file>] | scaffold <matrix.json> [--out <states.json>] | check <matrix.json> [--results <file>]... [--verbose] | states';
+const USAGE = 'usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768 --surfaces login,signup [--frames frames.json] [--rule strict] [--breakpoints 600,900|none] [--schemes light,dark] [--locale-checks rules|full] [--locale-widths 320,1440] | init <matrix.json> --from <old matrix.json> | conditions [--project DIR] [--zoom 100 --pixel-ratio 2 --theme light --data TEXT [--rtl fa] [--schemes light,dark]] | expand <matrix.json> [--out <file>] (also gives a listed frame the frames file's width and adds each frame width to widths) | scaffold <matrix.json> [--out <states.json>] | check <matrix.json> [--results <file>]... [--verbose] [--frames-cached] | states';
 
 class UsageError extends Error {}
 
@@ -123,6 +124,12 @@ function copiedStates(fromDir, toDir) {
   return data === null ? null : { source, target, file: rebaseStates(data, fromDir, toDir) };
 }
 
+// The command that wrote the frames file at `framesFile` (its `source`), to re-read the sizes; `<source>` when the file or its source is missing.
+function framesSourceCommand(toDir, framesFile) {
+  const { source } = readFramesFile(readText(resolve(toDir, framesFile))) ?? {};
+  return typeof source === 'string' && source !== '' ? source : '<source>';
+}
+
 // `init --from`: writes the new matrix with the structure of the old one, and the old folder's states file when the new folder has none.
 function initFrom(path, from) {
   const source = sourceMatrix(from);
@@ -131,7 +138,8 @@ function initFrom(path, from) {
   const states = copiedStates(fromDir, toDir);
   const matrix = expandMatrix(fromMatrix(source, { fromDir, toDir }));
   writeFileSync(path, `${JSON.stringify(matrix, null, JSON_INDENT)}\n`);
-  console.log(`${path}: copied from ${from}: ${matrix.surfaces.length} surfaces; re-run the searches (searched) and re-accept differences; frame sizes come from Figma: run figma-refresh for each frame`);
+  const framesNote = matrix.figma ? `; frame sizes come from Figma: re-read ${matrix.figma.framesFile} (${framesSourceCommand(toDir, matrix.figma.framesFile)} --out ${matrix.figma.framesFile}), then run ui-coverage expand; check fails until then` : '';
+  console.log(`${path}: copied from ${from}: ${matrix.surfaces.length} surfaces; re-run the searches (searched) and re-accept differences${framesNote}`);
   if (states) {
     writeFileSync(states.target, `${JSON.stringify(states.file, null, JSON_INDENT)}\n`);
     console.log(`${states.target}: copied from ${states.source}, steps and figma.map paths rebased`);
@@ -177,6 +185,7 @@ function expand(argv) {
     return EXIT_PROBLEMS;
   }
   const expanded = expandMatrix(matrix, source.frames);
+  frameWidthUpdate(matrix, source.frames).changes.forEach(({ node, from, to }) => console.log(`frame ${node}: width ${from} -> ${to}`));
   const target = flags['--out'][0] ?? path;
   writeFileSync(target, `${JSON.stringify(expanded, null, JSON_INDENT)}\n`);
   const framesAdded = matrix.figma ? `, ${(expanded.frames?.length ?? 0) - (matrix.frames?.length ?? 0)} frames added` : '';
@@ -225,11 +234,11 @@ const readText = (path) => {
 };
 
 function check(argv) {
-  const { flags, positional } = parseArgs(argv, ['--results'], ['--verbose']);
+  const { flags, positional } = parseArgs(argv, ['--results'], ['--verbose', '--frames-cached']);
   const path = matrixPath(positional);
   const matrix = readJson(path);
   const records = flags['--results'].flatMap(recordsFrom);
-  const result = checkMatrix(matrix, records, { baseDir: dirname(path), fileExists: isFile, readText, conditions: projectConditions(dirname(resolve(path))) });
+  const result = checkMatrix(matrix, records, { baseDir: dirname(path), fileExists: isFile, readText, conditions: projectConditions(dirname(resolve(path))), framesCached: flags['--frames-cached'].length > 0 });
   console.log(formatReport(result, { verbose: flags['--verbose'].length > 0 }));
   return result.problems.length === 0 ? 0 : EXIT_PROBLEMS;
 }
