@@ -40,8 +40,9 @@ the doubt is what to build.
 
 - To the owner, one line: `layer <n> (fast|planned|deep): <the rule's words>; say "full path" to change`.
 - Before the start: `node ~/.claude/tools/board/board.mjs ladder --repo <repo> --start <run> --layer <n> --why <the rule's
-  words>`. `<run>` is the fix id for layer 1 (then `board start --fix <run> ...`, with the owner's or tess's repro, if any,
-  in `--spec`) or the job slug you give lex for layers 2 and 3. A start can be stated again until the run lands or moves.
+  words>`. `<run>` is the fix id for layer 1 (then `board start --fix <run> ... --found none` for new work, and `--found owner`
+  or `--found tess` with the repro in `--spec` for a known finding) or the job slug you give lex for layers 2 and 3. A start
+  can be stated again until the run lands or moves.
 - Each `<value>` goes in as one shell word: in single quotes, each `'` inside written as `'\''`.
 
 ## Move up
@@ -50,8 +51,8 @@ the doubt is what to build.
 |---|---|
 | dev's `needs: lex to plan <piece> (layer-up 2 (entry\|built): <why>)` | `--move <run> --layer 2 --stage entry\|built --why <why>`; a `partial (safe to land: yes)` lands first; then lex |
 | the tick's `proof-fix` line of a layer-1 piece | run its `--move` command, then lex with the proof's detail file |
-| an owner- or tess-found bug in what a layer-1 run landed (`repeat:` names the run) | `--move <run> --layer 2 --stage landed --found owner\|tess --why <the bug>`, then lex |
-| the same in a layer-2 or layer-3 run | `board start --fix <id> --files <path,...> --spec <the bug and its repro> --found owner\|tess --job <run> --feature <its feature> [--branch <its repro's test/<topic> branch>]` (rounds 1 and 2 by dev) |
+| an owner- or tess-found bug in what a layer-1 run landed (`repeat:` names the run) | `--move <run> --layer 2 --stage landed --found owner\|tess\|spot --why <the bug>`, then lex |
+| the same in a layer-2 or layer-3 run | `board start --fix <id> --files <path,...> --spec <the bug and its repro> --found owner\|tess\|spot --job <run> --feature <its feature> [--branch <its repro's test/<topic> branch>]` (rounds 1 and 2 by dev) |
 | lex's `needs: lex at xhigh to <task>`, or the tick's round-3 line of a layer-2 piece | `--move <run> --layer 3 --stage built\|landed --why <why>`, then lex at `effort: "xhigh"` |
 | a fail at layer 3 (the tick's round-3 line, or dev or lex stuck) | stop: ask the owner, with what each layer tried |
 

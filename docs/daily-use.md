@@ -114,16 +114,19 @@ Keep extra usage off in claude.ai so nothing can bill credits.
      what was not run (the line counts the proofs passed on the first try and the fixes after the land), and runs that
      line's command (`board tick --repo <repo> --forget-plan <path>`) to forget the job. The tick never forgets a job itself.
      `node ~/.claude/tools/board/board.mjs trust --repo <main checkout>` shows those counts per job and whether the last 10
-     finished jobs meet the bar (0 fixes you found, 0 unproved lands, at least 90% of proofs passed on the first try);
-     `--review` prints the brief for the evidence review the boss gives lex (due after 5 finished jobs or any fix you found).
+     finished jobs meet the bar (0 fixes you or the spot check found, 0 unproved lands, at least 90% of proofs passed on the
+     first try); `--review` prints the brief for the evidence review the boss gives lex (due after 5 finished jobs or any fix
+     you or the spot check found).
   4. A report's `questions:` go to you (skill `ask-owner`); a `needs:` line starts that agent with the description
      `<type> for <asker id7>: <task>`, so the board keeps who asked after a compaction. A failed step (a land or a claim
      refused, a sync that failed) is told to you once and becomes a fix (`board start --fix`).
 
   A small fix with no plan:
   `node ~/.claude/tools/board/board.mjs start --repo <abs> --fix <id> --files <path,...> --spec '<what>'
-  [--found owner|tess|codex|other]` claims the lane and prints dev's brief. The fix joins the repository's `fixes` job.
-  `--found` says who found the defect (without it the record says `unknown`), and the trust log counts it.
+  --found owner|tess|spot|codex|other|none` claims the lane and prints dev's brief. The fix joins the repository's `fixes`
+  job.
+  `--found` is required: who found the defect, or `none` for new work or a planned follow-up (no defect). Each `<value>` is
+  one shell word: single quotes, each `'` inside written as `'\''`.
 
   The tick's `agents` and `job` lines answer "where are we" and "how long": the agents running and for how long, each job's
   pieces landed, in lanes and waiting, its features checked, and its pace measured from the land ledger
