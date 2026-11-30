@@ -1,6 +1,6 @@
 // Purpose: Read the facts behind the `board ladder` view.
 // Exports: SETTLE_MS (re-exported from ladder-fixes.mjs), LAST, AREA_WINDOW, LAYER_NAMES, areaOf(path),
-//   attemptPieces(attempt, pieces), ladderFacts(repo, { now, env }).
+//   attemptPieces(attempt, pieces), firstProofs(events), verdictOf(attempt, proofs, now), ladderFacts(repo, { now, env }).
 // Invariants: Reads only the trust log, land ledger, remembered plans and git diff-tree results.
 //   Writes nothing and never prints.
 import { UsageError } from '../../git-tidy/lib/git.mjs';
@@ -10,7 +10,7 @@ import { filesOfLand } from './peers.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { readJobs } from './tick-jobs.mjs';
 import { isName, readPlan } from './tick-plan.mjs';
-import { FOUND, readTrust } from './trust-log.mjs';
+import { FOUND, PROOF_STRENGTHS, PROOF_VERDICTS, readTrust } from './trust-log.mjs';
 
 export { SETTLE_MS };
 
@@ -97,14 +97,20 @@ function newestBy(records, keyOf) {
   return newest;
 }
 
-function firstProofs(events) {
+/**
+ * The first proof result of each piece at each sha: the ladder scores the first try, so a later rerun never replaces it.
+ * @param {object[]} events the trust log's events, in file order
+ * @returns {Map<string, { verdict: string, strength: string | null } | null>} by job, piece and sha; null when the first
+ *   proof event has no verdict of PROOF_VERDICTS, strength null when it has no strength of PROOF_STRENGTHS (ungraded)
+ */
+export function firstProofs(events) {
   const results = new Map();
-  for (const { kind, job, piece, sha, verdict } of events) {
+  for (const { kind, job, piece, sha, verdict, strength } of events) {
     if (kind !== 'proof' || typeof job !== 'string' || typeof piece !== 'string' || typeof sha !== 'string') continue;
     const key = proofKey(job, piece, sha);
     if (results.has(key)) continue;
-    const isVerdict = verdict === 'pass' || verdict === 'fail' || verdict === 'vacuous';
-    results.set(key, isVerdict ? verdict : null);
+    const isStrength = PROOF_STRENGTHS.includes(strength);
+    results.set(key, PROOF_VERDICTS.includes(verdict) ? { verdict, strength: isStrength ? strength : null } : null);
   }
   return results;
 }
@@ -144,7 +150,8 @@ function piecesOf(run, planPieces, { jobs, proofFixes }) {
     if (Array.isArray(recorded) && recorded.every((piece) => isName(piece?.id))) {
       for (const piece of recorded) {
         const { id } = piece;
-        pieces.set(pieceKey(run, id), { job: run, id, branch: pieceBranch(piece), hasProof: piece.hasProof === true && piece.isGuardOnly !== true });
+        const hasProof = piece.hasProof === true && piece.isGuardOnly === false;
+        pieces.set(pieceKey(run, id), { job: run, id, branch: pieceBranch(piece), hasProof });
       }
     } else {
       piecesUnknown = true;
@@ -193,15 +200,28 @@ function openReasonOf({ pieces, piecesUnknown, lands }, landedHere) {
   return null;
 }
 
-function verdictOf(attempt, proofs, now) {
+/**
+ * The verdict of one attempt before late fixes. A move ends it; a first proof that failed fails it; a pass needs every
+ * landed piece to have a proof whose first result passed graded strong (ADR 0042), else it is unproved.
+ * @param {{ next: object | null, pieces: object[], piecesUnknown?: boolean, lands: object[] }} attempt the attempt's facts
+ * @param {Map<string, object | null>} proofs the first proof results, from firstProofs
+ * @param {number} now the clock in milliseconds
+ * @returns {{ verdict: 'bounce' | 'fail', owner: boolean } | { verdict: 'fail' } | { verdict: 'open', openReason: string }
+ *   | { verdict: 'pass' | 'unproved', settlesInMs: number }} owner for a move whose defect the owner or the spot check found
+ */
+export function verdictOf(attempt, proofs, now) {
   const { next, pieces, lands } = attempt;
-  if (next !== null) return { verdict: next.stage === 'entry' ? 'bounce' : 'fail', owner: next.found === 'owner' };
+  if (next !== null) {
+    return { verdict: next.stage === 'entry' ? 'bounce' : 'fail', owner: next.found === 'owner' || next.found === 'spot' };
+  }
 
   const landedHere = piecesAt(pieces, lands, proofs).filter(({ landedTo }) => landedTo !== null);
-  if (landedHere.some(({ firstResult }) => firstResult === 'fail')) return { verdict: 'fail' };
+  if (landedHere.some(({ firstResult }) => firstResult?.verdict === 'fail')) return { verdict: 'fail' };
   const openReason = openReasonOf(attempt, landedHere);
   if (openReason !== null) return { verdict: 'open', openReason };
-  const verdict = landedHere.some(({ hasProof, firstResult }) => !hasProof || firstResult === 'vacuous') ? 'unproved' : 'pass';
+  const isUnproved = landedHere.some(({ hasProof, firstResult }) =>
+    !hasProof || firstResult.verdict !== 'pass' || firstResult.strength !== 'strong');
+  const verdict = isUnproved ? 'unproved' : 'pass';
   const newestLandTime = lands.reduce((latest, { at }) => Math.max(latest, Date.parse(at)), -Infinity);
   return { verdict, settlesInMs: Math.max(0, SETTLE_MS - (now - newestLandTime)) };
 }
