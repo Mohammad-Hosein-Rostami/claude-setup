@@ -231,7 +231,13 @@ Lanes reuse folders instead of making a new worktree each time, so a folder's ca
 node_modules) stay warm, and no folder is left behind:
 
 - `lane claim --repo <abs> --branch <name> [--base <40-hex sha>] [--json]` takes the pool lock, then hands out the lowest free
-  `<main worktree>/.claude/worktrees/lane-<n>`: it switches the folder to the branch (a new branch at `--base`, else at the base's
+  `~/.cs-lanes/<name>-<8 hex>/lane-<n>` (when the main checkout is on another volume than the home folder,
+  `<parent>/.cs-lanes/<name>-<8 hex>/lane-<n>`, beside it on its own volume so it can still be cloned; a main checkout that is
+  itself a volume root uses the home folder). `<name>` is the main checkout's folder name with each character other than letters,
+  digits, `.`, `_` and `-` turned into `-`, leading dots and dashes dropped, cut to 40 characters (`repo` when nothing is left).
+  `<8 hex>` is the first 8 hex characters of the sha256 of the main checkout's real path (lower-cased on macOS and Windows). The
+  folders are made with mode 0700, outside every project, so editors and file watchers that open the project never see them. It
+  switches the folder to the branch (a new branch at `--base`, else at the base's
   tip; an existing one as it is, never reset), runs `git clean -fdx` (one -f: a git repository inside an ignored folder stays) but keeps `node_modules` (any depth) when none of `pnpm-lock.yaml`, `yarn.lock`,
   `package-lock.json`, `bun.lock`, `bun.lockb`, `package.json` differ between the folder's old HEAD and the new tip (`.venv` the
   same for `uv.lock`, `poetry.lock`, `Pipfile.lock`, `requirements*.txt`, `pyproject.toml`), and locks the worktree with
@@ -268,8 +274,10 @@ node_modules) stay warm, and no folder is left behind:
   for a snapshot). `lane list` shows it as `busy snapshot <8>` and no claim takes it; `lane release` frees it once its tree is
   clean (unlock, nothing to delete), and `lane reclaim` then treats it like any free folder.
 - `lane list --repo <abs> [--json]`: one line per folder, `lane-<n> free|busy|missing|filling|broken <why>`: `filling <branch>
-  pid <n>` while a claim fills it, `broken the fill of <branch> by pid <n> stopped` when that claim died or its fill failed. In
-  `--json` each slot also has `fillFile` (the fill file's `{ pid, branch, target, startedAt }`, or null).
+  pid <n>` while a claim fills it, `broken the fill of <branch> by pid <n> stopped` when that claim died or its fill failed. A
+  folder in the old place (below) ends its line with ` (old place inside the project: removed once free)`. In
+  `--json` each slot also has `fillFile` (the fill file's `{ pid, branch, target, startedAt }`, or null) and `old` (true for a
+  folder in the old place); `why` is the same text in both.
 - `lane release --repo <abs> --folder <abs> [--expect <lock reason>] [--json]`: frees a folder whose branch is landed and whose
   tree is clean: detach, remove its `cs-lane-pool` lock, delete the branch (prune's compare-and-delete; kept when its reflog holds
   commits found nowhere else). Exit 0 released, 3 refused with why (not a pool folder, a claim is filling it, a base branch,
@@ -289,6 +297,11 @@ node_modules) stay warm, and no folder is left behind:
   all (the pool lock stayed held for 60 s, or a git read failed), nothing is touched and the line is `lane folder detach skipped:
   <why>`. JSON `detached` is `{ folder, kept, other, why }`.
 
+Old place: lanes made before 2026-11-30 live in `<main worktree>/.claude/worktrees/lane-<n>`, inside the project. They are
+still listed, and land and `lane release` still free them, but a claim never hands one out, refills it or adds it again, and
+their numbers are skipped when a new lane is added. `/.claude/worktrees/` stays in `info/exclude` for them and for Claude
+Code's own worktrees.
+
 Free means: a linked worktree of this repository, unlocked, HEAD detached at a commit on the base, no unfinished operation, no
 `index.lock` or `HEAD.lock`, `git status` (untracked files included) empty, no file marked assume-unchanged, and no
 skip-worktree file on disk.
@@ -305,7 +318,8 @@ The fill and the installs run after the lock is released.
 
 Where the main checkout's files can be cloned into the pool folder, a claim fills the lane folder with clones (`lib/lane-fill.mjs`).
 A clone shares its source's disk blocks until one of the two files changes, so a lane costs about the files it changes. Cloning
-works on macOS when the main checkout and the pool folder are on one APFS volume (`/bin/cp -c`, one clone per file), and on Linux
+works on macOS when the main checkout and its lane folder are on one APFS volume (`/bin/cp -c`, one clone per file), which the
+place rule above gives, and on Linux
 when `cp --reflink=always` works there (btrfs, XFS with reflink, a probe with one tracked file decides). Everywhere else (another
 volume, HFS+, ext4, Windows) the claim checks out and installs as before, and prints `fill: checkout (<why>)`.
 `GIT_TIDY_LANE_FILL=checkout` turns cloning (and the deps cache) off.
@@ -337,7 +351,7 @@ PATH folder outside the lane folder (on Windows the package manager's JavaScript
 folder whose `node_modules/.cs-lane-prep.json` names the same lockfile sha256 is skipped. The lockfile's own lifecycle scripts run
 as the package manager runs them in any checkout.
 
-Deps cache (`lib/lane-deps.mjs`), only where cloning works (it follows `GIT_TIDY_LANE_FILL`): when a folder's marker does not match
+Deps cache (`lib/lane-deps.mjs`), only where the main checkout can be cloned into the lane (it follows `GIT_TIDY_LANE_FILL`): when a folder's marker does not match
 its lockfile, the claim first clones `node_modules` from `<git common dir>/cs-lane-deps/<key>/node_modules` (outcome `cloned`, no
 install runs); without that entry it installs, then saves the result there. The key is a sha256 of the lockfile's folder, name and
 sha256, the Node ABI, the platform and the CPU type. An entry is written once (a temp folder renamed into place) and removed after
@@ -352,5 +366,6 @@ record was not written, so the job-leftover sweep leaves that folder alone.
 branch at the base with no commit of its own (`isNotStarted`) in a locked linked worktree as `not started: <branch> in <path> ...`
 instead of `merged-branch` and `merged-worktree`. An unlocked fresh worktree stays a finding.
 
-Uninstall: the pool folders are plain detached worktrees; `git worktree remove <folder>` or `lane reclaim` removes them. The
+Uninstall: the pool folders are plain detached worktrees; `git worktree remove <folder>` or `lane reclaim` removes them. Once
+they are gone, the empty `.cs-lanes/<name>-<8 hex>` folder can be deleted. The
 `cs-lane-fill` and `cs-lane-deps` folders in the git common dir can be deleted when no claim runs.

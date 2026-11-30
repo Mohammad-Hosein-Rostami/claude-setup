@@ -62,7 +62,7 @@ Steps, in order; nothing changes until every check has passed:
    mark that cannot be written is one `land: <base> not marked as a base: ...` line on stderr, and the landing goes on (exit 0).
    Then one line goes to the land ledger ("Land ledger" below).
 5. Clean-up of the lane's folder, then its branch:
-   - A pool folder (`<main worktree>/.claude/worktrees/lane-<n>`, handed out by `git-tidy lane claim` and locked with
+   - A pool folder (`.cs-lanes/<name>-<8 hex>/lane-<n>`, or an old-place `<main worktree>/.claude/worktrees/lane-<n>`, handed out by `git-tidy lane claim` and locked with
      `cs-lane-pool <branch>`) is not removed: git-tidy's `detachLandedSlot` (`../git-tidy/lib/lane-pool.mjs`) detaches it at
      the landed sha and unlocks it, so `git-tidy lane list` shows it `free` (`busy` while untracked files a `--test` run left
      are there) and the next claim reuses it with its caches warm (`lane folder <path> detached at <sha> (kept for the next
@@ -115,7 +115,7 @@ left:
 ```
 
 With no other branch the block is `left: none`. A lane in a pool folder prints
-`lane folder /path/to/.claude/worktrees/lane-1 detached at <full sha> (kept for the next lane)` in place of its
+`lane folder /Users/you/.cs-lanes/app-1a2b3c4d/lane-1 detached at <full sha> (kept for the next lane)` in place of its
 `removed worktree` line.
 
 ## The machine sync after a landing
