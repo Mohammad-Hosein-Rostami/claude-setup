@@ -1,6 +1,6 @@
 // Purpose: the steps of `land` after the fast-forward (land.mjs): mark the base as a base, write the land ledger line, clear the
-//   lane's worktree away and delete its branch, then sweep the other branches (sweep.mjs), then remove the free old-place and
-//   idle lane folders (git-tidy reclaimLanes).
+//   lane's worktree away and delete its branch, then sweep the other branches (sweep.mjs), then move the free old-place lane
+//   folders into the lane home and remove free folders idle 24 h (git-tidy reclaimLanes), one line per folder it moves, removes or keeps.
 // Exports: finishLanding(landing).
 // Invariants: the lane has landed when these run, so every message says the landing stands. A ledger line that cannot be
 //   written stops before the clean-up (the lane is kept for a re-run that records it); a kept pool folder, a nested repository
@@ -17,7 +17,8 @@ import { LandRefusal, firstLine } from './refusal.mjs';
 import { sweepRepo } from './sweep.mjs';
 
 const HEADS = 'refs/heads/';
-const LAND_RECLAIM_BUDGET_MS = 60_000; // a land spends at most this on lane folder removals; the rest goes at the next land
+const OLD_PLACE_DETACHED = 'free, in the old place inside the project: the lane folder step below moves it out';
+const LAND_RECLAIM_BUDGET_MS = 60_000; // a land spends at most this on lane folder moves and removals; the rest goes at the next land
 
 // Refuses the clean-up of a landed lane whose worktree holds a git repository inside an ignored folder: `git worktree remove`
 // would delete it with commits that may be its only copy. The advice names the repository and never says to delete anything.
@@ -37,8 +38,8 @@ function refuseNestedRepository({ base }, branch, worktree, tip) {
  * locked; the message ends with the `lane release` step), and Error when the detach could not run or a git step fails.
  */
 function clearWorktree({ dir, base }, branch, tip) {
-  const { folder, kept, other, why } = detachLandedSlot(openRepo(dir, base), branch, tip);
-  if (folder !== null) return `lane folder ${folder} detached at ${tip} (kept for the next lane)`;
+  const { folder, kept, other, why, old } = detachLandedSlot(openRepo(dir, base), branch, tip);
+  if (folder !== null) return `lane folder ${folder} detached at ${tip} (${old ? OLD_PLACE_DETACHED : 'kept for the next lane'})`;
   if (kept !== null) throw new LandRefusal(`${branch} landed on ${base} at ${tip}; lane folder ${kept} not freed: ${why}`);
   if (why !== undefined) throw new Error(why);
   if (other === null) return null;
@@ -103,11 +104,21 @@ function sweepAfter(checkout, branch, tip) {
   }
 }
 
+/** The line land prints for one reclaim item it meant to move or remove (`step` set, not left for later). */
+function reclaimLine({ action, folder, why, step, to }) {
+  const verb = step === 'move' ? 'moved' : 'removed';
+  if (action === 'moved') return `lane folder ${folder} moved to ${to} (${why})`;
+  if (action === 'removed') return `lane folder ${folder} removed (${why})`;
+  if (action === 'failed') return `lane folder ${folder} not ${verb}: ${why}`;
+  return `lane folder ${folder} kept, not ${verb}: ${why}`;
+}
+
 /**
- * The lane folder step (git-tidy reclaimLanes): removes the repository's free old-place lane folders and its free folders idle
- * 24 h, within LAND_RECLAIM_BUDGET_MS, so the pool does not grow with every land. Returns the lines to print: one per removed
- * folder, one per folder that could not be removed, and one for the folders left for the next land. Never throws: the lane has
- * landed by then, so a failure (a lane home that cannot be read, git failing) is one stderr line and returns no lines.
+ * The lane folder step (git-tidy reclaimLanes): moves the repository's free old-place lane folders into the lane home and removes
+ * its free folders idle 24 h, within LAND_RECLAIM_BUDGET_MS, so the pool does not grow with every land. Returns the lines to
+ * print: one per folder it moves, removes or keeps where it meant to move or remove it, and one for the folders left for the next
+ * land. Never throws: the lane has landed by then, so a failure (a lane home that cannot be read, git failing) is one stderr line
+ * and returns no lines.
  */
 function reclaimAfter({ dir, base }, branch, tip) {
   let items;
@@ -119,15 +130,14 @@ function reclaimAfter({ dir, base }, branch, tip) {
   }
   const later = items.filter((item) => item.later);
   return [
-    ...items.filter((item) => item.action === 'removed').map(({ folder, why }) => `lane folder ${folder} removed (${why})`),
-    ...items.filter((item) => item.action === 'failed').map(({ folder, why }) => `lane folder ${folder} not removed: ${why}`),
+    ...items.filter((item) => item.step !== undefined && !item.later).map(reclaimLine),
     ...(later.length > 0 ? [`lane folders: ${later.length} left for the next land (${later[0].why})`] : []),
   ];
 }
 
 /**
- * After the fast-forward: marks the base, writes the ledger line, clears the lane away, sweeps the other branches and removes the
- * free old-place and idle lane folders (reclaimAfter), printing one line per step. A ledger line that cannot be written throws
+ * After the fast-forward: marks the base, writes the ledger line, clears the lane away, sweeps the other branches and moves the
+ * free old-place lane folders into the lane home and removes free folders idle 24 h (reclaimAfter), printing one line per step. A ledger line that cannot be written throws
  * LandRefusal before the clean-up: with the lane kept, a re-run records it (the tick counts a piece as landed only by its ledger line).
  * @param {{checkout: {dir: string, base: string}, branch: string, baseSha: string, laneTip: string, tip: string, count: string}}
  *   landing what land.mjs fastForwardLane landed: the base's sha before, the lane's tip before the rebase, the landed sha and

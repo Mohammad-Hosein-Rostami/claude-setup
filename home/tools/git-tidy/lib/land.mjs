@@ -152,8 +152,8 @@ function cleanUp(atBase, branch, other) {
  *   patchesChanged: number, removed: string[], cleanupRefused: string|null, findings: object[], files: string[], why: string|null }} `tip`
  *   is the lane's tip after the rebase, `from` the base tip before the fast-forward (landed only), `files` the conflicting files (or the
  *   oversize ones), `removed` what cleanup removed (`<kind> <name or path>`), `findings` what `check` still reports on the base afterwards;
- *   a landing also carries `detached: { folder: string|null, kept: string|null, other: object|null, why?: string }`, detachLandedSlot's
- *   result: the pool folder left detached at the landed sha, or the one kept locked and why (null: none)
+ *   a landing also carries `detached: { folder: string|null, kept: string|null, other: object|null, why?: string, old?: boolean }`, detachLandedSlot's
+ *   result: the pool folder left detached at the landed sha (`old`: the freed folder is in the old place inside the project), or the one kept locked and why (null: none)
  * @throws {UsageError} when the base folder is not ready (not checked out, tracked changes, an untracked path in the way), the lane
  *   is missing or is the base, or a rebase or merge is unfinished somewhere; any other git failure throws an Error
  */

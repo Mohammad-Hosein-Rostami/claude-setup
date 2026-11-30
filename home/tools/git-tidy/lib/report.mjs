@@ -64,9 +64,12 @@ function uiProofText({ tip, why, uiDepth }) {
   return `ui-proof: the ui check plan (${uiDepth}) of ${short} is not proved: ${why} (ui-proof plan --base <base> --tip ${short} --request <brief> shows what it needs; prove it on the rebased tip, then land again)`;
 }
 
-/** The line about land's pool folder (detachLandedSlot's result): detached, not freed (kept locked) or the detach skipped; [] for none. */
-function detachText({ folder, kept, why } = {}, tip) {
-  if (typeof folder === 'string') return [`lane folder ${folder} detached at ${tip} (kept for the next lane)`];
+/**
+ * The line about land's pool folder (detachLandedSlot's result): detached, not freed (kept locked) or the detach skipped; [] for none.
+ * A detached folder in the old place inside the project (`old`) says the next land or lane reclaim moves it out.
+ */
+function detachText({ folder, kept, why, old } = {}, tip) {
+  if (typeof folder === 'string') return [old ? `lane folder ${folder} detached at ${tip} (free, in the old place inside the project: the next land or lane reclaim moves it out)` : `lane folder ${folder} detached at ${tip} (kept for the next lane)`];
   if (typeof kept === 'string') return [`lane folder ${kept} not freed: ${why}`];
   return typeof why === 'string' ? [`lane folder detach skipped: ${why}`] : [];
 }

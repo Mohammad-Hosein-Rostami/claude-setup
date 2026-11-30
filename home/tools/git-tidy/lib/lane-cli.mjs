@@ -6,7 +6,7 @@
 //   --snapshot with --branch, a branch checked out or being filled in another folder: named), 4 the pool lock stayed held by another
 //   live claim, 14 a git command, the lane's base record or the clone fill failed (the folder is not handed out). A snapshot claim
 //   (--snapshot) has the same codes. list 0. release 0 detached, 3 refused (why; with --expect also when the folder's lock reason
-//   is not the expected one). reclaim 0, 1 a removal failed.
+//   is not the expected one). reclaim 0, 1 a removal or a move failed.
 //   Every command: 2 usage, 4 pool lock busy, 14 git failed.
 // Invariants: --repo and --folder are absolute paths; only lane-pool.mjs writes; a job-made record that could not be written is one stderr
 //   line (the folder is then not swept by the job-leftover sweep, the safe side).
@@ -24,7 +24,7 @@ export const LANE_USAGE = 'usage: git-tidy.mjs lane claim --repo <abs> --branch 
   + '       git-tidy.mjs lane list --repo <abs> [--json]\n'
   + '       git-tidy.mjs lane release --repo <abs> --folder <abs lane folder> [--expect <lock reason>] [--json]\n'
   + '       git-tidy.mjs lane reclaim --repo <abs> [--json]';
-const OLD_PLACE_NOTE = ' (old place inside the project: removed once free)';
+const OLD_PLACE_NOTE = ' (old place inside the project: moved out at the next land or lane reclaim once free)';
 const EXIT = Object.freeze({ ok: 0, notReady: 1, failed: 1, usage: 2, refused: 3, busy: 4, git: 14 });
 const NEEDS = Object.freeze({ claim: ['repo', 'branch'], list: ['repo'], release: ['repo', 'folder'], reclaim: ['repo'] });
 // flags a command takes but does not need (claim: the base's tip by default; release: no lock reason check by default)
@@ -134,7 +134,7 @@ function runReclaim(repo, options) {
   items.forEach((entry) => warnRecord(entry.record));
   const count = (action) => items.filter((entry) => entry.action === action).length;
   if (options.json) console.log(JSON.stringify({ items }, null, 2));
-  else console.log([...items.map(({ action, slot, folder, why }) => `${action} ${slot} ${folder}: ${why}`), `lane reclaim: ${count('removed')} removed, ${count('kept')} kept, ${count('failed')} failed`].join('\n'));
+  else console.log([...items.map(({ action, slot, folder, why, to }) => (action === 'moved' ? `moved ${slot} ${folder} to ${to}: ${why}` : `${action} ${slot} ${folder}: ${why}`)), `lane reclaim: ${count('removed')} removed, ${count('moved')} moved, ${count('kept')} kept, ${count('failed')} failed`].join('\n'));
   return count('failed') > 0 ? EXIT.failed : EXIT.ok;
 }
 
