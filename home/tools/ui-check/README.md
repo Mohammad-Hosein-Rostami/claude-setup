@@ -29,10 +29,10 @@ The browser binary is found by Playwright itself in its cache (`~/Library/Caches
 
 | Command | Flags | What it does |
 | ------- | ----- | ------------ |
-| `figma-pull` | `--file KEY --node ID [--scale 1] [--refresh]` | Needs env `FIGMA_TOKEN`. Writes `baseline.png`, `spec.json`, `meta.json` to `~/.cache/figma/<KEY>/<ID>/` (`:` in IDs becomes `-`). Skips the fetch if cached. |
-| `figma-pull --bulk` | `--bulk --file KEY --node PAGE_OR_SECTION [--scale 1] [--refresh]` | Every frame and component-set variant under the node, one nodes call and one images call, same cache layout (section "Figma bulk, refresh and export" below). |
+| `figma-pull` | `--file KEY --node ID [--scale 1] [--refresh]` | Needs env `FIGMA_TOKEN`. Writes `baseline.png`, `spec.json`, `meta.json` to `~/.cache/figma/<KEY>/<ID>/` (`:` in IDs becomes `-`). Skips the fetch if cached. `meta.json` holds the file `version` when Figma answered. |
+| `figma-pull --bulk` | `--bulk --file KEY --node PAGE_OR_SECTION [--scale 1] [--refresh]` | Every frame and component-set variant under the node, one file-version call, one nodes call and one images call, same cache layout (section "Figma bulk, refresh and export" below). |
 | `figma-pull --from-export` | `--from-export DIR --file KEY [--scale 1] [--refresh]` | Cache folders from a local export folder, no network, no token: a nodes.json folder, or Figma's own PNG export (formats below). |
-| `figma-refresh` | `--file KEY --node ID [--scale 1]` | Re-fetches into a temp folder and prints `changed` / `unchanged` / `new` / `gone` per frame; never writes the cache. Exit 0 all unchanged, 1 otherwise. |
+| `figma-refresh` | `--file KEY --node ID [--scale 1]` | First asks Figma for the file version; if the cache already holds it, prints one line, downloads nothing, exit 0. Otherwise re-fetches into a temp folder and prints `changed` / `unchanged` / `new` / `gone` per frame; never writes the cache. Exit 0 all unchanged, 1 otherwise. |
 | `figma-frames` | `--file KEY --node ID [--node ID]... --out frames.json` | Needs env `FIGMA_TOKEN`. One REST call per `--node` (nodes endpoint, depth 2); a node id in the URL form `12-40` is sent as `12:40`. A frame is each `FRAME` or `COMPONENT` whose parent is a `--node` or a `SECTION` under it; `width` and `height` are rounded up. Writes `{file, source, frames:[{node, name, page, width, height}]}` (a frame reached from two nodes is listed once; `page` is the name of the `--node` it was found under) and prints the count. This file is the design inventory `ui-coverage` checks the matrix against. Exit 2 without a token or on an API error; the token is never printed. No token: write the same shape by hand from the Figma MCP `get_metadata`. |
 | `compare` | `--url U --root SEL --cache DIR [--map map.json] [--steps steps.json] [--bypass-csp] [--no-autofocus] [--max-diff 0.5] [--strict] [context flags] [--out DIR]` | Viewport = frame size, DSF = scale. Element gate (box +-1px, font size and family, the font actually drawn (section "Drawn font" below), line-height, letter-spacing, colour, background, radius, padding, gap, stroke width and colour by `strokeAlign` (INSIDE = border, OUTSIDE = outline or box-shadow ring, CENTER = outline with offset -weight/2; standards/figma.md), image fills loaded and of the right aspect, and every broken eager image in the root even without a map) then pixel gate (odiff, threshold 0.1, anti-aliasing ignored; size mismatch is reported first and both images are padded) plus the colour metric (any channel > 2 levels, anti-aliasing counted; Figma TEXT boxes left out in a default run), which fails above the same limit: odiff's threshold hides a uniform drift of up to about 26 levels. `--strict` = the strict rule: `--max-diff 0` and the colour metric over every pixel (fail closed until `attribute` classes text anti-aliasing). |
 | `responsive` | `--url U [--widths 320,...,1920] [--height 900] [--steps steps.json] [--bypass-csp] [--no-autofocus] [--same-in-all-locales "Acme,Google"] [context flags] [--out DIR]` | Per width, the findings in the table below. A width given twice is audited once. Screenshots `w<width>.png` stay on disk. |
@@ -366,13 +366,22 @@ under it) followed by every `COMPONENT` inside a `COMPONENT_SET` in those places
 control states: hover, focus, disabled). Hidden targets (`visible: false`) are left out, since Figma renders no image for
 them. Each target gets the usual cache folder (`baseline.png`, `spec.json` from `flattenSpec` on the node's raw
 document, `meta.json`); `meta.json` also holds `kind` (`frame` or `variant`), `set` (the component set's name, variants
-only), `pulledFrom` (the `--node`, or the export entry) and `source` (`api` or `export`).
+only), `pulledFrom` (the `--node`, or the export entry), `source` (`api` or `export`) and `version` (the Figma file
+version at the pull; API pulls only, none when Figma did not answer the version call).
 
-- `figma-pull --bulk --file KEY --node ID`: one nodes call (the whole subtree of the node) and one images call for the
+- `figma-pull --bulk --file KEY --node ID`: one file-version call (`GET /v1/files/KEY/meta`, which stores `version` in each
+  `meta.json`), one nodes call (the whole subtree of the node) and one images call for the
   targets not yet cached (none when all are; `--refresh` fetches them all again and overwrites). A node id in the URL
   form `12-40` is sent as `12:40`. Prints one line: targets, frames, variants, pulled, already cached, hidden. One images
   call renders every target at once: a very large page can hit Figma's render timeout; pull it section by section.
-- `figma-refresh --file KEY --node ID`: the same two calls for every target, written under a new temp folder
+- `figma-refresh --file KEY --node ID`: first one file-version call (`GET /v1/files/KEY/meta`; Figma changes the version
+  whenever the file is modified; the token needs the `file_metadata:read` scope). When every `meta.json` cached for the
+  file has a `version` equal to the current one, and at least one was pulled from this node, it prints
+  `refresh <node>: unchanged (file version <v>), no download`, makes no other call and exits 0. Otherwise it prints
+  `meta: <why>, full refresh` (`<why>` is the HTTP status such as `403`, a network error, `no version in the answer`,
+  `file version <v>, <node> not in the cache` or `file version <v>, not in every cached meta.json`) and goes on as
+  follows. A token without the scope gets `meta: 403, full refresh`. A cache with no `version` (pulled before this check,
+  written by hand, or from an export) always downloads in full. Then the same two calls for every target, written under a new temp folder
   (`<os temp>/ui-check-refresh-*/<KEY>/<ID>/`, printed at the end), then per target: `unchanged` (spec.json deep-equal
   and baseline bytes equal), `changed` (names `spec`, `baseline bytes` or both), `new` (not in the cache), and `gone` (a
   cache folder whose `meta.json` says an earlier `--bulk` of this node pulled it, no longer under the node or now hidden).

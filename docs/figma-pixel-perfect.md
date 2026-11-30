@@ -24,7 +24,7 @@ Cache: `~/.cache/figma/<fileKey>/12-34/` (colon becomes dash)
 - `spec.json`: root plus a flat node list; `x y w h` relative to the root; text style (fontSize, fontWeight,
   lineHeightPx, letterSpacing px, colour); box style (background, radius, padding, `gap`, `figmaItemSpacing`,
   `derivedGaps`, layoutMode). `gap` is derived from sibling coordinates, not trusted from Figma.
-- `meta.json`: `{ fileKey, nodeId, scale, width, height, fetchedAt }`.
+- `meta.json`: `{ fileKey, nodeId, scale, width, height, fetchedAt, version }` (`version` is the Figma file version, written when Figma answered the version call; a hand-written one has none, so a refresh always downloads).
 
 Re-running skips the fetch; add `--refresh` after the design changes.
 
