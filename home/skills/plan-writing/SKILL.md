@@ -43,10 +43,10 @@ let dev take alone ends its heading with `fast-candidate`, so the evidence revie
   `proof:` exits 0 once landed, non-zero before, and is strong only when it catches every wrong build a breaker can show (tess.md
   Proof mode: a value or edge changed, a site left on its old form, the change not in force, a clause deleted, the meaning
   flipped) and passes a rename or re-wrap: run the changed code or read the text where its reader gets it, check every changed
-  file and both sides of each limit or filter, pin whole phrases with whitespace folded, never grep source for a behaviour;
-  a proof that records its own verdict, or checks only an exit code or usage text of a change that does more, is weak, and tess
-  grades it so; each command at most 1000 characters; `guard:` existing test files of the area that must stay green. Each under
-  2 min, no network, secret or write outside its folder and `$TMPDIR` (a folder it needs is made under `$TMPDIR` and removed by
+  file and both sides of each limit or filter, check rule text by meaning with `text-check` (its README), never grep source for a
+  behaviour; a proof that records its own verdict, or checks only an exit code or usage text of a change that does more, is weak, and tess
+  grades it so; each command at most 1000 characters; `guard:` existing test files of the area that must stay green. Each under 2 min, no
+  network, secret or write outside its folder and `$TMPDIR` (a folder it needs is made under `$TMPDIR` and removed by
   the command); `Proof: none (<why>)` only when nothing runnable shows it.
 - Cases: each input and state it meets (empty, missing, huge or hostile input, two runs at once, existing state, a crash midway)
   with the result expected; the P-ids of `~/.claude/rules/principles.md` that fit; `helpers:` and their files;

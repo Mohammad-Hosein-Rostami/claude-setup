@@ -56,6 +56,10 @@ commands:
 Then one `same` edit that keeps the behaviour: a local name renamed in every use, two independent lines swapped, or a line
 break moved inside a changed paragraph where it splits no checked phrase.
 
+For a piece that changes rule text, write meaning edits: a flipped never/always/only word, a changed number, a deleted, moved or
+narrowed clause, and an added sentence that contradicts a rule; the `same` row re-wraps the lines and rewords outside the key
+words.
+
 For each edit, in your copy reset to the tip (`git -C <copy> checkout -q -- . && git -C <copy> clean -fdq`): apply it, run
 its witness (a command that shows the behaviour the edit changes: the changed code called on one input, or the changed
 text as its reader gets it) at the tip and at the edit, then every `proof:` command, and the `guard:` commands when no

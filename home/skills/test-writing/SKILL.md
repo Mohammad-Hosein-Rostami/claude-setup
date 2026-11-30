@@ -24,6 +24,8 @@ description: Use when writing or changing tests - new behaviour, a bug repro, a 
    macOS, Linux and Windows.
 10. Never (C13): skip, `.only`, `todo`, deleted or loosened assertions, `-u` snapshot updates to go green, raised timeouts, a
     catch-all `try` in a test, hard-coded values that only make the test pass.
+11. A test of rule text (agent, skill or doc Markdown) imports `checkText` from `home/tools/text-check/lib/claims.mjs` and pins
+    each clause by its key words, its never/always/only word and its numbers within its section; never an exact-phrase `includes`.
 
 Done-gate: every new test listed with what it proves, its command, PASS on the tip (or the expected FAIL for a repro), FAIL on
 the old code (or "regression guard"), and 3 stable runs.
