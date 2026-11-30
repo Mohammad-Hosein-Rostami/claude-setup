@@ -64,9 +64,9 @@ detail files: what landed stays, what was read is reused.
 `board ladder` scores each attempt (a run at one layer) from the trust log and the land ledger: `pass` (every piece landed,
 each proof passed first try at its landed sha, no move, no fix under its job and none on its files within 72 h), `unproved`
 (the same, but a piece had no proof, only a guard, or a vacuous one), `fail` (moved up after a build, a failed proof, or a
-fix found by the owner, tess, Codex or another: under its job (`--job <run>`) at any time, or on a file it landed within 72
-h), `bounce` (moved up before any build: a detection miss, not a quality fail), `open` (not settled yet). Per layer it shows
-the last 10 settled attempts.
+fix found by the owner, tess, Codex or another: under its job (`--job <run>`) at any time, or on a file it landed within
+72 h), `bounce` (moved up before any build: a detection miss, not a quality fail), `open` (not settled yet). Per layer it
+shows the last 10 settled attempts.
 - Narrowing is automatic: an area (a file's folder, at most 3 parts deep) closes for layer 1 when its newest 5 settled
   attempts hold 2 layer-1 fails or 1 owner-found one; it opens again once 5 newer ones push them out. Layer 1 pauses when its
   last 10 settled attempts hold 3 fails or 2 owner-found ones; it resumes only through the evidence review (`board ladder

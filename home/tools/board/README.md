@@ -714,7 +714,8 @@ appends a `layer` event with the `--stage` given and prints `ladder: <run> moves
 - `<run> has moved: its start is fixed`, for a `--start` after a move
 - `<run> has landed: its start is fixed`, for a `--start` after a land of the run's branch (`lane/<run>`, or the piece's own
   `branch`), or of any piece of a job named `<run>`
-- `the remembered plans cannot be read: <why>`, for a `--start` while the list of remembered plans cannot be read (torn, a link or too big): the land check needs it
+- `the remembered plans cannot be read: <why>`, for a `--start` while the list of remembered plans cannot be read
+  (torn, a link or too big): the land check needs it
 - `<run> has no start: run --start first`
 - `layer 3 is the top: stop and ask the owner`
 - `moves are one-way: <run> is at layer <n>`, for a `--layer` that is not above the current one
