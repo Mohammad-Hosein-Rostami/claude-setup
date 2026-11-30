@@ -2,17 +2,18 @@
 // Exports: options, focusChecks, wantsFocusWalk, auditWidth, watchPageErrors, auditAll, run. Invariants: exit 0 pass / 1 fail; one fresh page per width;
 // with batch's limiter the widths of one state load side by side (results stay in widths order);
 // `--widths` audits a repeated width once;
+// a `low-res-image` finding (an image with too few pixels for a 2x screen, lib/rendered-checks.mjs) fails the run like `clipped-text`;
 // every width's uncaught page errors (Playwright `pageerror`) are kept with its capture `w<width>.png` and never change the verdict.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parse, need, toNumber } from '../lib/args.mjs';
-import { auditInPage } from '../lib/audit.mjs';
+import { auditInPage, collectImages } from '../lib/audit.mjs';
 import { settleAll } from '../lib/batch-schedule.mjs';
 import { bidiFieldFindings, bidiPlaceholderFindings, isHint } from '../lib/bidi.mjs';
 import { loadChromium, launch, openPage } from '../lib/browser.mjs';
 import { walkFocus } from '../lib/focus-audit.mjs';
-import { FOCUS_INDICATOR_FAILS, MAX_FOCUS_STOPS, focusIndicatorFindings, focusRingWidthHints, rawI18nKeyFindings, rtlPhysicalAlignFindings, targetSizeHints } from '../lib/rendered-checks.mjs';
+import { FOCUS_INDICATOR_FAILS, MAX_FOCUS_STOPS, focusIndicatorFindings, focusRingWidthHints, lowResImageFindings, rawI18nKeyFindings, rtlPhysicalAlignFindings, targetSizeHints } from '../lib/rendered-checks.mjs';
 import { CONTEXT_OPTIONS, readContextFlags, validateWidths } from '../lib/context.mjs';
 import { collectBoxesInPage, writeBoxes } from '../lib/mirror.mjs';
 import { loadSteps } from '../lib/steps.mjs';
@@ -67,6 +68,8 @@ export function wantsFocusWalk(target) {
   return target.audit !== 'locale';
 }
 
+const MAX_IMAGE_URLS = 500; // different image URLs collectImages loads per width: a bound on in-page work, far above a real page's count
+
 /**
  * Audit one width on a fresh page; exported for tests.
  * @param {object} browser Playwright browser
@@ -75,15 +78,16 @@ export function wantsFocusWalk(target) {
  *   audit 'locale' (batch) skips the focus walks (wantsFocusWalk)
  * @param {number} width viewport width in CSS px
  * @param {string} outDir where w<width>.png goes
- * @returns {Promise<{width: number, check: string, element: string, detail: string, hint?: true}[]>} layout, bidi-field and bidi-placeholder findings, plus the heuristic
+ * @returns {Promise<{width: number, check: string, element: string, detail: string, hint?: true}[]>} layout, low-res-image, bidi-field and bidi-placeholder findings, plus the heuristic
  *   hints (target-size?, raw-i18n-key, rtl-physical-align, focus-indicator, focus-ring-width, bidi-placeholder?, ltr-run-in-rtl?, untranslated?) marked `hint: true`; hints never fail a run
  */
 export async function auditWidth(browser, target, width, outDir) {
   const page = await openPage(browser, { ...target, width });
   const audit = { minTarget: RESPONSIVE.minTarget, minText: RESPONSIVE.minText, smallViewport: RESPONSIVE.smallViewport, max: RESPONSIVE.maxFindingsPerCheck };
   const { findings: layout, fields, texts, attributeTexts, blocks, inlineTargets } = await timed('audit', () => page.evaluate(auditInPage, audit));
+  const images = await timed('audit', () => page.evaluate(collectImages, MAX_IMAGE_URLS));
   const placeholders = bidiPlaceholderFindings({ fields }, audit.max);
-  const findings = [...layout, ...bidiFieldFindings({ fields }, audit.max), ...placeholders.findings];
+  const findings = [...layout, ...lowResImageFindings(images, audit.max), ...bidiFieldFindings({ fields }, audit.max), ...placeholders.findings];
   const hints = [
     ...targetSizeHints({ targets: inlineTargets }, audit.minTarget, audit.max),
     ...rawI18nKeyFindings({ texts }, audit.max), ...rtlPhysicalAlignFindings({ blocks }, audit.max),

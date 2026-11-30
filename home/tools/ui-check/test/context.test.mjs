@@ -199,7 +199,7 @@ test('bidi-field?: no hint for a plain name, an ltr field or document, a non-tex
 function auditStub(fields) {
   const page = {
     goto: async () => null, waitForLoadState: async () => {}, waitForTimeout: async () => {}, addStyleTag: async () => {}, waitForFunction: async () => {},
-    evaluate: async (_fn, arg) => (arg?.mode === 'read' ? 'end' : { findings: [], fields, texts: [], attributeTexts: [], blocks: [], inlineTargets: [] }),
+    evaluate: async (_fn, arg) => (arg?.mode === 'read' ? 'end' : { findings: [], fields, texts: [], attributeTexts: [], blocks: [], inlineTargets: [], images: [] }),
     keyboard: { press: async () => {} }, screenshot: async () => {}, context: () => ({ close: async () => {} }),
     emulateMedia: async () => {},
   };

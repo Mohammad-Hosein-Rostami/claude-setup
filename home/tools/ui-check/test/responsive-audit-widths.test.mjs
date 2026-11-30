@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { afterEach, beforeEach } from 'node:test';
 import { auditAll } from '../commands/responsive.mjs';
-import { auditInPage } from '../lib/audit.mjs';
+import { auditInPage, collectImages } from '../lib/audit.mjs';
 import { makeLimiter } from '../lib/batch-schedule.mjs';
 
 const WIDTHS = [320, 390, 768];
@@ -45,7 +45,7 @@ function stubBrowser(widths) {
       waitForFunction: async () => {},
       evaluate: async (fn) => (fn === auditInPage
         ? { findings: [{ check: 'overflow', element: `body@${width}`, detail: `scrolls sideways at ${width}` }], fields: [], texts: [], attributeTexts: [], blocks: [], inlineTargets: [] }
-        : undefined),
+        : fn === collectImages ? { images: [] } : undefined),
       screenshot: async () => {},
       context: () => ({ close: async () => { closed.push(width); } }),
     };
