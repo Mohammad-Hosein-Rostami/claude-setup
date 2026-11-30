@@ -31,9 +31,10 @@
 - C. A tess review after every land. It loses: about twice the tokens per fast fix, against the owner's "waste fewer
   tokens", for little more than a 1-in-3 sample shows.
 
-B is chosen: A leaves the bar where it is, and C pays for every fix to learn what a sample shows. The assumption: a sample
-of 1 in 3 layer-1 runs finds defects at about the rate a full review would. The signal that reverses it is in
-Confirmation: if a check there fails, reopen this record.
+B is chosen: A leaves the bar where it is, and C pays for every fix to learn what a sample shows. The assumption: a random
+1-in-3 sample of layer-1 runs shows their defect rate well enough to steer narrowing and widening, and a strong grade
+means the proof would fail on a wrong build. The signal that reverses it is in Confirmation: if a check there fails,
+reopen this record.
 
 ## Decision
 
@@ -42,8 +43,8 @@ Option B. Plan final-round's Decisions 7-16 are the full source; this is the sho
 - 7. Trust records are never rewritten. A forgotten job's pieces with no `isGuardOnly` are re-read from the plan their
   record names, else counted guard only (default).
 - 8. A vacuous proof is not a first-try pass (default).
-- 9. A proof has two grades, `strong` and `weak`. tess grades it with the rubric in fr-strength, and every
-  `board done --proof` needs a grade (default).
+- 9. A proof has two grades, `strong` and `weak`. tess grades it with the rubric in `home/agents/tess.md` (Proof
+  mode), and every `board done --proof` needs a grade (default).
 - 10. A pass (the trust bar's first-try term and a ladder attempt) needs a strong first-try proof. A text proof is strong
   only when every changed line is text a person reads (Markdown, a comment, a usage or help string; stale-pin test lines
   aside) and the proof checks that text where it is shown (default).
@@ -51,9 +52,9 @@ Option B. Plan final-round's Decisions 7-16 are the full source; this is the sho
   (default).
 - 12. A spot-found defect weighs like an owner-found one: area close, pause, the bar and review due (default).
 - 13. The spot draw is made after a layer-1 run's proof closes, with `board ladder --spot <run>`, once per run (the first
-  draw stands). It picks 1 in 3 layer-1 runs at random, switchable to every or none (Decision 1 of the plan). The tick
-  prints the draw and, when picked, the tess start, and it holds the job (no report, no forget) until both are done. The
-  result is tess's mark for the run's feature (default).
+  draw stands). It picks 1 in 3 layer-1 runs at random, switchable to every or none (the plan's Decision 1, a boss
+  answer on timeout). The tick prints the draw and, when picked, the tess start, and it holds the job (no report, no
+  forget) until both are done. The result is tess's mark for the run's feature (default).
 - 14. Widening also needs at least 2 spot-checked clean passes among layer 1's last 10 settled ones (default).
 - 15. The 72 h settle and file window stays: every observed repair came within 5 h (default).
 - 16. A piece field `repairs` names the earlier piece a piece repairs and who found it. The plan sets none, since no fix
