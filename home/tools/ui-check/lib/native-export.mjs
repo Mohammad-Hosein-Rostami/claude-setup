@@ -131,14 +131,16 @@ export function planNativeExport(root, fileKey, defaultScale) {
 
 /**
  * Write the planned baselines: each cache folder keeps its spec.json and gets the exported baseline.png and a meta.json
- * with the export's scale and `source: "export"`.
+ * with the export's scale, `source: "export"` and no `version` (the next figma-refresh downloads in full).
  * @param {ReturnType<typeof planNativeExport>} plan the checked plan
  * @returns {number} cache folders written
  */
 export function applyNativeExport(plan) {
   for (const { dir, meta, png, scale } of plan) {
     const spec = JSON.parse(fs.readFileSync(path.join(dir, 'spec.json'), 'utf8'));
-    writeCache(dir, { png, spec, meta: { ...meta, scale, source: 'export', fetchedAt: new Date().toISOString() } });
+    // No `version`: that stamp belongs to the API render this export replaces, and figma-refresh skips its download only
+    // when every meta.json holds Figma's current version (JSON drops an undefined field).
+    writeCache(dir, { png, spec, meta: { ...meta, version: undefined, scale, source: 'export', fetchedAt: new Date().toISOString() } });
   }
   return plan.length;
 }

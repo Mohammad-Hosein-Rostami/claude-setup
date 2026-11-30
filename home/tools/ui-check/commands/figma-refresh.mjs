@@ -1,9 +1,10 @@
 // Purpose: `figma-refresh` - re-fetch the frames and component-set variants under a Figma node into a temp folder and
 // say, per frame, whether the cache still matches Figma (spec deep-equal, baseline bytes equal).
 // Exports: options, compareEntry, run.
-// Invariants: first asks the file version (one Tier 3 call to /v1/files/:key/meta); when every cached meta.json of the
-// file holds that version and one was pulled from this node it prints `refresh <node>: unchanged (file version <v>), no
-// download` and makes no other call; otherwise it prints `meta: <why>, full refresh` and does one nodes call and one
+// Invariants: first asks the file version (one Tier 3 call to /v1/files/:key/meta); when the node is a single frame or
+// component with a complete cache folder of its own and every cached meta.json of the file holds that version, it prints
+// `refresh <node>: unchanged (file version <v>), no download` and makes no other call; otherwise (always for a page,
+// section or component set, as --bulk pulls) it prints `meta: <why>, full refresh` and does one nodes call and one
 // images call (figma-pull's fetchTargets). NEVER writes to the cache (fresh copies go under a new os.tmpdir() folder,
 // printed at the end); FIGMA_TOKEN is never printed. Exit 0 when every frame is unchanged (or the version shortcut
 // applies), 1 when any is changed, new or gone, 2 on a usage or API error (cli.mjs).
@@ -58,14 +59,33 @@ function goneRows(fileKey, node, freshNodes) {
 
 const tally = (rows) => Object.entries(Object.groupBy(rows, (row) => row.status)).map(([status, list]) => `${list.length} ${status}`).join(', ');
 
+// figma-frames targetsOf: a node of these types is its own only target; any other node (a page, section or component
+// set) has targets under it that only a full fetch can list.
+const SINGLE_TARGET_TYPES = new Set(['FRAME', 'COMPONENT']);
+
+/** The Figma type of the node a cache folder holds (flattenSpec lists the root first), or undefined when spec.json has none. */
+const cachedType = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'spec.json'), 'utf8')).nodes?.[0]?.type;
+
 /**
- * Why the version check cannot skip the download, or null when it can: the cache holds Figma's current file version in
- * every meta.json of the file and at least one folder was pulled from this node (a node never pulled is still fetched,
- * so its frames show as `new`).
+ * Why the version check cannot skip the download, or null when it can: only for a single frame or component whose own
+ * cache folder is complete, when every meta.json of the file holds Figma's current version. A node with targets under it
+ * (a page, section or component set, as --bulk pulls) is always fetched: no file records which targets an earlier pull
+ * wrote, so a folder deleted by hand would go unseen.
+ * @param {{version: string} | {status: string}} answer from fetchFileVersion
+ * @param {string} fileKey Figma file key
+ * @param {string} node API node id
+ * @returns {string | null} the reason printed as `meta: <reason>, full refresh`, or null for the shortcut
  */
-function fullRefreshReason(answer, metas, node) {
+function fullRefreshReason(answer, fileKey, node) {
   if (answer.status !== undefined) return answer.status;
-  if (!metas.some((meta) => meta.pulledFrom === node || apiNodeId(String(meta.nodeId)) === node)) return `file version ${answer.version}, ${node} not in the cache`;
+  const metas = cachedMetas(fileKey).map(({ meta }) => meta);
+  const dir = cacheDir(fileKey, node);
+  if (!isCached(dir)) {
+    const isBulk = metas.some((meta) => meta.pulledFrom === node);
+    return `file version ${answer.version}, ${node} ${isBulk ? 'was pulled with --bulk: every target under it is compared' : 'not in the cache'}`;
+  }
+  const type = cachedType(dir);
+  if (!SINGLE_TARGET_TYPES.has(type)) return `file version ${answer.version}, ${node} is a ${type ?? 'node of unknown type'}: every target under it is compared`;
   if (!sameVersion(metas, answer.version)) return `file version ${answer.version}, not in every cached meta.json`;
   return null;
 }
@@ -77,7 +97,7 @@ export async function run(argv) {
   const scale = toNumber(values.scale, 'scale', MIN_SCALE);
   const node = apiNodeId(values.node);
   const answer = await fetchFileVersion(values.file);
-  const reason = fullRefreshReason(answer, cachedMetas(values.file).map(({ meta }) => meta), node);
+  const reason = fullRefreshReason(answer, values.file, node);
   if (reason === null) {
     console.log(`refresh ${node}: unchanged (file version ${answer.version}), no download`);
     return 0;
