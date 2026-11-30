@@ -7,7 +7,8 @@
 // every land (lib/tick.mjs): main, the lanes in flight with their agents (from one forced refresh), overlaps, strays, the plan's
 // queue and the suggested next steps. `done` is tess's record that it returned: its verdict goes into the feature's tess mark at
 // that sha (lib/tick-marks.mjs writeDone; with `--at`, only the mark written then; a feature of a remembered plan with no mark
-// gets one), and only an `ok` there checks the feature; with `--proof`, the verdict of a piece's proof run at that sha is
+// gets one), and only an `ok` there checks the feature; a must-fix also writes a `spot-found` trust line for each picked spot run
+// of the feature (lib/ladder-spot.mjs), so a later ok never clears it; with `--proof`, the verdict of a piece's proof run at that sha is
 // appended to the trust log (lib/trust-log.mjs), no plan needed. `start` claims the
 // lane of a startable plan piece, or a snapshot for tess (then its mark), and prints the brief to send (lib/start.mjs); `--proof`
 // claims a snapshot at a landed piece's sha for tess's proof run (lib/start-proof.mjs builds its brief); `--fix`
@@ -36,7 +37,8 @@
 // Exit: refresh 0 after a refresh (written or not: a refresh never fails loudly); show 0 shown, 1 no board file for the session
 // (it prints the refresh command to run); tick 0 shown, 1 findings, 2 usage or a bad plan (lib/tick.mjs); done 0 recorded, 1 the
 // feature's mark is at another sha or `--at`, 2 usage (no mark and no remembered plan, a feature not in it, a sha not on the base)
-// or marks that cannot be read or written, done --proof 0 recorded, 2 usage (nothing written) or the record not written;
+// or marks that cannot be read or written, or a must-fix whose spot-found record is not written, done --proof 0 recorded, 2 usage
+// (nothing written) or the record not written;
 // start 0 started or brief again, 1 refused, 2 usage (lib/start.mjs); peers 0 shown, 2 usage (lib/peers.mjs); trust 0 shown, 2 usage (lib/trust-view.mjs);
 // ladder 0 recorded or shown, 1 refused, 2 usage (lib/ladder.mjs); set-proof 0 recorded, 1 refused, 2 usage (lib/set-proof.mjs); 2 usage.
 import { realpathSync } from 'node:fs';
@@ -128,15 +130,16 @@ function doneFailure(error, UsageError) {
 /**
  * The `done` command, tess's record that it returned: writes tess's verdict into the job's tess mark of the feature at
  * that sha (tick-marks.mjs writeDone, under the marks lock) and prints `done <feature> at <sha8>: <verdict>`. A feature with no
- * mark gets one with the verdict, when its job is a remembered plan. Imported only when run, as tick is: refresh must never fail
+ * mark gets one with the verdict, when its job is a remembered plan. A must-fix then also appends a `spot-found` trust line for
+ * each picked spot run of the feature (ladder-spot.mjs recordSpotFound), so a later `ok` never clears it. Imported only when run, as tick is: refresh must never fail
  * on a module only these commands need.
  * @param {string[]} args the arguments after `done`
- * @returns {Promise<number>} the exit code (DONE_EXIT)
+ * @returns {Promise<number>} the exit code (DONE_EXIT): usage also when the `spot-found` record of a must-fix is not written
  */
 async function done(args) {
   if (args.includes('--proof')) return doneProof(args);
-  const [{ UsageError }, { openRepo }, { writeDone }] = await Promise.all([
-    import('../git-tidy/lib/git.mjs'), import('../git-tidy/lib/repo.mjs'), import('./lib/tick-marks.mjs'),
+  const [{ UsageError }, { openRepo }, { writeDone }, { recordSpotFound }] = await Promise.all([
+    import('../git-tidy/lib/git.mjs'), import('../git-tidy/lib/repo.mjs'), import('./lib/tick-marks.mjs'), import('./lib/ladder-spot.mjs'),
   ]);
   const [repoDir, job, feature, sha, at, verdict] = ['--repo', '--job', '--tess', '--sha', '--at', '--verdict'].map((name) => flagValue(args, name));
   try {
@@ -144,7 +147,8 @@ async function done(args) {
     if (args.includes('--at') && at === undefined) throw new UsageError(`--at needs the ISO time of the tess mark. ${USAGE}`);
     const repo = openRepo(repoDir, null);
     // writeDone checks job, feature, sha, at and verdict first, so the names printed below are plain ones
-    const result = writeDone({ repo, job, plan: await rememberedPlan(repo, job), feature, sha, at: at ?? null, verdict });
+    const plan = await rememberedPlan(repo, job);
+    const result = writeDone({ repo, job, plan, feature, sha, at: at ?? null, verdict });
     const sha8 = sha.slice(0, SHORT_SHA);
     if (result.file === null) {
       const why = result.markSha === sha
@@ -152,6 +156,10 @@ async function done(args) {
         : `its mark is at ${result.markSha.slice(0, SHORT_SHA)}`;
       console.error(`no tess mark for ${feature} at ${sha8}: ${why}`);
       return DONE_EXIT.noMark;
+    }
+    if (verdict === 'must-fix' && !recordSpotFound(repo, { job, feature, sha, plan })) {
+      console.error(`board done: the spot-found record of ${feature} at ${sha8} was not written (the trust log cannot be read or written)`);
+      return DONE_EXIT.usage;
     }
     console.log(`done ${feature} at ${sha8}: ${verdict}${result.markedNow ? ' (marked now: no tess mark was there)' : ''}`);
     return DONE_EXIT.recorded;

@@ -1,11 +1,12 @@
 // Purpose: the random spot check of layer-1 runs: the rate, the draw, the state of a draw against tess's mark, and the two
 //   `board ladder` forms (`--spot`, `--spot-rate`) that write them.
 // Exports: SPOT_DEFAULT_RATE, MAX_SPOT_RATE, spotRate(events), spotRateText(rate), firstDraw(events, run),
-//   spotState(events, run, mark), recordSpotRate(repo, rate, why, env), drawSpot(repo, run, env), applySpots(attempts, events,
-//   repo, env), runSpot(repo, run, hasLanded, env), runSpotRate(repo, rate, why, env).
+//   spotState(events, run, mark), recordSpotRate(repo, rate, why, env), recordSpotFound(repo, found, env), drawSpot(repo, run, env),
+//   applySpots(attempts, events, repo, env), runSpot(repo, run, hasLanded, env), runSpotRate(repo, rate, why, env).
 // Invariants: one append per draw or rate change, no lock. The run's first `spot` line in file order is its draw, so two draws at
 //   once print the same one. Never prints: runSpot and runSpotRate return their lines raw, and the caller prints each through
-//   `clean`. A marks file that cannot be read is no mark, so the run stays pending, never clean.
+//   `clean`. A marks file that cannot be read is no mark, so the run stays pending, never clean. A `spot-found` line is permanent: a
+//   later `ok` mark never clears it.
 import { randomInt } from 'node:crypto';
 import { UsageError } from '../../git-tidy/lib/git.mjs';
 import { readMarks } from './tick-marks.mjs';
@@ -17,6 +18,8 @@ export const SPOT_DEFAULT_RATE = 3;
 export const MAX_SPOT_RATE = 10;
 
 const isDrawOf = (event, run) => event.kind === 'spot' && event.run === run;
+const isFoundAfter = (events, run, draw) => events.some((event) => event.kind === 'spot-found' && event.run === run
+  && Date.parse(event.at) >= Date.parse(draw.at));
 const isRate = (rate) => Number.isInteger(rate) && rate >= 0 && rate <= MAX_SPOT_RATE;
 
 /**
@@ -51,12 +54,15 @@ export function firstDraw(events, run) {
  * @param {object[]} events readTrust's events, in file order
  * @param {string} run the run id
  * @param {{ at: string, done?: { verdict: string } } | null | undefined} mark tess's mark of the run's feature, if any
- * @returns {'undrawn' | 'not picked' | 'pending' | 'clean' | 'found'} pending until a mark started at or after the draw has a verdict
+ * @returns {'undrawn' | 'not picked' | 'pending' | 'clean' | 'found'} `found` for a `spot-found` line after the draw or the mark's
+ *   must-fix; pending until a mark started at or after the draw has a verdict
  */
 export function spotState(events, run, mark) {
   const draw = firstDraw(events, run);
   if (draw === null) return 'undrawn';
   if (draw.picked !== true) return 'not picked';
+  // board done --verdict must-fix writes the spot-found line; the mark can be replaced by a later ok, so a later ok never clears it
+  if (isFoundAfter(events, run, draw)) return 'found';
   if (mark?.done === undefined || Date.parse(mark.at) < Date.parse(draw.at)) return 'pending';
   return mark.done.verdict === 'ok' ? 'clean' : 'found';
 }
@@ -81,6 +87,25 @@ function readEvents(repo, env) {
     // The callers say that the draw was not written or that the log cannot be read; a log that cannot be read is never a draw.
     return null;
   }
+}
+
+/**
+ * Records a spot check's must-fix: one `spot-found` line for each picked spot run of the feature. The mark of the feature can be
+ * replaced by a later `ok`, the trust log is append-only, so `spotState` reads `found` from these lines first.
+ * @param {{ dir: string }} repo the open repository
+ * @param {{ job: string, feature: string, sha: string, plan: { pieces: { id: string, feature?: string }[] } | null }} found the
+ *   must-fix: the plan is the job's remembered one, or null
+ * @param {Record<string, string | undefined>} [env] HOME
+ * @returns {boolean} false when the trust log cannot be read or a line was not written; true when all were, or no run was picked
+ */
+export function recordSpotFound(repo, { job, feature, sha, plan }, env = process.env) {
+  const events = readEvents(repo, env);
+  if (events === null) return false;
+  // A fix piece's feature is named by its fix id (start-fix.mjs), so with no plan the feature id is the run.
+  const runs = plan === null ? [feature] : plan.pieces.filter((piece) => piece.feature === feature).map((piece) => piece.id);
+  return runs
+    .filter((run) => firstDraw(events, run)?.picked === true)
+    .every((run) => appendTrust(repo.dir, { kind: 'spot-found', run, job, feature, sha }, env));
 }
 
 /**
