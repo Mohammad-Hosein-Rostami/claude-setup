@@ -20,8 +20,8 @@
 //   script, the sync record and whether a sync runs (sync-record.mjs); the last agent-tree sync record (agent-tree README), read
 //   only. When the board could not be read whole (`agentsProblem`, refresh.mjs tickBoard), no lane is ready and tick-do.mjs
 //   prints only sync lines. Nothing comes from an agent's words.
-//   The trust log (tick-proofs.mjs) gives each landed piece with a proof its latest record, fix, `run`, `layer` and `movedAfter`,
-//   and the fix pieces whose run moved up before their land (out of the queue, tick-queue.mjs).
+//   The trust log and ledger (tick-proofs.mjs) give each landed piece with a proof its latest record, fix, `run`, `layer`, `movedAfter`,
+//   linked test lands and re-grade state, and the fix pieces whose run moved up before their land (out of the queue, tick-queue.mjs).
 //   An unreadable log feeds one `proof unknown` line and the rest of the tick prints.
 //   `BOARD_PROOFS=off` disables proof lines and the job-done hold.
 // Invariants: writes only the remembered plans list (an add or a forget; under its lock; a forget that removed a plan also appends
@@ -211,8 +211,8 @@ const movedFixes = (plan, events) => new Set(plan.pieces.filter((piece) => piece
 /**
  * One job's facts: its queue, features and ledger lands (`lands`), and whether it is done: every piece landed, no feature tess
  * (not a proof tess) running on a feature whose mark has no `done`, no must-fix waiting for its fix, and a result for each landed
- * piece with a proof (pass, vacuous, or fail with its fix started or its run moved up) and, at layer 1, its spot draw and a picked
- * draw's verdict (isProofOpen) unless `BOARD_PROOFS=off`. A done job stays remembered until the boss forgets it (`--forget-plan`).
+ * piece with a proof (pass, vacuous, or fail with its fix started or its run moved up), no re-grade due, running or failed unfixed,
+ * at layer 1 its spot draw and a picked draw's verdict (isProofOpen) unless `BOARD_PROOFS=off`. A done job is kept until `--forget-plan`.
  * A feature tess that started and has not returned only holds the job while a feature tess runs: with none running, it died.
  */
 function jobOf({ path, plan, work, entries, proofs, counts }, queue, featureTessRunning, isProofsOn) {
@@ -244,7 +244,7 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
     const entries = landsOfPlan(repo, plan, ledger.entries);
     const marks = readMarks(repo, plan.job);
     return { path, plan, entries, work: planState(repo, plan, { lanes, entries, marks, moved: movedFixes(plan, trust.events) }),
-      proofs: proofsOf(plan, entries, trust.events, marks),
+      proofs: proofsOf(plan, entries, trust.events, marks, ledger.entries),
       counts: trustCounts({ job: plan.job, pieces: jobPieces(plan), entries, events: trust.events, isPending: isProofsOn, jobs: plans.map(({ plan: each }) => each.job) }),
     };
   });

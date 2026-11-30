@@ -1,8 +1,9 @@
 // Purpose: the per-repository trust log: one JSON line per event, read later by the trust view. `board start --fix` appends a
 //   `fix` event for each new fix piece; `board done --proof` appends a `proof` event; `board start --proof` a `proof-start`,
 //   `board tick --forget-plan` a `job`, `board trust --review` a `review`, `board ladder` a `layer`, `board ladder --spot` a `spot`,
-//   `board ladder --spot-rate` a `spot-rate`, `board done --verdict must-fix` a `spot-found` event, and
-//   `board done --tests` and `board done --tess --tests` a `tests` event.
+//   `board ladder --spot-rate` a `spot-rate`, `board done --verdict must-fix` a `spot-found` event,
+//   `board done --tests` and `board done --tess --tests` a `tests` event, `board start --proof --regrade` a `regrade-start` and
+//   `board done --proof --regrade` a `regrade` event.
 // Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, NO_DEFECT, PROOF_VERDICTS, PROOF_STRENGTHS, OLD_GRADE, MIN_WRONG_BUILDS,
 //   SECOND_GRADE_EVERY, PROOF_STALE_MS, LAYER_STAGES, TEST_VERDICTS, appendTrust, readTrust, latestProof, testLinks, currentLayer, runOf,
 //   drawsSecondGrade, gradeOf, withGrades.
@@ -15,8 +16,9 @@
 //   (verdict one of PROOF_VERDICTS, strength one of PROOF_STRENGTHS (events written before plan final-round have none and read as
 //   ungraded), `wrong`, `caught` (the wrong builds the first breaker showed and how many a command caught), `wrong2`, `caught2`
 //   (the second breaker's, on a sha drawsSecondGrade draws), detail an absolute path, only when given);
-//   `proof-start` = { job, piece, sha }, a proof run's start, written by `board start --proof` once it claims the snapshot
-//   (latestProof reads it);
+//   `proof-start` = { job, piece, sha, runAt? }, a proof run's start, written by `board start --proof` once it claims the snapshot
+//   (latestProof reads it); runAt is the sha the snapshot is at: the newest linked test land after the piece, else sha (absent
+//   in older events);
 //   `job` = { job, path, base, pieces }, written by `board tick --forget-plan` when it forgets a plan (job and pieces null when the
 //   plan could not be read; trust-view.mjs jobEvent);
 //   `review` = {}, written by `board trust --review` (trust-view.mjs);
@@ -34,7 +36,11 @@
 //   `tests` = { job, piece, feature, branch, verdict, why? }, written by `board done --tests` (piece set, feature null; branch a
 //   `test/*` name or null; verdict one of TEST_VERDICTS; why only when given) and by `board done --tess --tests` (feature set, piece
 //   null, one event per branch, verdict `ready`); many per piece or feature, and the newest per (piece or feature, branch) counts
-//   (testLinks).
+//   (testLinks);
+//   `regrade-start` = { job, piece, sha, runAt }, a re-grade run's start, written by `board start --proof --regrade` once it
+//   claims the snapshot at runAt;
+//   `regrade` = { job, piece, sha, runAt, verdict (pass or fail), strength, wrong?, caught?, wrong2?, caught2?, detail? }, written
+//   by `board done --proof --regrade` (the fields as in `proof`); withGrades does not grade it.
 // Invariants:
 // - Append only, no lock: one append of one line under 4 KB per event with O_APPEND, so two writers never interleave, as the land
 //   ledger (land/ledger.mjs) relies on. The file is opened without following a link or waiting on a FIFO, never through a second
