@@ -7,7 +7,7 @@
 //   sound structure and reports the content rules (component, states, reference, default states, searched, deliverable,
 //   reasons, `todo` placeholders). The optional Figma keys are checked for shape only: `figma` is {file, framesFile} and
 //   `frames` is a list of {node, name, width, cells} or {node, name, width, notBuilt} with unique nodes, and `accepted` a list
-//   of {node, surface, state, locale, findings, reason} (the reason is judged by `check`, not here). A width is a positive integer or null. A reason has at least MIN_REASON_CHARS non-space
+//   of {node, surface, state, locale, findings, reason} (the reason is judged by `check`, not here). A width is a positive integer or null; `widths` and `stateWidths` list each width once. A reason has at least MIN_REASON_CHARS non-space
 //   characters. A problem may carry `cell` (the cell label) and `cause` (the root-cause key `check` groups by).
 import { defaultStatesFor, isKnownClass, knownClassNames } from './states.mjs';
 
@@ -60,12 +60,18 @@ function localeProblems(locales) {
   });
 }
 
+// Each width once: a repeat would demand one cell twice and make ui-check render it twice (it exits 2 on a repeated width).
+function repeatProblems(list, key) {
+  return [...new Set(list.filter((w, i) => list.indexOf(w) !== i))].map((w) => problem('shape', `duplicate width in ${key}: ${JSON.stringify(w)}`));
+}
+
 function widthProblems(widths, stateWidths) {
   if (!Array.isArray(widths) || widths.length === 0) return [problem('shape', 'widths must be a non-empty array of positive integers')];
-  const bad = widths.filter((w) => !Number.isInteger(w) || w <= 0).map((w) => problem('shape', `bad width: ${JSON.stringify(w)}`));
+  const bad = [...widths.filter((w) => !Number.isInteger(w) || w <= 0).map((w) => problem('shape', `bad width: ${JSON.stringify(w)}`)), ...repeatProblems(widths, 'widths')];
   if (stateWidths === undefined) return bad;
+  const repeats = Array.isArray(stateWidths) ? repeatProblems(stateWidths, 'stateWidths') : [];
   const subset = Array.isArray(stateWidths) && stateWidths.length > 0 && stateWidths.every((w) => widths.includes(w));
-  return subset ? bad : [...bad, problem('shape', 'stateWidths must be a non-empty subset of widths')];
+  return subset ? [...bad, ...repeats] : [...bad, ...repeats, problem('shape', 'stateWidths must be a non-empty subset of widths')];
 }
 
 // `rules` runs the later locales only at localeWidths, so expectedCells needs them to be real widths.
@@ -257,7 +263,7 @@ export function figmaWidthRules(matrix) {
   if (matrix.figma === undefined) return [];
   const found = [];
   if (!Array.isArray(matrix.frames) || matrix.frames.length === 0) found.push(problem('frames-missing', 'the matrix has a Figma source but no frames inventory: run ui-check figma-frames, then ui-coverage expand, so every frame width is compared'));
-  if (matrix.breakpoints === undefined) return found; // init writes them for a Figma matrix (R118 default); a matrix without them demands none
+  if (matrix.breakpoints === undefined) return found; // init writes them for a Figma matrix (R118 default) unless --breakpoints none; a matrix without them demands none
   const widths = new Set(matrix.widths);
   const lacking = matrix.breakpoints.flatMap((bp) => [bp - 1, bp]).filter((width) => !widths.has(width));
   if (lacking.length > 0) found.push(problem('breakpoint-widths', `widths lack ${lacking.join(', ')}: each breakpoint needs its -1 and +0 width (add them to widths, then run expand)`));

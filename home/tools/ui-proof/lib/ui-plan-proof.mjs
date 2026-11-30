@@ -1,6 +1,6 @@
 // Purpose: the render map of a check plan and whether the proof records hold it. Exports: renderMap, runFiles, planProofProblem (all
 // re-exported by ui-plan.mjs).
-// The map: the widths, locales and states a same or render proof covers (the lane matrix's widths and locales, else 360, 768, 1280 and
+// The map: the widths, locales and states a same or render proof covers (the lane matrix's widths (each once) and locales, else 360, 768, 1280 and
 // the repo's own locales, found as locale folder names, else en) and the sha256 of the run matrix `ui-proof plan --write-run` writes.
 // none: nothing to prove. visual and pixel: today's chain, a pixel-qa PASS for the tip's UI tree. same and render: the newest dev-run or
 // pixel-qa run at the tip (head and UI tree) that ran `ui-check run --matrix <the plan's matrix> --same <base run>`, whose base ledger
@@ -45,9 +45,9 @@ function repoLocales(paths) {
   return [...tags].sort().map((tag) => ({ tag, dir: RTL_LANGUAGES.has(tag.split('-')[0]) ? 'rtl' : 'ltr' }));
 }
 
-/** The lane matrix's usable widths and locales (each list or null when it has none). */
+/** The lane matrix's usable widths (each once, in first-seen order) and locales (each list or null when it has none). */
 function laneLists(matrix) {
-  const widths = Array.isArray(matrix?.widths) ? matrix.widths.filter((w) => Number.isInteger(w) && w > 0) : [];
+  const widths = Array.isArray(matrix?.widths) ? [...new Set(matrix.widths.filter((w) => Number.isInteger(w) && w > 0))] : [];
   const locales = Array.isArray(matrix?.locales) ? matrix.locales.filter((l) => typeof l?.tag === 'string' && ['ltr', 'rtl'].includes(l.dir)) : [];
   return { widths: widths.length > 0 ? widths : null, locales: locales.length > 0 ? locales.map(({ tag, dir }) => ({ tag, dir })) : null };
 }
