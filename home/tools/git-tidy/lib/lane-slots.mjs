@@ -1,12 +1,15 @@
-// Purpose: read a repository's lane folder pool: the folders `<main worktree>/.claude/worktrees/lane-<n>` and, for each, whether it is
+// Purpose: read a repository's lane folder pool: the folders `<lane home>/lane-<n>` (lane-home.mjs: `~/.cs-lanes/<name>-<8 hex>`, or
+//   beside the main checkout on another volume) and the old place `<main worktree>/.claude/worktrees/lane-<n>` and, for each, whether it is
 //   free for the next lane, busy (with why), missing (a worktree entry whose folder is gone), filling (a claim is filling it) or
 //   broken (the claim that filled it is gone).
-// Exports: POOL_FOLDER, LOCK_REASON_PREFIX, SNAPSHOT_LABEL, poolFolderOf, commonDirOf, slotKey, isPoolSlot, contentBusyWhy, poolSlots,
-//   readSlot, lastUsedMs, removalLossWhy, entryIdOf, staleIndexWhy, staleEntryLossWhy.
+// Exports: POOL_FOLDER, LOCK_REASON_PREFIX, SNAPSHOT_LABEL, poolFolderOf, oldPoolFolderOf, commonDirOf, slotKey, isPoolSlot,
+//   contentBusyWhy, poolSlots, readSlot, lastUsedMs, removalLossWhy, entryIdOf, staleIndexWhy, staleEntryLossWhy.
 // Invariants: reads only. Every fact comes from git through runGit (no shell, `-z` lists, full shas) or lstat, and a fact that cannot
 //   be read makes the folder busy, never free (fail closed). Slot paths are compared as real paths (realpathSync.native), case-folded on
 //   win32 and darwin. A folder at a slot path that is not a worktree of this repository, or where git finds another worktree root (its
 //   `.git` file is missing, so git would act on the main checkout above it), is busy and is never touched by any caller.
+//   An old-place slot (`<main worktree>/.claude/worktrees/lane-<n>`) is read like any slot and marked `old`; claims never hand it
+//   out (lane-pool.mjs).
 //   Free means: a linked worktree of this repository, unlocked, HEAD detached at a commit on the base, no unfinished operation, no git
 //   lock file, `git status` (untracked files included) empty and no file marked assume-unchanged or skip-worktree (status hides
 //   their edits). Ignored files (node_modules, dist/, a local .env) do not make it busy.
@@ -24,7 +27,9 @@ import { reflogOnlyCommits } from './reflog.mjs';
 import { HIDDEN_FILES_WHY, changedFileCount, hiddenFileCount, inProgressOperation, listWorktrees } from './repo.mjs';
 import { isPidAlive, readFillFile } from './lane-fill-state.mjs';
 import { readPlainFile } from '../../../hooks/lib/plain-file.mjs';
+import { laneHomeOf } from '../../../hooks/lib/lane-home.mjs';
 
+/** The old in-project pool folder, also where Claude Code puts its own worktrees; lane folders there are old-place slots; the fill never clones it. */
 export const POOL_FOLDER = join('.claude', 'worktrees');
 /** `git worktree lock --reason "cs-lane-pool <branch>"`: the lock a claim puts on the folder it hands out. */
 export const LOCK_REASON_PREFIX = 'cs-lane-pool';
@@ -50,19 +55,35 @@ function realOrParent(path) {
 /** The form two folder paths are compared in: real path, lower case where the disk folds case. */
 export const slotKey = (path) => (FOLDED ? realOrParent(path).toLowerCase() : realOrParent(path));
 
-/** `<main worktree>/.claude/worktrees` (real path); a bare repository has no main worktree, so no pool (UsageError). */
-export function poolFolderOf(repo, worktrees = listWorktrees(repo)) {
+/** The main worktree folder (real path); a bare repository has no main worktree, so no pool (UsageError). */
+function mainFolderOf(repo, worktrees) {
   const [main] = worktrees;
   if (main === undefined || main.bare || main.missing) throw new UsageError(`${repo.dir} has no main worktree folder, so it has no lane folders`);
-  return join(realOrParent(main.path), POOL_FOLDER);
+  return realOrParent(main.path);
+}
+
+/**
+ * The pool folder new lanes are made in (the new place): the main worktree's lane home (lane-home.mjs laneHomeOf), real path.
+ * @throws {UsageError} when there is no main worktree folder; Error from laneHomeOf (HOME not absolute, a stat failed)
+ */
+export function poolFolderOf(repo, worktrees = listWorktrees(repo)) {
+  return realOrParent(laneHomeOf(mainFolderOf(repo, worktrees)));
+}
+
+/** `<main worktree>/.claude/worktrees` (under main's real path): the old in-project pool folder; its lane folders are old-place slots. */
+export function oldPoolFolderOf(repo, worktrees = listWorktrees(repo)) {
+  return join(mainFolderOf(repo, worktrees), POOL_FOLDER);
 }
 
 /** The absolute git common dir of the repository (shared by all its worktrees), where the pool lock lives. */
 export const commonDirOf = (repo) => gitText(repo.dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
 
-/** True when `folder` is `<pool folder>/lane-<n>` of this repository (real paths compared). */
+/** True when `folder` is `lane-<n>` in this repository's pool folder or old pool folder (real paths compared). */
 export function isPoolSlot(repo, folder, worktrees = listWorktrees(repo)) {
-  return SLOT_NAME.test(basename(folder)) && slotKey(dirname(folder)) === slotKey(poolFolderOf(repo, worktrees));
+  if (!SLOT_NAME.test(basename(folder))) return false;
+  const parent = slotKey(dirname(folder));
+  // the old place first: an old-place lane still lands and releases even when the home folder cannot be read
+  return parent === slotKey(oldPoolFolderOf(repo, worktrees)) || parent === slotKey(poolFolderOf(repo, worktrees));
 }
 
 /** The worktree's own admin folder (`.git/worktrees/<id>`), or null when git cannot say. */
@@ -169,15 +190,17 @@ function fillStateOf(repo, folder, name, tree) {
  * @param {object} repo openRepo's result
  * @param {string} folder the slot path `<pool>/lane-<n>`
  * @param {object[]} [worktrees] listWorktrees(repo), when the caller has just read it
- * @returns {{ slot: string, number: number, folder: string, state: 'free'|'busy'|'missing'|'filling'|'broken', why: string,
- *   branch: string|null, fillFile: object|null }} `fillFile`: lane-fill-state.mjs readFillFile's record, for filling and broken
+ * @returns {{ slot: string, number: number, folder: string, old: boolean, state: 'free'|'busy'|'missing'|'filling'|'broken', why: string,
+ *   branch: string|null, fillFile: object|null }} `old`: the folder is in the old place inside the project; `fillFile`:
+ *   lane-fill-state.mjs readFillFile's record, for filling and broken
  */
 export function readSlot(repo, folder, worktrees = listWorktrees(repo)) {
   const number = Number(SLOT_NAME.exec(basename(folder))?.[1]);
   const key = slotKey(folder);
   const tree = worktrees.find((entry) => !entry.main && slotKey(entry.path) === key);
   const stats = lstatSync(folder, { throwIfNoEntry: false });
-  const slot = (state, why, fillFile = null) => ({ slot: `lane-${number}`, number, folder, state, why, branch: tree?.branch ?? null, fillFile });
+  const old = slotKey(dirname(folder)) === slotKey(oldPoolFolderOf(repo, worktrees));
+  const slot = (state, why, fillFile = null) => ({ slot: `lane-${number}`, number, folder, old, state, why, branch: tree?.branch ?? null, fillFile });
   if (tree === undefined) return slot('busy', stats === undefined ? 'no folder and no worktree' : 'not a worktree of this repository: never touched');
   if (tree.missing || stats === undefined) return tree.locked ? slot('busy', 'its folder is gone, but its entry is locked') : slot('missing', 'its folder is gone (a stale worktree entry)');
   if (!stats.isDirectory()) return slot('busy', 'not a plain folder (a link or a file): never touched');
@@ -199,19 +222,22 @@ function slotNamesIn(folder) {
 }
 
 /**
- * Every slot of the pool, lowest number first: each `lane-<n>` folder in the pool folder and each worktree entry at such a path
- * whose folder is gone.
+ * Every slot of the pool, lowest number first: each `lane-<n>` folder in the pool folder and in the old pool folder, and each
+ * worktree entry at such a path whose folder is gone.
  * @param {object} repo openRepo's result
  * @returns {ReturnType<typeof readSlot>[]}
- * @throws {UsageError} for a bare repository (no pool); Error when git cannot list the worktrees
+ * @throws {UsageError} for a bare repository (no pool); Error when git cannot list the worktrees or laneHomeOf fails
  */
 export function poolSlots(repo) {
   const worktrees = listWorktrees(repo);
-  const pool = poolFolderOf(repo, worktrees);
-  const poolKey = slotKey(pool);
-  const folders = new Map(slotNamesIn(pool).map((name) => [slotKey(join(pool, name)), join(pool, name)]));
-  for (const tree of worktrees.filter((entry) => !entry.main && SLOT_NAME.test(basename(entry.path)))) {
-    if (slotKey(dirname(tree.path)) === poolKey && !folders.has(slotKey(tree.path))) folders.set(slotKey(tree.path), join(pool, basename(tree.path)));
+  const slotTrees = worktrees.filter((entry) => !entry.main && SLOT_NAME.test(basename(entry.path)));
+  const folders = new Map(); // keyed by slotKey, so a path is never listed twice
+  for (const pool of [poolFolderOf(repo, worktrees), oldPoolFolderOf(repo, worktrees)]) {
+    const poolKey = slotKey(pool);
+    slotNamesIn(pool).forEach((name) => folders.set(slotKey(join(pool, name)), join(pool, name)));
+    for (const tree of slotTrees) {
+      if (slotKey(dirname(tree.path)) === poolKey && !folders.has(slotKey(tree.path))) folders.set(slotKey(tree.path), join(pool, basename(tree.path)));
+    }
   }
   return [...folders.values()].map((folder) => readSlot(repo, folder, worktrees)).sort((a, b) => a.number - b.number);
 }
