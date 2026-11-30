@@ -6,7 +6,8 @@ Lands one lane on its base branch with one command and keeps history one straigh
 optionally tests the rebased tip, fast-forwards the base checkout to it with `git merge --ff-only` and writes one line to the
 land ledger (below), then clears the lane's folder away (a pool folder from `git-tidy lane claim` stays for the next lane, any
 other worktree is removed) and deletes its branch, then every other branch whose content is all on the base (one content
-proof, below), prints a `left:` list of the branches still there and why, starts the machine sync in the background in the
+proof, below), prints a `left:` list of the branches still there and why, removes the repository's free old-place lane folders
+and the free ones idle 24 hours, starts the machine sync in the background in the
 setup's own repository (below) and ends with the tick of the base checkout (below). It runs no review, and it never pushes.
 Node 22, git, no dependencies. It replaces `land-lane` (plan 2026-11-24).
 
@@ -66,14 +67,17 @@ Steps, in order; nothing changes until every check has passed:
      `cs-lane-pool <branch>`) is not removed: git-tidy's `detachLandedSlot` (`../git-tidy/lib/lane-pool.mjs`) detaches it at
      the landed sha and unlocks it, so `git-tidy lane list` shows it `free` (`busy` while untracked files a `--test` run left
      are there) and the next claim reuses it with its caches warm (`lane folder <path> detached at <sha> (kept for the next
-     lane)`); an old-place folder is never handed out again. Its ignored files (`node_modules`, a local `.env`) stay; the next claim cleans them, and `git-tidy lane reclaim`
-     removes idle folders (`../git-tidy/README.md`, "lane"). The detach reads the worktrees under the pool lock, so no
+     lane)`); an old-place folder is never handed out again. Its ignored files (`node_modules`, a local `.env`) stay; the next claim cleans them, and step 7 removes a free old-place folder and a free folder idle 24 hours
+     (`../git-tidy/README.md`, "lane"). The detach reads the worktrees under the pool lock, so no
      claim or release can change the folder between that read and the switch. A pool folder that cannot be freed (its HEAD
      is not the landed sha, it has tracked changes, or git fails) is never removed or unlocked: it is kept, locked, the
      landing stands, and land exits 1 with
      `land: <branch> landed on <base> at <sha>; lane folder <path> not freed: <why>; deal with that, then free it with: node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <path>`.
      Running `land <branch>` again once the cause is gone also frees it. A pool lock that stays busy for 60 s stops the
      clean-up with nothing touched, also exit 1 (`... but the clean-up stopped: <why>; deal with that, then run land <branch> again`).
+   - With a bad HOME (relative or missing, so the lane home cannot be read), a `lane-<n>` worktree outside the old place that
+     holds the landed branch counts as a pool folder: it is detached and kept, never removed as a worktree outside the pool,
+     and the land goes on. Step 7 then prints its `clean-up was skipped` line.
    - Any other worktree that holds the branch (read under the same lock) is unlocked when locked, then removed with `git worktree remove` (ignored files in it, such as notes
      or `node_modules`, go with it). A git repository inside an ignored folder of that worktree stops the clean-up first (the
      landing stands, exit 1): its commits may be the only copy. The message names the repository; move it out of the
@@ -97,6 +101,25 @@ Steps, in order; nothing changes until every check has passed:
    `idle <h> h, ahead <n>` (no commit for 2 hours or more) or `active, ahead <n>`, then
    each stale worktree entry (`<path> (stale worktree entry): kept: <reason>`): the sweep never removes one, since its folder
    may only have moved; `git-tidy prune --apply` removes it once nothing is lost. At most 20 lines, then `+N more`.
+7. Lane folders (`reclaimAfter` in `after-landing.mjs`): git-tidy's `reclaimLanes`, the code of `git-tidy lane reclaim`, over
+   the whole repository with a budget of 60 s. It runs after the `left:` block and before the tick prints. A land can take up
+   to about 60 s longer while old folders go; a pool lock another command holds adds its 60 s wait.
+   - Removed: a free folder in the old place inside the project (`<main worktree>/.claude/worktrees/lane-<n>`), at once; a
+     free folder in the new place (`.cs-lanes/<name>-<8 hex>/lane-<n>`) unused for 24 hours, except the lowest free new-place
+     folder of a repository used in that time (a folder in either place holds a branch, or a new-place free folder was
+     used). The lane this land just freed in the new place counts as just used, so it stays. An old-place lane this land just
+     freed is removed in the same land, since no claim hands an old-place folder out again.
+   - Never touched: a lane any session uses (locked, on a branch, or with changes). Each removal takes the pool lock on its
+     own and reads the folder again inside it, then runs `git worktree remove` without `--force`. A folder whose HEAD reflog
+     holds commits found nowhere else, or that holds a git repository inside an ignored folder, is kept.
+   - Order: old-place folders first, then by number. Once the 60 s are spent, no new removal starts. A pool lock still held
+     after its 60 s wait stops the step. The folders not yet removed stay for the next land.
+   - Output, on stdout: `lane folder <path> removed (<why>)` for each removal (`<why>` is `idle, landed, clean` in the new
+     place, `free, in the old place inside the project` in the old place); `lane folder <path> not removed: <why>` for each
+     removal that failed; and, when any folder is left, one line `lane folders: <n> left for the next land (<why of the first
+     left one>)` (`the time budget of 60 s is spent`, or the pool lock's message). Nothing removed, failed or left prints no line.
+   - A failure of the whole step (a bad HOME, git failing) prints one line on stderr: `land: <branch> landed on <base> at
+     <sha>; the lane folder clean-up was skipped: <why>`. The step never changes land's exit code.
 
 Output on success, one line per step:
 
@@ -112,6 +135,7 @@ left:
   lane/y: kept: 2 uncommitted or untracked files
   lane/s: in lane/top (lands with it)
   lane/top: active, ahead 4
+lane folder /path/to/repo/.claude/worktrees/lane-2 removed (free, in the old place inside the project)
 ```
 
 With no other branch the block is `left: none`. A lane in a pool folder prints
@@ -233,6 +257,6 @@ worktree list and the clean checks are git-tidy's (`../git-tidy/lib/repo.mjs`), 
 (`../git-tidy/lib/branches.mjs`), the deletion log (`../git-tidy/lib/deletion-log.mjs`), the `in <B>` hint
 (`../git-tidy/lib/in-lane.mjs`) and the sweep (`../git-tidy/lib/prune.mjs`); the test's process tree is ended by
 `process-tree.mjs`, which codex and the e2e runner use too; the pool folder detach is git-tidy's (`../git-tidy/lib/lane-pool.mjs`). Files: `land.mjs`
-(the CLI and its steps up to the fast-forward), `after-landing.mjs` (the base mark, the ledger line and the lane's clean-up), `ledger.mjs` (the land ledger), `sweep.mjs` (step 6: the sweep and the `left:` block),
+(the CLI and its steps up to the fast-forward), `after-landing.mjs` (the base mark, the ledger line, the lane's clean-up and step 7), `ledger.mjs` (the land ledger), `sweep.mjs` (step 6: the sweep and the `left:` block),
 `test-gate.mjs` (the test step), `run-test.mjs` (runs the command), `process-tree.mjs` (ends a command's process tree; `isPidAlive`), `refusal.mjs` (the refusal and the
 clean check), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-test-gate.test.mjs`, `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.

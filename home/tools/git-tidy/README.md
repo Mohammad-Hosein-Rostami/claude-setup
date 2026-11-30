@@ -285,10 +285,17 @@ node_modules) stay warm, and no folder is left behind:
   1a2b3c4d`) is read under the pool lock before anything changes; when it differs, the folder was re-claimed since the release was printed, and
   nothing changes: exit 3, `refused: <folder> is now <reason>, not <expected>` (`unlocked` when it has no lock). A new claim with
   the same reason (a snapshot of the same commit) is not told apart.
-- `lane reclaim --repo <abs> [--json]`: removes, with `git worktree remove` (never `--force`), each free folder unused for 24 hours
-  (`RECLAIM_IDLE_MS`; use = its HEAD reflog, HEAD or index changed). When the repository was used in that time (a folder holds a
-  branch, or a free one was used), its lowest free folder stays. A folder whose HEAD reflog holds commits found nowhere else
-  (prune's rule), or with a git repository inside an ignored folder, is kept. Exit 0, 1 when a removal failed.
+- `lane reclaim --repo <abs> [--json]`: removes, with `git worktree remove` (never `--force`), each free folder in the new place
+  unused for 24 hours (`RECLAIM_IDLE_MS`; use = its HEAD reflog, HEAD or index changed), and each free folder in the old place
+  (below) at once, with no idle time and never kept as the lowest. When the repository was used in that time (a folder in
+  either place holds a branch, or a free one in the new place was used), its lowest free folder in the new place stays. A folder
+  whose HEAD reflog holds commits found nowhere else (prune's rule), or with a git repository inside an ignored folder, is kept.
+  Old-place folders go first, then by number. Each removal takes the pool lock on its own and reads the folder again inside it
+  (its state and, in the new place, its idle time). A pool lock still held after its 60 s wait stops the run: that folder and
+  every later removal are kept as `left for later: <the lock message>`, with `later: true` in `--json`, and the exit stays 0.
+  Exit 0, 1 when a removal failed. `land` runs the same reclaim after every land with a time budget of 60 s: once it is spent no
+  new removal starts, and the rest are kept as `left for later: the time budget of 60 s is spent` (`later: true`); `lane reclaim`
+  itself has no budget. The reason of a removal is `idle, landed, clean` (new place) or `free, in the old place inside the project`.
 - `land` detaches the landed lane's pool folder at the landed sha right after the fast-forward (and unlocks it), under the pool
   lock and on facts read inside it, so its cleanup deletes the branch and keeps the folder (`lane folder <path> detached at <sha>
   (kept for the next lane)`, JSON `detached`). A folder it cannot free (its HEAD is not the landed sha, it has tracked changes, or
@@ -299,7 +306,7 @@ node_modules) stay warm, and no folder is left behind:
 
 Old place: lanes made before 2026-11-30 live in `<main worktree>/.claude/worktrees/lane-<n>`, inside the project. They are
 still listed, and land and `lane release` still free them, but a claim never hands one out, refills it or adds it again, and
-their numbers are skipped when a new lane is added. `/.claude/worktrees/` stays in `info/exclude` for them and for Claude
+their numbers are skipped when a new lane is added. `lane reclaim` and every land remove a free old-place folder at once. `/.claude/worktrees/` stays in `info/exclude` for them and for Claude
 Code's own worktrees.
 
 Free means: a linked worktree of this repository, unlocked, HEAD detached at a commit on the base, no unfinished operation, no
@@ -326,7 +333,9 @@ volume, HFS+, ext4, Windows) the claim checks out and installs as before, and pr
 
 - Cloned: every entry of the main checkout, tracked or not, ignored files too: `node_modules`, build output, `.husky/_` and local
   secret files such as `.env`. `lane reclaim` deletes them with the folder (`git worktree remove` deletes ignored files too).
-- Never cloned: `.git`, `.claude/worktrees` and the other worktrees inside the main checkout, every folder that holds `.git` (a
+- Never cloned: `.git`, `.claude/worktrees` and the other worktrees inside the main checkout, every `.cs-lanes` folder and the
+  lane home's own folder (the main checkout may be the home folder or above it, and every repository's lane folders live
+  there), every folder that holds `.git` (a
   nested repository, a submodule) or `pyvenv.cfg` (a Python venv, whose scripts name the main checkout), and `HANDOFF*.md` at the root.
 - Then the index is built from the target (`git read-tree`, `git update-index --refresh`), and a repair covers a dirty main checkout
   or a `land` that moved main during the fill: tracked files that differ are restored, untracked files that are not ignored are
@@ -362,7 +371,9 @@ Each claim records the folder as made, and each reclaim removal as gone, in the 
 (`tools/disk-free/lib/job-made.mjs`, under the session id of `CLAUDE_CODE_SESSION_ID`); with no session id a stderr line says the
 record was not written, so the job-leftover sweep leaves that folder alone.
 
-`check` prints `lane folders: <n> free[, <m> busy][, <k> missing]` as an info line (JSON `info`), never a finding or a hint, and a
+`check` prints `lane folders: <n> free[, <m> busy][, <k> missing]` as an info line (JSON `info`), never a finding or a hint (when
+the lane home cannot be found, as with a relative or missing `HOME`, the line is `lane folders: unknown (lane home: <why>)`,
+also an info line), and a
 branch at the base with no commit of its own (`isNotStarted`) in a locked linked worktree as `not started: <branch> in <path> ...`
 instead of `merged-branch` and `merged-worktree`. An unlocked fresh worktree stays a finding.
 
