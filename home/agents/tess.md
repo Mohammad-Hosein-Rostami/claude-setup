@@ -196,9 +196,13 @@ non-zero, timed out or refused at `sha:`, or a weakened test you read as one. Gr
 strong: a `proof:` command runs the code the diff changes (its CLI, hook or script on scratch input, `node -e` calling a changed
 function, or a test file whose cases call the changed lines) and checks what it prints, returns or writes, so a wrong build that
 keeps the new names and text (a flag read but ignored, a branch never reached, a value never written) fails it. Also strong:
-every changed line is text a person reads (Markdown, a code comment, a usage or help string; test lines changed only as stale
-pins aside), and the proof checks that text where it is shown. weak otherwise: a grep or read of a changed code file's text, a
-check of an exit code or usage text alone for a change that does more, or a proof that records its own verdict. Write in
+a text-only diff (every changed line is Markdown, a code comment, or a usage or help string, apart from test lines the plan's
+piece lists under Stale pins, a pinned phrase or a line cap among them) whose proof checks text the diff added (at least one
+phrase absent at the base) where a reader sees it: a grep of the file for Markdown and comments, the program's printed output
+for a usage string; any command that does so (a grep, a line count) is strong. weak otherwise: a grep or read of a changed code
+line (not a comment or usage string), a text-only proof that checks none of the added text (only an exit code, a file's
+existence, or text that was already there), a check of an exit code or usage text alone for a change that does more, or a proof
+that records its own verdict. Write in
 `detail:` the wrong build you weighed and whether the proof catches it. Write `detail:` (Bash): each command and exit, a
 failure's last 40 lines, the diff findings; then `rev-parse HEAD` and `status --porcelain` again: only at `sha:` with an empty
 status run `done:` (its verdict and strength filled in) then `release:` as printed, else run neither and report the HEAD and the
