@@ -12,6 +12,7 @@ import { checkMatrix } from '../home/tools/ui-coverage/lib/check.mjs';
 import { expandMatrix, frameWidthUpdate } from '../home/tools/ui-coverage/lib/cells.mjs';
 import { frameSizeProblems, readFramesFile } from '../home/tools/ui-coverage/lib/frames.mjs';
 import { initMatrix, rebaseStates } from '../home/tools/ui-coverage/lib/init.mjs';
+import { formatReport } from '../home/tools/ui-coverage/lib/report.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 
 const CLI = fileURLToPath(new URL('../home/tools/ui-coverage/ui-coverage.mjs', import.meta.url));
@@ -99,6 +100,26 @@ test('a baseline that cannot be used says why and asks for --refresh; no cache a
   assert.deepEqual(missing.map((p) => [p.code, p.message]), [['frame-baseline', `frame 1:1 has no cached baseline: run ${pull}`]]);
 });
 
+test('a cached baseline that differs from Figma only in height is a frame-baseline problem', () => {
+  const matrix = sizeMatrix([mapped('1:1', DESKTOP)], [DESKTOP]);
+  const tall = entry('1:1', DESKTOP, HEIGHT, { cache: { width: DESKTOP, height: 800, scale: 1, fetchedAt: '2026-11-01T00:00:00Z' } });
+  assert.deepEqual(sizeProblems(matrix, sourceOf([tall])).map((p) => [p.code, p.message]), [['frame-baseline', `frame 1:1 baseline is ${DESKTOP}x800 (pulled 2026-11-01) but Figma is ${DESKTOP}x${HEIGHT}: run ui-check figma-pull --file ${FILE_KEY} --node 1:1 --refresh, then re-read the frames file`]]);
+});
+
+test('a frames-file entry without a cache key (an older figma-frames) gets no frame-baseline problem', () => {
+  const matrix = sizeMatrix([mapped('1:1', DESKTOP)], [DESKTOP]);
+  assert.deepEqual(sizeProblems(matrix, sourceOf([omit(entry('1:1', DESKTOP, HEIGHT), 'cache')])), []);
+});
+
+test('the problems come in the order stale, size, baseline, whichever frame they belong to', () => {
+  const matrix = sizeMatrix([mapped('1:1', DESKTOP), mapped('1:2', 1500)], [DESKTOP, 1500]);
+  const source = sourceOf([
+    entry('1:1', DESKTOP, HEIGHT, { cache: { width: OLD_WIDTH, height: HEIGHT, scale: 1, fetchedAt: null } }),
+    entry('1:2', DESKTOP, HEIGHT),
+  ], { fetchedAt: isoAgo(30) });
+  assert.deepEqual(codes(sizeProblems(matrix, source)), ['frame-source-stale', 'frame-size', 'frame-baseline']);
+});
+
 // A3: component-set variants.
 const VARIANT_SOURCE = (variantExtra = {}) => sourceOf([entry(SIGN_IN_NODE, DESKTOP, HEIGHT)], {
   variants: [
@@ -145,6 +166,17 @@ test('check reports a frames file with malformed variants as frame-source, never
   assert.deepEqual(frameProblems(result).map((p) => [p.code, p.message]), [['frame-source', `figma.framesFile ${FRAMES_PATH} cannot be read or is not a frames file: write it with ui-check figma-frames`]]);
 });
 
+test('a variant of the frames file is never frame-missing, whether or not the matrix maps it', () => {
+  const source = VARIANT_SOURCE();
+  const unmapped = check(withFigma([SIGN_IN_FRAME]), source);
+  assert.deepEqual(unmapped.problems.filter((p) => p.code === 'frame-missing'), []);
+  const mappedVariant = check(withFigma([SIGN_IN_FRAME, { node: VARIANT_NODE, name: 'Button', width: MOBILE, cells: [CELL] }], { widths: [MOBILE, DESKTOP] }), source);
+  assert.deepEqual(mappedVariant.problems.filter((p) => p.code === 'frame-missing'), []);
+  // a plain frame the matrix lacks is still frame-missing, so the filter is not just switched off
+  const missing = check(withFigma([]), source).problems.filter((p) => p.code === 'frame-missing').map((p) => p.message);
+  assert.deepEqual(missing, [`frame ${SIGN_IN_NODE} "Frame ${SIGN_IN_NODE}" is in ${FRAMES_PATH} but not in matrix frames: run expand, then map it or mark it notBuilt`]);
+});
+
 // B5: the age limit.
 const SIGN_IN_FRAME = { node: SIGN_IN_NODE, name: 'Sign in', width: DESKTOP, cells: [CELL] };
 const staleOf = (hours, options) => check(withFigma([SIGN_IN_FRAME]), sourceOf([entry(SIGN_IN_NODE, DESKTOP, HEIGHT)], { fetchedAt: isoAgo(hours) })).problems.filter((p) => p.code === 'frame-source-stale').map((p) => p.message);
@@ -167,6 +199,52 @@ test('the age limit of frameSizeProblems follows the injected now; --frames-cach
   assert.deepEqual(staleCodes(sourceOf(frames, { fetchedAt: isoAgo(24.5) }), { now: NOW - HOUR_MS }), []);
   assert.deepEqual(staleCodes(sourceOf(frames, { fetchedAt: isoAgo(24.5) }), { framesCached: true }), []);
   assert.deepEqual(staleCodes(omit(sourceOf(frames), 'fetchedAt')), ['frame-source-stale']);
+});
+
+// The age limit at its edge: README says exactly 24 hours still counts as fresh.
+test('a frames file read exactly 24 hours before now is fresh, one more minute makes it stale', () => {
+  const matrix = sizeMatrix([mapped(SIGN_IN_NODE, DESKTOP)], [DESKTOP]);
+  const frames = [entry(SIGN_IN_NODE, DESKTOP, HEIGHT)];
+  const minuteMs = 60 * 1000;
+  assert.deepEqual(codes(sizeProblems(matrix, sourceOf(frames, { fetchedAt: new Date(NOW - 24 * HOUR_MS).toISOString() }))), []);
+  assert.deepEqual(codes(sizeProblems(matrix, sourceOf(frames, { fetchedAt: new Date(NOW - 24 * HOUR_MS - minuteMs).toISOString() }))), ['frame-source-stale']);
+  assert.deepEqual(staleOf(24), []);
+  assert.equal(staleOf(24 + 1 / 60).length, 1);
+});
+
+// The wording of a frames file with no read time (README: `never`), and of the saved-copy line.
+test('a frames file with no usable read time is stale "never", and the frame sizes line says it was never read', () => {
+  const frames = [entry(SIGN_IN_NODE, DESKTOP, HEIGHT)];
+  for (const source of [omit(sourceOf(frames), 'fetchedAt'), sourceOf(frames, { fetchedAt: 'not a time' })]) {
+    const result = check(withFigma([SIGN_IN_FRAME]), source);
+    const stale = result.problems.filter((p) => p.code === 'frame-source-stale').map((p) => p.message);
+    assert.equal(stale.length, 1);
+    assert.match(stale[0], new RegExp(`^figma\\.framesFile ${FRAMES_PATH} was read from Figma never: re-read it \\(${SOURCE_COMMAND} --out ${FRAMES_PATH}\\)`));
+    assert.ok(formatReport(result).split('\n').includes(`frame sizes: never read from Figma (${FRAMES_PATH})`), formatReport(result));
+  }
+});
+
+const sizesLine = (result) => formatReport(result).split('\n').find((line) => line.startsWith('frame sizes:'));
+const checkCached = (source, framesCached) => checkMatrix(withFigma([SIGN_IN_FRAME]), [], { baseDir: '/m', readText: (path) => (path === `/m/${FRAMES_PATH}` ? JSON.stringify(source) : null), now: NOW, framesCached });
+const OLD_READ = '2026-11-20T08:15:00Z';
+
+test('check with framesCached treats an old frames file as usable and prints the saved-copy line; without it the file is stale and the line says read from Figma', () => {
+  const source = sourceOf([entry(SIGN_IN_NODE, DESKTOP, HEIGHT)], { fetchedAt: OLD_READ });
+  const cached = checkCached(source, true);
+  assert.deepEqual(cached.problems.filter((p) => p.code === 'frame-source-stale'), []);
+  assert.equal(sizesLine(cached), 'frame sizes: saved copy read 2026-11-20 08:15Z (Figma not read; name it in the report)');
+  const live = checkCached(source, false);
+  assert.equal(live.problems.filter((p) => p.code === 'frame-source-stale').length, 1);
+  assert.equal(sizesLine(live), `frame sizes: read from Figma 2026-11-20 08:15Z (${FRAMES_PATH})`);
+  // the size and baseline rules still apply to a saved copy
+  const resized = checkCached(sourceOf([entry(SIGN_IN_NODE, 1500, HEIGHT)], { fetchedAt: OLD_READ }), true);
+  assert.deepEqual(resized.problems.filter((p) => p.code === 'frame-size').length, 1);
+});
+
+test('the saved-copy line of a frames file with no read time says so', () => {
+  const result = checkCached(omit(sourceOf([entry(SIGN_IN_NODE, DESKTOP, HEIGHT)]), 'fetchedAt'), true);
+  assert.equal(sizesLine(result), 'frame sizes: saved copy read at an unknown time (Figma not read; name it in the report)');
+  assert.deepEqual(result.problems.filter((p) => p.code === 'frame-source-stale'), []);
 });
 
 // B6: the baseline of a frame that no matrix cell uses.
@@ -383,4 +461,29 @@ test('init --from copies the old states.json with the map paths of a figma list 
     { file: FILE_KEY, node: '2:2', map: ABSOLUTE_MAP },
     { file: FILE_KEY, node: '3:3' },
   ]);
+});
+
+test('check CLI: --frames-cached prints the saved-copy line and no frame-source-stale; without it the old file is stale', async () => {
+  const dir = await workdir({ 'matrix.json': withFigma([SIGN_IN_FRAME]), [FRAMES_PATH]: sourceOf([entry(SIGN_IN_NODE, DESKTOP, HEIGHT)], { fetchedAt: '2000-01-01T00:00:00Z' }) });
+  const cached = run('check', join(dir, 'matrix.json'), '--frames-cached');
+  const cachedLines = cached.stdout.split('\n');
+  assert.ok(cachedLines.includes('frame sizes: saved copy read 2000-01-01 00:00Z (Figma not read; name it in the report)'), cached.stdout);
+  assert.equal(cached.stdout.includes('frame-source-stale'), false, cached.stdout);
+  const live = run('check', join(dir, 'matrix.json'));
+  assert.ok(live.stdout.split('\n').includes(`frame sizes: read from Figma 2000-01-01 00:00Z (${FRAMES_PATH})`), live.stdout);
+  assert.match(live.stdout, /\[frame-source-stale\] figma\.framesFile frames\.json was read from Figma 2000-01-01 00:00Z: re-read it \(/);
+});
+
+test('init --from with a figma section says the frame sizes come from Figma: re-read the frames file, then run expand; without one it says nothing of frames', async () => {
+  const frames = sourceOf([entry(SIGN_IN_NODE, DESKTOP, HEIGHT)]);
+  const dir = await workdir({ 'old-matrix.json': withFigma([SIGN_IN_FRAME]), [FRAMES_PATH]: frames, 'plain-matrix.json': { ...BASE, cells: [] } });
+  await mkdir(join(dir, 'new'));
+  const moved = join('..', FRAMES_PATH);
+  const figma = run('init', join(dir, 'new', 'matrix.json'), '--from', join(dir, 'old-matrix.json'));
+  assert.equal(figma.status, 0, figma.stderr);
+  // the frames file is re-read with its own source command, written back to the path the new matrix names
+  assert.ok(figma.stdout.includes(`; frame sizes come from Figma: re-read ${moved} (${SOURCE_COMMAND} --out ${moved}), then run ui-coverage expand; check fails until then`), figma.stdout);
+  const plain = run('init', join(dir, 'new', 'plain.json'), '--from', join(dir, 'plain-matrix.json'));
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(plain.stdout.includes('frame sizes come from Figma'), false, plain.stdout);
 });
