@@ -32,9 +32,8 @@ and then by its main agent, except dev's detached diff opinion: nobody waits for
    AGENTS.md, `.claude/`, `.codex/`, settings); max's work. There Codex never edits and gives only its read-only opinion,
    beside every Claude step and never in place of one: lex's and max's second opinion (items 3 and 6), dev's detached
    opinion (item 4) and tess's `qa` opinion (item 5).
-3. lex (read-only), never waiting: one `second-opinion` with `for: lex`, `codex: yes`, `repo:` and `out:` (a
-   scratchpad file) beside your own work. When two or more credible options remain and a wrong pick is costly to undo,
-   `mode: design` with `brief:` (a file of the request, the reuse inventory and contract facts, the constraints and the
+3. lex (read-only), never waiting: one `second-opinion` with `for: lex`, `codex: yes`, `repo:` and `out:` (`second-opinion-lex-<job>.md` in the scratchpad, `<job>` as lex.md's Output says) beside your own work. When two or more credible options remain and a wrong pick is costly to undo,
+   `mode: design` with `brief:` (`codex-brief-lex-<job>.md`, a file of the request, the reuse inventory and contract facts, the constraints and the
    owner decisions; never your options or pick) once those facts are written; else `mode: opinion` with `plan:` (the plan
    and its `pieces.json`, or the analysis file) and `request:` (one line) once the pieces (or the analysis) are written.
    Weigh each point again against the code or a source and end the plan with a `## Second opinion` section, each point
