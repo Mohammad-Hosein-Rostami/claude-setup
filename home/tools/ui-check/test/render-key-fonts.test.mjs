@@ -537,6 +537,29 @@ test('FONTCONFIG_PATH alone (no FONTCONFIG_FILE) renders', () => {
   assertRenders(() => fontconfigOf(lay, confEnv(lay, { FONTCONFIG_PATH: lay.confDir })));
 });
 
+// One variable alone must open the gate of fontconfigSha: each of the three names has its own test (an empty key means the state is reused).
+test('FONTCONFIG_SYSROOT alone is not an empty fontconfig key and renders', () => {
+  const lay = layout();
+  const env = confEnv(lay, { FONTCONFIG_SYSROOT: lay.root });
+  assert.notEqual(fontconfigOf(lay, env), '');
+  assertRenders(() => fontconfigOf(lay, env));
+});
+
+test('FONTCONFIG_PATH alone is not an empty fontconfig key and renders', () => {
+  const lay = layout();
+  const env = confEnv(lay, { FONTCONFIG_PATH: lay.confDir });
+  assert.notEqual(fontconfigOf(lay, env), '');
+  assertRenders(() => fontconfigOf(lay, env));
+});
+
+test('an absolute FONTCONFIG_FILE alone is not an empty fontconfig key and keys the same twice', () => {
+  const lay = layout();
+  const env = confEnv(lay, { FONTCONFIG_FILE: put(path.join(lay.confDir, 'fonts.conf'), CONF_BYTES) });
+  const first = fontconfigOf(lay, env);
+  assert.notEqual(first, '');
+  assert.equal(fontconfigOf(lay, env), first);
+});
+
 const UNKEYABLE_ELEMENTS = [
   ['a relative include name', () => [includeOf('conf.d')]],
   ['a relative dir name', () => [`<dir>${NO_SUCH_NAME}</dir>`]],
