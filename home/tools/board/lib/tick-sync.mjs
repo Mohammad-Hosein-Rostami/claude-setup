@@ -51,7 +51,7 @@ export function syncSteps(tick) {
   const command = `node ${word(sync.script)} --repo ${word(tick.repo)}`;
   const { record } = sync;
   if (isReadable(record) && record.failures > 0) {
-    const text = `sync failed ${plural(record.failures, 'time')} since ${failedSinceText(record)} (${firstProblem(record)}): tell the owner once, then a Fix piece; retry`;
+    const text = `sync failed ${plural(record.failures, 'time')} since ${failedSinceText(record)} (${firstProblem(record)}): tell the owner once, then lex-brainstorm's rounds and a Fix piece; retry`;
     return [step('sync-failed', text, command)];
   }
   if (isReadable(record) && record.ok && record.sha === main.sha) return [];
