@@ -4,6 +4,7 @@
   `landing:` verdict on dev's tip: tess now checks only on main, per feature).
 - Superseded in part by [0037](0037-workflow-v2.md) (2026-11-29): item 5: tess runs only when the boss starts it, and no
   piece waits for tess.
+- Superseded in part by [0047](0047-lanes-outside-the-project.md) (2026-11-30): pool folders live in .cs-lanes/<name>-<8 hex> outside the project; idle ones are removed after each land.
 
 ## Context
 

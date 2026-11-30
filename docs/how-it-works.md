@@ -105,13 +105,15 @@ The hook list with exact triggers is in `docs/catalog.md` (section Hooks, genera
 
 ## Virtual lanes
 
-A lane from the pool is a git worktree in `<repo>/.claude/worktrees/lane-<n>`. On macOS with APFS it is filled by cloning
-the main checkout file by file with `cp -c`: the copy shares the disk blocks with the main checkout until a file changes, so
-a lane holds the whole project, `node_modules`, `.env` and build output included, at almost no disk cost. Nested repos,
-other worktrees and Python venvs are skipped, and the claim fails unless `git status` in the lane is clean. git still finds
-what a dev changed, and `land` still puts it on main. Local secret files such as `.env` are deleted when the lane is
-reclaimed. Where cloning is not possible (another file system, Linux without reflink, Windows) a lane is made as before, and
-`GIT_TIDY_LANE_FILL=checkout` turns cloning off. Why: `docs/adr/0011-virtual-lanes.md`.
+A lane from the pool is a git worktree in `~/.cs-lanes/<repo name>-<8 hex>/lane-<n>` (on the main checkout's volume), outside
+the project, so an editor or file watcher that opens the project never sees it (lanes made before 2026-11-30 stay in
+`<repo>/.claude/worktrees/` until they are free, then land removes them). On macOS with APFS it is filled by cloning the main
+checkout file by file with `cp -c`: the copy shares the disk blocks with the main checkout until a file changes, so a lane holds
+the whole project, `node_modules`, `.env` and build output included, at almost no disk cost. Nested repos, other worktrees and
+Python venvs are skipped, and the claim fails unless `git status` in the lane is clean. git still finds what a dev changed, and
+`land` still puts it on main. Local secret files such as `.env` are deleted when the lane is reclaimed. Where cloning is not
+possible (another file system, Linux without reflink, Windows) a lane is made as before, and `GIT_TIDY_LANE_FILL=checkout` turns
+cloning off. Why: `docs/adr/0011-virtual-lanes.md`.
 
 ## The UI checks
 

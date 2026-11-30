@@ -2,6 +2,7 @@
 
 - Status: accepted. Date: 2026-11-25 (the owner's decisions: clone file by file, copy local secret files). Builds on 0010 (the
   lane pool and the round loop).
+- Superseded in part by [0047](0047-lanes-outside-the-project.md) (2026-11-30): the pool folder is outside the main checkout, on its volume (.cs-lanes/<name>-<8 hex>).
 
 ## Context
 
