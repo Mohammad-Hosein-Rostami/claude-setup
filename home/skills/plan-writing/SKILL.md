@@ -40,12 +40,12 @@ let dev take alone ends its heading with `fast-candidate`, so the evidence revie
   it must return, never a test run; lex dry-runs them at the base, and the boss, the owner or a tess the boss starts reads them
   after the land. Each fails on the base or on a broken change.
 - Proof: at most 2 commands in all, run by tess on main after the land (never lex or dev; a failure becomes a fix piece):
-  `proof:` exits 0 once landed, non-zero before, and it is strong: it runs the changed code and checks what it prints,
-  returns or writes, so a wrong build that keeps the new names fails it (checking text alone is strong only when every
-  changed line is text a person reads, checked where it is shown); a proof that records its own verdict, or checks only an
-  exit code or usage text of a change that does more, is weak, and tess grades it so; each command at most 300 characters;
-  `guard:` existing test files of the area that must stay green. Each under 2 min, no network, secret or write outside its
-  folder and TMPDIR; `Proof: none (<why>)` only when nothing runnable shows it.
+  `proof:` exits 0 once landed, non-zero before, and it is strong: it runs the changed code and checks what it prints, returns
+  or writes, so a wrong build that keeps the new names fails it (for a text-only diff, every changed line Markdown, a comment,
+  usage or help text, Stale pins aside, it is strong if it checks added text where a reader sees it, weak if it checks none);
+  a proof that records its own verdict, or checks only an exit code or usage text of a change that does more, is weak, and tess
+  grades it so; each command at most 300 characters; `guard:` existing test files of the area that must stay green. Each under
+  2 min, no network, secret or write outside its folder and TMPDIR; `Proof: none (<why>)` only when nothing runnable shows it.
 - Cases: each input and state it meets (empty, missing, huge or hostile input, two runs at once, existing state, a crash midway)
   with the result expected; the P-ids of `~/.claude/rules/principles.md` that fit; `helpers:` and their files;
   `hard: <files or function>: <why>` on the one part only Opus should build (dev raises just that part, never to Codex).
@@ -63,15 +63,16 @@ exits 2 when the plan it is given with `--plan` has an empty `files`, an `after`
   "features": [{ "id": "login", "qa": "<qa value, only when the owner asked>", "spec": "<plan path>#<section>" }],
   "pieces": [{ "id": "lgn-1", "feature": "login", "files": ["<repo-relative path>"], "after": ["<piece id>"],
                "waits": ["<branch of another job>"], "proof": ["<command>"], "guard": ["<command>"],
-               "acceptance": "plan section <piece id>" }] }
+               "repairs": [{ "job": "<slug>", "piece": "<id>", "found": "tess" }], "acceptance": "plan section <piece id>" }] }
 ```
 
 `base`: the sha the plan was first written on (a re-plan keeps it). `branch`: only for a `Fix:` on an existing repro branch or
 a test branch the owner asked for. `waits`: another job's branches that must land first (at most 16); the tick checks each
-name and holds the piece back until each branch has a land in the repo's land ledger (its `queue` line shows `waits <branch>`
-for the rest). `proof`, `guard`: its Proof commands (one line each, at most 2 in all). No other field. Ids start with a
-short job prefix, and every other piece's branch, `lane/<id>`, is new: `git branch --list <branch>` and `grep -l
-'"branch":"<branch>"' ~/.claude/state/land/*.jsonl` print nothing.
+name and holds the piece until each has a land in the repo's land ledger (its `queue` line shows `waits <branch>` for the rest).
+`proof`, `guard`: its Proof commands (one line each, at most 2 in all). `repairs`: for a piece that repairs a defect an earlier
+landed piece shipped (from the records, a tess finding, an owner report): that job, that piece and who found it; board trust
+and board ladder count it against that job. No other field. Ids start with a short job prefix, and every other piece's branch,
+`lane/<id>`, is new: `git branch --list <branch>` and `grep -l '"branch":"<branch>"' ~/.claude/state/land/*.jsonl` print nothing.
 
 ## Contact check
 
@@ -79,7 +80,8 @@ Before the report; each result, with its command, goes in the plan's Contact che
 1. Old forms: for each changed name, text, flag, exit code, default or rule, grep its old form in code, tests, docs, agent and
    skill text, READMEs and comments (an impact brief to `lex-scout` for a wide one), and find the test files that import,
    start or read by path the changed file; for a new rule, the rules already on its topic. Each hit is in a piece (a test that
-   pins the old form under its Stale pins), or named out of scope with why.
+   pins the old form under its Stale pins), or named out of scope with why. A piece that repairs what an earlier job's piece
+   landed wrong names it in `repairs`.
 2. Callers and siblings: every caller of a changed interface (code, CLIs, the agent and rule text that tells someone to run
    it, the loop that runs it, its error and missing-input paths) and every other place that does the same operation.
 3. Rules against cases: evaluate each new rule or predicate on every existing test case of its area, first the cases it
