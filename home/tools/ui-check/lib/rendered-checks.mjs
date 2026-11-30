@@ -1,8 +1,8 @@
 // Purpose: pure decision functions for the `responsive` findings that need element facts but no browser: `raw-i18n-key`,
-// `focus-indicator`, `rtl-physical-align`, and the `target-size?` hint.
-// Exports: rawI18nKeyFindings, focusIndicatorFindings, focusRingWidth, focusRingWidthHints, rtlPhysicalAlignFindings, targetSizeHints, MAX_FOCUS_STOPS, FOCUS_INDICATOR_FAILS, RAW_KEY_PATTERN, INDICATOR_FIELDS, RELATED_SIZE_FIELDS.
+// `focus-indicator`, `rtl-physical-align`, `low-res-image`, and the `target-size?` hint.
+// Exports: rawI18nKeyFindings, focusIndicatorFindings, focusRingWidth, focusRingWidthHints, rtlPhysicalAlignFindings, targetSizeHints, cssDrawnSize, lowResImageFindings, MAX_FOCUS_STOPS, FOCUS_INDICATOR_FAILS, RAW_KEY_PATTERN, INDICATOR_FIELDS, RELATED_SIZE_FIELDS.
 // Invariants: pure; each takes plain facts gathered in the page (lib/audit.mjs, lib/focus-audit.mjs), so a unit test needs no browser;
-// a hidden element never produces a finding; every function takes an optional cap on the number of findings.
+// a hidden element never produces a finding (the collector gathers only shown images); every function takes an optional cap on the number of findings.
 
 /** Dotted lower-case identifier such as `reset.hint`: what an i18n lookup prints when the key has no translation. */
 export const RAW_KEY_PATTERN = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/;
@@ -187,4 +187,90 @@ export function targetSizeHints({ targets }, min, max = Infinity) {
     .filter((t) => (t.width < min || t.height < min) && !t.siblingText)
     .map((t) => ({ check: 'target-size?', element: t.element, detail: `${Math.round(t.width)}x${Math.round(t.height)} < ${min}x${min}; an inline link outside running text is not exempt from WCAG 2.5.8 (confirm and enlarge, or dismiss)` }))
     .slice(0, max);
+}
+
+/** Lighthouse caps the device pixel ratio it judges at 2, so a 2x screen is the strictest case. */
+const SCREEN_DPR = 2;
+/** An image drawn this small or smaller on both sides (an icon) is judged at the full pixel ratio, Lighthouse's rule. */
+const SMALL_IMAGE_MAX_PX = 64;
+const SMALL_IMAGE_FACTOR = 1;
+/** Larger images may hold a quarter fewer pixels than the full ratio asks before Lighthouse calls them blurry. */
+const LARGE_IMAGE_FACTOR = 0.75;
+/** `image-rendering` values that show pixels as they are: a low-resolution source is the intent, so Lighthouse skips them. */
+const SMOOTHING_OFF = new Set(['pixelated', 'crisp-edges']);
+/** A `background-size` length that can be read without layout: px or %. */
+const CSS_LENGTH = /^(-?\d*\.?\d+)(px|%)$/;
+const AUTO = 'auto';
+
+/** One `background-size` token as px along an axis: `AUTO` for `auto`, null for a value that cannot be read (`calc(...)`). */
+function sizeTokenPx(token, boxSide) {
+  if (token === AUTO) return AUTO;
+  const length = CSS_LENGTH.exec(token);
+  if (length === null) return null;
+  const amount = Number(length[1]);
+  return length[2] === '%' ? (amount * boxSide) / 100 : amount;
+}
+
+/**
+ * Size in CSS px a CSS image (`background-image` or `mask-image` layer) is drawn at, from the layer's `background-size` or `mask-size` value.
+ * An `<img>` has a drawn size the page can read; a layer has only its size value, so the collector passes the facts and this works the size out
+ * (input to Lighthouse 13.6.0 `image-size-responsive`'s rule, see `lowResImageFindings`). `natural` is never 0: the collector drops an image without a natural size.
+ * @param {string} size computed value: `auto`, `cover`, `contain`, or one or two px or % lengths (`12px 6px`, `50%`, `auto 20px`)
+ * @param {[number, number]} natural natural width and height in image px
+ * @param {[number, number]} box the layer's origin box in CSS px (what `%`, `cover` and `contain` are relative to)
+ * @returns {[number, number] | null} width and height, null when a token cannot be read (`calc(...)`)
+ */
+export function cssDrawnSize(size, natural, box) {
+  const [naturalWidth, naturalHeight] = natural;
+  const value = size.trim();
+  if (value === 'cover' || value === 'contain') {
+    const scale = (value === 'cover' ? Math.max : Math.min)(box[0] / naturalWidth, box[1] / naturalHeight);
+    return [naturalWidth * scale, naturalHeight * scale];
+  }
+  const [widthToken, heightToken = AUTO] = value.split(/\s+/);
+  const width = sizeTokenPx(widthToken, box[0]);
+  const height = sizeTokenPx(heightToken, box[1]);
+  if (width === null || height === null) return null;
+  if (width === AUTO && height === AUTO) return [naturalWidth, naturalHeight];
+  if (width === AUTO) return [(height * naturalWidth) / naturalHeight, height];
+  if (height === AUTO) return [width, (width * naturalHeight) / naturalWidth];
+  return [width, height];
+}
+
+/** Image px a drawn size needs for a 2x screen: `ceil(factor x 2 x side)` per side, in Lighthouse's order of operations. */
+function neededSize(drawnSize) {
+  const [width, height] = drawnSize;
+  const factor = width <= SMALL_IMAGE_MAX_PX && height <= SMALL_IMAGE_MAX_PX ? SMALL_IMAGE_FACTOR : LARGE_IMAGE_FACTOR;
+  return drawnSize.map((side) => Math.ceil(factor * SCREEN_DPR * side));
+}
+
+/** False for an image Lighthouse does not judge: an unreadable size, SVG, an `x` srcset, `object-fit` other than fill, smoothing off, a side of 1 px or less. */
+function isJudged(image, drawnSize) {
+  return drawnSize !== null && !image.svg && !image.srcsetX && (image.objectFit ?? 'fill') === 'fill' && !SMOOTHING_OFF.has(image.rendering) && drawnSize[0] > 1 && drawnSize[1] > 1;
+}
+
+/** The finding for one image as a list of none or one. */
+function lowResFinding(image) {
+  const drawnSize = image.css ? cssDrawnSize(image.size, image.natural, image.box) : image.drawn;
+  if (!isJudged(image, drawnSize)) return [];
+  const [naturalWidth, naturalHeight] = image.natural;
+  const [neededWidth, neededHeight] = neededSize(drawnSize);
+  if (naturalWidth >= neededWidth && naturalHeight >= neededHeight) return [];
+  const detail = `${naturalWidth}x${naturalHeight} image px drawn at ${Math.round(drawnSize[0])}x${Math.round(drawnSize[1])} CSS px, needs ${neededWidth}x${neededHeight} for 2x screens`;
+  return [{ check: 'low-res-image', element: image.label, detail }];
+}
+
+/**
+ * Images with fewer pixels than a 2x screen needs for the size they are drawn at (they look soft). Same rule as Lighthouse 13.6.0 `image-size-responsive`
+ * with the device pixel ratio fixed at 2: a finding when the natural size is under `ceil(factor x 2 x drawn)` on either side, factor 1 when both drawn
+ * sides are 64 CSS px or less, else 0.75. Not reported: SVG, an `x`-descriptor srcset, `object-fit` other than fill, `image-rendering` pixelated or
+ * crisp-edges, a drawn side of 1 px or less, a CSS size that cannot be read.
+ * @param {{images: {label: string, natural: [number, number], drawn: [number, number] | null, css: boolean, size: string | null, box: [number, number],
+ *   svg: boolean, srcsetX: boolean, objectFit: string | null, rendering: string}[]}} facts the shown images; a CSS image (`css` true) has no `drawn`,
+ *   its size comes from `cssDrawnSize(size, natural, box)`
+ * @param {number} [max] cap on the number of findings
+ * @returns {{check: 'low-res-image', element: string, detail: string}[]}
+ */
+export function lowResImageFindings({ images }, max = Infinity) {
+  return images.flatMap(lowResFinding).slice(0, max);
 }
