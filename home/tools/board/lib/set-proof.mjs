@@ -1,5 +1,7 @@
 // Purpose: `board set-proof`: records a layer-1 fix's own `proof` and optional `guard` on its fix piece before the build, or replaces
-//   them with `--replace`, through start-fix.mjs's lock, temp file and checked rename.
+//   them with `--replace`, through start-fix.mjs's lock, temp file and checked rename. It writes the file that holds the fix piece:
+//   lex's pieces.json (or the fixes plan), else the job's added file `<repoStateDir>/added-<job>.pieces.json` (lib/added-pieces.mjs),
+//   each under its own `<file>.lock`.
 // Exports: SET_PROOF_USAGE, setProof({ repo, pieceId, job, proof, guard, replace, env }) -> { job, planPath }, runSetProof(args) ->
 //   exit code.
 // Invariants: set-proof edits only a fix piece (its `acceptance` starts FIX_PREFIX) and only before its branch lands. A piece that
@@ -13,6 +15,7 @@ import { pieceBranch } from './tick-features.mjs';
 import { readJobs, withStateLock } from './tick-jobs.mjs';
 import { clean } from './tick-lines.mjs';
 import { isName, readPlan } from './tick-plan.mjs';
+import { addedPath, readJobPlan, replaceAdded } from './added-pieces.mjs';
 import { FIX_PREFIX, FixRefusal, currentPlan, removeDeadTemps, replacePlan } from './start-fix.mjs';
 
 /** The usage line printed for invalid `board set-proof` arguments. */
@@ -50,7 +53,7 @@ function planWithPiece(repo, pieceId, job, env) {
   for (const planPath of paths) {
     let plan;
     try {
-      plan = readPlan(planPath, repo);
+      plan = readJobPlan(planPath, repo, env);
     } catch (error) {
       if (!(error instanceof UsageError)) throw error;
       continue;
@@ -64,12 +67,19 @@ function planWithPiece(repo, pieceId, job, env) {
   return matches[0];
 }
 
+/** The file that holds the piece: lex's plan when it lists the piece, else the job's added file. */
+function writeTarget(repo, planPath, job, pieceId, env) {
+  const isAdded = !readPlan(planPath, repo).pieces.some((piece) => piece.id === pieceId);
+  return { writePath: isAdded ? addedPath(repo.dir, job, env) : planPath, isAdded };
+}
+
 /**
  * Records a fix piece's proof and optional guard before its branch lands.
  * @param {{ repo: ReturnType<typeof openRepo>, pieceId: string, job: string | null, proof: string, guard: string | null,
  *   replace?: boolean, env?: object }} options the open repository, piece id, job filter, commands, `replace` (true replaces an
  *   existing proof and guard: the given guard, else none) and environment (HOME)
- * @returns {{ job: string, planPath: string }} the job and path of the updated plan
+ * @returns {{ job: string, planPath: string }} the job and path of lex's plan; the proof is written into the plan file that
+ *   holds the piece, else into the job's added file
  * @throws {FixRefusal} an unreadable remembered-plans list, a missing or ambiguous piece, a planned or landed piece, an existing
  *   proof or guard without `replace`, a busy lock or a plan that cannot be read or validated
  * @throws {Error} an unexpected read or write failure
@@ -78,9 +88,10 @@ export function setProof({ repo, pieceId, job, proof, guard, replace = false, en
   const target = planWithPiece(repo, pieceId, job, env);
   const { planPath } = target;
   try {
-    withStateLock(`${planPath}.lock`, `another board command is writing ${planPath}; run it again`, () => {
-      removeDeadTemps(planPath);
-      const plan = currentPlan(repo, null, { planPath, isOwn: false });
+    const { writePath, isAdded } = writeTarget(repo, planPath, target.job, pieceId, env);
+    withStateLock(`${writePath}.lock`, `another board command is writing ${writePath}; run it again`, () => {
+      removeDeadTemps(writePath);
+      const plan = currentPlan(repo, null, { planPath, writePath, isOwn: false, isAdded }, env);
       const piece = plan.checked.pieces.find((each) => each.id === pieceId);
       if (piece === undefined) throw new FixRefusal(`no piece ${pieceId} in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`);
       if (!piece.acceptance?.startsWith(FIX_PREFIX)) throw new FixRefusal(`${pieceId} is a planned piece: its proofs are lex's; ask lex to change them in the plan`);
@@ -92,10 +103,12 @@ export function setProof({ repo, pieceId, job, proof, guard, replace = false, en
         throw new FixRefusal(`${pieceId} has landed: a proof is recorded before the build; start a new fix with board start --fix and set its proof before its build`);
       }
       const rawPiece = plan.raw.pieces.find((each) => each.id === pieceId);
+      if (rawPiece === undefined) throw new FixRefusal(`no piece ${pieceId} in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`);
       rawPiece.proof = [proof];
       if (guard !== null) rawPiece.guard = [guard];
       else if (replace) delete rawPiece.guard;
-      replacePlan(repo, planPath, plan);
+      if (isAdded) replaceAdded(repo, planPath, writePath, plan.raw);
+      else replacePlan(repo, planPath, plan);
     });
   } catch (error) {
     // A busy lock or a rejected plan leaves the plan untouched, so both are refusals.
