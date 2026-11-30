@@ -34,8 +34,7 @@ let dev take alone ends its heading with `fast-candidate`, so the evidence revie
 - Changes: one line per file; exact names, signatures (no bodies unless the spec fixes the algorithm), values and user-facing
   text, so a builder can do only one reasonable thing; never `TBD`, `as needed`, `handle errors`, `similar to` or `etc.`.
 - Facts: each platform fact it rests on (git, shell, Claude Code, a library) with its probe or doc (traps: `platform-facts.md`).
-- Stale pins: each `file:line` of an existing test that pins an old rule, as `old -> new`, for dev to update by reading;
-  `none: <search used>` when there is none.
+- Stale pins: each `file:line` of an existing test that pins an old rule, as `old -> new`; `none: <search used>` when there is none.
 - Acceptance: each a line to read (what, where) or a near-free command (a grep, `ls`, git, `wc`, `node --check`) with the exit
   it must return, never a test run; a line about what a command prints names that command and the text to read, never a grep of
   the source that prints it; lex dry-runs them at the base, and the boss, the owner or a tess the boss starts reads them after
@@ -45,9 +44,10 @@ let dev take alone ends its heading with `fast-candidate`, so the evidence revie
   Proof mode: a value or edge changed, a site left on its old form, the change not in force, a clause deleted, the meaning
   flipped) and passes a rename or re-wrap: run the changed code or read the text where its reader gets it, check every changed
   file and both sides of each limit or filter, pin whole phrases with whitespace folded, never grep source for a behaviour;
-  each command at most 1000 characters; `guard:` existing test files of the area that must stay green. Each under 2 min, no
-  network, secret or write outside its folder and `$TMPDIR` (a folder it needs is made under `$TMPDIR` and removed by the
-  command); `Proof: none (<why>)` only when nothing runnable shows it.
+  a proof that records its own verdict, or checks only an exit code or usage text of a change that does more, is weak, and tess
+  grades it so; each command at most 1000 characters; `guard:` existing test files of the area that must stay green. Each under
+  2 min, no network, secret or write outside its folder and `$TMPDIR` (a folder it needs is made under `$TMPDIR` and removed by
+  the command); `Proof: none (<why>)` only when nothing runnable shows it.
 - Cases: each input and state it meets (empty, missing, huge or hostile input, two runs at once, existing state, a crash midway)
   with the result expected; the P-ids of `~/.claude/rules/principles.md` that fit; `helpers:` and their files;
   `hard: <files or function>: <why>` on the one part only Opus should build (dev raises just that part, never to Codex).
