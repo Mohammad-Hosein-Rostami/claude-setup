@@ -155,8 +155,8 @@ function causesOf(attempts, shas, indexBySha) {
  *   pieceKey, the land ledger entries, and the finished attempts with their `run` and `lands`
  * @returns {object[]} the fixes in their order: a blamed fix is a copy with `causes`, the attempts that wrote its lines (empty
  *   when every line is older than every recorded land); a pending fix is a copy with `pending: true`; every other fix is the
- *   same object. Never throws for a git failure:
- *   that fix stays unchanged, and every fix does when the first-parent history cannot be read.
+ *   same object. Never throws for a git failure: that fix stays unchanged, and every fix does when the first-parent history
+ *   cannot be read.
  */
 export function blameFixes(repoDir, fixes, { planPieces, entries, attempts }) {
   const runs = new Set(attempts.map(({ run }) => run));
