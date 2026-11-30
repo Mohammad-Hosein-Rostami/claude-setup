@@ -11,7 +11,7 @@ const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.m
 const SKILL = 'home/skills/i18n-build/SKILL.md';
 const STANDARD = 'home/standards/i18n.md';
 
-// The values of WCAG 2.2 SC 1.4.12, so a wrong one (0.14em, line height 1.2, spacing 1.5x) must fail.
+// Rule 8 holds the values of WCAG 2.2 SC 1.4.12, so a wrong one (0.14em, line height 1.2, spacing 1.5x) must fail.
 const SKILL_VALUES = {
   1: ['dir=auto'],
   2: ['Isolate numbers'],
