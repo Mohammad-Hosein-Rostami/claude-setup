@@ -67,8 +67,8 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    --layer 2 --stage landed --found tess`: the boss moves the run up a layer, then starts lex with the job and the proof's
    detail file. For any other piece the boss first wakes `lex-brainstorm` (found: tess, with the proof's detail file),
    then runs `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the first piece of its fix
-   chain) with an `aligned:` line after its brief: the fix piece carries the same proof and lands like any piece. From
-   the third round the line says to start lex to redesign the piece: a layer-2 piece gets a
+   chain) with an `aligned:` line after its brief: the fix piece carries that piece's proof and guard as its
+   guard, dev records the fix's own proof with `board set-proof`, and it lands like any piece. From the third round the line says to start lex to redesign the piece: a layer-2 piece gets a
    `board ladder --move <run> --layer 3` command first, a layer-3 piece stops and asks the owner instead, and any other
    piece gets no command. After a layer-1 piece's proof passes,
    the tick draws a spot check: 1 in 3 such pieces, picked at random, and every one with a weak proof get a tess review of their

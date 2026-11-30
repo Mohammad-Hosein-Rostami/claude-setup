@@ -4,7 +4,7 @@ The status line's engine: a detached refresh writes each session's board file, `
 the boss's sync of the base (the branch checked out in the main checkout), its lanes and the plan, `done` is tess's record
 that it returned or of a proof run's verdict, `peers` is a short read-only status of the other lanes, lands and proofs, and `start` claims a piece's lane or a tess snapshot (for a feature's check or a landed piece's proof run; or first adds an off-plan fix as a piece) and prints
 the brief to send. `trust` shows each job's lands, first-try proofs and fixes after land and when an evidence review is due,
-`ladder` records and shows each run's layer and draws the spot check of a layer-1 run, and `set-proof` gives a layer-1 fix its own proof.
+`ladder` records and shows each run's layer and draws the spot check of a layer-1 run, and `set-proof` gives a fix piece its own proof.
 
 The engine behind the status line: which agents run and the git state of the session's worktrees, in one small file the
 status line reads (`~/.claude/state/board/<session>.json`, at most 48 KB). Node 22, no dependencies.
@@ -627,7 +627,8 @@ report: starts with `verdict:` (dev.md, Report)
 
 `spec` is the feature's `spec`, with `#<id>` added when it names no section (in a `rolling` plan it is the fix's own line). A
 fix piece (one whose `acceptance` starts `Fix: `, as `--fix` writes it) gets that line first, right after the header, so dev
-works in its Fix mode. It refuses (exit 1, `start refused: <why>`) a
+works in its Fix mode. A fix piece with no `proof` gets the line `proof: none yet: write this fix's own proof and record it with
+board set-proof before your first helper brief` right after that one. It refuses (exit 1, `start refused: <why>`) a
 piece that has landed, any piece while the base has a finding of its own or the land ledger cannot be read, and a piece the
 queue does not call `startable`, with its queue state as the reason (`<id> after <piece>`, `overlaps
 <lane>`, `clash`, `waits <branch>`). A piece whose branch a pool lane already holds gets no
@@ -752,9 +753,11 @@ to [the trust log](#the-trust-log).
 `--proof-of <piece>` says the fix is for a failed proof of that piece. It goes only with `--fix` (else usage, exit 2, like
 `--branch`, `--feature` and `--found`) and takes a name (letters, digits, `-` and `_`). The piece is looked up in the plan the fix
 goes into: the `--job` plan, or the repository's `fixes` plan without `--job`. When that plan has no such piece, the start is
-refused (exit 1) with `--proof-of <piece>: job <job> has no piece <piece>`, and nothing is added. The new fix piece gets that
-piece's `proof` and `guard`, each only when it has it (a piece with neither gives a fix with none), so the fix is proved by the
-same commands. The `fix` event then carries `proofOf` and `sha`.
+refused (exit 1) with `--proof-of <piece>: job <job> has no piece <piece>`, and nothing is added. The new fix piece gets no
+`proof`: its `guard` is that piece's `proof` commands, then that piece's `guard` commands, duplicates dropped and the first 8
+kept (a piece with neither gives a fix with no `guard`). The fix's own proof is recorded by dev with `set-proof`. When the fix
+is new and the copy was cut, the second line `start --fix` prints is `guard: <n> of <piece>'s commands dropped (at most 8)`
+(`<n>` is how many were dropped). The `fix` event then carries `proofOf` and `sha`.
 
 Every name and path is cleaned of control characters; the folder, repository and file paths and every word of a printed command
 are shell-quoted when they hold a space or a quote. Exit 0
@@ -767,7 +770,7 @@ plans with no `--job`, no remembered plan (tick once with `--plan`), or a tick t
 The ladder gives a run one of three layers: 1 `fast`, 2 `planned`, 3 `deep`. `ladder` records the layer the boss picked and
 each move up, draws the spot check of a layer-1 run (`--spot`) and sets how often it is drawn (`--spot-rate`), and with none of
 `--start`, `--move`, `--reopen`, `--spot` and `--spot-rate` it shows the scores of the runs ([the view](#the-ladder-view));
-`set-proof` gives a layer-1 fix its own proof. A run is a job slug or a piece id.
+`set-proof` gives a fix piece its own proof. A run is a job slug or a piece id.
 
 ```sh
 node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --start <run> --layer <1|2|3> --why <text>
@@ -776,7 +779,7 @@ node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> [--files 
 node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --reopen --why <text>
 node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --spot <run>
 node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --spot-rate <0-10> --why <text>
-node ~/.claude/tools/board/board.mjs set-proof --repo <abs main checkout> --piece <id> [--job <slug>] --proof <command> [--guard <command>] [--replace]
+node ~/.claude/tools/board/board.mjs set-proof --repo <abs main checkout> --piece <id> [--job <slug>] --proof <command> [--proof <command>]... [--guard <command>]... [--replace]
 ```
 
 The order of use:
@@ -789,7 +792,7 @@ The order of use:
   (`start --tess <feature> --job <job> --qa review`), and a must-fix moves the run up (`--move ... --found spot`).
   `board tick` prints the draw and, when it is picked, the tess start as `spot` do lines.
 - The boss runs `ladder --spot-rate` only on the owner's word, with the owner's words as `--why`.
-- dev runs `set-proof` on a layer-1 fix before its first helper brief.
+- dev runs `set-proof` on a fix piece whose brief says `proof: none yet`, at any layer, before its first helper brief.
 
 `ladder --start` appends a `layer` event with stage `start` to [the trust log](#the-trust-log) and prints
 `ladder: <run> starts at layer <n>`. A run that has not moved can be started again: the newest start wins. `ladder --move`
@@ -841,20 +844,23 @@ proof is picked at any rate above 0.
 The check and the append are not one step, so two `--move` at once may both append. The reader applies one of them (the
 first in the file that is above the current layer), so the layer stays right.
 
-`set-proof` records the `proof` (and the `guard`, when given) of a fix piece in the file that holds it, through the same lock, temp file and
+`set-proof` records the `proof` (and the `guard`, when given) of a fix piece (its `acceptance` starts `Fix: `), at any layer, in the file that holds it, through the same lock, temp file and
 checked rename as `start --fix`: lex's pieces.json or the fixes plan when that file has the piece (a fix appended before the added
 file existed), else the job's added file. It prints `set-proof: <id> of job <job> has its proof now`. The plan reader checks the command as
-it checks any proof: one printable line of 1 to 1000 characters, and at most 4 commands in `proof` and 8 in `guard`. A
-proof is set once, or replaced with `--replace` (the proof, and the guard: the one given, else none), only on a fix piece,
-and only before its branch has landed. `set-proof` refuses (exit 1, `set-proof refused: <why>`):
+it checks any proof: one printable line of 1 to 1000 characters, and at most 4 commands in `proof` and 8 in `guard`.
+`--proof` is given 1 to 4 times (duplicates dropped, order kept; more is usage, exit 2) and `--guard` 0 to 8 times: each given
+guard command is appended to the piece's `guard` when it is not there yet. A proof is set once, or replaced with `--replace`
+(only the proof: the guard commands stay and the given ones are appended), only on a fix piece, and only before its branch has
+landed. `set-proof` refuses (exit 1, `set-proof refused: <why>`):
 
 - `the remembered plans cannot be read: <why>`, while the list of remembered plans cannot be read (torn, a link or too big)
 - `no piece <id> in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`
 - `<id> is in jobs <a> and <b>: add --job <slug>`
 - `<id> is a planned piece: its proofs are lex's; ask lex to change them in the plan`
-- `<id> has a proof already: to change it before its build (after a send-back), run set-proof again with --replace`, also for
-  a fix started with `--proof-of`, which copied a proof. An empty `proof` or `guard` list (`[]`) is no proof, so set-proof
-  records over it.
+- `<id> would have <n> guard commands: at most 8`, when the guard with the given commands added is over 8
+- `<id> has a proof already: to change it before its build (after a send-back), run set-proof again with --replace`. A fix
+  started with `--proof-of` has no proof (the copied commands are its `guard`), so set-proof records its own. An empty `proof`
+  list (`[]`) is no proof, so set-proof records over it.
 - `<id> has landed: a proof is recorded before the build; start a new fix with board start --fix and set its proof before its build`
 - `another board command is writing <file>; run it again` (`<file>` is the file that holds the piece)
 - the plan reader's own message for a command it does not accept; the file is unchanged

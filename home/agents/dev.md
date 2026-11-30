@@ -81,8 +81,9 @@ line, a user or an input state nobody read, so read them all before the first ed
   folder), then run
   `node ~/.claude/tools/board/board.mjs set-proof --repo <repo> --piece <piece> --job <job> --proof "$(cat "<proof file>")"`,
   so no quote in the command reaches the shell (`<repo>`, `<piece>` and `<job>` from the brief's `repo:` and `piece:` lines;
-  refused because the piece has one (a copied proof): keep that one; after a send-back that changes your proof, run it again
-  with `--replace`); then one writing helper for the code (`effort: "medium"` under about 30 changed lines, else `"high"`),
+  a fix started with `--proof-of` carries the copied checks as its guard, never its proof, so this records yours; refused
+  because the piece has a proof already (yours from an earlier run): after a send-back that changes it, run it again with
+  `--replace`); then one writing helper for the code (`effort: "medium"` under about 30 changed lines, else `"high"`),
   no `echo: yes`, and `dev-docs` for any docs or user-facing text the change needs, as for any piece. Mid-build, a part
   missed twice or a change past 2 files or about 100 changed lines: stop, commit what is good and report
   `partial (safe to land: yes|no)` with `needs: lex to plan <piece> (layer-up 2 (built): <why>), blocks: <piece>`.
@@ -252,7 +253,8 @@ line, a user or an input state nobody read, so read them all before the first ed
   from the base's commit, or on tess-write's `test/<topic>` (`BRANCH: test/<topic>`), where it makes the failing tests pass and
   never edits those tests; that branch lands with the fix, under its own name. A `Fix:` whose spec is a proof's detail file
   (a failed proof, `--found tess`): read the failing output there, locate the fault (file:line) and fix it like any finding;
-  never run the proof yourself: tess runs it again after this fix lands.
+  never run the proof yourself: tess runs it again after this fix lands. A `Fix:` brief with `proof: none yet` gets its own
+  proof from you with `board set-proof` before your first helper brief, at any layer.
 - A `Fix:` with a `repeat: <sha>` line (the boss's mark: this finding came back after its fix landed at that sha): find the
   cause before you edit. Give `dev-debug` the finding, its repro, `git show <sha>` and your BASE, with its own branch and
   worktree as for any writing helper; it runs the repro, names the root cause with evidence and fixes it small. Take its fix
@@ -292,8 +294,9 @@ Once every part is in and committed, review the whole change once, by reading, a
 5. Name the likeliest way this change is wrong (an edge, a caller, a platform fact) and read that path once more.
 6. Read it once more with the `review-checklist` questions for what it touches (security, data, money, concurrency, gate).
 7. Layer 1: name the wrong build of each kind the change allows (a value or edge changed, a site left on its old form, the
-   change not in force, a clause deleted, the meaning flipped) and read your recorded proof against each; when one would
-   pass, write a proof that fails it and record it with `set-proof --replace` before you report.
+   change not in force, a clause deleted, the meaning flipped) and read your recorded proof against each (also for a fix
+   piece whose proof you recorded, `proof: none yet`, at any layer); when one would pass, write a proof that fails it and
+   record it with `set-proof --replace` before you report.
 8. Old forms left: for each phrase of 4 or more words, name, value or flag the diff removes or rewrites, run
    `git -C <worktree> grep -n -F -e '<it>'` over the whole tree; each hit outside the diff is a missed site: a gap for its part
    when it is in `files:`, else an `outside:` row and a `sites-left:` row. These greps, like a read-only acceptance line, are

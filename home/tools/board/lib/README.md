@@ -68,7 +68,8 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   `strong`, `weak`, `old` or ungraded.
 - `start.mjs`: the `start` command: from the tick's facts (`tick --json`), claims the lane of a startable piece, or a snapshot
   and then the tess mark (`--tess`) or the `proof-start` record (`--proof`), and prints dev's or tess's brief.
-- `start-dev.mjs`: dev's brief for `start --piece` and `--fix`, with its `layer:` line when the trust log has a record.
+- `start-dev.mjs`: dev's brief for `start --piece` and `--fix`, with its `layer:` line when the trust log has a record and, for a fix piece with no
+  proof, its `proof: none yet` line.
 - `start-tess.mjs`: the tess side of `start --tess`: whether a feature can get tess now (it has a land and no tess is on it),
   whether this is the first `full` tess at the base's tip, and tess's brief.
 - `start-proof.mjs`: the proof side of `start --proof`: whether a proof is still running (a `proof-start` under 20 minutes old
@@ -78,11 +79,11 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   landed sha; a strong grade only with its wrong-build counts.
 - `start-fix.mjs`: the plan side of `start --fix`: adds an off-plan fix as a piece, to the repository's rolling `fixes` plan,
   or for a lex job into the board's own added file (one writer at a time, by a lock file; checked by the plan reader before it
-  replaces the file). With `--proof-of` the new piece gets the `proof` and `guard` of the piece it names, and the `fix` record
-  names that piece and its landed sha.
+  replaces the file). With `--proof-of` the new piece gets no `proof`: its `guard` is the proof and guard commands of the piece it
+  names (at most 8), and the `fix` record names that piece and its landed sha.
 - `added-pieces.mjs`: the board's own `added-<job>.pieces.json` of `start --fix --job`, merged into the job's plan on every read
   (`readJobPlan`); lex's piece of the same id wins.
-- `set-proof.mjs`: the `set-proof` command: records a layer-1 fix's own proof (and guard) once before the build, or replaces it
+- `set-proof.mjs`: the `set-proof` command: records any fix piece's own proof (and guard commands) once before the build, or replaces the proof
   with `--replace`, in the file that holds the piece (lex's plan or the fixes plan, else the job's added file), through
   start-fix.mjs's lock and checked rename; refuses a planned or landed piece and an unreadable list of remembered plans.
 - `ladder.mjs`: the `ladder` command: records a run's layer in the trust log (`--start`, `--move`), shows the view (`--files`,
