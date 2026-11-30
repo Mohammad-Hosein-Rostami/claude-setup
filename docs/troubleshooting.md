@@ -15,7 +15,7 @@
 | `ui-check` exit 2: `Playwright not found from ...` | Pass `--project <dir with @playwright/test>`. |
 | `ui-check` exit 2: `cannot launch Chromium` | `npx playwright install chromium` in that project (the tool never downloads browsers). |
 | `ui-check` exit 2: `odiff-bin is not installed` | `scripts/install.sh` (or `pnpm install` / `npm install` in `home/tools/ui-check`). |
-| `ui-check` exit 2: `FIGMA_TOKEN is not set` | See `docs/setup.md`, or fill the cache with the MCP fallback. |
+| `ui-check` exit 2: `FIGMA_TOKEN is not set and no figma-token keychain item was read` | See `docs/setup.md` (on macOS: save the `figma-token` keychain item, and allow `security` to read it when macOS asks), or fill the cache with the MCP fallback. |
 | `figma-pull` 403/404 | Token lacks access to the file, or the node id is wrong (`12:34`, colon not dash, in the command). |
 | `compare` size mismatch | Page root is not the frame size. Fix the root element's size first; padding is applied only so the diff still runs. |
 | `compare` diff high, element table empty | Wrong root, different content, or a font fallback. Check `actual.png` once; set up the same state as the frame. |

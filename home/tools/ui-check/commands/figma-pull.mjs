@@ -3,8 +3,9 @@
 // the nodes-JSON + `<id>.png` folder, or Figma's own PNG export, see lib/native-export.mjs).
 // Exports: options, fetchTargets (one nodes call + one images call, shared with figma-refresh), run.
 // Invariants: a complete cache folder is skipped unless --refresh; every spec.json comes from flattenSpec on the node's raw
-// document; FIGMA_TOKEN is read by lib/figma-api.mjs and never printed; the API paths ask /v1/files/:key/meta first (one
-// Tier 3 call) and write its `version` into each meta.json they write (none when /meta does not answer);
+// document; the token (env FIGMA_TOKEN, else on macOS the keychain item figma-token) is read by lib/figma-api.mjs and
+// never printed; the API paths ask /v1/files/:key/meta first (one Tier 3 call) and write its `version` into each
+// meta.json they write (none when /meta does not answer);
 // --from-export makes no network call.
 import fs from 'node:fs';
 import path from 'node:path';

@@ -73,12 +73,22 @@ test('run: writes the frames file for every --node (depth 3), lists a frame once
 });
 
 test('run: no token is a UsageError (exit 2) before any request; missing flags are a UsageError', async () => {
-  await withToken(undefined, async () => {
-    const urls = stubFetch({});
-    await assert.rejects(() => run(['--file', 'K', '--node', '1:1', '--out', '/tmp/never.json']), (error) => error instanceof UsageError && /FIGMA_TOKEN/.test(error.message));
-    assert.equal(urls.length, 0);
-  });
-  await assert.rejects(() => run(['--file', 'K']), UsageError);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-test-uic-frames-'));
+  const homeBefore = process.env.HOME;
+  // A temporary HOME keeps figmaToken() away from the real keychain item.
+  process.env.HOME = home;
+  try {
+    await withToken(undefined, async () => {
+      const urls = stubFetch({});
+      await assert.rejects(() => run(['--file', 'K', '--node', '1:1', '--out', '/tmp/never.json']), (error) => error instanceof UsageError && /FIGMA_TOKEN/.test(error.message));
+      assert.equal(urls.length, 0);
+    });
+    await assert.rejects(() => run(['--file', 'K']), UsageError);
+  } finally {
+    if (homeBefore === undefined) delete process.env.HOME;
+    else process.env.HOME = homeBefore;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test('run: a --node in the URL form (8199-243551) is asked for, and recorded, as 8199:243551', async () => {

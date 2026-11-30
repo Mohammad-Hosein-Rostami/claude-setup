@@ -1,7 +1,7 @@
 // Purpose: `figma-frames` - list the frames under some Figma nodes, and the variants of their component sets, into a frames file that `ui-coverage` reads as the design inventory.
 // Exports: options, apiNodeId, framesOf, variantsOf, targetsOf, cachedBaseline, framesFileOf, staleLines, run. A `--node` may be a URL id (`12-40`); it is sent to Figma as `12:40`.
 // Invariants: framesOf is pure; the frames file is `{ file, source, fetchedAt, frames: [{ node, name, page, width, height, cache, cacheProblem? }], variants: [{ node, name, set, page, width, height, cache, cacheProblem? }] }`.
-// One nodes call per --node at depth 3 through lib/figma-api.mjs (reads FIGMA_TOKEN, never prints it); it reads each listed node's cache folder (meta.json, spec.json and the first 24 bytes of baseline.png) and never writes the cache.
+// One nodes call per --node at depth 3 through lib/figma-api.mjs (reads the token from env FIGMA_TOKEN or, on macOS, the keychain item figma-token; never prints it); it reads each listed node's cache folder (meta.json, spec.json and the first 24 bytes of baseline.png) and never writes the cache.
 // A size that is not finite is written as null by JSON and named by its error line; a frame or variant whose baseline cannot be shown to have the Figma size is printed, never an exit code.
 // Exit 0 ok; no token, an API error or an --out folder that does not exist is exit 2 (cli.mjs).
 import fs from 'node:fs';
