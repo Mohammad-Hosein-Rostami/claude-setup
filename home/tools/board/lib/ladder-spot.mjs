@@ -118,7 +118,7 @@ function markOf(repo, piece, env) {
   }
 }
 
-const isSettledLayerOne = (attempt) => attempt.layer === 1 && attempt.next === null
+const isSpotCandidate = (attempt) => attempt.layer === 1 && attempt.next === null
   && (attempt.verdict === 'pass' || attempt.verdict === 'unproved');
 
 /**
@@ -132,7 +132,7 @@ const isSettledLayerOne = (attempt) => attempt.layer === 1 && attempt.next === n
  * @throws {Error} an unexpected marks reader failure (a UsageError is read as no mark)
  */
 export function applySpots(attempts, events, repo, env) {
-  for (const attempt of attempts.filter(isSettledLayerOne)) {
+  for (const attempt of attempts.filter(isSpotCandidate)) {
     const piece = attempt.pieces.find((each) => each.id === attempt.run);
     switch (spotState(events, attempt.run, markOf(repo, piece, env))) {
       case 'undrawn':

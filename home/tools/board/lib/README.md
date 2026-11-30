@@ -85,8 +85,8 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `ladder-spot.mjs`: the spot check of a layer-1 run: the rate in force (1 in 3 until a `spot-rate` event), the draw (a run's
   first `spot` event stands, a second call prints it and never draws again), and a run's spot state: not drawn, not picked,
   pending (picked, no tess verdict at or after the draw) or clean or found (tess's `ok` or `must-fix`). Not drawn and pending make
-  a layer-1 attempt `open`, found makes it `fail`, clean marks it checked. It imports only `trust-log.mjs`, `tick-marks.mjs` and
-  `node:crypto`.
+  a layer-1 attempt `open`, found makes it `fail`, clean marks it checked. Of the board's modules it imports only `trust-log.mjs` and
+  `tick-marks.mjs`, never `ladder.mjs`, so there is no import cycle.
 - `ladder-lines.mjs`: the text of the view from those facts (the pause, layer, area, detection and spot lines, and the `--files` and
   `--run` lines), and the pause check that `--reopen` uses.
 
