@@ -166,7 +166,7 @@ test('a job whose pieces all landed gets a report do line with its forget comman
 
   const done = tick(home, ['--repo', repo]);
   assert.equal(done.status, EXIT_SHOWN, done.stdout + done.stderr);
-  const report = `do 1: report job alpha to the owner: 1/1 pieces landed, proofs 0/0 first try, fixes after land 0 (owner 0), 1/1 features checked by tess, base main with no finding; add from the reports the open questions, follow-ups and what was not run; then forget it: ${forgetCommand(repo, alpha)}`;
+  const report = `do 1: report job alpha to the owner: 1/1 pieces landed, proofs 0/0 first try (strong 0, guard only 0), fixes after land 0 (owner 0), 1/1 features checked by tess, base main with no finding; add from the reports the open questions, follow-ups and what was not run; then forget it: ${forgetCommand(repo, alpha)}`;
   assert.equal(lines(done).at(-1), report, done.stdout);
   assert.deepEqual(rememberedOf(home, repo), [alpha]);
   const forgot = tick(home, ['--repo', repo, '--forget-plan', alpha]);
