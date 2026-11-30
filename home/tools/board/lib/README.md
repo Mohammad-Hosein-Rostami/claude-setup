@@ -76,8 +76,10 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   of remembered plans.
 - `ladder.mjs`: the `ladder` command: records a run's layer in the trust log (`--start`, `--move`), shows the view (`--files`,
   `--run`), ends a pause (`--reopen`), and makes the `layer:` line of dev's brief.
-- `ladder-facts.mjs`: the facts of the view: each run's attempts and their verdicts, and the fixes counted against them, from the
-  trust log, the land ledger, the remembered plans and git. It writes nothing.
+- `ladder-facts.mjs`: the facts of the view: each run's attempts and their verdicts (a `pass` needs a first proof graded
+  `strong`), from the trust log, the land ledger, the remembered plans and git. It writes nothing.
+- `ladder-fixes.mjs`: the fixes counted against those attempts (an owner- or spot-found one marks the attempt owner-found; a fix
+  older than the trust log's first `layer` event never counts), and the 72-hour window and keys that `ladder-facts.mjs` shares.
 - `ladder-lines.mjs`: the text of the view from those facts (the pause, layer, area and detection lines, and the `--files` and
   `--run` lines), and the pause check that `--reopen` uses.
 

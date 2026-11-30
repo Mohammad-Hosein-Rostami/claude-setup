@@ -768,20 +768,23 @@ remembered plans and git, and writes nothing. It prints a few lines and exits 0.
 An attempt is the span of one run at one layer. The start opens the first attempt; each move that is applied (one that goes
 up) ends the attempt and opens the next at the new layer. A run with no start has no attempt and is not shown. An attempt
 holds the lands of the run's pieces that fall inside its span. The pieces of a run come from the remembered plans, or from
-the `job` event the trust log kept when the plan was forgotten; when neither has them, the pieces are unknown. An attempt
-after a move leaves out its run's own fix piece when that piece never landed.
+the `job` event the trust log kept when the plan was forgotten; when neither has them, the pieces are unknown. A piece read
+from a `job` event counts as having a proof only when the event has `hasProof: true` and `isGuardOnly: false`; a record
+without `isGuardOnly` (written before that field existed) counts as no proof. An attempt after a move leaves out its run's
+own fix piece when that piece never landed.
 
 Each attempt gets one of five verdicts, checked in this order:
 
-1. An attempt that a move ended is `bounce` when the move was at stage `entry`, else `fail`. A `--found owner` on that move makes
-   it owner-found.
+1. An attempt that a move ended is `bounce` when the move was at stage `entry`, else `fail`. A `--found owner` or `--found spot` on that
+   move makes it owner- or spot-found.
 2. The last attempt (no move after it) is `fail` when a piece that landed in it had a first proof that failed. The first proof
    is the first `proof` event of that piece at the sha it landed as.
 3. Else the last attempt is `open` when a piece that landed in it has a proof and no proof result yet, or when a piece of the
    run has not landed or the attempt has no land, or when the pieces are unknown. The run line shows the first of these that
    holds, in this order: `proof not run yet`, `not all landed`, `pieces unknown`.
-4. Else it is `unproved` when a piece that landed in it has no proof or only a guard, or its first proof was `vacuous`.
-5. Else it is `pass`.
+4. Else it is `unproved` when a piece that landed in it has no proof or only a guard, its first proof was `vacuous`, or its
+   first proof was a `pass` that tess graded `weak` or did not grade (a proof recorded before plan final-round has no grade).
+5. Else it is `pass`: each landed piece's first proof was a `pass` that tess graded `strong`.
 
 Then a late fix can turn an attempt into `fail` (see the window below). `open` never counts as a pass. A `pass` or `unproved`
 that has not settled yet is counted as open, not as a pass.
@@ -791,21 +794,23 @@ counts against an attempt when all of these hold:
 
 - it has a `--found` of `owner`, `tess`, `spot`, `codex` or `other`; a fix with no `--found`, or with `none`, never counts;
 - it has no `--proof-of`;
+- it is not older than the trust log's first `layer` event: a fix from before the ladder was used never counts and is not in
+  the `unattributed` line;
 - either its job is a run, and then it counts against the last attempt of that run; or one of its piece's files is in a land of
   an attempt that came before the fix and no more than 72 hours before it, and then it counts against the attempt of the newest
   such land. In this second way, a fix whose piece is in no remembered plan of its job is not matched; it is counted in the
   `unattributed` line.
 
-The attempt becomes `fail` (owner-found when `--found` was `owner`) and is settled.
+The attempt becomes `fail` (owner- or spot-found when `--found` was `owner` or `spot`) and is settled.
 
 The lines come in this order:
 
 - (a) The pause line: `ladder: L1 open`, or `ladder: L1 open (no runs recorded yet)` with no attempt at all, or
-  `ladder: L1 paused (3 fails, 1 owner-found in the last 8): start every job at layer 2 until the evidence review runs board ladder --reopen`.
-- (b) One line for each layer, 1 to 3: `L1 last 8: pass 3, unproved 1, fail 3 (owner 1), bounce 1; open 1`. It counts the last 10
+  `ladder: L1 paused (3 fails, 1 owner- or spot-found in the last 8): start every job at layer 2 until the evidence review runs board ladder --reopen`.
+- (b) One line for each layer, 1 to 3: `L1 last 8: pass 3, unproved 1, fail 3 (owner or spot 1), bounce 1; open 1`. It counts the last 10
   settled attempts of the layer. `open` counts all its attempts that are not settled. With no settled attempt:
   `L3: no settled runs; open 0`.
-- (c) The closed areas: `closed for L1: home/tools/board (2 fails, 0 owner-found in its last 4)`, or `closed for L1: none`. The
+- (c) The closed areas: `closed for L1: home/tools/board (2 fails, 0 owner- or spot-found in its last 4)`, or `closed for L1: none`. The
   areas are sorted by name and joined by commas, 5 at most, then `, +2 more` for the rest.
 - (d) The detection line: `detection: 1 of the last 8 layer-1 starts bounced`. It counts the last 10 settled layer-1 attempts.
 - (e) Only when above 0, in this order: `trust: 2 unreadable lines` (lines of the trust log that did not parse),
@@ -813,11 +818,11 @@ The lines come in this order:
 - (f) With `--files`, one line for each path (below).
 
 The pause rule: layer 1 is paused when, among the last 10 settled layer-1 attempts since the newest `ladder-open` event, 3
-are `fail` or 2 are owner-found. A `bounce` is not a `fail`. While it is paused, the boss starts every job at layer 2.
+are `fail` or 2 are owner- or spot-found. A `bounce` is not a `fail`. While it is paused, the boss starts every job at layer 2.
 
 The area rule: the area of a file is its folder cut to its first 3 parts, so `home/tools/board/lib/x.mjs` is in
 `home/tools/board`, and a file with no folder is in `.`. An area is closed for layer 1 when, among its newest 5 settled
-attempts (any layer) that hold a file in it, 2 are layer-1 fails or 1 is a layer-1 owner-found. The files of an attempt are
+attempts (any layer) that hold a file in it, 2 are layer-1 fails or 1 is a layer-1 owner- or spot-found. The files of an attempt are
 those of its lands, read from git. A land past the first 60 diffs of one view (newest runs first), or one git cannot read, has
 no files, and an attempt with such a land counts for no area.
 
@@ -835,8 +840,8 @@ layer of its attempt and its age in whole hours.
 `--run <id>` replaces all lines with one line for that run:
 
 ```
-ladder fix-login: layer 2 (planned) from layer 1: the fix touched two areas -> pass so far, settles in 40 h; landed 2/2, proofs first try 2/2 (vacuous 0), fixes after land 0 (owner 0); layer 2 last 4: pass 3, fail 1
-ladder fix-typo: layer 1 (fast) -> open (proof not run yet); landed 1/1, proofs first try 0/1 (vacuous 0), fixes after land 0 (owner 0); layer 1 last 6: pass 4, fail 2
+ladder fix-login: layer 2 (planned) from layer 1: the fix touched two areas -> pass so far, settles in 40 h; landed 2/2, proofs first try 2/2 (strong 2, vacuous 0), fixes after land 0 (owner or spot 0); layer 2 last 4: pass 3, fail 1
+ladder fix-typo: layer 1 (fast) -> open (proof not run yet); landed 1/1, proofs first try 0/1 (strong 0, vacuous 0), fixes after land 0 (owner or spot 0); layer 1 last 6: pass 4, fail 2
 ```
 
 It names the layer the run is at now and, when the run has moved, `from layer <n>:` and the why of that move. Then come the verdict
@@ -844,10 +849,11 @@ of the last attempt (`so far, settles in <n> h` when it is a `pass` or `unproved
 brackets when it is `open`) and these counts:
 
 - `landed 2/2`: the pieces of the run that have landed, of all its pieces;
-- `proofs first try 2/2 (vacuous 0)`: of the landed pieces that have a proof, those whose first proof was `pass` or `vacuous`,
-  and how many of them were `vacuous`;
-- `fixes after land 0 (owner 0)`: the fixes counted against the run's attempts, plus its moves that had a `--found`, and how many
-  of them were found by the owner;
+- `proofs first try 2/2 (strong 2, vacuous 0)`: of the landed pieces that have a proof, those whose first proof was `pass`;
+  `strong`, how many of those tess graded `strong`; `vacuous`, how many first proofs were `vacuous` (they are not in the first
+  number);
+- `fixes after land 0 (owner or spot 0)`: the fixes counted against the run's attempts, plus its moves that had a `--found`, and
+  how many of them were found by the owner or by a spot check;
 - `layer 2 last 4: pass 3, fail 1`: the line (b) numbers of that layer.
 
 A `--run` with no layer record exits 2 with `no layer record for run <id>`.
