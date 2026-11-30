@@ -65,7 +65,7 @@ exits 2 when the plan it is given with `--plan` has an empty `files`, an `after`
 a test branch the owner asked for. `waits`: another job's branches that must land first (at most 16); the tick checks each
 name and holds the piece back until each branch has a land in the repo's land ledger (its `queue` line shows `waits <branch>`
 for the rest). `proof`, `guard`: its Proof commands (one line each, at most 2 in all). No other field. Ids start with a
-short job prefix, and every other piece's branch, `lane/<id>`, is new: `git branch --list '<branch>'` and `grep -l
+short job prefix, and every other piece's branch, `lane/<id>`, is new: `git branch --list <branch>` and `grep -l
 '"branch":"<branch>"' ~/.claude/state/land/*.jsonl` print nothing.
 
 ## Contact check

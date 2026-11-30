@@ -16,22 +16,27 @@ probe shows the platform changed (say which version).
 - A stop (TaskStop) is written to the stopper's transcript only; the stopped agent's own transcript just ends. A reader
   that decides "running or stopped" from one transcript must also read its parent's. Probe: stop a scratch agent, grep both.
 - Lines that several agents append to one store can be out of time order; sort by each record's own time, never trust the
-  file order.
+  file order. Probe: `rm -f f; (sleep 0.3; echo 2 >> f) & (t=1; sleep 0.1; echo $t >> f) & wait; cat f` prints 1 before 2
+  although 2's writer started first.
 - Skills listed in an agent's `skills:` are loaded in full at every start; loading one of them again with the Skill tool
   adds a second copy. Probe: the subagents doc, "Preload skills into subagents".
 - A subagent's prompt cache lasts 5 minutes unless its frontmatter sets `experimental: { cacheTtl: 1h }`; a helper resumed
-  after a longer gap pays a full cache write. Probe: the subagents doc, `cacheTtl`.
+  after a longer gap pays a full cache write. A `subagentPromptCacheTtl` setting or env var overrides the frontmatter, and
+  Claude Code ignores `1h` while a subscription is in overage (docs/token-optimization.md, the prompt-cache row). Probe:
+  the subagents doc, `cacheTtl`.
 
 ## git
 
 - git refuses to delete a branch that a worktree has checked out: remove the worktree (`git worktree remove`) first, then
   the branch. Probe: in a scratch repo, `git worktree add ../w -b t && git branch -D t` exits 1 ("used by worktree"; git 2.54).
 - Switching a detached checkout to a branch leaves the commits made on the detached HEAD reachable only from the reflog.
-  Before a switch, check `git symbolic-ref -q HEAD` and stop on a detached HEAD with commits of its own.
+  Before a switch, check `git symbolic-ref -q HEAD` and stop on a detached HEAD with commits of its own. Probe: in a
+  scratch repo, commit on a detached HEAD, then `git switch main` warns `you are leaving 1 commit behind` (git 2.54).
 - Many git checks print nothing and answer only by exit code (`git merge-base --is-ancestor`, `git diff --quiet`); a
   runbook or report line that uses one prints its own result. Probe: `git merge-base --is-ancestor HEAD HEAD; echo $?`.
 - A refused land writes no line to the land ledger; a ledger append that fails leaves a landing that stands but has no
-  record. Count a missing record as unknown, never as a pass.
+  record. Count a missing record as unknown, never as a pass. Probe: in a scratch clone with a scratch HOME, land a
+  branch that does not exist; `ls $HOME/.claude/state/land/` shows no new line.
 
 ## Shell and libraries
 

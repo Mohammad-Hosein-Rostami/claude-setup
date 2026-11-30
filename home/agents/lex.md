@@ -70,7 +70,7 @@ Unconfirmed, and `questions:`. No plan, no steps (an `analysis: evidence review`
 
 The plan file, each piece's fields, `pieces.json`, the contact check and the pre-mortem are in `plan-writing`. A redesign brief
 (an area after 3 fix rounds) or a `layer <n> from <m>:` brief: read every round's findings and the lower layer's detail
-files first; keep what landed and plan only what is left. A redesign the brief does not allow: `needs: lex at xhigh to <task>`.
+files first; keep what landed and plan only what is left. A redesign the brief does not allow: `needs: lex at xhigh to <task>, blocks: <what>`.
 
 1. Before deciding, write two lists:
    - **Reuse inventory**: for every control, text, menu, notification, helper and motion the design needs, the existing one (path)
