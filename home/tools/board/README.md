@@ -98,6 +98,7 @@ do <n>: resume <type> <id> (done; <lane> ~<n> changed|+0 commits): SendMessage i
 do <n>: resume <type> <id> (stopped: <how>; <lane>): SendMessage it to finish and report
 do <n>: release lane-<n> (snapshot <sha>, <n> h, no tess on it): node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder> --expect <lock reason>
 do <n>: start tess proof on <piece> (landed <sha8>[, again]): node ~/.claude/tools/board/board.mjs start --repo <repo> --proof <piece>[ --job <slug>]
+do <n>: start tess re-grade on <piece> (tests <branches> landed at <S8>): node ~/.claude/tools/board/board.mjs start --repo <repo> --proof <piece> --regrade[ --job <slug>]
 do <n>: proof failed on <piece> at <sha8> (round <n>): wake lex-brainstorm first (found: tess, with tess's detail), then on its aligned brief run this as printed and send its brief with an aligned: <its brief> line after it: node ~/.claude/tools/board/board.mjs start --repo <repo> --fix <root>-f<n> --files <the piece's files, comma-joined> --spec <tess's detail path when it is at most 500 characters, else a one-line note> --found tess --proof-of <piece> --job <slug> --feature <feature>
 do <n>: proof failed on <piece> at <sha8> (layer 1): move it up to layer 2, then start lex with Job: <run> and <detail>: node ~/.claude/tools/board/board.mjs ladder --repo <repo> --move <run> --layer 2 --stage landed --found tess --why 'proof failed on <piece> at <sha8>'
 do <n>: proof of <root> failed <n> times: start lex to redesign it: node ~/.claude/tools/board/board.mjs ladder --repo <repo> --move <run> --layer 3 --stage landed --found tess --why 'proof of <root> failed <n> times'
@@ -210,9 +211,15 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   release passes the lock reason as `--expect`, so a folder claimed again since the tick is never freed. **proof**: a proof line for each landed piece (its newest land since its plan's base) that has a `proof` or
   `guard` and no trust record at its landed sha; `, again` when its `proof-start` is 20 min old or more with no verdict (that
   tess died) or its record has no known verdict. A `proof-start` under 20 min old prints no line: that proof runs. At most
-  `3 - <tess running>` proof lines print; the rest wait for a free slot. `--job` when the tick reads two or more jobs. The
+  `3 - <tess running>` proof lines print; the rest wait for a free slot. A proof line runs the proof at the land of the piece's
+  linked test branches when one landed after the piece (`board start --proof`, below).
+  After the proof lines, in the tess slots they leave, a **re-grade** line prints for a piece whose first proof was a `pass` or
+  `vacuous` that does not count as strong and whose linked test branch landed after that proof started:
+  `start tess re-grade on <piece> (tests <branches> landed at <S8>)`, with `board start --proof <piece> --regrade`. It prints
+  once no `regrade-start` of that piece at that land is under 20 min old, and never while a `regrade` is recorded there. `--job` when the tick reads two or more jobs. The
   boss runs it: tess proves the landed sha in the background, and `board done --proof` records `pass`, `vacuous` or `fail`. A
-  `fail` with no fix started for that piece at that sha gets the fix line. `<root>` is the first piece of the fix chain (`P`
+  `fail` with no fix started for that piece at that sha gets the fix line; so does a failed re-grade with no fix after it, with the
+  re-grade's detail as the spec. `<root>` is the first piece of the fix chain (`P`
   for `P`, `P-f1`, `P-f2`) and the round is 1 plus the fixes started with `--proof-of` a piece of that chain, so the ids go
   `P-f1`, `P-f2`; from round 3 the line says to start lex to redesign it, with no command. A root too long for a 64-character
   id is cut, with 6 hex of its sha-256 before `-f<n>`. The line stops once the fix piece is in the job's plan, even when its
@@ -247,7 +254,8 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   **report**: last, on every tick, one for each job whose pieces have all landed (a `rolling` job too, whenever they all have),
   while no feature tess runs on a feature whose mark has no `done` (a proof tess, `tess <slot> proof <piece>`, does not count; with none running, such a mark means that tess died, so it holds
   nothing back), no feature has a `must-fix` waiting for its fix, and every landed piece with a proof has a result: `pass`,
-  `vacuous`, or `fail` with its fix started or its run moved up a layer after it. A landed piece of a layer-1 run whose proof passed or was vacuous also holds the job until
+  `vacuous`, or `fail` with its fix started or its run moved up a layer after it. A re-grade that is due or running holds the job
+  too, and so does a failed re-grade with no fix started or run moved up after it. A landed piece of a layer-1 run whose proof passed or was vacuous also holds the job until
   its spot check is drawn and, when it is picked, tess's review of its feature has a verdict (`found` ends the hold: the
   feature's `must-fix` then holds the job until its fix lands). A trust log that cannot be read holds every job with a landed proof piece. It names the pieces landed, the job's proofs that
   passed first try (how many of them were strong, and how many landed pieces were guard only) and its fixes after land (what they count: [The trust command](#the-trust-command)), the features checked by tess
@@ -274,7 +282,7 @@ files, folders with why and `lockedAtMs`, `agents` (the session board's agents),
 `lands` (the plan's lands in the land ledger, each its ledger line), `queue` (each piece with its `files`,
 `after`, `waits`, `overlaps`, `isClash`, `isStartable` and `isMoved` (true for a fix whose run moved up, see the queue bullet)), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
 tess's `verdict` on a mark holding all its lands, or null, `isChecked` and `tessOn`, the sha of that mark while tess has not
-returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, strong, weak, old, ungraded, vacuous, failed, pending, unproved, guardOnly, fixes: { all, owner, tess, spot, codex, other, unknown, noDefect } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter, spot }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record, `spot` the spot check state of a layer-1 run (`undrawn`, `not picked`, `pending`, `clean` or `found`; ladder-spot.mjs) or null) and `isProofOpen` (some proof has no result yet, or a layer-1 `pass` or `vacuous` result is waiting on its spot check; false with `BOARD_PROOFS=off`); `clashes`,
+returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, strong, weak, old, ungraded, vacuous, failed, pending, unproved, guardOnly, fixes: { all, owner, tess, spot, codex, other, unknown, noDefect } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter, spot, tests, runAt, regrade, regradeStartAt, regradeDue }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record, `spot` the spot check state of a layer-1 run (`undrawn`, `not picked`, `pending`, `clean` or `found`; ladder-spot.mjs) or null, `tests` the lands of the piece's ready-linked test branches after its land (each `{ branch, from, to, at }`, in ledger order), `runAt` the `to` of the last of them, else `sha`, `regrade` the newest `regrade` event at that sha or null, `regradeStartAt` the `at` of the newest `regrade-start` at that sha and `runAt` or null, and `regradeDue` true when a re-grade is due (see **proof** above)) and `isProofOpen` (some proof has no result yet, or a layer-1 `pass` or `vacuous` result is waiting on its spot check, or a re-grade is due or running, or a failed re-grade has no fix and no move up after it; false with `BOARD_PROOFS=off`); `clashes`,
 `planProblems`, `listProblem`, `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`, and `isProofsOn`, `trustSkipped` (trust lines that did not parse) and `trustUnreadable`: null, or why the trust log cannot be read); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
 side ones, each `{ "kind", "subject" }`; `lanes[].claimedOn` is the base a lane was claimed on (null with no record); `tests` holds the
 test branches, each `{ "branch", "commits", "folder", "piece", "agent" }` (`folder`, `piece` and `agent` null when none).
@@ -306,7 +314,7 @@ carry notes for lex or dev. An old plan's feature `risk` is read and ignored.
 
 A piece's `proof` lists commands that fail at the base and pass once the piece is built: they show it works. Its `guard`
 lists commands that must keep passing (the existing tests). After the piece lands the tick prints a proof line, and tess runs them in the background on main,
-on the landed commit (`board start --proof` claims the snapshot and prints tess's brief), and `board done --proof` records its verdict. A failed proof becomes a fix piece; a proof never holds a
+on the landed commit, or at the land of its linked tests (`board start --proof` claims the snapshot and prints tess's brief), and `board done --proof` records its verdict. A failed proof becomes a fix piece; a proof never holds a
 land. Each entry is one line of 1 to 1000 printable characters (no line break, NUL or other control character, no invisible bidi or zero-width character, not blank), and
 `proof` holds at most 4 commands and `guard` at most 8. An empty list or no field is no proof. Anything else makes the tick
 exit 2 and name the piece: `piece <id> needs "proof" and "guard" as lists of one-line commands (each 1 to 1000 printable
@@ -379,7 +387,7 @@ read or written, the test links not written, or the lock busy.
 A second form records a proof run's verdict. tess runs it after a proof run of a landed piece; `<sha>` is the landed commit the proof ran on:
 
 ```sh
-node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--caught <caught>/<shown>] [--second <caught>/<shown>] [--detail <abs path>]
+node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --proof <piece> --sha <40-hex> [--regrade <40-hex>] --verdict pass|fail|vacuous --strength strong|weak [--caught <caught>/<shown>] [--second <caught>/<shown>] [--detail <abs path>]
 ```
 
 It appends a `proof` event to the trust log (see below) and prints `done proof <piece> at <sha8>: <verdict>`. It needs no
@@ -411,6 +419,16 @@ a `--caught` or `--second` that is not `<caught>/<shown>`
 a `--detail` that is not one absolute line of at most 1024 characters, a trust log or land ledger that cannot be read. It is
 also 2 when the record cannot be written:
 `board done: the proof record of <piece> at <sha8> was not written (the trust log cannot be made or written)`.
+
+With `--regrade <S>`, the same form records a re-grade run: `<S>` is the full 40-hex sha the run was at (its brief's `run at:`
+line), and the verdict is `pass` or `fail`. It needs the `regrade-start` that `board start --proof --regrade` wrote for that job,
+piece, `<sha>` and `<S>`, appends a `regrade` event to the trust log (see below), and prints
+`done re-grade <piece> at <sha8> (run at <S8>): <verdict>`. The strength rules are the proof form's, with the second-grade draw on
+`<sha>`. Exit 1 refused, nothing written:
+`done --proof refused: no re-grade run of <piece> at <sha8> with tests at <S8> was started in job <job> (board start --proof --regrade writes its regrade-start)`;
+the ledger and strong-grade refusals above also hold. Exit 2 usage, nothing written, also for:
+`--regrade needs the full 40-hex sha the re-grade ran at (its run at: line)`, and, with `--regrade`, a verdict other than pass or
+fail (`--verdict takes pass or fail with --regrade`).
 
 A third form records tess's tests-first result for a piece:
 
@@ -642,7 +660,7 @@ The boss runs `start` for a piece the tick names or a feature it picks for tess,
 ```sh
 node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --piece <id> [--job <slug>] [--session <id>]
 node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]
-node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --proof <piece> [--job <slug>] [--session <id>]
+node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --proof <piece> [--regrade] [--job <slug>] [--session <id>]
 node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] --found owner|tess|spot|codex|other|none [--proof-of <piece>] [--session <id>]
 ```
 
@@ -719,8 +737,10 @@ sha (no mark at it has `full`), so one full suite runs per sha. Whatever the `--
 claim is refused with the command that releases the spare snapshot.
 
 `--proof` is for the proof run of a piece that has landed: tess's Proof mode runs the piece's `proof` and `guard` commands at
-the piece's own landed commit (see [pieces.json](#piecesjson)). As with `--piece`, an unknown piece, or one that two plans
-share with no `--job`, is usage (exit 2). It refuses (exit 1, `start refused: <why>`), in this order:
+the piece's own landed commit, or at the land of its linked tests when one landed after it (see [pieces.json](#piecesjson)). The
+linked tests are the `ready` branches of [the tests link](#the-done-command) for the piece, or for its feature when the link names
+no piece. As with `--piece`, an unknown piece, or one that two plans share with no `--job`, is usage (exit 2). It refuses (exit 1,
+`start refused: <why>`), in this order:
 
 - `<piece> has no proof or guard in the plan of job <job>`
 - `the land ledger cannot be read (<why>): it hides every land`
@@ -730,7 +750,8 @@ share with no `--job`, is usage (exit 2). It refuses (exit 1, `start refused: <w
   20 minutes old (`<n>` whole minutes). A `proof` verdict, a `proof-start` older than that (tess died) or none lets it start.
 
 Then it makes the folder `~/.claude/state/board/repos/<repo-key>/proofs/` (`0700`; `<repoStateDir>` below) and claims a
-snapshot at `T`, the commit the piece landed as, not the base's tip, so a later land on main changes nothing. A failed claim is
+snapshot at `S`, the run-at commit: `T`, the commit the piece landed as, or the newest land of its linked tests after it. It is
+never the base's tip, so a later land on main changes nothing. A failed claim is
 refused as for `--tess`. It then appends a `proof-start` record to [the trust log](#the-trust-log). When that record cannot be
 written it refuses with `snapshot <slot> is claimed, but the proof-start record was not written (the trust log cannot be made
 or written); release it: <release command>`. It prints tess's brief:
@@ -740,6 +761,7 @@ snapshot <slot> at <T8>; proof of <piece> started (job <job>)
 start tess with description "tess <slot> proof <piece>" and this brief, whole:
 tess proof: <piece> of job <job> at <T8> (landed) in <folder>; base <B8> (main before the land)
 sha: <T, 40-hex>
+run at: <S, 40-hex>
 base: <B, 40-hex>
 files: <the piece's files, comma-space separated>
 spec: <the feature's spec, or none>
@@ -747,6 +769,8 @@ acceptance: <the piece's acceptance, or none>
 second grader: <yes|no>
 proof: <command>
 guard: <command>
+tests: node --test <path>
+tests: <n> more not listed
 detail: <repoStateDir>/proofs/<job>-<piece>-<T8>.md
 done: node ~/.claude/tools/board/board.mjs done --repo <repo> --job <job> --proof <piece> --sha <T> --verdict <pass|fail|vacuous> --strength <strong|weak> --caught <caught>/<shown> [--second <caught>/<shown>] --detail <detail>
 release: node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder>
@@ -754,10 +778,35 @@ release: node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> -
 
 `<slot>` is the snapshot's lane (`lane-<n>`), `<T8>` and `<B8>` the first 8 characters of `T` and of `B`, the base commit
 (main before the land). There is one `proof:` line per proof command and one `guard:` line per guard command, in the plan's
-order. `second grader: yes` on 1 in 4 shas (by the sha's last byte): tess then starts a second breaker, and the done line asks
+order. `run at:` prints only when `S` is not `T`. The `tests:` lines print only when the linked lands added or changed test
+files (`*.test.mjs`, `*.test.js` or `*.test.cjs`; a file a later land deleted is left out): one `node --test <path>` line per file,
+at most 8, then `tests: <n> more not listed`. tess runs them like guards, at `run at:`. `second grader: yes` on 1 in 4 shas (by the sha's last byte): tess then starts a second breaker, and the done line asks
 for its `--second` counts. tess runs the `done:` line with its verdict, then the `release:` line, which frees the snapshot.
 Two starts of one piece at the same moment can both claim a snapshot and both record `proof-start`: nothing locks it, and the newest
 result at `T` is the one that counts.
+
+`--proof <piece> --regrade` runs the proof again at the land of the piece's linked tests. `--regrade` goes only with `--proof`
+(else usage, exit 2: `--regrade goes with --proof. <usage>`). It claims the snapshot at `S` and writes a `regrade-start` record
+in place of the `proof-start`. It shares the refusals above up to the trust log, then refuses (exit 1, `start refused: <why>`), in
+this order:
+
+- `<piece> has no first proof at <T8>: start its proof first`
+- when no re-grade is due: `<piece> has a re-grade at <S8> already`; or `<piece>'s first proof at <T8> is <verdict> <strength>: only a pass or vacuous proof that is not strong is re-graded`; or `no test branch linked to <piece> has landed since its first proof`
+- `<piece> has a re-grade running since <at>`, when a `regrade-start` of that piece at `T` and `S` is under 20 minutes old
+
+A re-grade is due once a linked test branch has landed after the piece's first proof started (after the proof record, when no
+`proof-start` was written), the first proof is a `pass` or `vacuous` that does not count as strong, and no `regrade` is recorded
+at `S`. It prints the head lines `snapshot <slot> at <S8>; re-grade of <piece> started (job <job>)` and the same `start tess with
+description "tess <slot> proof <piece>"` line, then tess's brief, which differs from the proof brief in these lines:
+
+```text
+tess re-grade: <piece> of job <job> at <S8> (tests landed) in <folder>; landed <T8>, base <B8>
+previous: <the first proof's detail path, or none>
+detail: <repoStateDir>/proofs/<job>-<piece>-<T8>-regrade-<S8>.md
+done: node ~/.claude/tools/board/board.mjs done --repo <repo> --job <job> --proof <piece> --sha <T> --regrade <S> --verdict <pass|fail> --strength <strong|weak> --caught <caught>/<shown> [--second <caught>/<shown>] --detail <detail>
+```
+
+`run at:` always prints in a re-grade, `previous:` is right before `detail:`, and every other line is the proof brief's.
 
 `--fix` is for an off-plan fix: it adds the fix to a plan as a piece, so the tick's queue and its tess marks count it like
 any piece, then starts it as `--piece` does. Without `--job`, the piece goes into the repository's own fixes plan,
@@ -1070,7 +1119,7 @@ the fixes plan. It holds one JSON line per event (`lib/trust-log.mjs`):
 ```
 
 `v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are
-eleven kinds today, `fix`, `proof`, `proof-start`, `job`, `review`, `layer`, `ladder-open`, `spot`, `spot-rate`, `spot-found` and `tests`. The `fix` event:
+thirteen kinds today, `fix`, `proof`, `proof-start`, `job`, `review`, `layer`, `ladder-open`, `spot`, `spot-rate`, `spot-found`, `tests`, `regrade` and `regrade-start`. The `fix` event:
 
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "fix", "job": "<job>", "feature": "<feature>", "piece": "<id>", "found": "owner|tess|spot|codex|other|none|unknown" }
@@ -1101,10 +1150,21 @@ breaker's, on 1 in 4 shas). readTrust gives each `proof` event `graded`, its wri
 counts for: `old` for a strong grade without counts, `weak` once any event of its job, piece and sha shows a missed wrong
 build; nothing raises a grade.
 
-`board start --proof` writes the `proof-start` event, after it claims the snapshot, to mark the start of a proof run:
+`board start --proof` writes the `proof-start` event, after it claims the snapshot, to mark the start of a proof run. `runAt` is
+the commit the run's snapshot is at: `sha`, or the land of the piece's linked tests when one landed after it. A `proof-start` with
+no `runAt` (written before this field) stays valid.
 
 ```json
-{ "v": 1, "at": "<ISO time>", "kind": "proof-start", "job": "<job>", "piece": "<id>", "sha": "<40-hex>" }
+{ "v": 1, "at": "<ISO time>", "kind": "proof-start", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "runAt": "<40-hex>" }
+```
+
+`board start --proof --regrade` writes the `regrade-start` event, with the same fields, after it claims the snapshot at `runAt`.
+`board done --proof --regrade` writes the `regrade` event: a `proof` event with `runAt`, whose `verdict` is `pass` or `fail`.
+`withGrades` does not grade a `regrade` event.
+
+```json
+{ "v": 1, "at": "<ISO time>", "kind": "regrade-start", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "runAt": "<40-hex>" }
+{ "v": 1, "at": "<ISO time>", "kind": "regrade", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "runAt": "<40-hex>", "verdict": "pass|fail", "strength": "strong|weak", "wrong": 3, "caught": 3, "detail": "<abs path>" }
 ```
 
 `tick --forget-plan` writes the `job` event when it removes a plan: what the plan was when it left the list, so
@@ -1171,7 +1231,7 @@ scores `fail` whatever the tess mark says later, so a later `ok` never clears it
 The newest `tests` event per piece or feature and branch counts (`testLinks` in `lib/trust-log.mjs`); the same link again writes a
 second event.
 
-`latestProof` (`lib/trust-log.mjs`) gives the newest `proof` or `proof-start` record of a job's piece at one sha. Each landed sha has its own
+`latestProof` (`lib/trust-log.mjs`) gives the newest `proof` or `proof-start` record of a job's piece at one sha (it reads no `regrade` or `regrade-start` event). Each landed sha has its own
 records.
 
 The file is append-only and has no lock: each event is one line written in one append (`O_APPEND`), so two writers never mix

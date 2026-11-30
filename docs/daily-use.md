@@ -85,10 +85,12 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        with both, whole. No agent makes its own folder. `board start --tess` (a snapshot of the base, and its mark) runs only
        when the boss decides to start tess (`board start --proof` claims the snapshot of a proof run, the `proof` line below).
      - `proof`: after a piece with a `proof` or `guard` lands ([ADR 0039](adr/0039-proofs-after-the-land.md)),
-       `board start --proof <piece>` claims a snapshot at the landed commit and prints tess's brief; the boss starts tess
+       `board start --proof <piece>` claims a snapshot at the landed commit, or at the land of its linked test branches with their test files, and prints tess's brief; the boss starts tess
        with it, in the background. tess runs the commands and records `pass`, `vacuous` (the proof passes before the land
        too; it counts as passed and is shown apart) or `fail` (`board done --proof`). A proof never holds a land or the next
-       start; at most 3 minus the running tess print at once.
+       start; at most 3 minus the running tess print at once. When a test branch linked to a piece with a weak or vacuous first
+       proof lands after it, a `re-grade` line (`board start --proof <piece> --regrade`) runs the proof again with the new tests;
+       a failed re-grade gets a fix line like a failed proof.
      - `proof-fix`: a failed proof. For a layer-1 piece its command is `board ladder --move <run> --layer 2 --stage landed
        --found tess`: the boss moves the run up a layer, then starts lex with the job and the proof's detail file. For any other
        piece the boss first wakes `lex-brainstorm` (found: tess, with the proof's detail file), then runs the printed

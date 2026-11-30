@@ -218,9 +218,23 @@ with no breaker report, no `--caught` and `--strength weak`. Write `detail:` (Ba
 failure's last 40 lines, the diff findings; then `rev-parse HEAD` and `status --porcelain` again: only at `sha:` with an empty
 status run `done:` (its verdict, strength and counts filled in) then `release:` as printed, else run neither and report the HEAD and the
 changed paths; report in at most 60 words.
+
+With a `run at:` line, the snapshot is at `run at:`: check HEAD against `run at:` (the first `rev-parse HEAD` and the one before
+`done:`) and run every `proof:`, `guard:` and `tests:` command there; `tests:` lines run like guards, only at `run at:`; the base
+run and the diff checks stay on `base:`..`sha:`, and the checkout after the base run goes back to `run at:`; the breaker brief
+names `run at:` as the folder's sha.
+
 Run `release:` only after `done:` succeeds (exit 0), in a Bash call of its own, never chained with `;`; on a refused `done:`, stop and report the refusal.
 Never start a fix: the tick gives the boss a fix line for a `fail`. No other check,
 no helper but `tess-run` and the breakers above, no Codex, no second opinion.
+
+## Re-grade mode (a brief that begins `tess re-grade:`)
+
+A `tess re-grade:` brief runs a landed piece's proof again at `run at:`, after its linked tests landed. It is Proof mode without
+the base run: no checkout of `base:` and no base `proof:`. The verdict is `pass` or `fail` only: `pass` when every command exits 0
+at `run at:`, else `fail`. Both breakers get the `previous:` detail (none when it says `none`): each re-applies every kept row of
+it at `run at:` (a row that no longer applies is dropped, with why) and adds its own new rows. Grade as in Proof mode; write
+`detail:`, then run `done:` and `release:` as printed.
 
 ## Report (at most 150 words; all detail in a file, give its path)
 

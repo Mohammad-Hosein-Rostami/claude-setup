@@ -33,14 +33,18 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   (pieces landed, in lanes and waiting, features checked, and the pace measured from the job's lands in the land ledger).
 - `tick-do.mjs`: the steps to run next, in order (land, resume, release, proof, spot, start dev, test branches, sync, report), each with
   the exact command. The `report` step of a job whose pieces have all landed carries the command that
-  forgets the job; the proof step starts a proof run's tess and the spot step starts a feature's review tess for a picked spot
+  forgets the job; the proof step starts a proof run's tess (and, in the tess slots left, a re-grade run's: its `start tess re-grade on <piece>` line)
+  and the spot step starts a feature's review tess for a picked spot
   check (no other step starts a feature's).
 - `tick-sync.mjs`: the tick's sync `do` steps and the `sync` status line.
 - `tick-proofs.mjs`: the proof side of the tick's facts: reads the trust log (it never fails the tick), each landed piece's
   newest proof record and fix, its fix round, its ladder run and layer, whether the run moved up after a fail, and whether a proof still holds its
   job. Each fact of a layer-1 run also carries its spot check state (`spotState` of ladder-spot.mjs), and a pass or vacuous
   result at layer 1 holds its job while the spot is undrawn or pending. It makes each fix's id (`fixIdOf`: at most 64 characters, a long root cut with 6 hex of its sha-256) and counts a fail as
-  fixed when its fix piece is in the job's plan.
+  fixed when its fix piece is in the job's plan. Given the land ledger, it also finds the lands of the piece's ready-linked test
+  branches after the piece's land (`tests`) and the commit a proof runs at (`runAt`: the last of those lands, else the piece's
+  own). It reads the `regrade` and `regrade-start` events (`regrade`, `regradeStartAt`) and decides whether a re-grade is due
+  (`regradeDue`); a due or running re-grade, or a failed one with no fix, holds the job open.
 - `sync-record.mjs`: the sync record `scripts/sync-machines.mjs` writes after each run and the tick reads, sync's repo-path
   check and its run lock.
 - `tick-tests.mjs`: the `test/*` branches not landed on main (the `tests not landed` line), with their commits, folder and plan
@@ -55,8 +59,9 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `tick-marks.mjs`: reads and writes the job's tess marks, kept per repository (one writer at a time, by a lock file).
 - `peers.mjs`: the `peers` command: the short read-only status of main, the lanes, the newest lands, the open proofs and what
   touches a piece's files. It writes nothing. Its `filesOfLand` is also read by `ladder-facts.mjs`.
+- `peers-proofs.mjs`: the open-proof counts of `peers` (pending, running, stale, failed); a running re-grade counts as running.
 - `trust-log.mjs`: the per-repository trust log, one JSON line per event: `fix` (from `start --fix`), `proof` (from
-  `done --proof`), `proof-start` (from `start --proof`), `job` (from `tick --forget-plan`), `review` (from `trust --review`),
+  `done --proof`), `proof-start` (from `start --proof`), `regrade-start` (from `start --proof --regrade`), `regrade` (from `done --proof --regrade`), `job` (from `tick --forget-plan`), `review` (from `trust --review`),
   `layer` (from `ladder`), `ladder-open` (from `ladder --reopen`), `spot` (from `ladder --spot`), `spot-rate` (from
   `ladder --spot-rate`), `spot-found` (from `done --verdict must-fix`) and `tests` (from `done --tests` and `done --tess --tests`). Append only, no lock; a read skips and counts the lines it cannot parse.
   `testLinks` gives the newest test link per piece or feature and branch.
@@ -68,16 +73,20 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `trust-counts.mjs`: the per-job counts that the tick's report line and the `trust` command share; a first pass counts as
   `strong`, `weak`, `old` or ungraded.
 - `start.mjs`: the `start` command: from the tick's facts (`tick --json`), claims the lane of a startable piece, or a snapshot
-  and then the tess mark (`--tess`) or the `proof-start` record (`--proof`), and prints dev's or tess's brief.
+  and then the tess mark (`--tess`) or the `proof-start` record (`--proof`; `regrade-start` with `--regrade`), and prints dev's or
+  tess's brief. A proof claims its snapshot at the land of the piece's linked tests when one landed after it, and lists the test
+  files those lands changed.
 - `start-dev.mjs`: dev's brief for `start --piece` and `--fix`, with its `layer:` line when the trust log has a record and, for a fix piece with no
   proof, its `proof: none yet` line.
 - `start-tess.mjs`: the tess side of `start --tess`: whether a feature can get tess now (it has a land and no tess is on it),
   whether this is the first `full` tess at the base's tip, and tess's brief.
 - `start-proof.mjs`: the proof side of `start --proof`: whether a proof is still running (a `proof-start` under 20 minutes old
   at that sha, from the trust log), the path of the detail file (it makes the `proofs` folder), and tess's proof brief, with the
-  feature's `spec:`, the piece's `acceptance:` and its `second grader:` line.
+  feature's `spec:`, the piece's `acceptance:` and its `second grader:` line. With a run-at commit it adds `run at:` and the
+  `tests:` lines; for `--regrade` it also adds `previous:` and the re-grade's own detail file.
 - `done-proof.mjs`: `board done --proof`: tess's proof verdict and grade, taken only for a proof run the board started at a
-  landed sha; a strong grade only with its wrong-build counts.
+  landed sha; a strong grade only with its wrong-build counts. With `--regrade <sha>` it records a re-grade run (pass or fail),
+  taken only for a re-grade the board started at that sha.
 - `done-tests.mjs`: `board done --tests`, tess's tests-first links: a piece's `ready` test branch or `none` with why, only for a piece of a remembered plan; also the `--tess --tests` links and the test-branch name check (`test/<topic>`, then git's).
 - `start-fix.mjs`: the plan side of `start --fix`: adds an off-plan fix as a piece, to the repository's rolling `fixes` plan,
   or for a lex job into the board's own added file (one writer at a time, by a lock file; checked by the plan reader before it

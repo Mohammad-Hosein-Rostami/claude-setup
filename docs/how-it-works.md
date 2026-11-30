@@ -60,10 +60,12 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    blocks a call.
 7. Each piece's proof runs on main after its land ([ADR 0039](adr/0039-proofs-after-the-land.md)). After a piece with a
    `proof` or `guard` lands, the tick prints a `proof` line; the boss starts tess with it (`board start --proof <piece>`),
-   and tess runs those proof commands (at most 4, and up to 8 guards; never the whole suite) on the landed commit in a snapshot, in the background,
+   and tess runs those proof commands (at most 4, and up to 8 guards; never the whole suite) on the landed commit in a snapshot, in the background (or at the land of its linked test branches, with their test files),
    and records `pass`, `vacuous` (it passes before the land too; counted as passed, shown apart) or `fail`
    (`board done --proof`). A proof run is its own short tess, apart from the feature checks, and a proof never holds a land
-   or the next start. A failed proof prints a `proof-fix` line. For a layer-1 piece its command is `board ladder --move <run>
+   or the next start. When a test branch linked to a piece with a weak or vacuous first proof lands after it, the tick prints a
+   `re-grade` line (`board start --proof <piece> --regrade`): tess runs the proof again with the new tests, and a failed one gets a fix line like a failed proof.
+   A failed proof prints a `proof-fix` line. For a layer-1 piece its command is `board ladder --move <run>
    --layer 2 --stage landed --found tess`: the boss moves the run up a layer, then starts lex with the job and the proof's
    detail file. For any other piece the boss first wakes `lex-brainstorm` (found: tess, with the proof's detail file),
    then runs `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the first piece of its fix
