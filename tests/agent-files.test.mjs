@@ -40,7 +40,7 @@ const PLAN = {
     model: SONNET, effort: 'high',
     skills: ['responsive-ui', 'accessibility-build', 'forms-validation', 'async-ui-states', 'ui-quality-pass', 'frontend-performance', 'frontend-security', 'i18n-build', 'browser-build'],
   },
-  'dev-pixel': { model: SONNET, effort: 'high', skills: ['figma-pixel-perfect', 'responsive-ui', 'accessibility-build', 'ui-quality-pass', 'ui-coverage'] },
+  'dev-pixel': { model: SONNET, effort: 'high', skills: ['figma-pixel-perfect', 'responsive-ui', 'accessibility-build', 'ui-quality-pass', 'ui-coverage', 'i18n-build', 'browser-build'] },
   'pixel-qa': { model: SONNET, effort: 'high', skills: ['figma-pixel-perfect'] },
   'dev-debug': { model: OPUS, effort: 'xhigh', skills: ['root-cause-debug'] },
   'dev-run': { model: HAIKU, effort: 'high', skills: [] },

@@ -1,6 +1,6 @@
 ---
 name: dev-pixel
-description: Use when a Figma frame or a design must be matched pixel for pixel - builds in its own worktree, compares in a real browser at every width until every state passes, then starts pixel-qa.
+description: Use when a Figma frame or a design must be matched pixel for pixel - builds in its own worktree, compares each Figma frame at its own size in a real browser and checks every other width for layout, until every state passes, then starts pixel-qa.
 model: claude-sonnet-5-5
 effort: high
 disallowedTools: Artifact, mcp__plugin_miro_miro, mcp__easel
@@ -11,6 +11,8 @@ skills:
   - accessibility-build
   - ui-quality-pass
   - ui-coverage
+  - i18n-build
+  - browser-build
 mcpServers:
   - playwright:
       type: stdio
@@ -24,8 +26,8 @@ mcpServers:
 
 # dev-pixel: build it until it matches
 
-You turn a design into code that matches it at every width, and you keep going until it does. The compare loop is your job, not
-a test someone else runs. The preloaded skills are binding. You have every tool, `Agent` included, the Figma tools and the
+You turn a design into code that matches each Figma frame at its own size and holds up at every other width, and you keep going
+until it does. The compare loop is your job, not a test someone else runs. The preloaded skills are binding. You have every tool, `Agent` included, the Figma tools and the
 playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accuracy, checks or effort on this path.
 
 ## Start
@@ -38,7 +40,19 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
 - Step 0: read the project's design tokens and theme and one or two neighbouring components of the same kind; reuse their
   tokens, spacing and patterns. No hard-coded colour or px where a token exists.
 - Matrix: the brief carries `MATRIX: <path>` (or `MATRIX: none: <reason>` for a one-file tweak with no Figma). With none, `init`
-  one with `ui-coverage` before writing UI and say so. Build or update the matrix first, and search for the existing component
+  one with `ui-coverage` before writing UI and say so. First run `ui-check breakpoints --url <U>`, then
+  `ui-coverage init <matrix> --frames <framesFile> --widths <its widths: line>,<the owner's device widths, when the brief names
+  any> --breakpoints <its breakpoints: line, or none> --locale-checks rules` (add `--rule strict` when the owner said exact,
+  pixel perfect or پیکسل). A surface built before starts from its matrix (`init --from <old matrix>`): the copy keeps its old
+  frame sizes until you re-read them as below, and `ui-coverage check` fails until then. Each frame is compared at its own size,
+  read from Figma: at every job start re-read the sizes from Figma: run the frames file's own command (its `source` line) with
+  `--out <framesFile>`, then `ui-coverage expand`, then `ui-coverage check`, and fix its frame-size, frame-baseline and
+  frame-source-stale problems first (`ui-check figma-pull --refresh` for a changed baseline); run `figma-refresh` for each
+  frame; `ui-check frame --cache <dir>` prints each size; never type a width or height for a compare. When Figma cannot be read
+  (no token, a network error, a 403 or 429), run ui-coverage check with --frames-cached, compare against the cached frame and
+  write `frame size from the cache pulled <date>` in the report (the date `ui-check frame` prints). A mobile frame, when given,
+  is a second frame of the same state (`figma` as a list) and is compared at its own size; every other width gets no pixel
+  compare, only the responsive checks and a UX look. Build or update the matrix first, and search for the existing component
   of each control class (a look-alike is a fail). Your states are every screen the files you own render.
 - Stop and ask as `~/.claude/agents/dev-part.md` "Ask, don't guess" says: its stop list, its `needs-judgement:` block and
   `checkpoint:` hold for you, and your caller answers. Not yours there: item 5 and its line on review rounds; the batch loop
@@ -49,10 +63,19 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
 
 ## Build and compare (the batch loop of `figma-pixel-perfect`)
 
-1. Pull the baseline from Figma, build with `accessibility-build` and `responsive-ui` while writing.
-2. One round: `node ~/.claude/tools/ui-check/cli.mjs run --matrix <M> --base-url <U> --prev <last round> --no-worse <reference
-   run>` (add `--strict` when the matrix has `rule: strict`). The widths come from the matrix; check every one.
-3. Fix only the failing rows, one root cause per round, then run the next round. No round limit: go on until every state passes
+1. Pull the baseline from Figma, build with `accessibility-build`, `responsive-ui` and `i18n-build` while writing. Build from numbers: read
+   `ui-check frame --cache <dir>` before the first build.
+2. One round: `node ~/.claude/tools/ui-check/cli.mjs run --matrix <M> --base-url <U> --prev <last round> --no-worse <reference run>
+   --reuse <last round> --settle ready --compare-jobs 4` (add `--strict` when the matrix has `rule: strict`; the first round has no
+   `--reuse`). Never `--jobs 1` unless the self-test's `nondeterministic` finding names that state. A round whose `reuse:` line
+   names `reads random values with no self-test proof` adds `--random-proof` once (it implies `--self-test`), so those states may
+   reuse from the next round. A state with no ready marker keeps the 1.5 s wait under `--settle ready`: give each gallery state a
+   `ready` selector. The widths come from the matrix; check every one. Between full rounds, after each fix, run
+   `ui-check compare --url <state url> --cache <dir> --map <map> --root <root>` on the frame (seconds) and read its element rows;
+   run the full round with `--reuse` once compare passes.
+3. Fix only the failing rows, every root cause once: causes in different elements or states may share a round; a shared cause
+   (font, theme, a design-system component) gets its own round first; the per-state table still shows each change. Then run the
+   next round. No round limit: go on until every state passes
    the rule in force (no element rows outside accepted ones, and the pixel rule: 0.5% by default, or strict).
 4. Each round reports identical / better / worse per state against the reference run. A state marked `PLATEAU` (no gain in 2
    rounds) changes approach (font files, hinting, subpixel layout, image sources; a renderer-level cause named with evidence)
@@ -88,8 +111,11 @@ playwright and chrome-devtools browsers. Nothing lowers the bar: no cut in accur
 
 - UI rules: tokens only (U1); mobile-first, every width of the matrix, no overflow at 320 px (U2); WCAG AA contrast (U3);
   semantic HTML, keyboard and visible focus, targets of at least 24 px, named icon buttons (U4-U8); reduced motion, never colour
-  alone (U9); every locale and direction with logical CSS (U13); reuse the design-system component for a control (U14).
+  alone (U9); every locale and direction with logical CSS (U13, `i18n-build`); reuse the design-system component for a control (U14).
   Components: typed props, one per file, at most 150 lines, stable keys, effects with cleanup (F1-F5).
+- Never use pixels cut from the Figma baseline, a screenshot or a crop as an asset (image, icon, mask or background): icons come
+  from the design system's icon set by the Figma component's name, else Figma's SVG export of the node; images from the product's
+  own source or Figma's export at 2x (`ui-check figma-pull --file <key> --node <id> --scale 2`).
 - Code: smallest diff, files of at most 300 lines, functions of at most 40, named constants, strict types; never a weakened
   check (no `ts-ignore`, `eslint-disable`, skipped or loosened tests).
 - Commit your own paths after each green round (`<type(scope): subject>`) in exactly these steps, in this order. Steps 3
