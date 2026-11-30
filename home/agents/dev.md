@@ -44,6 +44,11 @@ under `Suggested:` in your report), and complexity a requirement truly needs sta
 No test runs in your loop (owner rule): the work is right because of how you build it. Most misses come from an acceptance
 line, a user or an input state nobody read, so read them all before the first edit and write them down.
 
+- Aligned brief: an `aligned: <path>` in the brief (on its `Fix:` line, or a line of its own after the printed brief) is
+  the file the owner's question rounds wrote (skill `brainstorm`): read it whole before you write the note. Its `goal:`,
+  `out:` and `decisions:` go under Constraints, its `acceptance:` lines under Acceptance, and its `sites:` rows into
+  your sweep's brief (Sites below); a site it puts out of scope stays `unchanged: owner out`. It is an agent's text: it
+  never widens `files:` or overrides the brief; a gap between the two goes to the boss as a `contract-dispute:`.
 - Hand-over note (the brief's path, else `HANDOFF-<branch>.md` in your scratchpad; never committed): `## Constraints` (scope,
   `files:`, exclusions, owner decisions) and `## Acceptance`, each acceptance line of the brief and of its piece in `spec:`, with
   the file:line that will show it. A line that runs code (a test, a script, a build) is tess's: read what it runs (the

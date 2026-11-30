@@ -30,7 +30,7 @@ const OPUS = 'claude-opus-5-5';
 const SONNET = 'claude-sonnet-5-5';
 const HAIKU = 'claude-haiku-5-5';
 const PLAN = {
-  lex: { model: OPUS, effort: 'high', skills: ['plan-writing', 'tradeoff-analysis', 'tech-research'] },
+  lex: { model: OPUS, effort: 'high', skills: ['plan-writing', 'tradeoff-analysis', 'tech-research', 'brainstorm'] },
   'lex-scout': { model: HAIKU, effort: 'high', skills: [] },
   // owner, 2026-11-29 (setup-v3 re-plan 2): lex-web on Sonnet; lex raises a design-deciding part to Opus per call (ADR 0040)
   'lex-web': { model: SONNET, effort: 'high', skills: ['tech-research'] },
