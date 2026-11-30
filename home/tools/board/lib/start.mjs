@@ -1,10 +1,11 @@
 // Purpose: `board start` (plan-core-best cb-start-1): claims the pool lane of a startable plan piece, or a snapshot for tess, and
 //   prints the brief to send whole, so the boss never writes a claim, a tess mark or a brief by hand. `--fix` first adds an
 //   off-plan fix to a plan as a piece (start-fix.mjs addFix), then starts that piece; a fix piece's brief starts `Fix: <spec>`.
-//   A new fix piece also gets a `fix` event in the trust log (trust-log.mjs), with `--found` (required: owner, tess, spot, codex or other, or none
-//   for a fix that repairs no defect), and with `--proof-of <piece>` the piece it proves and that piece's landed sha: the new fix piece gets that
-//   piece's `proof` and `guard`. `--proof` claims a snapshot at the sha a piece landed at and gives tess's brief for its proof run.
-//   start-tess.mjs builds the brief for tess, start-proof.mjs the brief for a proof run, start-dev.mjs dev's brief.
+//   A new fix piece also gets a `fix` event in the trust log (trust-log.mjs), with `--found` (required: owner, tess, spot,
+//   codex or other, or none for a fix that repairs no defect), and with `--proof-of <piece>` the piece it proves and that
+//   piece's landed sha: the new fix piece gets that piece's `proof` and `guard`. `--proof` claims a snapshot at the sha a
+//   piece landed at and gives tess's brief for its proof run. start-tess.mjs builds the brief for tess, start-proof.mjs the
+//   brief for a proof run, start-dev.mjs dev's brief.
 // Exports: START_USAGE, runStart(args, session) -> exit code, startPiece({ repo, tick, pieceId, job }), startTess({ repo, tick,
 //   featureId, job, qa }) and startProof({ repo, tick, pieceId, job }) -> { lines, exit }.
 // Facts: the tick's own: `board tick --json` runs as a child process, so the queue, the lanes and their agents are the

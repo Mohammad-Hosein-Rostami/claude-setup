@@ -124,8 +124,7 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   A small fix with no plan:
   `node ~/.claude/tools/board/board.mjs start --repo <abs> --fix <id> --files <path,...> --spec '<what>'
   --found owner|tess|spot|codex|other|none` claims the lane and prints dev's brief. The fix joins the repository's `fixes`
-  job.
-  `--found` is required: who found the defect, or `none` for new work or a planned follow-up (no defect). Each `<value>` is
+  job. `--found` is required: who found the defect, or `none` for new work or a planned follow-up (no defect). Each `<value>` is
   one shell word: single quotes, each `'` inside written as `'\''`.
 
   The tick's `agents` and `job` lines answer "where are we" and "how long": the agents running and for how long, each job's
