@@ -94,7 +94,7 @@ export function detectionLine(attempts) {
   const starts = settledOf(attempts, 1);
   const bounces = countVerdict(starts, 'bounce');
   const warning = bounces >= BOUNCE_PICKS ? ': you pick too low; read their why lines' : '';
-  return `detection: ${bounces} of the last ${starts.length} layer-1 starts bounced${warning}`;
+  return `detection: ${bounces} of the last ${starts.length} settled layer-1 starts bounced${warning}`;
 }
 
 function spotLine({ rate, why, at }) {
@@ -108,6 +108,7 @@ function countsLines(facts) {
     [facts.unreadable, (n) => `trust: ${n} unreadable lines`],
     [facts.skippedLedger, (n) => `ledger: ${n} unreadable lines`],
     [facts.unattributed, (n) => `unattributed: ${n} fixes`],
+    [facts.pendingFixes ?? 0, (n) => `fixes not landed: ${n} (they charge no one until they land)`],
   ];
   return counted.filter(([n]) => n > 0).map(([n, text]) => text(n));
 }

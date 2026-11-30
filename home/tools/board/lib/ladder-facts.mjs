@@ -265,7 +265,7 @@ function finishAttempt(attempt, { pieces, piecesUnknown, lands }, proofs, now) {
  * @param {{ dir: string }} repo the open repository
  * @param {{ now: number, env: Record<string, string | undefined> }} options the clock in milliseconds and reader environment
  * @returns {{ attempts: object[], unreadable: number, skippedLedger: number, unattributed: number, reopenAt: string | null,
- *   spotRate: { rate: number, why: string | null, at: string | null } }}
+ *   pendingFixes: number, spotRate: { rate: number, why: string | null, at: string | null } }}
  * @throws {Error} a trust or ledger read failure, or an unexpected plan reader failure
  */
 export function ladderFacts(repo, { now, env }) {
@@ -291,8 +291,8 @@ export function ladderFacts(repo, { now, env }) {
     .reduce((first, { at }) => Math.min(first, Date.parse(at)), Infinity);
   const recorded = [...jobs.values()].flatMap(({ pieces }) => (Array.isArray(pieces) ? pieces : []));
   const repairs = repairEvents([...planPieces.values(), ...recorded], entries);
-  const unattributed = attributeFixes(attempts, [...blamed, ...repairs], planPieces, firstLayerAt);
+  const { unattributed, pending: pendingFixes } = attributeFixes(attempts, [...blamed, ...repairs], planPieces, firstLayerAt);
   applySpots(attempts, events, repo, env);
   const reopenAt = events.filter(({ kind }) => kind === 'ladder-open').sort(newestFirst)[0]?.at ?? null;
-  return { attempts, unreadable, skippedLedger, unattributed, reopenAt, spotRate: spotRate(events) };
+  return { attempts, unreadable, skippedLedger, unattributed, pendingFixes, reopenAt, spotRate: spotRate(events) };
 }

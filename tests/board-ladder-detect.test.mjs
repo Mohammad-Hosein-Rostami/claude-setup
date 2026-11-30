@@ -34,48 +34,48 @@ const lineOf = (verdicts, options) => detectionLine(attemptsOf(verdicts, options
 const repeat = (verdict, count) => Array(count).fill(verdict);
 
 test('3 bounces among the last starts end the detection line with the warning', () => {
-  assert.equal(lineOf([BOUNCE, BOUNCE, BOUNCE]), `detection: 3 of the last 3 layer-1 starts bounced${WARNING}`);
+  assert.equal(lineOf([BOUNCE, BOUNCE, BOUNCE]), `detection: 3 of the last 3 settled layer-1 starts bounced${WARNING}`);
 });
 
 test('2 bounces get no warning', () => {
-  assert.equal(lineOf([BOUNCE, BOUNCE]), 'detection: 2 of the last 2 layer-1 starts bounced');
+  assert.equal(lineOf([BOUNCE, BOUNCE]), 'detection: 2 of the last 2 settled layer-1 starts bounced');
 });
 
 test('2 bounces among 4 starts get no warning', () => {
-  assert.equal(lineOf([BOUNCE, BOUNCE, PASS, PASS]), 'detection: 2 of the last 4 layer-1 starts bounced');
+  assert.equal(lineOf([BOUNCE, BOUNCE, PASS, PASS]), 'detection: 2 of the last 4 settled layer-1 starts bounced');
 });
 
 test('3 bounces among 4 starts get the warning', () => {
-  assert.equal(lineOf([BOUNCE, PASS, BOUNCE, BOUNCE]), `detection: 3 of the last 4 layer-1 starts bounced${WARNING}`);
+  assert.equal(lineOf([BOUNCE, PASS, BOUNCE, BOUNCE]), `detection: 3 of the last 4 settled layer-1 starts bounced${WARNING}`);
 });
 
 test('no settled attempts print 0 of the last 0 with no warning', () => {
-  assert.equal(lineOf([]), 'detection: 0 of the last 0 layer-1 starts bounced');
+  assert.equal(lineOf([]), 'detection: 0 of the last 0 settled layer-1 starts bounced');
 });
 
 test('layer-2 bounces are not counted', () => {
-  assert.equal(lineOf([BOUNCE, BOUNCE, BOUNCE], { layer: 2 }), 'detection: 0 of the last 0 layer-1 starts bounced');
+  assert.equal(lineOf([BOUNCE, BOUNCE, BOUNCE], { layer: 2 }), 'detection: 0 of the last 0 settled layer-1 starts bounced');
 });
 
 test('unsettled bounces are not counted', () => {
-  assert.equal(lineOf([BOUNCE, BOUNCE, BOUNCE], { settlesInMs: HOUR_MS }), 'detection: 0 of the last 0 layer-1 starts bounced');
+  assert.equal(lineOf([BOUNCE, BOUNCE, BOUNCE], { settlesInMs: HOUR_MS }), 'detection: 0 of the last 0 settled layer-1 starts bounced');
 });
 
 test('open attempts are not counted, settled ones around them are', () => {
   const open = attemptsOf(['open', BOUNCE, BOUNCE, BOUNCE]);
-  assert.equal(detectionLine(open), `detection: 3 of the last 3 layer-1 starts bounced${WARNING}`);
+  assert.equal(detectionLine(open), `detection: 3 of the last 3 settled layer-1 starts bounced${WARNING}`);
 });
 
 test('a bounce at rank 10 counts', () => {
   const verdicts = [...repeat(PASS, WINDOW - 3), BOUNCE, BOUNCE, BOUNCE];
   assert.equal(verdicts.length, WINDOW);
-  assert.equal(lineOf(verdicts), `detection: 3 of the last 10 layer-1 starts bounced${WARNING}`);
+  assert.equal(lineOf(verdicts), `detection: 3 of the last 10 settled layer-1 starts bounced${WARNING}`);
 });
 
 test('a bounce at rank 11 does not count', () => {
   const verdicts = [...repeat(PASS, WINDOW - 2), BOUNCE, BOUNCE, BOUNCE];
   assert.equal(verdicts.length, WINDOW + 1);
-  assert.equal(lineOf(verdicts), 'detection: 2 of the last 10 layer-1 starts bounced');
+  assert.equal(lineOf(verdicts), 'detection: 2 of the last 10 settled layer-1 starts bounced');
 });
 
 test('printReview lists a bounce since the last review and no start, built or landed event', (t) => {
@@ -123,9 +123,9 @@ test('board ladder prints the warning after 3 bounced layer-1 starts and none af
   const { home, repo } = makeBoardRepo();
   bounce(home, repo, 'e1');
   bounce(home, repo, 'e2');
-  assert.equal(detectionOf(ladder(home, repo)), 'detection: 2 of the last 2 layer-1 starts bounced');
+  assert.equal(detectionOf(ladder(home, repo)), 'detection: 2 of the last 2 settled layer-1 starts bounced');
   bounce(home, repo, 'e3');
-  assert.equal(detectionOf(ladder(home, repo)), `detection: 3 of the last 3 layer-1 starts bounced${WARNING}`);
+  assert.equal(detectionOf(ladder(home, repo)), `detection: 3 of the last 3 settled layer-1 starts bounced${WARNING}`);
 });
 
 test('board trust --review lists each bounce once and the next review lists only the newer ones', () => {

@@ -1,10 +1,11 @@
 // Purpose: tell which ladder attempts wrote the lines a landed fix changed (`git blame` at the fix's base), so the board charges
 //   a fix only to them.
 // Exports: changedRanges(diffText), isTestPath(path), MAX_BLAME_FIXES,
-//   blameFixes(repoDir, fixes, { planPieces, entries, attempts }).
+//   isPendingFix(fix, { planPieces, entries, runs }), blameFixes(repoDir, fixes, { planPieces, entries, attempts }).
 // Invariants: reads git only, writes nothing and never prints. Git runs through git-tidy/lib/git.mjs runGit with an argument
 //   list (no shell) and gets only full 40-hex shas (FULL_SHA), with file names after `--`. Any git failure, or git naming no
-//   line, leaves that fix unchanged, so the caller's 72 h file rule decides it.
+//   line, leaves that fix unchanged, so the caller's 72 h file rule decides it. A counted fix not under a run whose piece has
+//   not landed comes back as a copy with `pending: true`.
 import { runGit } from '../../git-tidy/lib/git.mjs';
 import { newestFirst, pieceKey } from './ladder-fixes.mjs';
 import { pieceBranch } from './tick-features.mjs';
@@ -65,6 +66,21 @@ function gitOutput(repoDir, args) {
 function fixLand(entries, branch, fixTime) {
   return entries.filter((entry) => entry.branch === branch && Date.parse(entry.at) >= fixTime)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0];
+}
+
+/**
+ * Whether a counted fix is waiting for its piece to land, so attributeFixes charges no one for it until then. A fix whose plan
+ * was forgotten is not pending (it is unattributed), and a land older than the fix is not its land.
+ * @param {object} fix a trust log `fix` event
+ * @param {{ planPieces: Map<string, object>, entries: object[], runs: Set<string> }} facts the remembered plan pieces by
+ *   pieceKey, the land ledger entries, and the `run` of each finished attempt
+ * @returns {boolean} true for a counted fix (finder in FOUND, no proofOf) not under a run whose remembered piece has no land
+ *   at or after the fix
+ */
+export function isPendingFix(fix, { planPieces, entries, runs }) {
+  if (!FOUND.includes(fix.found) || typeof fix.proofOf === 'string' || runs.has(fix.job)) return false;
+  const planned = planPieces.get(pieceKey(fix.job, fix.piece));
+  return planned !== undefined && fixLand(entries, pieceBranch(planned), Date.parse(fix.at)) === undefined;
 }
 
 function blameCandidates(fixes, { planPieces, entries, attempts }) {
@@ -138,15 +154,18 @@ function causesOf(attempts, shas, indexBySha) {
  * @param {{ planPieces: Map<string, object>, entries: object[], attempts: object[] }} facts the remembered plan pieces by
  *   pieceKey, the land ledger entries, and the finished attempts with their `run` and `lands`
  * @returns {object[]} the fixes in their order: a blamed fix is a copy with `causes`, the attempts that wrote its lines (empty
- *   when every line is older than every recorded land); every other fix is the same object. Never throws for a git failure:
+ *   when every line is older than every recorded land); a pending fix is a copy with `pending: true`; every other fix is the
+ *   same object. Never throws for a git failure:
  *   that fix stays unchanged, and every fix does when the first-parent history cannot be read.
  */
 export function blameFixes(repoDir, fixes, { planPieces, entries, attempts }) {
-  const candidates = blameCandidates(fixes, { planPieces, entries, attempts });
-  if (candidates.length === 0) return [...fixes];
+  const runs = new Set(attempts.map(({ run }) => run));
+  const marked = fixes.map((fix) => (isPendingFix(fix, { planPieces, entries, runs }) ? { ...fix, pending: true } : fix));
+  const candidates = blameCandidates(marked, { planPieces, entries, attempts });
+  if (candidates.length === 0) return [...marked];
   const tip = candidates.map(({ land }) => land).sort(newestFirst)[0].to;
   const history = gitOutput(repoDir, ['rev-list', '--first-parent', tip]);
-  if (history === null) return [...fixes];
+  if (history === null) return [...marked];
   const indexBySha = new Map(history.trimEnd().split('\n').map((sha, index) => [sha, index]));
   const blamed = new Map();
   for (const { fix, land } of candidates) {
@@ -154,5 +173,5 @@ export function blameFixes(repoDir, fixes, { planPieces, entries, attempts }) {
     const shas = blamedShas(repoDir, land);
     if (shas !== null) blamed.set(fix, { ...fix, causes: causesOf(attempts, shas, indexBySha) });
   }
-  return fixes.map((fix) => blamed.get(fix) ?? fix);
+  return marked.map((fix) => blamed.get(fix) ?? fix);
 }
