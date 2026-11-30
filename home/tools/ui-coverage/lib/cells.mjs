@@ -3,12 +3,16 @@
 // Invariants: pure (inputs are never mutated). A cell is identified by surface + state + locale + width; the locale tag is
 //   compared exactly but ignoring letter case (`FA` is `fa`; `fa-IR` is not `fa`). State ids are
 //   `rest` and `<controlId>:<state>`; EVERY state is demanded at every width of `widths` for every locale (control
-//   states only at `stateWidths` when the matrix narrows them). A result record fills exactly its own key; there is no
+//   states only at `stateWidths` when the matrix narrows them), except with `localeChecks: "rules"`: the first locale
+//   is demanded as before; each later locale only `rest` at `localeWidths` and each control's text states (states.mjs
+//   TEXT_STATES; every state of class `other`) at the `localeWidths` within `stateWidths` (none shared: the first
+//   `stateWidths` width). A result record fills exactly its own key; there is no
 //   width fallback. Merge per key: a `fail` from any source (matrix cell or any record) wins over everything, and a
 //   declared na/deferred that meets a fail record becomes a `fail` carrying `declared`; a `pass` record turns a
 //   todo/na/deferred cell into pass but never clears a fail. Frames (the optional Figma inventory) are never cells:
 //   expandMatrix only appends frames the source file has and the matrix lacks.
-import { REST_STATE, controlsOf, isText, isValidWidth, normalizeNode, problem } from './shape.mjs';
+import { LOCALE_RULES, REST_STATE, controlsOf, isText, isValidWidth, normalizeNode, problem } from './shape.mjs';
+import { isTextState } from './states.mjs';
 
 /** Width as stored in a key: undefined means "no width" (null); a valid width is kept as is. */
 export const normalizeWidth = (width) => (width === undefined ? null : width);
@@ -22,18 +26,36 @@ export const cellKey = (cell) => JSON.stringify([cell.surface, cell.state, norma
 /** Human label of a cell or record: `surface state locale @width` (no width part when it has none). */
 export const cellLabel = (cell) => `${cell.surface} ${cell.state} ${cell.locale}${normalizeWidth(cell.width) === null ? '' : ` @${cell.width}`}`;
 
-/** Returns every {surface,state,locale,width} a structurally sound matrix demands, in a stable order. */
+// The rest cells at `restWidths`, then each control state that `keepsState` accepts at `stateWidths`, for one surface and locale.
+function surfaceCells(surface, locale, { restWidths, stateWidths, keepsState }) {
+  return [
+    ...restWidths.map((width) => ({ surface: surface.id, state: REST_STATE, locale, width })),
+    ...controlsOf(surface).flatMap((control) =>
+      (Array.isArray(control.states) ? control.states : [])
+        .filter((state) => keepsState(control.class, state))
+        .flatMap((state) => stateWidths.map((width) => ({ surface: surface.id, state: `${control.id}:${state}`, locale, width }))),
+    ),
+  ];
+}
+
+// The widths a locale after the first is demanded at under `localeChecks: "rules"`. Widths keep matrix order, so a repeated
+// `localeWidths` entry makes no duplicate cell; when `stateWidths` shares none of them, its first width keeps the text states measured.
+function localeCellWidths(matrix) {
+  const restWidths = matrix.widths.filter((width) => matrix.localeWidths.includes(width));
+  if (matrix.stateWidths === undefined) return { restWidths, stateWidths: restWidths };
+  const shared = matrix.stateWidths.filter((width) => matrix.localeWidths.includes(width));
+  return { restWidths, stateWidths: shared.length > 0 ? shared : [matrix.stateWidths[0]] };
+}
+
+/**
+ * Returns every {surface,state,locale,width} a structurally sound matrix demands, in a stable order. With
+ * `localeChecks: "rules"` the locales after the first (the base) demand only the cheap locale cells.
+ */
 export function expectedCells(matrix) {
-  const stateWidths = matrix.stateWidths ?? matrix.widths;
+  const full = { restWidths: matrix.widths, stateWidths: matrix.stateWidths ?? matrix.widths, keepsState: () => true };
+  const other = matrix.localeChecks === LOCALE_RULES ? { ...localeCellWidths(matrix), keepsState: isTextState } : full;
   return matrix.surfaces.flatMap((surface) =>
-    matrix.locales.flatMap(({ tag: locale }) => [
-      ...matrix.widths.map((width) => ({ surface: surface.id, state: REST_STATE, locale, width })),
-      ...controlsOf(surface).flatMap((control) =>
-        (Array.isArray(control.states) ? control.states : []).flatMap((state) =>
-          stateWidths.map((width) => ({ surface: surface.id, state: `${control.id}:${state}`, locale, width })),
-        ),
-      ),
-    ]),
+    matrix.locales.flatMap(({ tag }, index) => surfaceCells(surface, tag, index === 0 ? full : other)),
   );
 }
 
@@ -63,7 +85,17 @@ export function expandMatrix(matrix, sourceFrames = []) {
 
 const list = (values) => [...new Set(values)].join(', ');
 
-/** Why a well-formed record or frame cell fills no cell, and what to change; one sentence per wrong part. */
+// Why a record of a locale after the first fills no cell under `localeChecks: "rules"`; null when the rule does not apply.
+function localeAdvice(matrix, record, ofSurface) {
+  if (matrix.localeChecks !== LOCALE_RULES || normalizeLocale(record.locale) === normalizeLocale(matrix.locales[0].tag)) return null;
+  const widths = ofSurface
+    .filter((cell) => cell.state === record.state && normalizeLocale(cell.locale) === normalizeLocale(record.locale))
+    .map((cell) => cell.width);
+  if (widths.length === 0) return `state "${record.state}" is not demanded in locale "${record.locale}": with localeChecks "rules" a locale after the first demands rest and the text states only; measure it in ${matrix.locales[0].tag}`;
+  return `state "${record.state}" in locale "${record.locale}" is demanded only at width ${list(widths)} (localeWidths): measure it there`;
+}
+
+/** Why a well-formed record or frame cell fills no cell, and what to change; one sentence per wrong part (a locale rule or stateWidths when all else matches). */
 export function unmatchedAdvice(matrix, record, wanted) {
   const cells = [...wanted.values()];
   const ofSurface = cells.filter((cell) => cell.surface === record.surface);
@@ -80,6 +112,8 @@ export function unmatchedAdvice(matrix, record, wanted) {
   if (record.width === null || record.width === undefined) advice.push('no width: a record needs the viewport width it was measured at, as an integer (ui-check batch writes it)');
   else if (!matrix.widths.includes(record.width)) advice.push(`width ${record.width} is not in widths: add the design frame width ${record.width} to widths, or measure at one of ${list(matrix.widths)}`);
   if (advice.length > 0) return advice;
+  const forLocale = localeAdvice(matrix, record, ofSurface);
+  if (forLocale !== null) return [forLocale];
   const stateWidths = ofSurface.filter((cell) => cell.state === record.state).map((cell) => cell.width);
   return [`state "${record.state}" is demanded only at width ${list(stateWidths)} (stateWidths): measure it there, or remove stateWidths`];
 }
