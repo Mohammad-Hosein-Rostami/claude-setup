@@ -1,5 +1,6 @@
 // Purpose: show the repository's trust counts, trust bar and review-due line, and give the tick its job event; the --review brief is trust-review.mjs's.
-// Exports: TRUST_USAGE, jobEvent(path, repo), reviewDueLines({ events, lastReview }), trustLines(repo, options), runTrust(args).
+// Exports: TRUST_USAGE, jobEvent(path, repo), reviewDueLines({ events, lastReview }), formatJob(key, counts, ledgerProblem),
+//   trustLines(repo, options), runTrust(args).
 // Invariants: trust facts come only from the trust log, the remembered and forgotten plans and the land ledger.
 //   The only writes are openRepo's base mark and, through trust-review.mjs printReview, the review event after printing a nonempty --review brief.
 import { isAbsolute } from 'node:path';
@@ -115,12 +116,13 @@ function countJob(repo, plan, { entries, events }, isPending, jobs) {
   return trustCounts({ job: plan.job, pieces: plan.pieces, entries: landsOfPlan(repo, plan, entries), events, isPending, jobs });
 }
 
-function formatJob(key, counts, ledgerProblem) {
+/** The `board trust` line of one job: its landed and first-try counts and its fixes after land; `counts` null for a plan that was unreadable when forgotten. */
+export function formatJob(key, counts, ledgerProblem) {
   const name = cleanName(key);
   if (counts === null) return `trust ${name}: plan unreadable when forgotten`;
-  const { total, landed, proved, firstTry, strong, weak, ungraded, vacuous, failed, pending, unproved, guardOnly, fixes } = counts;
+  const { total, landed, proved, firstTry, strong, weak, old, ungraded, vacuous, failed, pending, unproved, guardOnly, fixes } = counts;
   const results = ledgerProblem === null
-    ? `landed ${landed}/${total}; proofs first try ${firstTry}/${proved} (strong ${strong}, weak ${weak}, ungraded ${ungraded}, vacuous ${vacuous}, failed ${failed}, pending ${pending}, unproved ${unproved}, guard only ${guardOnly})`
+    ? `landed ${landed}/${total}; proofs first try ${firstTry}/${proved} (strong ${strong}, weak ${weak}, old ${old}, ungraded ${ungraded}, vacuous ${vacuous}, failed ${failed}, pending ${pending}, unproved ${unproved}, guard only ${guardOnly})`
     : `landed unknown/${total}; proofs first try unknown`;
   return `trust ${name}: ${results}; fixes after land ${fixes.all} (owner ${fixes.owner}, spot ${fixes.spot}, tess ${fixes.tess}, codex ${fixes.codex}, other ${fixes.other}, unknown ${fixes.unknown}); no defect ${fixes.noDefect}`;
 }

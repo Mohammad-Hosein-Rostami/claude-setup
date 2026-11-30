@@ -28,7 +28,7 @@ const VACUOUS = { verdict: 'vacuous' };
 const FAIL_STRONG = { verdict: 'fail', strength: 'strong' };
 const PASS_WEAK = { verdict: 'pass', strength: 'weak' };
 const PASS_UNGRADED = { verdict: 'pass' }; // a proof written before strengths were graded has no strength
-const PASS_STRONG = { verdict: 'pass', strength: 'strong' };
+const PASS_STRONG = { verdict: 'pass', strength: 'strong', wrong: 3, caught: 3, wrong2: 3, caught2: 3 }; // a strong grade now needs 3 caught wrong builds, and the scratch repository's sha may be drawn for a second grade
 const UNRELATED_PIECE = 'other-piece';
 
 const pickedWeakLine = (run) => `spot ${run}: picked (${WEAK_PROOF}): ${DUE}`;

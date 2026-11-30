@@ -2,16 +2,18 @@
 //   `fix` event for each new fix piece; `board done --proof` appends a `proof` event; `board start --proof` a `proof-start`,
 //   `board tick --forget-plan` a `job`, `board trust --review` a `review`, `board ladder` a `layer`, `board ladder --spot` a `spot`,
 //   `board ladder --spot-rate` a `spot-rate` and `board done --verdict must-fix` a `spot-found` event.
-// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, NO_DEFECT, PROOF_VERDICTS, PROOF_STRENGTHS, PROOF_STALE_MS, LAYER_STAGES,
-//   appendTrust, readTrust, latestProof, currentLayer, runOf.
+// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, NO_DEFECT, PROOF_VERDICTS, PROOF_STRENGTHS, OLD_GRADE, MIN_WRONG_BUILDS,
+//   SECOND_GRADE_EVERY, PROOF_STALE_MS, LAYER_STAGES, appendTrust, readTrust, latestProof, currentLayer, runOf, drawsSecondGrade,
+//   gradeOf, withGrades.
 // File: <repoStateDir>/trust.jsonl, that is <HOME>/.claude/state/board/repos/<repo-key>/trust.jsonl.
 // Line: {"v": 1, "at": "<ISO time>", "kind": "<kind>", ...}. The kinds:
 //   `fix` = { job, feature, piece, found, proofOf?, sha? }, written by `board start --fix` for a new fix piece (`found` one of FOUND,
 //   NO_DEFECT, or `unknown` for records written before plan final-round; proofOf and sha, the newest landed sha of that piece or
 //   null, only with `--proof-of`);
-//   `proof` = { job, piece, sha, verdict, strength, detail? }, written by `board done --proof` (verdict one of PROOF_VERDICTS,
-//   strength one of PROOF_STRENGTHS (events written before plan final-round have none and read as ungraded), detail an
-//   absolute path, only when given);
+//   `proof` = { job, piece, sha, verdict, strength, wrong?, caught?, wrong2?, caught2?, detail? }, written by `board done --proof`
+//   (verdict one of PROOF_VERDICTS, strength one of PROOF_STRENGTHS (events written before plan final-round have none and read as
+//   ungraded), `wrong`, `caught` (the wrong builds the first breaker showed and how many a command caught), `wrong2`, `caught2`
+//   (the second breaker's, on a sha drawsSecondGrade draws), detail an absolute path, only when given);
 //   `proof-start` = { job, piece, sha }, a proof run's start, written by `board start --proof` once it claims the snapshot
 //   (latestProof reads it);
 //   `job` = { job, path, base, pieces }, written by `board tick --forget-plan` when it forgets a plan (job and pieces null when the
@@ -22,7 +24,7 @@
 //   `ladder-open` = { why }, written by `board ladder --reopen` (ladder.mjs);
 //   `spot` = { run, picked, rate, why? }, written by `board ladder --spot` (ladder-spot.mjs drawSpot): a layer-1 run's spot-check draw
 //   at the rate in force (0 = off, never picked); `why` is `weak proof` only when the draw picked the run because its first proof was
-//   weak, vacuous or ungraded; readers take the run's first one, so a later draw never replaces it;
+//   weak, old, vacuous or ungraded; readers take the run's first one, so a later draw never replaces it;
 //   `spot-rate` = { rate, why }, written by `board ladder --spot-rate` (ladder-spot.mjs; rate 0-10, the newest valid one is in
 //   force, 1 in 3 without one);
 //   `spot-found` = { run, job, feature, sha }, written by `board done --tess ... --verdict must-fix` (ladder-spot.mjs
@@ -35,6 +37,8 @@
 //   A last line with no newline (a torn write) gets one before the new line, so it never swallows the next event.
 // - An append never throws.
 // - A read skips, and counts, every line that does not parse or lacks v, at or kind, so it is never read as a pass.
+// - readTrust gives each `proof` event `graded` (its written strength) and `strength`, the grade it counts for (gradeOf: `old` for
+//   strong without counts, `weak` once any event of its job, piece and sha shows a missed wrong build; nothing raises a grade).
 import { mkdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { appendPlainFile, readPlainFile, readPlainFileWith } from '../../../hooks/lib/plain-file.mjs';
@@ -51,11 +55,19 @@ export const UNKNOWN_FOUND = 'unknown';
 export const PROOF_VERDICTS = Object.freeze(['pass', 'fail', 'vacuous']);
 /** How much a proof run showed (board done --proof --strength), graded by tess (home/agents/tess.md Proof mode). */
 export const PROOF_STRENGTHS = Object.freeze(['strong', 'weak']);
+/** The grade of a strong proof written before wrong builds were run (no `wrong` count); it is not strong. */
+export const OLD_GRADE = 'old';
+/** The fewest wrong builds a breaker shows, all caught, for strong. */
+export const MIN_WRONG_BUILDS = 3;
+/** A second, blind breaker grades 1 in this many shas (owner decision 2026-11-30, ADR 0045 Decision 3). */
+export const SECOND_GRADE_EVERY = 4;
 /** The stages of a `layer` event: `start` comes from `board ladder --start`, the others from `--move`. */
 export const LAYER_STAGES = Object.freeze(['start', 'entry', 'built', 'landed']);
 // A proof-start younger than this may still have a live tess; an older one with no verdict is a tess that died.
 export const PROOF_STALE_MS = 20 * 60 * 1000;
 
+// tick-plan.mjs FULL_SHA's form; not imported, since tick-plan.mjs imports this file
+const FULL_SHA = /^[0-9a-f]{40}$/;
 const PROOF_KINDS = Object.freeze(['proof', 'proof-start']);
 const VERSION = 1;
 const FOLDER_MODE = 0o700;
@@ -124,11 +136,65 @@ function parseEvent(line) {
   return isEvent ? value : null;
 }
 
+const isCount = (value) => Number.isInteger(value) && value >= 0;
+
+/** True when a breaker showed wrong builds that a command did not all catch, in either set. */
+function hasMissedBuild(event) {
+  return (isCount(event.wrong) && event.caught !== event.wrong) || (isCount(event.wrong2) && event.caught2 !== event.wrong2);
+}
+
+/**
+ * Whether a second, blind breaker grades the proof at `sha`: 1 in SECOND_GRADE_EVERY shas, by the sha's last byte.
+ * @param {string} sha the full 40-hex sha
+ * @returns {boolean} false for anything that is not a full lowercase sha
+ */
+export function drawsSecondGrade(sha) {
+  return typeof sha === 'string' && FULL_SHA.test(sha) && Number.parseInt(sha.slice(-2), 16) % SECOND_GRADE_EVERY === 0;
+}
+
+/**
+ * The grade a proof key counts for. Only a strong grade with shown wrong builds, all caught, stays strong; nothing raises a grade.
+ * @param {object[]} atKey the `proof` events of one job, piece and sha in file order, each with `graded` (the written strength)
+ * @returns {'strong' | 'weak' | 'old' | null} null when the first event's `graded` is not one of PROOF_STRENGTHS (ungraded)
+ */
+export function gradeOf(atKey) {
+  const [first] = atKey;
+  if (!PROOF_STRENGTHS.includes(first?.graded)) return null;
+  if (atKey.some(hasMissedBuild) || first.graded === 'weak') return 'weak';
+  if (!isCount(first.wrong)) return OLD_GRADE;
+  const isSecondGradeDone = !drawsSecondGrade(first.sha) || first.wrong2 >= MIN_WRONG_BUILDS;
+  return first.wrong >= MIN_WRONG_BUILDS && isSecondGradeDone ? 'strong' : 'weak';
+}
+
+/**
+ * Gives each `proof` event `graded` (its written strength, as written) and sets its `strength` to the grade its job, piece and
+ * sha counts for (gradeOf). It changes the events in place and returns the same array: they are readTrust's fresh parse.
+ * @param {object[]} events the log's events in file order
+ * @returns {object[]} `events`
+ */
+export function withGrades(events) {
+  const groups = new Map();
+  for (const event of events) {
+    if (event.kind !== 'proof') continue;
+    event.graded = event.strength;
+    const key = JSON.stringify([event.job, event.piece, event.sha]);
+    const group = groups.get(key) ?? [];
+    group.push(event);
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    const grade = gradeOf(group);
+    for (const event of group) event.strength = grade;
+  }
+  return events;
+}
+
 /**
  * The events in the trust log of the repository that holds `repoDir`, in file order.
  * @param {string} repoDir any folder of the repository
  * @param {Record<string, string | undefined>} [env] HOME
- * @returns {{ events: object[], unreadable: number }} no events for a missing file; `unreadable` counts the lines that do not parse
+ * @returns {{ events: object[], unreadable: number }} no events for a missing file; each `proof` event carries `graded` (its written
+ *   strength) and `strength` (the grade it counts for, withGrades); `unreadable` counts the lines that do not parse
  *   or lack v, at or kind (blank lines are not counted)
  * @throws {Error} when git cannot name the repository, or the file cannot be read (a link, FIFO or folder, past MAX_TRUST_BYTES)
  */
@@ -140,7 +206,7 @@ export function readTrust(repoDir, env = process.env) {
     if (event === null) unreadable += 1;
     else events.push(event);
   }
-  return { events, unreadable };
+  return { events: withGrades(events), unreadable };
 }
 
 /**

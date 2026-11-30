@@ -11,12 +11,16 @@
 //   A landed piece with a guard and no proof (`isGuardOnly`) counts only in `guardOnly`, outside the first-try share. A piece with
 //   no `isGuardOnly` field (a job event saved before it existed) counts in `guardOnly` when it has a proof or guard (`hasProof`):
 //   its record cannot tell a proof from a guard, so it is never a pass. `firstTry` counts a first result of pass only; a vacuous
-//   one counts in `vacuous` and `proved`. Each first-try pass counts once by its strength in `strong`, `weak` or `ungraded` (no
-//   strength or an unknown one: events written before plan final-round), so strong + weak + ungraded === firstTry.
+//   one counts in `vacuous` and `proved`. Each first-try pass counts once by its strength in `strong`, `weak`, `old` (strong before
+//   wrong builds were run) or `ungraded` (no strength or an unknown one: events written before plan final-round), so strong + weak +
+//   old + ungraded === firstTry.
 import { pieceBranch } from './tick-features.mjs';
-import { FOUND, NO_DEFECT, PROOF_STRENGTHS, UNKNOWN_FOUND } from './trust-log.mjs';
+import { FOUND, NO_DEFECT, OLD_GRADE, PROOF_STRENGTHS, UNKNOWN_FOUND } from './trust-log.mjs';
 
 /** @import { readPlan } from './tick-plan.mjs' */
+
+// The grades a first pass counts under; any other strength value counts as ungraded.
+const COUNTED_GRADES = Object.freeze([...PROOF_STRENGTHS, OLD_GRADE]);
 
 /**
  * Keeps the piece facts the trust view and tick need, in plan order.
@@ -94,7 +98,7 @@ function countFixes(events, job, pieces, jobs) {
  * @returns the piece totals and fix counts for the trust view and tick
  */
 export function trustCounts({ job, pieces, entries, events, isPending, jobs = [] }) {
-  const counts = { total: pieces.length, landed: 0, proved: 0, firstTry: 0, strong: 0, weak: 0, ungraded: 0, vacuous: 0, failed: 0, pending: 0, unproved: 0, guardOnly: 0 };
+  const counts = { total: pieces.length, landed: 0, proved: 0, firstTry: 0, strong: 0, weak: 0, old: 0, ungraded: 0, vacuous: 0, failed: 0, pending: 0, unproved: 0, guardOnly: 0 };
   for (const piece of pieces) {
     const branch = pieceBranch(piece);
     const land = entries.findLast((entry) => entry.branch === branch);
@@ -110,7 +114,7 @@ export function trustCounts({ job, pieces, entries, events, isPending, jobs = []
     const isPass = first?.verdict === 'pass';
     counts.proved += 1;
     counts.firstTry += Number(isPass);
-    if (isPass) counts[PROOF_STRENGTHS.includes(first.strength) ? first.strength : 'ungraded'] += 1;
+    if (isPass) counts[COUNTED_GRADES.includes(first.strength) ? first.strength : 'ungraded'] += 1;
     counts.vacuous += Number(first?.verdict === 'vacuous');
     counts.failed += Number(results.some((event) => event.verdict === 'fail'));
     if (results.length === 0) counts[isPending ? 'pending' : 'unproved'] += 1;
