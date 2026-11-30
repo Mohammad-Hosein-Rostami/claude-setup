@@ -29,7 +29,7 @@ test('a snapshot claim is detached at the older commit with no branch, its files
   const branchesBefore = git(repo, 'for-each-ref', '--format=%(refname)');
   const result = snapshotClaim(repo, older, env);
   assert.equal(result.status, 0, result.stderr);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   assert.equal(lines(result)[0], `lane: ${folder}`);
   assert.equal(lines(result).at(-1), 'snapshot: true');
   assert.equal(git(folder, 'rev-parse', 'HEAD'), older);
@@ -57,7 +57,7 @@ test('lane release frees a snapshot: the folder is free again, unlocked and stil
   const { repo, older } = repoThatMovedOn();
   const env = laneEnv();
   assert.equal(snapshotClaim(repo, older, env).status, 0);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   const released = lane(['release', '--repo', repo, '--folder', folder], env);
   assert.equal(released.status, 0, released.stdout + released.stderr);
   assert.match(lines(released)[0], /^released /);
@@ -70,10 +70,11 @@ test('lane release frees a snapshot: the folder is free again, unlocked and stil
 
 test('--snapshot together with --branch is a usage error (exit 2) and makes no folder', () => {
   const { repo, older } = repoThatMovedOn();
-  const result = tidy(['lane', 'claim', '--repo', repo, '--snapshot', '--branch', 'x', '--base', older], { env: laneEnv() });
+  const env = laneEnv();
+  const result = tidy(['lane', 'claim', '--repo', repo, '--snapshot', '--branch', 'x', '--base', older], { env });
   assert.equal(result.status, 2, result.stdout);
   assert.match(result.stderr, /--snapshot takes no --branch/);
-  assert.ok(!existsSync(poolPath(repo, 1)));
+  assert.ok(!existsSync(poolPath(repo, 1, env)));
   assert.equal(git(repo, 'branch', '--list', 'x'), '');
 });
 

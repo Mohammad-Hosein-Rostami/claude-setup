@@ -62,7 +62,7 @@ function repoWithLaneA() {
   const env = privateEnv();
   const base = head(repo);
   claimBranch(repo, { ...env, [FILL_ENV]: CHECKOUT_MODE }, 'lane/a', base);
-  return { repo, env, base, folder: poolPath(repo, 1) };
+  return { repo, env, base, folder: poolPath(repo, 1, env) };
 }
 
 /** lane-1 with `lane/a` and `main` holding conflicting `clash.txt`, rebased so that it stops on the conflict (HEAD detached by the rebase). */
@@ -92,7 +92,7 @@ test('a clone claim after a dead fill file on a lane with a stopped rebase takes
 
   const second = claimBranch(repo, env, 'lane/b', base);
 
-  assert.equal(second.lines[0], `lane: ${poolPath(repo, 2)}`);
+  assert.equal(second.lines[0], `lane: ${poolPath(repo, 2, env)}`);
   assert.ok(rebaseStopped(folder), 'the rebase is still stopped in lane-1');
   assert.deepEqual(filesOf(folder), filesBefore, 'lane-1 holds the same files, conflict markers included');
   assert.equal(git(folder, 'status', '--porcelain'), statusBefore);
@@ -113,13 +113,13 @@ test('a clone claim after a dead fill file for lane/x on a snapshot lane takes t
   const env = privateEnv();
   const base = head(repo);
   claimOk(repo, { ...env, [FILL_ENV]: CHECKOUT_MODE }, ['--snapshot', '--base', base]);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   writeFile(join(folder, WORK_FILE), WORK_TEXT);
   plantDeadFill(repo, 1, 'lane/x', base);
 
   const next = claimBranch(repo, env, 'lane/b', base);
 
-  assert.equal(next.lines[0], `lane: ${poolPath(repo, 2)}`);
+  assert.equal(next.lines[0], `lane: ${poolPath(repo, 2, env)}`);
   assert.equal(readFileSync(join(folder, WORK_FILE), 'utf8'), WORK_TEXT, 'the work in the snapshot lane is kept');
   assert.match(listLine(repo, env, 1), /^lane-1 busy the fill of lane\/x by pid \d+ stopped, but it is locked /, 'lane-1 stays busy after the claim');
 });
@@ -146,7 +146,7 @@ test('a clone claim after a dead fill file on a lane detached at its own commit 
 
   const next = claimBranch(repo, env, 'lane/b', base);
 
-  assert.equal(next.lines[0], `lane: ${poolPath(repo, 2)}`);
+  assert.equal(next.lines[0], `lane: ${poolPath(repo, 2, env)}`);
   assert.equal(head(folder), own, 'lane-1 is still at its own commit');
   assert.equal(readFileSync(join(folder, WORK_FILE), 'utf8'), WORK_TEXT);
   assert.equal(git(repo, 'cat-file', '-t', own), 'commit');

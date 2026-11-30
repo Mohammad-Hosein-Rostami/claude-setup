@@ -17,7 +17,7 @@ const keptLine = (result, slot) => lines(result).find((line) => line.startsWith(
 /** Claims and releases `count` folders of `repo`, so they are free. */
 function freeFolders(repo, count, env) {
   for (let number = 1; number <= count; number++) assert.equal(claim(repo, `l${number}`, head(repo), env).status, 0);
-  for (let number = 1; number <= count; number++) assert.equal(release(repo, poolPath(repo, number), env).status, 0);
+  for (let number = 1; number <= count; number++) assert.equal(release(repo, poolPath(repo, number, env), env).status, 0);
 }
 
 /** A commit made on the folder's detached HEAD, then left by switching back: only the HEAD reflog holds it. */
@@ -31,12 +31,12 @@ test('reclaim keeps an idle free folder whose HEAD reflog holds a commit found n
   const repo = makeRepo();
   const env = laneEnv();
   freeFolders(repo, 2, env);
-  const lost = reflogOnlyCommit(poolPath(repo, 1), head(repo));
-  for (const number of [1, 2]) backdateUse(poolPath(repo, number));
+  const lost = reflogOnlyCommit(poolPath(repo, 1, env), head(repo));
+  for (const number of [1, 2]) backdateUse(poolPath(repo, number, env));
   const result = reclaim(repo, env);
   assert.equal(result.status, 0, result.stderr);
   assert.match(keptLine(result, 'lane-1'), /its HEAD reflog holds 1 commits found nowhere else$/);
-  assert.ok(existsSync(poolPath(repo, 1)) && !existsSync(poolPath(repo, 2)));
+  assert.ok(existsSync(poolPath(repo, 1, env)) && !existsSync(poolPath(repo, 2, env)));
   assert.equal(git(repo, 'cat-file', '-t', lost), 'commit');
 });
 
@@ -44,12 +44,12 @@ test('claim never removes a stale entry whose reflog holds a commit found nowher
   const repo = makeRepo();
   const env = laneEnv();
   freeFolders(repo, 1, env);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   const lost = reflogOnlyCommit(folder, head(repo));
   const entry = adminDir(folder);
   rmSync(folder, { recursive: true, force: true });
   const result = claim(repo, 'next', head(repo), env);
-  assert.equal(lines(result)[0], `lane: ${poolPath(repo, 2)}`);
+  assert.equal(lines(result)[0], `lane: ${poolPath(repo, 2, env)}`);
   assert.ok(existsSync(join(entry, 'logs', 'HEAD')), 'the entry and its reflog stay');
   assert.ok(git(repo, 'reflog', 'show', '--format=%H', `worktrees/${entry.split(/[\\/]/).at(-1)}/HEAD`).split('\n').includes(lost));
 });
@@ -58,8 +58,8 @@ test('claim recreates a stale entry whose reflog holds nothing found nowhere els
   const repo = makeRepo();
   const env = laneEnv();
   freeFolders(repo, 1, env);
-  rmSync(poolPath(repo, 1), { recursive: true, force: true });
-  assert.equal(lines(claim(repo, 'next', head(repo), env))[0], `lane: ${poolPath(repo, 1)}`);
+  rmSync(poolPath(repo, 1, env), { recursive: true, force: true });
+  assert.equal(lines(claim(repo, 'next', head(repo), env))[0], `lane: ${poolPath(repo, 1, env)}`);
 });
 
 test('a git repository inside an ignored folder survives a claim of its folder, and reclaim keeps that folder', () => {
@@ -67,18 +67,18 @@ test('a git repository inside an ignored folder survives a claim of its folder, 
   commit(repo, '.gitignore', 'scratch/\nnode_modules/\n');
   const env = laneEnv();
   freeFolders(repo, 2, env);
-  const nested = join(poolPath(repo, 1), 'scratch');
+  const nested = join(poolPath(repo, 1, env), 'scratch');
   git(repo, 'init', '-q', nested);
   const mine = commit(nested, 'mine.txt');
-  writeFile(join(poolPath(repo, 2), 'node_modules', 'dep.js'), 'x');
-  assert.equal(lines(claim(repo, 'b', head(repo), env))[0], `lane: ${poolPath(repo, 1)}`);
+  writeFile(join(poolPath(repo, 2, env), 'node_modules', 'dep.js'), 'x');
+  assert.equal(lines(claim(repo, 'b', head(repo), env))[0], `lane: ${poolPath(repo, 1, env)}`);
   assert.equal(head(nested), mine, 'the clean kept the nested repository');
-  assert.equal(release(repo, poolPath(repo, 1), env).status, 0);
-  for (const number of [1, 2]) backdateUse(poolPath(repo, number));
+  assert.equal(release(repo, poolPath(repo, 1, env), env).status, 0);
+  for (const number of [1, 2]) backdateUse(poolPath(repo, number, env));
   const result = reclaim(repo, env);
   assert.match(keptLine(result, 'lane-1'), /a git repository inside an ignored folder \(scratch\/\)$/);
   assert.equal(head(nested), mine);
-  assert.ok(!existsSync(poolPath(repo, 2)), 'an ignored node_modules alone does not keep a folder');
+  assert.ok(!existsSync(poolPath(repo, 2, env)), 'an ignored node_modules alone does not keep a folder');
 });
 
 test('the base branch is never a lane: claim refuses it, release refuses a folder holding it and never deletes it', () => {
@@ -91,7 +91,7 @@ test('the base branch is never a lane: claim refuses it, release refuses a folde
   assert.equal(refused.status, 2);
   assert.match(refused.stderr, /main is a base branch of this repository, never a lane/);
   assert.ok(!existsSync(join(repo, '.claude')));
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   git(repo, 'worktree', 'add', '-q', folder, 'main');
   git(repo, 'worktree', 'lock', '--reason', 'cs-lane-pool main', folder);
   const kept = release(repo, folder, env);

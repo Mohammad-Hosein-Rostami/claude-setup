@@ -61,7 +61,7 @@ function laneWithLeftoverFill() {
   const env = safeEnv();
   const base = head(repo);
   const claimed = claimOk(repo, env, LANE_BRANCH, base);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   assert.equal(claimed.folder, folder);
   const fillFile = { pid: deadPid(), branch: LANE_BRANCH, target: base, startedAt: new Date().toISOString() };
   writeFile(fillFileOf(repo, 1), JSON.stringify(fillFile));
@@ -86,7 +86,7 @@ test('a land of a lane with an untracked notes file exits 1 naming the file coun
 
   const next = claimOk(repo, env, NEXT_BRANCH, head(repo));
 
-  assert.equal(next.folder, poolPath(repo, 2), 'lane-1 is busy, so the claim takes lane-2');
+  assert.equal(next.folder, poolPath(repo, 2, env), 'lane-1 is busy, so the claim takes lane-2');
   assert.equal(readFileSync(join(folder, NOTES_FILE), 'utf8'), NOTES_TEXT, 'the notes are byte-identical');
 });
 
@@ -99,6 +99,6 @@ test('notes written in a lane after its clean land are kept: the lane reads busy
 
   const next = claimOk(repo, env, NEXT_BRANCH, head(repo));
 
-  assert.equal(next.folder, poolPath(repo, 2), 'lane-1 holds an untracked file, so the claim takes lane-2');
+  assert.equal(next.folder, poolPath(repo, 2, env), 'lane-1 holds an untracked file, so the claim takes lane-2');
   assert.equal(readFileSync(join(folder, NOTES_FILE), 'utf8'), NOTES_TEXT, 'the notes are byte-identical');
 });

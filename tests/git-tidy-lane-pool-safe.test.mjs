@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, w
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { laneHomeOf } from '../home/hooks/lib/lane-home.mjs';
 import { FILL_ENV } from '../home/tools/git-tidy/lib/lane-fill.mjs';
 import { CLEAN_ENV, commit, git, tidy } from './git-tidy-helpers.mjs';
 import { deadPid, poolPath, writeFile } from './git-tidy-lane-pool-helpers.mjs';
@@ -70,7 +71,7 @@ function killedAfterSwitch() {
   const env = safeEnv();
   const base = head(repo);
   const claimed = claimOk(repo, env, { branch: 'lane/a', base });
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   assert.equal(claimed.folder, folder);
   plantDeadFill(repo, 1, 'lane/a', base);
   return { repo, env, base, folder };
@@ -83,7 +84,7 @@ test('a clone claim after a claim killed after its switch takes the next lane an
 
   const second = claimOk(repo, env, { branch: 'lane/b', base });
 
-  assert.equal(second.folder, poolPath(repo, 2));
+  assert.equal(second.folder, poolPath(repo, 2, env));
   assert.equal(readFileSync(join(folder, UNTRACKED_FILE), 'utf8'), WORK_TEXT, 'the untracked file is kept');
   assert.equal(readFileSync(join(folder, TRACKED_FILE), 'utf8'), EDITED_TEXT, 'the edited tracked file is kept');
   assert.equal(branchOf(folder), 'lane/a');
@@ -107,13 +108,13 @@ test('a checkout claim deletes the orphan fill file of its slot, and a later clo
   plantDeadFill(repo, 1, 'lane/gone', base); // a claim killed before its worktree add left it: no lane-1 exists yet
 
   const first = claimOk(repo, checkoutEnv(env), { branch: 'lane/x', base });
-  assert.equal(first.folder, poolPath(repo, 1));
+  assert.equal(first.folder, poolPath(repo, 1, env));
   assert.equal(existsSync(fillFileOf(repo, 1)), false, 'the checkout claim deleted the fill file');
   writeFile(join(first.folder, UNTRACKED_FILE), WORK_TEXT);
 
   const second = claimOk(repo, env, { branch: 'lane/y', base });
 
-  assert.equal(second.folder, poolPath(repo, 2));
+  assert.equal(second.folder, poolPath(repo, 2, env));
   assert.equal(readFileSync(join(first.folder, UNTRACKED_FILE), 'utf8'), WORK_TEXT, 'the work in lane-1 is kept');
   assert.equal(branchOf(first.folder), 'lane/x');
 });
@@ -122,7 +123,7 @@ test('a checkout snapshot claim after a clone snapshot claim that failed before 
   const repo = jsRepo();
   const env = safeEnv();
   const base = head(repo);
-  const pool = join(realpathSync(repo), '.claude', 'worktrees');
+  const pool = laneHomeOf(realpathSync.native(repo), realpathSync.native(env.HOME));
   mkdirSync(pool, { recursive: true });
   chmodSync(pool, UNREADABLE_FOLDER_MODE);
   try {
@@ -131,15 +132,15 @@ test('a checkout snapshot claim after a clone snapshot claim that failed before 
   } finally {
     chmodSync(pool, OWNER_MODE);
   }
-  assert.equal(existsSync(poolPath(repo, 1)), false, 'the failed claim made no lane-1 folder');
+  assert.equal(existsSync(poolPath(repo, 1, env)), false, 'the failed claim made no lane-1 folder');
 
   const snapshot = claimOk(repo, checkoutEnv(env), { snapshot: true, base });
-  assert.equal(snapshot.folder, poolPath(repo, 1));
+  assert.equal(snapshot.folder, poolPath(repo, 1, env));
   writeFile(join(snapshot.folder, UNTRACKED_FILE), WORK_TEXT);
 
   const next = claimOk(repo, env, { branch: 'lane/z', base });
 
-  assert.equal(next.folder, poolPath(repo, 2));
+  assert.equal(next.folder, poolPath(repo, 2, env));
   assert.equal(readFileSync(join(snapshot.folder, UNTRACKED_FILE), 'utf8'), WORK_TEXT, 'the file in the snapshot lane is kept');
 });
 

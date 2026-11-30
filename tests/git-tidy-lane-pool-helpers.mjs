@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { delimiter, dirname, join } from 'node:path';
+import { laneHomeOf } from '../home/hooks/lib/lane-home.mjs';
 import { git, lines, tidy } from './git-tidy-helpers.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 import { sharedToolDir } from './shared-tools.mjs';
@@ -83,8 +84,11 @@ export function backdateUse(folder) {
   }
 }
 
-/** `<repo>/.claude/worktrees/lane-<n>` (real path). */
-export const poolPath = (repo, number) => join(realpathSync(repo), '.claude', 'worktrees', `lane-${number}`);
+/** `<HOME>/.cs-lanes/<name>-<8 hex>/lane-<n>` (real path): the lane folder a claim run with `env` makes (home/hooks/lib/lane-home.mjs). */
+export function poolPath(repo, number, env) {
+  if (typeof env?.HOME !== 'string') throw new TypeError('poolPath needs the test env (its HOME)');
+  return join(laneHomeOf(realpathSync.native(repo), realpathSync.native(env.HOME)), `lane-${number}`);
+}
 
 /** A pid that no process has any more (a child that already exited). */
 export function deadPid() {

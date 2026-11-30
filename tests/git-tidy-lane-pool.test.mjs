@@ -31,7 +31,7 @@ test('claim: lane-1 at the base on a new branch, locked; output names the folder
   const env = laneEnv();
   const result = claim(repo, 'feat/a', base, env);
   assert.equal(result.status, 0, result.stderr);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   const output = lines(result);
   assert.deepEqual(output.slice(0, 3), [`lane: ${folder}`, 'kept: none', 'installed: none']);
   assert.equal(output.length, 4, result.stdout);
@@ -48,12 +48,12 @@ test('free folders are reused lowest first; when all are busy the lowest unused 
   const base = head(repo);
   const env = laneEnv();
   for (const branch of ['a', 'b', 'c']) assert.equal(claim(repo, branch, base, env).status, 0);
-  assert.ok(existsSync(poolPath(repo, 3)));
-  for (const number of [3, 1]) assert.equal(release(repo, poolPath(repo, number), env).status, 0);
+  assert.ok(existsSync(poolPath(repo, 3, env)));
+  for (const number of [3, 1]) assert.equal(release(repo, poolPath(repo, number, env), env).status, 0);
   assert.equal(git(repo, 'branch', '--list', 'a', 'c'), '', 'release deletes the landed branches');
-  assert.equal(lines(claim(repo, 'd', base, env))[0], `lane: ${poolPath(repo, 1)}`);
-  assert.equal(lines(claim(repo, 'e', base, env))[0], `lane: ${poolPath(repo, 3)}`);
-  assert.equal(lines(claim(repo, 'f', base, env))[0], `lane: ${poolPath(repo, 4)}`);
+  assert.equal(lines(claim(repo, 'd', base, env))[0], `lane: ${poolPath(repo, 1, env)}`);
+  assert.equal(lines(claim(repo, 'e', base, env))[0], `lane: ${poolPath(repo, 3, env)}`);
+  assert.equal(lines(claim(repo, 'f', base, env))[0], `lane: ${poolPath(repo, 4, env)}`);
   assert.deepEqual(listOf(repo, env).map((line) => line.split(' ').slice(0, 2).join(' ')), ['lane-1 busy', 'lane-2 busy', 'lane-3 busy', 'lane-4 busy']);
 });
 
@@ -62,7 +62,7 @@ test('busy folders are never switched, cleaned or removed: each kind is untouche
   commit(repo, 'two.txt');
   const base = head(repo);
   const env = laneEnv();
-  const folders = [1, 2, 3, 4, 5].map((number) => poolPath(repo, number));
+  const folders = [1, 2, 3, 4, 5].map((number) => poolPath(repo, number, env));
   for (const folder of folders) git(repo, 'worktree', 'add', '-q', '--detach', folder, base);
   writeFileSync(join(folders[0], 'new.txt'), 'untracked');
   writeFileSync(join(folders[1], 'base.txt'), 'changed');
@@ -70,13 +70,13 @@ test('busy folders are never switched, cleaned or removed: each kind is untouche
   writeFileSync(join(adminDir(folders[3]), 'index.lock'), '');
   const rebase = spawnRebaseStop(folders[4]);
   assert.notEqual(rebase.status, 0, 'the exec step stops the rebase');
-  const stranger = poolPath(repo, 6);
+  const stranger = poolPath(repo, 6, env);
   writeFile(join(stranger, 'mine.txt'), 'not a worktree');
   const watched = [...folders, stranger, ...folders.map(adminDir)];
   const before = watched.map((folder) => snapshot(folder));
   const result = claim(repo, 'lane-x', base, env);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(lines(result)[0], `lane: ${poolPath(repo, 7)}`);
+  assert.equal(lines(result)[0], `lane: ${poolPath(repo, 7, env)}`);
   assert.deepEqual(watched.map((folder) => snapshot(folder)), before);
   const why = listOf(repo, env);
   assert.match(why[0], /^lane-1 busy 1 uncommitted or untracked files$/);
@@ -119,10 +119,10 @@ test('re-done lane: an existing branch is switched to as it is (no reset); one c
   const env = laneEnv();
   const result = claim(repo, 'redo', base, env);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(head(poolPath(repo, 1)), tip);
+  assert.equal(head(poolPath(repo, 1, env)), tip);
   const again = claim(repo, 'redo', base, env);
   assert.equal(again.status, 2);
-  assert.ok(again.stderr.includes(`checked out in ${poolPath(repo, 1)}`), again.stderr);
+  assert.ok(again.stderr.includes(`checked out in ${poolPath(repo, 1, env)}`), again.stderr);
   git(repo, 'switch', '-q', '-c', 'side'); // the branch the main folder holds is the base: never a lane
   const inMain = claim(repo, 'side', base, env);
   assert.equal(inMain.status, 2);
@@ -133,7 +133,7 @@ test('a reused folder keeps node_modules while the lockfiles are equal, loses it
   const repo = jsRepo();
   commit(repo, 'package-lock.json', '{"v":1}');
   const env = laneEnv();
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   assert.equal(claim(repo, 'a', head(repo), env).status, 0);
   for (const file of ['node_modules/own.txt', 'dist/out.js', '.env']) writeFile(join(folder, file), 'x');
   assert.equal(release(repo, folder, env).status, 0);
@@ -157,7 +157,7 @@ test('lane-prep: each tracked lockfile gets its own install in its folder; the s
   git(repo, 'add', 'web', 'app');
   git(repo, 'commit', '-q', '-m', 'lockfiles');
   const env = laneEnv();
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   assert.equal(claim(repo, 'a', head(repo), env).status, 0);
   assert.deepEqual(installLog(env).map(({ program, args, cwd }) => [program, args.join(' '), cwd]), [
     ['npm', 'ci', folder], ['yarn', 'install --immutable', join(folder, 'app')], ['pnpm', 'install --frozen-lockfile', join(folder, 'web')],
@@ -173,7 +173,7 @@ test('lane-prep: an install failure exits 1 with the "lane not ready" lines and 
   commit(repo, 'package-lock.json', '{}');
   const env = laneEnv({ fail: true });
   const result = claim(repo, 'a', head(repo), env);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   assert.equal(result.status, 1);
   assert.equal(result.stdout, '', 'no lane: line');
   // The first claim in a repository also keeps the pool out of its git status (2d9c4bb5) and says so before the failure lines.
@@ -201,7 +201,7 @@ test('land leaves a pool folder detached at the landed sha, unlocked, with the b
   const repo = makeRepo();
   const env = laneEnv();
   assert.equal(claim(repo, 'feat/land', head(repo), env).status, 0);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   const tip = commit(folder, 'feature.txt');
   const landed = tidy(['land', 'feat/land', repo, '--tip', tip], { env });
   assert.equal(landed.status, 0, landed.stdout + landed.stderr);
@@ -220,10 +220,10 @@ test('check: idle lane folders holding node_modules are one info line, no findin
   for (const branch of ['a', 'b', 'c']) assert.equal(claim(repo, branch, head(repo), env).status, 0);
   const fresh = check(repo);
   assert.equal(fresh.status, 0, fresh.stdout);
-  assert.ok(lines(fresh).includes(`not started: a in ${poolPath(repo, 1)} (locked, no commit of its own yet)`), fresh.stdout);
+  assert.ok(lines(fresh).includes(`not started: a in ${poolPath(repo, 1, env)} (locked, no commit of its own yet)`), fresh.stdout);
   for (const number of [1, 2, 3]) {
-    writeFile(join(poolPath(repo, number), 'node_modules', 'dep', 'index.js'), 'x');
-    assert.equal(release(repo, poolPath(repo, number), env).status, 0);
+    writeFile(join(poolPath(repo, number, env), 'node_modules', 'dep', 'index.js'), 'x');
+    assert.equal(release(repo, poolPath(repo, number, env), env).status, 0);
   }
   const idle = check(repo);
   assert.equal(idle.status, 0, idle.stdout);
@@ -246,7 +246,7 @@ test('two processes claiming at once get two folders', async () => {
   const results = await Promise.all([run('one'), run('two')]);
   assert.deepEqual(results.map(({ status }) => status), [0, 0]);
   const folders = results.map(({ out }) => out.split('\n')[0]).sort();
-  assert.deepEqual(folders, [`lane: ${poolPath(repo, 1)}`, `lane: ${poolPath(repo, 2)}`]);
+  assert.deepEqual(folders, [`lane: ${poolPath(repo, 1, env)}`, `lane: ${poolPath(repo, 2, env)}`]);
 });
 
 test('pool lock: a dead pid or an over-age lock is taken over; a live holder is never taken (PoolBusy)', () => {
@@ -268,18 +268,18 @@ test('reclaim removes only idle, clean, landed, unlocked folders, keeps the lowe
   const base = head(repo);
   const env = laneEnv();
   for (const branch of ['a', 'b', 'c', 'd', 'busy']) assert.equal(claim(repo, branch, base, env).status, 0);
-  for (const number of [1, 2, 3, 4]) assert.equal(release(repo, poolPath(repo, number), env).status, 0);
-  writeFileSync(join(poolPath(repo, 4), 'draft.txt'), 'keep me');
-  for (const number of [1, 2, 3, 4]) backdateUse(poolPath(repo, number));
+  for (const number of [1, 2, 3, 4]) assert.equal(release(repo, poolPath(repo, number, env), env).status, 0);
+  writeFileSync(join(poolPath(repo, 4, env), 'draft.txt'), 'keep me');
+  for (const number of [1, 2, 3, 4]) backdateUse(poolPath(repo, number, env));
   const used = lane(['reclaim', '--repo', repo], env);
   assert.equal(used.status, 0, used.stderr);
-  assert.deepEqual([1, 2, 3, 4, 5].map((number) => existsSync(poolPath(repo, number))), [true, false, false, true, true]);
+  assert.deepEqual([1, 2, 3, 4, 5].map((number) => existsSync(poolPath(repo, number, env))), [true, false, false, true, true]);
   assert.match(lines(used).find((line) => line.startsWith('kept lane-1 ')), /lowest free folder of a repository used in the last 24 h/);
   const gone = stillMade(readJobMade(env).sessions).map(({ key }) => key);
-  assert.ok(!gone.includes(poolPath(repo, 2)) && gone.includes(poolPath(repo, 1)), gone.join('\n'));
-  assert.equal(release(repo, poolPath(repo, 5), env).status, 0);
-  backdateUse(poolPath(repo, 5));
+  assert.ok(!gone.includes(poolPath(repo, 2, env)) && gone.includes(poolPath(repo, 1, env)), gone.join('\n'));
+  assert.equal(release(repo, poolPath(repo, 5, env), env).status, 0);
+  backdateUse(poolPath(repo, 5, env));
   const idle = lane(['reclaim', '--repo', repo], env);
   assert.equal(idle.status, 0, idle.stderr);
-  assert.deepEqual([1, 4, 5].map((number) => existsSync(poolPath(repo, number))), [false, true, false], 'no use in 24 h: no folder kept for it');
+  assert.deepEqual([1, 4, 5].map((number) => existsSync(poolPath(repo, number, env))), [false, true, false], 'no use in 24 h: no folder kept for it');
 });
