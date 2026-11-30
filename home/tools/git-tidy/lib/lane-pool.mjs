@@ -1,5 +1,5 @@
 // Purpose: the claim of the lane folder pool of a repository. `claimLane` hands a lane the lowest free folder
-//   `<main>/.claude/worktrees/lane-<n>` (its caches stay warm, since the path is the same), or adds the lowest unused lane-<n> when
+//   `<lane home>/lane-<n>`, outside the project (its caches stay warm, since the path is the same), or adds the lowest unused lane-<n> when
 //   every folder is busy (no cap). Where the main checkout can be cloned (lane-fill.mjs cloneSupport), a claim fills the folder by
 //   cloning it. A snapshot claim is a lane with no branch: it stays detached at its commit, locked as `cs-lane-pool snapshot <8>`,
 //   until release. Release, land's `detachLandedSlot` and reclaim are in lane-release.mjs.
@@ -23,8 +23,8 @@
 //   not a worktree of this repository) is never switched, cleaned or removed.
 // - What a claim adds (the worktree, its `cs-lane-pool <branch>` lock, the branch) land or release removes (lane-release.mjs). No
 //   `--force` and no reset anywhere.
-// - A claim adds `/.claude/worktrees/` to the repository's local info/exclude when git does not ignore the pool yet (pool-ignore.mjs),
-//   under the lock, so lane folders stay out of `git status` and `git add -A`.
+// - A claim adds `/.claude/worktrees/` to the repository's local info/exclude when git does not ignore it yet (pool-ignore.mjs), under
+//   the lock, so old-place lane folders and Claude Code's own worktrees stay out of `git status` and `git add -A`.
 // - A branch name passes `git check-ref-format --branch` unchanged, does not start with `-` or `refs/` and is no base branch
 //   (`repo.baseBranches`), before anything is written.
 // - A claim starts at the base's tip, or at `--base`, which must be on the base for a new branch. Under the lock, before any folder
@@ -55,6 +55,7 @@ export { detachLandedSlot, RECLAIM_IDLE_MS, reclaimLanes, releaseLane } from './
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const CLONE_MODE = 'clone'; // cloneSupport's mode when the main checkout can be cloned into the pool
 const SHORT_SHA = 8;
+const PRIVATE_FOLDER = 0o700; // cloned .env files stay private: lane folders are the owner's only
 
 /** Refuses a branch name git would read as an option, a full ref or anything `check-ref-format --branch` rejects or rewrites. */
 export function checkBranchName(repo, branch) {
@@ -180,13 +181,15 @@ function claimUnderLock(repo, { branch, base, label }, cloning) {
   if (branch !== null) recordLaneBase(repo, branch, tip !== null);
   const lane = { branch, base, label, exists: tip !== null, target: tip ?? base };
   const [reuse, create] = cloning ? [takeFreeSlotToFill, createSlotToFill] : [takeFreeSlot, createSlot];
-  const free = firstStillIn(repo, slots, 'free');
+  const ownPlace = slots.filter((slot) => !slot.old); // old-place slots are never handed out, refilled or re-added
+  const free = firstStillIn(repo, ownPlace, 'free');
   if (free !== null) return reuse(repo, free, lane);
-  const broken = cloning ? firstStillIn(repo, slots, 'broken') : null; // checkout mode leaves a broken slot to a clone-mode claim
+  const broken = cloning ? firstStillIn(repo, ownPlace, 'broken') : null; // checkout mode leaves a broken slot to a clone-mode claim
   if (broken !== null) return takeBrokenSlot(repo, broken, lane);
-  const stale = slots.find((slot) => slot.state === 'missing');
+  const stale = ownPlace.find((slot) => slot.state === 'missing');
   const staleSafe = stale !== undefined && readSlot(repo, stale.folder).state === 'missing' && staleEntryLossWhy(repo, stale.folder) === null;
   if (staleSafe) return create(repo, stale.folder, stale.slot, lane, true); // else its entry stays and a new number is used
+  // the numbers of both places: a fill file names its slot by `lane-<n>` alone (lane-fill-state.mjs), so a number is never in both
   const number = lowestUnused(new Set(slots.map((slot) => slot.number)));
   return create(repo, join(poolFolderOf(repo), `lane-${number}`), `lane-${number}`, lane, false);
 }
@@ -245,7 +248,7 @@ const checkoutFill = ({ mode, why }) => ({ mode, entries: 0, seconds: 0, repaire
  *   broken slot's refill); `record`: job-made outcome; `poolIgnore`: whether git ignores the pool folder now (pool-ignore.mjs)
  * @throws {UsageError} bad branch name or sha, a new branch's `--base` not on the base, an existing branch recorded on another base, a snapshot
  *   with a branch, branch checked out in another folder or being filled there (named), no main worktree; PoolBusy; Error when git,
- *   the record or the fill fails (the folder is then not handed out)
+ *   the lane home (lane-home.mjs), the record or the fill fails (the folder is then not handed out)
  */
 export function claimLane(repo, { branch = null, base = null, env = process.env, snapshot = false }) {
   if (snapshot && branch !== null) throw new UsageError('--snapshot takes no --branch: a snapshot stays detached at one commit, with no branch');
@@ -256,7 +259,8 @@ export function claimLane(repo, { branch = null, base = null, env = process.env,
   const label = snapshot ? `${SNAPSHOT_LABEL} ${base.slice(0, SHORT_SHA)}` : branch;
   const worktrees = listWorktrees(repo);
   const pool = poolFolderOf(repo, worktrees); // UsageError when there is no main worktree folder
-  mkdirSync(pool, { recursive: true }); // cloneSupport reads the pool's volume; the first worktree add would make it anyway
+  // cloneSupport reads the pool's volume; recursive gives every folder it makes (.cs-lanes too) that mode, an existing one keeps its own
+  mkdirSync(pool, { recursive: true, mode: PRIVATE_FOLDER });
   const support = cloneSupport(worktrees[0].path, pool, env);
   const cloning = support.mode === CLONE_MODE;
   const { pending, ...claimed } = withPoolLock(commonDirOf(repo), `claim ${label}`, () => {
