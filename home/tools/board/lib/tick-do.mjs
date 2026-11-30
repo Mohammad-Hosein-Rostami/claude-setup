@@ -17,6 +17,8 @@
 //   never freed. Start lines are the tick's startable pieces (tick-queue.mjs: file-disjoint, never clashing).
 //   On the normal path, landed pieces' proof runs and failed proofs' fixes print independently of land and dev starts, with
 //   proof starts capped by free tess slots and all proof lines hidden when `BOARD_PROOFS=off` (tick.mjs's `isProofsOn`).
+//   A due re-grade (tick-proofs.mjs regradeDue) prints a start line in the tess slots the proof starts leave; a failed re-grade
+//   with no fix prints the fix line as a failed proof does.
 //   A failed proof whose run (trust-log.mjs runOf) is on the ladder prints the ladder's `--move` (layer 1 at once, layer 2 at
 //   round 3) or, at round 3 of layer 3, a stop for the owner with no command. Once the run has moved, that fail prints no line.
 //   A layer-1 proof that passed or was vacuous prints its spot draw, then, once picked and no feature tess is on its feature, the
@@ -126,7 +128,13 @@ function isProofDue({ record }, nowMs) {
   return !PROOF_VERDICTS.includes(record.verdict);
 }
 
-const isProofFailed = ({ record, fix, movedAfter }) => record?.kind === 'proof' && record.verdict === 'fail' && fix === null && !movedAfter;
+/** The fail a fix line answers: the proof's own, else a failed re-grade's (plan strong-checks Decision 22), or null. */
+function failOf({ record, regrade }) {
+  if (record?.kind === 'proof' && record.verdict === 'fail') return record;
+  return regrade?.verdict === 'fail' ? regrade : null;
+}
+
+const isProofFailed = (proof) => failOf(proof) !== null && proof.fix === null && !proof.movedAfter;
 const isProofPassed = ({ record }) => record?.kind === 'proof' && (record.verdict === 'pass' || record.verdict === 'vacuous');
 const isSpecDetail = (detail) => typeof detail === 'string' && detail.length <= MAX_FIX_SPEC_CHARS;
 
@@ -161,6 +169,19 @@ function proofFixStep(tick, job, proof) {
   return step('proof-fix', text, command);
 }
 
+/**
+ * One re-grade line per landed piece whose linked tests landed after its first proof (tick-proofs.mjs regradeDue), unless its
+ * re-grade at that land started under PROOF_STALE_MS ago, at most `slots` lines (the tess slots the proof starts left).
+ */
+function regradeSteps(tick, proofs, { nowMs, slots }) {
+  const isRunning = ({ regradeStartAt }) => regradeStartAt !== null && nowMs - Date.parse(regradeStartAt) < PROOF_STALE_MS;
+  return proofs.filter(({ proof }) => proof.regradeDue && !isRunning(proof)).slice(0, Math.max(0, slots)).map(({ job, proof }) => {
+    const branches = [...new Set(proof.tests.map((land) => clean(land.branch)))].join(',');
+    const text = `start tess re-grade on ${proof.piece} (tests ${branches} landed at ${short(proof.runAt)})`;
+    return step('proof', text, `${START} --repo ${word(tick.repo)} --proof ${proof.piece} --regrade${jobFlag(tick, job)}`);
+  });
+}
+
 /** Plan v3's proof lines print alongside lands and starts, unless BOARD_PROOFS=off. */
 function proofSteps(tick, nowMs) {
   if (!tick.isProofsOn) return [];
@@ -170,16 +191,19 @@ function proofSteps(tick, nowMs) {
     return [step('proof', text)];
   }
   const proofs = tick.jobs.flatMap((job) => job.proofs.map((proof) => ({ job, proof })));
+  const slots = Math.max(0, MAX_TESS - tick.tessRunning);
   const starts = proofs.filter(({ proof }) => isProofDue(proof, nowMs))
-    .slice(0, Math.max(0, MAX_TESS - tick.tessRunning))
+    .slice(0, slots)
     .map(({ job, proof }) => {
       const again = proof.record === null ? '' : ', again';
       const text = `start tess proof on ${proof.piece} (landed ${short(proof.sha)}${again})`;
       const command = `${START} --repo ${word(tick.repo)} --proof ${proof.piece}${jobFlag(tick, job)}`;
       return step('proof', text, command);
     });
-  const fixes = proofs.filter(({ proof }) => isProofFailed(proof)).map(({ job, proof }) => proofFixStep(tick, job, proof));
-  return [...starts, ...fixes];
+  const regrades = regradeSteps(tick, proofs, { nowMs, slots: slots - starts.length });
+  const fixes = proofs.filter(({ proof }) => isProofFailed(proof))
+    .map(({ job, proof }) => proofFixStep(tick, job, { ...proof, record: failOf(proof) }));
+  return [...starts, ...regrades, ...fixes];
 }
 
 /**
