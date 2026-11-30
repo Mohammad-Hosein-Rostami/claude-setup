@@ -706,7 +706,7 @@ first line ends `the fix is queued as piece <id> of job <job>: start it with nod
 re-plan that rewrites its pieces.json drops a piece `--fix` appended to it (`docs/adr/0023-off-plan-fix-start.md`).
 
 `--found owner|tess|spot|codex|other|none` is required with `--fix`: who found the defect the fix is for (`spot`: the board's
-random spot check), or `none` for new work or a planned follow-up (no defect). Without it, or with another value, it is usage
+spot check), or `none` for new work or a planned follow-up (no defect). Without it, or with another value, it is usage
 (exit 2): `--fix needs --found owner|tess|spot|codex|other (who found the defect) or none (new work or a planned follow-up: no
 defect). <usage>`, refused before anything is written. `--found` goes only
 with `--fix`; with `--piece`, `--tess` or `--proof` it is usage too. When `--fix` adds a new piece to a plan, it first appends a `fix` event
@@ -759,8 +759,11 @@ appends a `layer` event with the `--stage` given and prints `ladder: <run> moves
 `--found` is for `--move` only. `--why` is one printable line of at most 300 characters.
 
 `ladder --spot <run>` takes only `--repo`. The first call for a run draws 1 in N, where N is the rate in force (0 is off), and
-appends a `spot` event. Every call, the first and each later one, prints the run's first recorded draw and exits 0:
+appends a `spot` event. When the run's first `proof` event is weak (a verdict other than `pass`, or a strength other than
+`strong`, ungraded included) and the rate is above 0, the run is picked; otherwise the draw is 1 in N. Every call, the first and
+each later one, prints the run's first recorded draw and exits 0:
 
+- `spot <run>: picked (weak proof): a tess review of the run's feature is due`
 - `spot <run>: picked (1 in <N>): a tess review of the run's feature is due`
 - `spot <run>: not picked (1 in <N>)`
 - `spot <run>: not picked (spot checks off)`
@@ -779,7 +782,8 @@ When the draw cannot be appended it exits 1 with `spot <run>: the draw was not w
 number from 0 to 10 exits 2 with `--spot-rate takes a whole number from 0 to 10.` followed by the usage text. When the event
 cannot be appended it exits 1 with `spot checks: the rate was not written (the trust log cannot be written)`. The rate in
 force is the newest valid `spot-rate` event; with none it is 1 in 3. A draw uses the rate in force when it is made and
-records it on its line.
+records it on its line. The rate draws only runs whose first proof is a strong pass, or that have no proof event; a weak first
+proof is picked at any rate above 0.
 
 `ladder` refuses (exit 1, `ladder refused: <why>`):
 
@@ -1023,11 +1027,13 @@ first move. A move counts only when its layer is above the current one; a move w
 (`lib/ladder.mjs`). The view reads the newest one to count the pause (see [the ladder view](#the-ladder-view)).
 
 `board ladder --spot` writes the `spot` event (`lib/ladder-spot.mjs`), once for a run: its first call. `picked` is `true` or
-`false`, and `rate` is the rate in force at the draw (0 when spot checks are off). Every reader takes the run's first `spot` line
+`false`, and `rate` is the rate in force at the draw (0 when spot checks are off). The optional `why` is `"weak proof"` when the draw
+picked the run because its first proof was weak, vacuous or ungraded; it is absent otherwise. Every reader takes the run's first `spot` line
 in file order, so a second line from a draw made at the same time never counts.
 
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "spot", "run": "<run>", "picked": true, "rate": 3 }
+{ "v": 1, "at": "<ISO time>", "kind": "spot", "run": "<run>", "picked": true, "rate": 3, "why": "weak proof" }
 ```
 
 `board ladder --spot-rate` writes the `spot-rate` event, `{ "v": 1, "at": "<ISO time>", "kind": "spot-rate", "rate": 3, "why": "<text>" }`.

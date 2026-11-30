@@ -84,8 +84,9 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   `strong`), from the trust log, the land ledger, the remembered plans and git. It writes nothing.
 - `ladder-fixes.mjs`: the fixes counted against those attempts (an owner- or spot-found one marks the attempt owner-found; a fix
   older than the trust log's first `layer` event never counts), and the 72-hour window and keys that `ladder-facts.mjs` shares.
-- `ladder-spot.mjs`: the spot check of a layer-1 run: the rate in force (1 in 3 until a `spot-rate` event), the draw (a run's
-  first `spot` event stands, a second call prints it and never draws again), and a run's spot state: not drawn, not picked,
+- `ladder-spot.mjs`: the spot check of a layer-1 run: the rate in force (1 in 3 until a `spot-rate` event), the draw (a run
+  whose first proof was weak, vacuous or ungraded is always picked while the rate is above 0; a run's first `spot` event
+  stands, a second call prints it and never draws again), and a run's spot state: not drawn, not picked,
   pending (picked, no tess verdict at or after the draw) or clean or found (tess's `ok` or `must-fix`). Not drawn and pending make
   a layer-1 attempt `open`, found makes it `fail`, clean marks it checked. `recordSpotFound` writes the `spot-found` line that `board done --verdict must-fix` needs; found is permanent, so a later `ok` never clears it. Of the board's modules it imports only `trust-log.mjs` and
   `tick-marks.mjs`, never `ladder.mjs`, so there is no import cycle.

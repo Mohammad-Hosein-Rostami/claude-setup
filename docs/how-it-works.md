@@ -69,9 +69,9 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    first piece of its fix chain): the fix piece carries the same proof and lands like any piece. From the third round the
    line says to start lex to redesign the piece: a layer-2 piece gets a `board ladder --move <run> --layer 3` command first, a
    layer-3 piece stops and asks the owner instead, and any other piece gets no command. After a layer-1 piece's proof passes,
-   the tick draws a spot check: 1 in 3 such pieces, picked at random, get a tess review of their feature, and the job waits for
-   it; the owner can have every one checked or none (`board ladder --spot-rate 1` or `--spot-rate 0`). `BOARD_PROOFS=off` in
-   the boss's environment stops these lines.
+   the tick draws a spot check: 1 in 3 such pieces, picked at random, and every one with a weak proof get a tess review of their
+   feature, and the job waits for it; the owner can have every one checked or none (`board ladder --spot-rate 1` or
+   `--spot-rate 0`). `BOARD_PROOFS=off` in the boss's environment stops these lines.
    Beyond the proofs, tests, type check, lint and reviews run on main, one feature at a time, only when the boss starts
    `tess` (you ask, or a check is really needed; the `qa-plan` skill, "When tess runs", and `home/CLAUDE.md`, "Quality
    checks", say it). By default tess does a quick look, one `tess-run` and one `tess-review`: the tests the change touched, a type or syntax check, and

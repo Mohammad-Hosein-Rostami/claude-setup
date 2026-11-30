@@ -93,8 +93,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        where the boss runs: export it in the shell you start Claude from, or put it under `env` in `settings/local.json` and re-run `scripts/install.sh`. A
        running session keeps the environment it started with. While it is off, a land of a piece with a proof counts as
        `unproved`.
-     - `spot`: the random spot check of fast-path (layer-1) work. After a layer-1 piece's proof passes (or is vacuous), the tick
-       prints a `spot` line that draws it (`board ladder --spot <run>`); 1 in 3 are picked at random. A picked one gets a second
+     - `spot`: the spot check of fast-path (layer-1) work. After a layer-1 piece's proof passes (or is vacuous), the tick
+       prints a `spot` line that draws it (`board ladder --spot <run>`); 1 in 3 are picked at random, and every one with a weak
+       proof (tess graded it weak or vacuous, or did not grade it). A picked one gets a second
        `spot` line that starts tess for a review of its feature (`board start --tess <feature> --qa review`). A must-fix from
        that review counts as a fail of the run, and a later ok never clears it; the job is not done until its spot check is. To
        have every one checked or none, tell the boss: it sets the rate with `board ladder --spot-rate <n> --why <your words>`
