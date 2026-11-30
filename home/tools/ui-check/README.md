@@ -297,8 +297,9 @@ these fields read as before. `timing` holds `{ wallMs, phases: { <phase>: ms } }
   (`same: 0 rows` when there is no capture), then each row that is not identical or equal or has something new; stored in the
   ledger as `same: {ref: {file, sha256, head, createdAt}, mismatch, refused, rows}`. It never changes the exit code: the check plan
   reads it. Writes only under this run's `--out`.
-- `--self-test`: captures every compare state a second time (into `<out>/self-test`); a state whose two captures differ in sha256
-  is a failing `nondeterministic` finding.
+- `--self-test`: captures every compare state a second time (its compare part only, into `<out>/self-test`; responsive parts are
+  not run again); a state whose two captures differ in sha256 is a failing `nondeterministic` finding. A run with no compare
+  capture runs no second batch and prints `self-test: PASS - 0 captures identical twice`.
 - Pass rule: `--strict`, or `rule: strict` in the matrix (`ui-coverage init --rule strict`), makes every compare strict (the stricter
   rule wins); every record and the ledger store `rule` and the project's viewing conditions (`ui-coverage conditions`), and a PASS
   under a looser rule than the matrix asks does not count.
