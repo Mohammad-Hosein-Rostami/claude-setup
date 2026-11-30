@@ -383,7 +383,7 @@ Exit 0 recorded; 2 usage, nothing written: a `--repo` that is not an absolute pa
 given with `--proof`, a job or piece that is not a name, a sha that is not 40 lowercase hex characters, another verdict,
 a `--strength` other than `strong` or `weak`
 (`--strength takes strong or weak (how much the proof shows: home/agents/tess.md Proof mode)`),
-a `--caught` or `--second` that is not <caught>/<shown>
+a `--caught` or `--second` that is not `<caught>/<shown>`
 (`--caught and --second take <caught>/<shown>: two numbers of 0 to 99, caught at most shown`),
 a `--detail` that is not one absolute line of at most 1024 characters, a trust log or land ledger that cannot be read. It is
 also 2 when the record cannot be written:
@@ -701,9 +701,9 @@ release: node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> -
 `<slot>` is the snapshot's lane (`lane-<n>`), `<T8>` and `<B8>` the first 8 characters of `T` and of `B`, the base commit
 (main before the land). There is one `proof:` line per proof command and one `guard:` line per guard command, in the plan's
 order. `second grader: yes` on 1 in 4 shas (by the sha's last byte): tess then starts a second breaker, and the done line asks
-for its `--second` counts. tess runs the `done:` line with its verdict, then the `release:` line, which frees the snapshot. Two starts of one
-piece at the same moment can both claim a snapshot and both record `proof-start`: nothing locks it, and the newest result at
-`T` is the one that counts.
+for its `--second` counts. tess runs the `done:` line with its verdict, then the `release:` line, which frees the snapshot.
+Two starts of one piece at the same moment can both claim a snapshot and both record `proof-start`: nothing locks it, and the newest
+result at `T` is the one that counts.
 
 `--fix` is for an off-plan fix: it adds the fix to a plan as a piece, so the tick's queue and its tess marks count it like
 any piece, then starts it as `--piece` does. Without `--job`, the piece goes into the repository's own fixes plan,
