@@ -391,9 +391,9 @@ node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug
 ```
 
 It appends a `proof` event to the trust log (see below) and prints `done proof <piece> at <sha8>: <verdict>`. It needs no
-remembered plan and writes no tess mark. The verdicts: `pass` (every command passed at the landed commit and the proof failed
+remembered plan and writes no tess mark. The verdicts: `pass` (every command passed at the landed commit, or at its brief's `run at:` commit, and the proof failed
 at the base, main before the land), `vacuous` (the proof passed at the base too, so it shows nothing) and `fail` (a command
-failed or timed out at the landed commit). `--strength` is tess's grade of how much the proof shows: `strong` or `weak`
+failed or timed out there). `--strength` is tess's grade of how much the proof shows: `strong` or `weak`
 (from the wrong builds its breakers showed: home/agents/tess.md, Proof mode). `--caught` and `--second`: the wrong builds
 tess's breaker and, on 1 in 4 shas, the second breaker showed, and how many a command caught (home/agents/tess.md Proof mode);
 recorded as `wrong`/`caught` and `wrong2`/`caught2`. `--detail` is the path of a file with the run's output.
