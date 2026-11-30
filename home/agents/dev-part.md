@@ -113,6 +113,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   never edit it and name it as a stale pin for dev); each row of the brief's `cases:` and what your code does with it;
   each `facts:` line you rely on; and the states of each input (missing, empty, a space or quote in a name, a Windows
   path, two runs at once) and what your code does with each.
+- The brief's `sites:` rows are acceptance lines: each gets its change. A site of the same rule that you find outside your
+  `files:`: never edit it; list it in your report as `outside: <file:line> <the change it needs>`.
 - Run no tests and no checks: no test file, suite, build, compile, typecheck, lint, check script or dry run, the project's own
   test, build and lint scripts included. Every test and check is tess's (owner rule). The only commands you run to check your
   work are the `check:` commands of an edit list and the parse check of your review below. Language-server diagnostics
@@ -170,7 +172,7 @@ check, or `none named`), `branch:`, `head:` (full sha), the files you changed,
 `surprises:` (what the code or platform did that the brief did not say, with file:line or the command, or none), each
 `check:` command and the parse check with its result, `model:` (the model you ran on), `codex:` (`built (<n> acceptance lines
 confirmed)` or `not used (<why>)`, only with a `codex: build` line), `Suggested:` (or none), **Not run** and
-**Caveats** (each "none" when empty), and any
+**Caveats** (each "none" when empty), `outside:` lines (or `outside: none`), and any
 `needs-file:` or `contract-dispute:` line and each `needs-judgement:` block.
 
 With a `peers:` line in the brief, run that command once before your report and copy each `touches yours:` line into
