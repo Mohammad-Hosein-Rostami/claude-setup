@@ -13,15 +13,20 @@ Keep extra usage off in claude.ai so nothing can bill credits.
 - One task per session. For an unrelated next task, `/clear` or start a new session first.
 - The main session is the boss: it hands out the pieces of lex's plan, starts the agents, lands each piece, checks main and
   asks you what only you can decide; it plans and builds nothing itself. It starts four main agents, at most 3 of each at
-  once:
+  once, and `lex-brainstorm` at each start with no lex:
   - `lex` (Opus, high; the boss raises it to `effort: "xhigh"` for a hard design or an unclear need, and to `effort: "max"`
     only when a wrong choice is costly to undo) clarifies, researches, compares, designs and plans, writes the acceptance
     lines and splits the plan into small pieces (`<plan>.pieces.json`: each piece's feature, files and order). It works
-    only for the boss and asks you its questions at the start of a job. Work on locks, concurrency, security or data loss gets
-    a short state design from it first, even when the build looks clear. It splits its research into helpers started at
-    once, each with its own effort ([ADR 0040](adr/0040-split-wide-sonnet-first.md)): `lex-scout` (lookups on Haiku;
-    reading, maps, impact lists and measurements on Sonnet) and `lex-web` (web research with sources, on Sonnet); a part
-    whose result picks the design runs on Opus. lex reads the code a design rests on itself.
+    only for the boss and, before it plans, asks you its question rounds (skill `brainstorm`). Work on locks,
+    concurrency, security or data loss gets a short state design from it first, even when the build looks clear. It
+    splits its research into helpers started at once, each with its own effort
+    ([ADR 0040](adr/0040-split-wide-sonnet-first.md)): `lex-scout` (lookups on Haiku; reading, maps, impact lists and
+    measurements on Sonnet) and `lex-web` (web research with sources, on Sonnet); a part whose result picks the design
+    runs on Opus. lex reads the code a design rests on itself.
+  - `lex-brainstorm` (Opus, high) is lex's question part alone: at the start of a layer-1 job, a fix, or a check or ship you
+    ask for, it reads what its questions need, asks you in rounds until nothing is unclear (a job you started ends with a
+    short summary and "is this right?"), and writes the aligned brief the work starts from. It never plans or builds and is
+    not counted in the cap of 3.
   - `dev` takes one small piece in the lane the boss claimed for it and runs no tests (its piece's proof runs on main after
     the land): before it edits, it reads every
     acceptance line, every user of what it changes and each input's states, and before it reports, it reviews its own diff
@@ -130,27 +135,32 @@ Keep extra usage off in claude.ai so nothing can bill credits.
      `<type> for <asker id7>: <task>`, so the board keeps who asked after a compaction. A failed step (a land or a claim
      refused, a sync that failed) is told to you once and becomes a fix (`board start --fix`).
 
-  A small fix with no plan: write the fix's description to a file first.
-  `node ~/.claude/tools/board/board.mjs start --repo <abs> --fix <id> --files <path,...> --spec "$(cat <file>)"
-  --found owner|tess|spot|codex|other|none` claims the lane and prints dev's brief; `"$(cat <file>)"` passes the text whole,
-  quotes and all. The fix joins the repository's `fixes` job. `--found` is required: who found the defect, or `none` for
-  new work or a planned follow-up (no defect). Each other `<value>` is one shell word: single quotes, each `'` inside written as `'\''`.
+  A small fix with no plan: after its question rounds, write the fix's description, ending `; aligned: <the aligned
+  brief's path>`, to a file first. `node ~/.claude/tools/board/board.mjs start --repo <abs> --fix <id> --files
+  <path,...> --spec "$(cat <file>)" --found owner|tess|spot|codex|other|none` claims the lane and prints dev's brief;
+  `"$(cat <file>)"` passes the text whole, quotes and all. The fix joins the repository's `fixes` job. `--found` is
+  required: who found the defect, or `none` for new work or a planned follow-up (no defect). Each other `<value>` is
+  one shell word: single quotes, each `'` inside written as `'\''`.
 
   The tick's `agents` and `job` lines answer "where are we" and "how long": the agents running and for how long, each job's
   pieces landed, in lanes and waiting, its features checked, and its pace measured from the land ledger
   (`pace unknown (fewer than 2 lands)`; never a guess).
 - The briefs the tools do not print:
-  - `lex`: the first line `analysis: <question>` or `plan: <request>`; then `repo:`, `out: <abs plan path>`, `open plans:` (the
-    pieces.json paths of the tick's `job` lines), your words quoted, and `codex: yes` only when you asked for Codex.
+  - `lex`: the first line `analysis: <question>` or `plan: <request>`; then `repo:`, `out: <abs plan path>`,
+    `aligned: <path>` (when `lex-brainstorm`'s rounds ran first), `open plans:` (the pieces.json paths of the tick's
+    `job` lines), your words quoted, and `codex: yes` only when you asked for Codex.
+  - `lex-brainstorm`: `brainstorm: <job>`, `for: dev|tess|max`, `layer:` (dev), `repo:`, `out:` (the aligned brief's
+    path), for a fix `found:` and `finding:`, `decisions:` (the answers so far), then your words quoted.
   - `max`: exactly the fields of its Brief (`home/agents/max.md`): `mode:`, `repo:`, `target:`, `base:`, `spec:`, `tess:`
     (the latest verdict and its sha), `worktree:`, `BASE:`, `BRANCH: ship/<topic>`, `codex: yes` only when you asked for
     Codex, and `owner-command:` only from your own words in chat. Its folder is a pool claim of `ship/<topic>`
     (`node ~/.claude/tools/git-tidy/git-tidy.mjs lane claim --repo <main checkout> --branch ship/<topic>`).
-- The boss picks each job's layer with the `ladder` skill and tells you in one line: 1 (fast) is `dev` alone with one
-  builder and no plan, 2 (planned) is lex then dev, 3 (deep) is lex's redesign at `xhigh`. dev checks a layer-1 job
-  again once it has read the code, and bounces it to lex before building when it is bigger; a weak result (a failed
-  proof, a bug you find) moves the job up a layer. The boss picks the layer; naming one ("fast", "full path") still
-  wins. `board ladder` shows each layer's last 10 results ([ADR 0041](adr/0041-the-ladder.md)).
+- The boss picks each job's layer with the `ladder` skill and tells you in one line: 1 (fast) is `lex-brainstorm`'s
+  question rounds, then `dev` alone with one builder and no plan, 2 (planned) is lex then dev, 3 (deep) is lex's
+  redesign at `xhigh`. dev checks a layer-1 job again once it has read the code, and bounces it to lex before building
+  when it is bigger (`lex-brainstorm` does the same when your answers show it); a weak result (a failed proof, a bug
+  you find) moves the job up a layer. The boss picks the layer; naming one ("fast", "full path") still wins.
+  `board ladder` shows each layer's last 10 results ([ADR 0041](adr/0041-the-ladder.md)).
 - After 3 rounds of fix and review on one area, the boss stops patching and sends the area to `lex` for a redesign.
 - Helpers are not counted. Two lanes or helpers never change the same file at once. Technical choices are made and stated in one line; your decisions are asked.
 - Landing is one script call, not an agent: the `land` script (`home/tools/land`) rebases the branch, fast-forwards it with
@@ -176,12 +186,19 @@ Keep extra usage off in claude.ai so nothing can bill credits.
 - The final answer says what changed and what was not run. No recap of the process.
 
 ## Questions
-- `lex` asks at the start of a job. Any other agent that needs you stops and returns a `questions:` block: each question in
-  plain words, what it blocks, 2-4 options with the recommended one first, and a preview when the choice is a layout.
+- Every job and fix starts with question rounds (skill `brainstorm`): `lex` asks them itself at layers 2 and 3,
+  `lex-brainstorm` at layer 1, for a fix and for a check or ship you ask for. A round holds every question it can ask then,
+  in plain words; your answers can open a next round, until nothing is unclear; "enough, start" ends them at any time. A
+  job you started ends its rounds with a short summary (the goal, every place it changes, how you will see it worked, what
+  is out) and "is this right?". A fix our checks found asks you only when something is unclear.
+- Any other agent that needs you later stops and returns a `questions:` block: each question in plain words, what it
+  blocks, 2-4 options with the recommended one first, and a preview when the choice is a layout.
 - The boss asks them in one batch in the terminal and sends your answers back to the agent.
-- A question with no answer in time: a small, reversible choice takes the recommended option; a big or deleting one waits for
-  you. Agents have full access, so there are no permission prompts to answer; `max` still runs an outward step (push,
-  publish, deploy) only on an `owner-command:` line.
+- A question with no answer in time (5 minutes): a small, reversible choice takes the recommended option, marked not
+  confirmed and asked again when you are back; a place found to fix is included; a choice between different builds, or a
+  big or deleting one, waits for you while other jobs go on; the closing summary with no answer lets the work start,
+  marked not confirmed. Agents have full access, so there are no permission prompts to answer; `max` still runs an
+  outward step (push, publish, deploy) only on an `owner-command:` line.
 
 ## Long or unattended runs
 - Run long or unattended sessions in a plain terminal app (or tmux), not an editor's built-in terminal: closing or

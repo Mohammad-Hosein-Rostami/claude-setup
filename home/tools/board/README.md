@@ -767,7 +767,8 @@ node ~/.claude/tools/board/board.mjs set-proof --repo <abs main checkout> --piec
 
 The order of use:
 
-- The boss runs `ladder --start` before `start --fix` (layer 1) or before it starts lex (layers 2 and 3).
+- The boss runs `ladder --start` before it starts `lex-brainstorm` (layer 1; `start --fix` follows its aligned brief,
+  with `--spec` ending `; aligned: <path>`) or lex (layers 2 and 3).
 - The boss runs `ladder --move` when a run moves up. A move is one-way and goes to layer 2 or 3 only. A move from layer 3 is
   refused: stop and ask the owner.
 - After a layer-1 run's proof passes, the boss runs `ladder --spot`. When it prints `picked`, tess reviews the run's feature
