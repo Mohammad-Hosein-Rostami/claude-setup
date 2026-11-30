@@ -1,6 +1,7 @@
-// Purpose: the random spot check of layer-1 runs: the rate, the draw, the state of a draw against tess's mark, and the two
-//   `board ladder` forms (`--spot`, `--spot-rate`) that write them.
-// Exports: SPOT_DEFAULT_RATE, MAX_SPOT_RATE, spotRate(events), spotRateText(rate), firstDraw(events, run),
+// Purpose: the spot check of layer-1 runs: the rate, the draw, the state of a draw against tess's mark, and the two
+//   `board ladder` forms (`--spot`, `--spot-rate`) that write them. A run whose first proof was weak, vacuous or ungraded is always
+//   picked while the rate is above 0; the rest are picked 1 in the rate.
+// Exports: SPOT_DEFAULT_RATE, MAX_SPOT_RATE, WEAK_PROOF, spotRate(events), spotRateText(rate), firstDraw(events, run),
 //   spotState(events, run, mark), recordSpotRate(repo, rate, why, env), recordSpotFound(repo, found, env), drawSpot(repo, run, env),
 //   applySpots(attempts, events, repo, env), runSpot(repo, run, hasLanded, env), runSpotRate(repo, rate, why, env).
 // Invariants: one append per draw or rate change, no lock. The run's first `spot` line in file order is its draw, so two draws at
@@ -16,6 +17,8 @@ import { appendTrust, currentLayer, readTrust } from './trust-log.mjs';
 export const SPOT_DEFAULT_RATE = 3;
 /** The highest rate `board ladder --spot-rate` takes: 1 in N layer-1 runs; 0 = off. */
 export const MAX_SPOT_RATE = 10;
+/** The why of a draw picked because the run's first proof was weak, vacuous or ungraded. */
+export const WEAK_PROOF = 'weak proof';
 
 const isDrawOf = (event, run) => event.kind === 'spot' && event.run === run;
 const isFoundAfter = (events, run, draw) => events.some((event) => event.kind === 'spot-found' && event.run === run
@@ -109,7 +112,8 @@ export function recordSpotFound(repo, { job, feature, sha, plan }, env = process
 }
 
 /**
- * The run's draw: its first recorded one, else a new draw at the rate in force, appended and read back.
+ * The run's draw: its first recorded one, else a new draw, appended and read back. A new draw picks the run always when its first
+ * proof was weak, vacuous or ungraded and the rate is above 0, else 1 in the rate.
  * @param {{ dir: string }} repo the open repository
  * @param {string} run the run id
  * @param {Record<string, string | undefined>} [env] HOME
@@ -122,8 +126,13 @@ export function drawSpot(repo, run, env = process.env) {
   const existing = firstDraw(before, run);
   if (existing !== null) return { draw: existing, isNew: false };
   const { rate } = spotRate(before);
-  const picked = rate > 0 && randomInt(rate) === 0;
-  if (!appendTrust(repo.dir, { kind: 'spot', run, picked, rate }, env)) return { draw: null, isNew: false };
+  // The run's first proof event stands (a later re-run never clears it); a proof with no strength was written before strengths
+  // were graded, so it reads as ungraded, hence weak.
+  const proof = before.find((event) => event.kind === 'proof' && event.piece === run);
+  const isWeak = proof !== undefined && (proof.verdict !== 'pass' || proof.strength !== 'strong');
+  const picked = rate > 0 && (isWeak || randomInt(rate) === 0);
+  const draw = { kind: 'spot', run, picked, rate, ...(picked && isWeak && { why: WEAK_PROOF }) };
+  if (!appendTrust(repo.dir, draw, env)) return { draw: null, isNew: false };
   const after = readEvents(repo, env);
   if (after === null) return { draw: null, isNew: false };
   return { draw: firstDraw(after, run), isNew: after.filter((event) => isDrawOf(event, run)).length === 1 };
@@ -202,7 +211,8 @@ export function runSpot(repo, run, hasLanded, env = process.env) {
   const { draw } = drawSpot(repo, run, env);
   if (draw === null) return { code: 1, lines: [`spot ${run}: the draw was not written (the trust log cannot be written)`] };
   if (draw.picked === true) {
-    return { code: 0, lines: [`spot ${run}: picked (1 in ${draw.rate}): a tess review of the run's feature is due`] };
+    const reason = draw.why === WEAK_PROOF ? WEAK_PROOF : `1 in ${draw.rate}`;
+    return { code: 0, lines: [`spot ${run}: picked (${reason}): a tess review of the run's feature is due`] };
   }
   const rateText = draw.rate === 0 ? 'spot checks off' : `1 in ${draw.rate}`;
   return { code: 0, lines: [`spot ${run}: not picked (${rateText})`] };

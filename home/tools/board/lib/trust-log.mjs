@@ -20,8 +20,9 @@
 //   `layer` = { run, layer, stage, why, found? }, written by `board ladder --start` (stage `start`) and `--move` (stage `entry`,
 //   `built` or `landed`; `found`, one of FOUND, only from `--move --found`) (ladder.mjs);
 //   `ladder-open` = { why }, written by `board ladder --reopen` (ladder.mjs);
-//   `spot` = { run, picked, rate }, written by `board ladder --spot` (ladder-spot.mjs drawSpot): a layer-1 run's spot-check draw at
-//   the rate in force (0 = off, never picked); readers take the run's first one, so a later draw never replaces it;
+//   `spot` = { run, picked, rate, why? }, written by `board ladder --spot` (ladder-spot.mjs drawSpot): a layer-1 run's spot-check draw
+//   at the rate in force (0 = off, never picked); `why` is `weak proof` only when the draw picked the run because its first proof was
+//   weak, vacuous or ungraded; readers take the run's first one, so a later draw never replaces it;
 //   `spot-rate` = { rate, why }, written by `board ladder --spot-rate` (ladder-spot.mjs; rate 0-10, the newest valid one is in
 //   force, 1 in 3 without one);
 //   `spot-found` = { run, job, feature, sha }, written by `board done --tess ... --verdict must-fix` (ladder-spot.mjs
@@ -40,7 +41,7 @@ import { appendPlainFile, readPlainFile, readPlainFileWith } from '../../../hook
 import { repoStateDir } from './tick-jobs.mjs';
 
 export const TRUST_FILE = 'trust.jsonl';
-/** Who found a defect (`start --fix --found`, `ladder --move --found`); `spot` = the board's random spot check, `board ladder --spot`. */
+/** Who found a defect (`start --fix --found`, `ladder --move --found`); `spot` = the board's spot check, `board ladder --spot`. */
 export const FOUND = Object.freeze(['owner', 'tess', 'spot', 'codex', 'other']);
 /** A fix piece that repairs no defect (new work or a planned follow-up): `start --fix --found none`. */
 export const NO_DEFECT = 'none';
