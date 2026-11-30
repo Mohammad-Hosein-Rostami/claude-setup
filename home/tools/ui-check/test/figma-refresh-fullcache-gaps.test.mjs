@@ -69,7 +69,7 @@ for (const type of ['FRAME', 'COMPONENT']) {
   });
 }
 
-for (const [type, shown] of [['COMPONENT_SET', 'a COMPONENT_SET'], ['CANVAS', 'a CANVAS'], [undefined, 'a node of unknown type']]) {
+for (const [type, shown] of [['COMPONENT_SET', 'a COMPONENT_SET'], ['CANVAS', 'a CANVAS'], ['SECTION', 'a SECTION'], [undefined, 'a node of unknown type']]) {
   test(`refresh: a cached ${type ?? 'typeless'} node at the current version is fully refreshed, not skipped (every target under it is compared)`, async () => {
     cacheNode({ type });
     const { lines, paths } = await runRefresh(CACHED_SCALE);

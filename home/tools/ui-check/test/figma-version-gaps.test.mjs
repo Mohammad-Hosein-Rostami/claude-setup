@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test, { mock } from 'node:test';
 import { cacheDir, cachedMetas, sameVersion, writeCache } from '../lib/cache.mjs';
-import { fetchFileVersion } from '../lib/figma-api.mjs';
+import { fetchFileVersion, fetchNode } from '../lib/figma-api.mjs';
 import { run as refresh } from '../commands/figma-refresh.mjs';
 import { run as pull } from '../commands/figma-pull.mjs';
 import { isolateEach } from './isolated-env.mjs';
@@ -279,3 +279,38 @@ for (const [label, answer, reason] of META_FAILURES) {
     assert.deepEqual(paths(), [`/v1/files/${FILE}/meta`, `/v1/files/${FILE}/nodes`, `/v1/images/${FILE}`]);
   });
 }
+
+// A real Response carries a reason phrase next to the status; the status number, not the phrase, is what is reported.
+const STATUS_WITH_TEXT = [
+  [403, 'Forbidden'],
+  [404, 'Not Found'],
+  [500, 'Internal Server Error'],
+];
+const withStatusText = (status, statusText) => () => new Response('{}', { status, statusText });
+
+for (const [status, statusText] of STATUS_WITH_TEXT) {
+  test(`fetchFileVersion returns the status number ${status}, not the reason phrase "${statusText}"`, async () => {
+    process.env.FIGMA_TOKEN = FAKE_TOKEN;
+    mock.method(globalThis, 'fetch', async () => withStatusText(status, statusText)());
+    assert.deepEqual(await fetchFileVersion(FILE), { status: String(status) });
+  });
+
+  test(`refresh prints "meta: ${status}, full refresh" when /meta answered ${status} ${statusText}`, async () => {
+    process.env.FIGMA_TOKEN = FAKE_TOKEN;
+    cacheFrame('9:9', '9:9');
+    stubFigma(withStatusText(status, statusText));
+    const logs = mock.method(console, 'log', () => {});
+    await refresh(['--file', FILE, '--node', '9-9']);
+    assert.equal(logs.mock.calls[0].arguments[0], `meta: ${status}, full refresh`);
+  });
+}
+
+test('fetchNode of a 403 with a reason phrase rejects with the status number and never the phrase', async () => {
+  process.env.FIGMA_TOKEN = FAKE_TOKEN;
+  mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 403, statusText: 'Forbidden' }));
+  await assert.rejects(fetchNode(FILE, FRAME_NODE), (error) => {
+    assert.ok(error.message.includes('Figma API 403 for'), error.message);
+    assert.ok(!error.message.includes('Forbidden'), error.message);
+    return true;
+  });
+});
