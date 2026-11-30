@@ -1,11 +1,13 @@
 // Purpose: Read the facts behind the `board ladder` view.
 // Exports: SETTLE_MS (re-exported from ladder-fixes.mjs), LAST, AREA_WINDOW, LAYER_NAMES, areaOf(path),
 //   attemptPieces(attempt, pieces), firstProofs(events), verdictOf(attempt, proofs, now), ladderFacts(repo, { now, env }).
-// Invariants: Reads only the trust log, land ledger, remembered plans, tess marks and git diff-tree results.
-//   Writes nothing and never prints.
+// Invariants: Reads only the trust log, land ledger, remembered plans, tess marks and git diff-tree, diff, blame
+//   and rev-list results. Writes nothing and never prints.
 //   A planned repair (trust-counts.mjs repairEvents) joins the fix events before attributeFixes.
+//   A fix event gets its `causes` from blameFixes (ladder-cause.mjs) first.
 import { UsageError } from '../../git-tidy/lib/git.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
+import { blameFixes } from './ladder-cause.mjs';
 import { SETTLE_MS, attributeFixes, newestFirst, pieceKey } from './ladder-fixes.mjs';
 import { applySpots, spotRate } from './ladder-spot.mjs';
 import { filesOfLand } from './peers.mjs';
@@ -283,12 +285,13 @@ export function ladderFacts(repo, { now, env }) {
     const runFacts = { pieces: piecesAt(pieces, lands, proofs), piecesUnknown, lands };
     for (const span of spans) attempts.push(finishAttempt(span, runFacts, proofs, now));
   }
+  const blamed = blameFixes(repo.dir, fixes, { planPieces, entries, attempts });
   // Fixes from before the ladder was used belong to no attempt.
   const firstLayerAt = events.filter(({ kind }) => kind === 'layer')
     .reduce((first, { at }) => Math.min(first, Date.parse(at)), Infinity);
   const recorded = [...jobs.values()].flatMap(({ pieces }) => (Array.isArray(pieces) ? pieces : []));
   const repairs = repairEvents([...planPieces.values(), ...recorded], entries);
-  const unattributed = attributeFixes(attempts, [...fixes, ...repairs], planPieces, firstLayerAt);
+  const unattributed = attributeFixes(attempts, [...blamed, ...repairs], planPieces, firstLayerAt);
   applySpots(attempts, events, repo, env);
   const reopenAt = events.filter(({ kind }) => kind === 'ladder-open').sort(newestFirst)[0]?.at ?? null;
   return { attempts, unreadable, skippedLedger, unattributed, reopenAt, spotRate: spotRate(events) };
