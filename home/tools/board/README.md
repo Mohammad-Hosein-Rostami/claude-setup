@@ -294,9 +294,9 @@ A piece's `proof` lists commands that fail at the base and pass once the piece i
 lists commands that must keep passing (the existing tests). After the piece lands the tick prints a proof line, and tess runs them in the background on main,
 on the landed commit (`board start --proof` claims the snapshot and prints tess's brief), and `board done --proof` records its verdict. A failed proof becomes a fix piece; a proof never holds a
 land. Each entry is one line of 1 to 300 printable characters (no line break, NUL or other control character, no invisible bidi or zero-width character, not blank), and
-`proof` and `guard` together hold at most 2 commands. An empty list or no field is no proof. Anything else makes the tick
+`proof` and `guard` each hold at most 2 commands. An empty list or no field is no proof. Anything else makes the tick
 exit 2 and name the piece: `piece <id> needs "proof" and "guard" as lists of one-line commands (each 1 to 300 printable
-characters, at most 2 in all)`, inside the usual `plan <path>: it is not a valid pieces.json: ...; see ...` message. The tick
+characters, at most 2 in each)`, inside the usual `plan <path>: it is not a valid pieces.json: ...; see ...` message. The tick
 keeps both fields in the plan it reads, only when given. An older board ignores them, so a plan with proofs still reads
 there.
 
@@ -795,7 +795,7 @@ first in the file that is above the current layer), so the layer stays right.
 
 `set-proof` records the `proof` (and the `guard`, when given) of a fix piece in its plan, through the same lock, temp file and
 checked rename as `start --fix`. It prints `set-proof: <id> of job <job> has its proof now`. The plan reader checks the command as
-it checks any proof: one printable line of 1 to 300 characters, and at most 2 commands for `proof` and `guard` together. A
+it checks any proof: one printable line of 1 to 300 characters, and at most 2 commands in each of `proof` and `guard`. A
 proof is set once, or replaced with `--replace` (the proof, and the guard: the one given, else none), only on a fix piece,
 and only before its branch has landed. `set-proof` refuses (exit 1, `set-proof refused: <why>`):
 
