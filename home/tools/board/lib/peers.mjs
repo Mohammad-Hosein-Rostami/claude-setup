@@ -1,4 +1,4 @@
-// Purpose: `board peers` shows the lanes, lands and proofs around a piece.
+// Purpose: `board peers` shows the lanes, lands and proofs (counted by peers-proofs.mjs) around a piece.
 // Exports: PEERS_USAGE, runPeers(args, session), peersFacts(repo, options), peersLines(facts), filesOfLand(repoDir, { from, to }).
 // Invariants: reads only the lane pool, git, the land ledger, remembered plans, the trust log and the session's board file.
 //   The only write is openRepo's base housekeeping in git config (base-record.mjs markBase). Git plumbing only. Every name goes through clean, every sha through short.
@@ -10,12 +10,12 @@ import { readLandEntries } from '../../land/ledger.mjs';
 import { isSessionId } from '../../../hooks/lib/session-store.mjs';
 import { readJobPlan } from './added-pieces.mjs';
 import { readBoard } from './refresh.mjs';
+import { readProofs } from './peers-proofs.mjs';
 import { pieceBranch } from './tick-features.mjs';
-import { readJobs, landsOfPlan } from './tick-jobs.mjs';
+import { readJobs } from './tick-jobs.mjs';
 import { foldersOf, laneOf, liveTessOf, withDeclaredFiles } from './tick-lanes.mjs';
 import { clean, short } from './tick-lines.mjs';
 import { FULL_SHA, isName } from './tick-plan.mjs';
-import { PROOF_STALE_MS, readTrust, latestProof } from './trust-log.mjs';
 
 /** The usage line printed for invalid `board peers` arguments. */
 export const PEERS_USAGE = 'usage: board.mjs peers --repo <abs main checkout> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]';
@@ -151,35 +151,6 @@ function readLands(repoDir, since) {
   const { entries, skipped } = ledger;
   const lands = selectRecentLands(repoDir, entries, since).map((land) => ({ ...land, files: filesOfLand(repoDir, land) }));
   return { entries, lands, ledgerSkipped: skipped };
-}
-
-function countProof(proofs, event, now) {
-  if (event === null) proofs.pending += 1;
-  else if (event.kind === 'proof-start') proofs[now - Date.parse(event.at) < PROOF_STALE_MS ? 'running' : 'stale'] += 1;
-  else if (event.kind === 'proof' && event.verdict === 'fail') proofs.failed.push(`${event.piece}@${short(event.sha)}`);
-}
-
-function readProofs(repo, plans, entries, now) {
-  if (entries === null) return { proofs: null, isTrustUnreadable: false };
-  let trust;
-  try {
-    trust = readTrust(repo.dir);
-  } catch {
-    return { proofs: null, isTrustUnreadable: true };
-  }
-  const proofs = { pending: 0, running: 0, stale: 0, failed: [], unreadable: trust.unreadable };
-  for (const plan of plans) {
-    const pieces = plan.pieces.filter((piece) => piece.proof?.length || piece.guard?.length);
-    if (pieces.length === 0) continue;
-    const lands = landsOfPlan(repo, plan, entries);
-    for (const piece of pieces) {
-      const branch = pieceBranch(piece);
-      const land = lands.findLast((entry) => entry.branch === branch);
-      if (land === undefined) continue;
-      countProof(proofs, latestProof(trust.events, plan.job, piece.id, land.to), now);
-    }
-  }
-  return { proofs, isTrustUnreadable: false };
 }
 
 function findTouches(yours, lanes, lands) {
