@@ -81,9 +81,16 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   `--run`), ends a pause (`--reopen`), draws a layer-1 run's spot check
   (`--spot`), sets the rate of the draw (`--spot-rate`), and makes the `layer:` line of dev's brief.
 - `ladder-facts.mjs`: the facts of the view: each run's attempts and their verdicts (a `pass` needs a first proof graded
-  `strong`), from the trust log, the land ledger, the remembered plans and git. It writes nothing.
+  `strong`), from the trust log, the land ledger, the remembered plans and git. It asks `ladder-cause.mjs` which attempts wrote the
+  lines of each landed fix before it counts fixes. It writes nothing.
 - `ladder-fixes.mjs`: the fixes counted against those attempts (an owner- or spot-found one marks the attempt owner-found; a fix
-  older than the trust log's first `layer` event never counts), and the 72-hour window and keys that `ladder-facts.mjs` shares.
+  older than the trust log's first `layer` event never counts; a fix with `causes`, from `ladder-cause.mjs`, counts against those
+  attempts only, and one without falls back to the 72-hour file rule), and the 72-hour window and keys that `ladder-facts.mjs`
+  shares.
+- `ladder-cause.mjs`: which attempts wrote the lines a landed fix changed: `git blame` at the fix land's base of each line its diff
+  changed (an insertion: the line before it; test files only when the fix changed nothing else), each commit mapped to the land
+  that holds it on main's first-parent line; the newest 20 landed fixes only (`MAX_BLAME_FIXES`). Any git failure leaves the fix to
+  the file rule. Reads git only; writes nothing.
 - `ladder-spot.mjs`: the spot check of a layer-1 run: the rate in force (1 in 3 until a `spot-rate` event), the draw (a run
   whose first proof was weak, vacuous or ungraded is always picked while the rate is above 0; a run's first `spot` event
   stands, a second call prints it and never draws again), and a run's spot state: not drawn, not picked,

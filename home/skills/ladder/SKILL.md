@@ -89,13 +89,17 @@ detail files: what landed stays, what was read is reused.
 ## Scores and learning
 
 `board ladder` scores each attempt (a run at one layer) from the trust log and the land ledger: `pass` (every piece landed,
-each proof passed first try at its landed sha and tess graded it strong, no move, no fix under its job and none on its files
-within 72 h), `unproved` (the same, but a piece had no proof, only a guard, or a vacuous one, or one tess graded weak (or not
-at all)), `fail` (moved up after a build, a failed proof, or a fix found by the owner, tess, a spot check, Codex or another: under its job
-(`--job <run>`) at any time, or on a file it landed within 72 h; also a picked spot check whose tess review found a
-must-fix, which a later ok never clears), `bounce` (moved up before any build: a detection miss, not a quality fail), `open` (not settled yet; at layer 1
-also `spot not drawn` until you run `--spot <run>`, and `spot check pending` until tess's review of a picked run's feature
-has a verdict). Per layer it shows the last 10 settled attempts.
+each proof passed first try at its landed sha and tess graded it strong, no move, no fix under its job and none charged to it
+(see `fail`)), `unproved` (the same, but a piece had no proof, only a guard, or a vacuous one, or one tess graded weak (or not
+at all)), `fail` (moved up after a build, a failed proof, or a fix found by the owner, tess, a spot check, Codex or another: under
+its job (`--job <run>`) at any time, or on lines it landed: once the fix has landed, `git blame` at the fix's base names the land
+that wrote each line the fix changed (a fix that only adds lines: the line before each insertion; test files only when it changed
+nothing else), and that land's attempt fails, while a line older than every recorded land charges no one; until the fix lands,
+or when git cannot tell, any attempt that landed one of its files in the 72 h before it; also a picked spot check whose tess
+review found a must-fix, which a later ok never clears), `bounce` (moved up before any build: a detection miss, not a quality
+fail), `open` (not settled yet; at layer 1 also `spot not drawn` until you run `--spot <run>`, and `spot check pending` until
+tess's review of a picked run's feature has a verdict). Per layer it shows the last 10 settled attempts. A fix of docs or
+comments weighs the same as any other: Markdown here is agent behaviour.
 - Narrowing is automatic: an area (a file's folder, at most 3 parts deep) closes for layer 1 when its newest 5 settled
   attempts hold 2 layer-1 fails or 1 owner- or spot-found one; it opens again once 5 newer ones push them out. Layer 1 pauses
   when its last 10 settled attempts hold 3 fails or 2 owner- or spot-found ones; it resumes only through the evidence review

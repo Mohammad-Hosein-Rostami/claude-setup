@@ -854,7 +854,7 @@ Each attempt gets one of five verdicts, checked in this order:
    first proof was a `pass` that tess graded `weak` or did not grade (a proof recorded before plan final-round has no grade).
 5. Else it is `pass`: each landed piece's first proof was a `pass` that tess graded `strong`.
 
-Then a late fix can turn an attempt into `fail` (see the window below), and a spot check can change a layer-1 attempt (see
+Then a late fix can turn an attempt into `fail` (see the rules below), and a spot check can change a layer-1 attempt (see
 below). `open` never counts as a pass. A `pass` or `unproved`
 that has not settled yet is counted as open, not as a pass.
 
@@ -865,10 +865,18 @@ counts against an attempt when all of these hold:
 - it has no `--proof-of`;
 - it is not older than the trust log's first `layer` event: a fix from before the ladder was used never counts and is not in
   the `unattributed` line;
-- either its job is a run, and then it counts against the last attempt of that run; or one of its piece's files is in a land of
-  an attempt that came before the fix and no more than 72 hours before it, and then it counts against the attempt of the newest
-  such land. In this second way, a fix whose piece is in no remembered plan of its job is not matched; it is counted in the
-  `unattributed` line.
+- it matches an attempt in one of three ways, tried in this order:
+  - its job is a run: it counts against the last attempt of that run;
+  - its piece has landed (the newest land of its branch at or after the fix): `git blame` at that land's base
+    (`lib/ladder-cause.mjs`) names the commit that wrote each line the fix changed, and the fix counts against each attempt whose
+    land holds such a commit. A pure insertion is blamed on the line before it. Test files are blamed only when the fix changed
+    nothing else. Only files the fix modified are blamed, not added or deleted ones. A line older than every recorded land counts
+    against no one. Only the newest 20 landed fixes are blamed;
+  - otherwise (not landed yet, only added or deleted files, an older landed fix past those 20, or any git failure): one of its
+    piece's files is in a land of an attempt that came before the fix and no more than 72 hours before it, and the fix counts
+    against the attempt of the newest such land.
+
+A fix whose piece is in no remembered plan of its job is not matched; it is counted in the `unattributed` line.
 
 The attempt becomes `fail` (owner- or spot-found when `--found` was `owner` or `spot`) and is settled.
 
