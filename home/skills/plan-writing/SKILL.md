@@ -37,16 +37,17 @@ let dev take alone ends its heading with `fast-candidate`, so the evidence revie
 - Stale pins: each `file:line` of an existing test that pins an old rule, as `old -> new`, for dev to update by reading;
   `none: <search used>` when there is none.
 - Acceptance: each a line to read (what, where) or a near-free command (a grep, `ls`, git, `wc`, `node --check`) with the exit
-  it must return, never a test run; lex dry-runs them at the base, and the boss, the owner or a tess the boss starts reads them
-  after the land. Each fails on the base or on a broken change.
+  it must return, never a test run; a line about what a command prints names that command and the text to read, never a grep of
+  the source that prints it; lex dry-runs them at the base, and the boss, the owner or a tess the boss starts reads them after
+  the land. Each fails on the base or on a broken change.
 - Proof: at most 2 `proof:` and 2 `guard:` commands, run by tess on main after the land (never lex or dev; a failure becomes a fix piece):
-  `proof:` exits 0 once landed, non-zero before, and it is strong: it runs the changed code and checks what it prints, returns
-  or writes, so a wrong build that keeps the new names fails it (for a text-only diff, every changed line Markdown, a comment,
-  usage or help text, Stale pins aside, it is strong if it checks added text where a reader sees it, weak if it checks none);
-  a proof that records its own verdict, or checks only an exit code or usage text of a change that does more, is weak, and tess
-  grades it so; each command at most 1000 characters; `guard:` existing test files of the area that must stay green. Each under
-  2 min, no network, secret or write outside its folder and `$TMPDIR` (a folder it needs is made under `$TMPDIR` and
-  removed by the command); `Proof: none (<why>)` only when nothing runnable shows it.
+  `proof:` exits 0 once landed, non-zero before, and is strong only when it catches every wrong build a breaker can show (tess.md
+  Proof mode: a value or edge changed, a site left on its old form, the change not in force, a clause deleted, the meaning
+  flipped) and passes a rename or re-wrap: run the changed code or read the text where its reader gets it, check every changed
+  file and both sides of each limit or filter, pin whole phrases with whitespace folded, never grep source for a behaviour;
+  each command at most 1000 characters; `guard:` existing test files of the area that must stay green. Each under 2 min, no
+  network, secret or write outside its folder and `$TMPDIR` (a folder it needs is made under `$TMPDIR` and removed by the
+  command); `Proof: none (<why>)` only when nothing runnable shows it.
 - Cases: each input and state it meets (empty, missing, huge or hostile input, two runs at once, existing state, a crash midway)
   with the result expected; the P-ids of `~/.claude/rules/principles.md` that fit; `helpers:` and their files;
   `hard: <files or function>: <why>` on the one part only Opus should build (dev raises just that part, never to Codex).
@@ -91,7 +92,7 @@ Before the report; each result, with its command, goes in the plan's Contact che
    must not match. A rule that can delete or overwrite data also gets a probe in a scratch copy.
 4. Acceptance dry-run: run each acceptance command at the base, read each reading line there and write what each shows now. A
    line the base already passes, or a broken change would pass, is rewritten. Proofs are not run: for each, say why it fails
-   there and the wrong build it catches.
+   there and, per kind of wrong build the diff allows (Proof above), the one it catches and how.
 5. Fit: `git -C <repo> ls-tree -r --name-only <base> -- <files>` lists every file not marked `(new)`; on a scratch clone (`git
    clone -q --local <repo> <scratch>/clone`), with no session id and a scratch HOME, the tick does not exit 2 (it checks
    `files`, `after`, `waits` and proofs): `env -u CLAUDE_CODE_SESSION_ID HOME=<scratch>/home node ~/.claude/tools/board/board.mjs
