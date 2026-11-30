@@ -60,9 +60,11 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   `ladder --spot-rate`) and `spot-found` (from `done --verdict must-fix`). Append only, no lock; a read skips and counts the lines it cannot parse.
   `currentLayer` gives a run's layer from its `layer` events, and `runOf` the run a fix piece belongs to. `PROOF_STALE_MS` is the
   20 minutes after which a `proof-start` with no verdict reads as dead (the tick, `peers` and `start --proof` share it).
+  `withGrades`/`gradeOf` give each proof event the grade it counts for (`old`, `weak` once a wrong build was missed).
 - `trust-view.mjs`: the `trust` command: the per-job trust lines, the trust bar and the review-due line; also the `job` event.
 - `trust-review.mjs`: the evidence review `board trust --review` prints, and its `review` event.
-- `trust-counts.mjs`: the per-job counts that the tick's report line and the `trust` command share.
+- `trust-counts.mjs`: the per-job counts that the tick's report line and the `trust` command share; a first pass counts as
+  `strong`, `weak`, `old` or ungraded.
 - `start.mjs`: the `start` command: from the tick's facts (`tick --json`), claims the lane of a startable piece, or a snapshot
   and then the tess mark (`--tess`) or the `proof-start` record (`--proof`), and prints dev's or tess's brief.
 - `start-dev.mjs`: dev's brief for `start --piece` and `--fix`, with its `layer:` line when the trust log has a record.
@@ -80,8 +82,8 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `ladder.mjs`: the `ladder` command: records a run's layer in the trust log (`--start`, `--move`), shows the view (`--files`,
   `--run`), ends a pause (`--reopen`), draws a layer-1 run's spot check
   (`--spot`), sets the rate of the draw (`--spot-rate`), and makes the `layer:` line of dev's brief.
-- `ladder-facts.mjs`: the facts of the view: each run's attempts and their verdicts (a `pass` needs a first proof graded
-  `strong`), from the trust log, the land ledger, the remembered plans and git. It asks `ladder-cause.mjs` which attempts wrote the
+- `ladder-facts.mjs`: the facts of the view: each run's attempts and their verdicts (a `pass` needs a first proof whose grade
+  counts `strong`), from the trust log, the land ledger, the remembered plans and git. It asks `ladder-cause.mjs` which attempts wrote the
   lines of each landed fix before it counts fixes. It writes nothing.
 - `ladder-fixes.mjs`: the fixes counted against those attempts (an owner- or spot-found one marks the attempt owner-found; a fix
   older than the trust log's first `layer` event never counts; a fix with `causes`, from `ladder-cause.mjs`, counts against those
@@ -92,7 +94,7 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   that holds it on main's first-parent line; the newest 20 landed fixes only (`MAX_BLAME_FIXES`). Any git failure leaves the fix to
   the file rule. Reads git only; writes nothing.
 - `ladder-spot.mjs`: the spot check of a layer-1 run: the rate in force (1 in 3 until a `spot-rate` event), the draw (a run
-  whose first proof was weak, vacuous or ungraded is always picked while the rate is above 0; a run's first `spot` event
+  whose first proof was weak, old, vacuous or ungraded is always picked while the rate is above 0; a run's first `spot` event
   stands, a second call prints it and never draws again), and a run's spot state: not drawn, not picked,
   pending (picked, no tess verdict at or after the draw) or clean or found (tess's `ok` or `must-fix`). Not drawn and pending make
   a layer-1 attempt `open`, found makes it `fail`, clean marks it checked. `recordSpotFound` writes the `spot-found` line that `board done --verdict must-fix` needs; found is permanent, so a later `ok` never clears it. Of the board's modules it imports only `trust-log.mjs` and

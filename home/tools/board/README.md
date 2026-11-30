@@ -260,7 +260,7 @@ files, folders with why and `lockedAtMs`, `agents` (the session board's agents),
 `lands` (the plan's lands in the land ledger, each its ledger line), `queue` (each piece with its `files`,
 `after`, `waits`, `overlaps`, `isClash` and `isStartable`), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
 tess's `verdict` on a mark holding all its lands, or null, `isChecked` and `tessOn`, the sha of that mark while tess has not
-returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, strong, weak, ungraded, vacuous, failed, pending, unproved, guardOnly, fixes: { all, owner, tess, spot, codex, other, unknown, noDefect } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter, spot }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record, `spot` the spot check state of a layer-1 run (`undrawn`, `not picked`, `pending`, `clean` or `found`; ladder-spot.mjs) or null) and `isProofOpen` (some proof has no result yet, or a layer-1 `pass` or `vacuous` result is waiting on its spot check; false with `BOARD_PROOFS=off`); `clashes`,
+returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, strong, weak, old, ungraded, vacuous, failed, pending, unproved, guardOnly, fixes: { all, owner, tess, spot, codex, other, unknown, noDefect } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter, spot }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record, `spot` the spot check state of a layer-1 run (`undrawn`, `not picked`, `pending`, `clean` or `found`; ladder-spot.mjs) or null) and `isProofOpen` (some proof has no result yet, or a layer-1 `pass` or `vacuous` result is waiting on its spot check; false with `BOARD_PROOFS=off`); `clashes`,
 `planProblems`, `listProblem`, `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`, and `isProofsOn`, `trustSkipped` (trust lines that did not parse) and `trustUnreadable`: null, or why the trust log cannot be read); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
 side ones, each `{ "kind", "subject" }`; `lanes[].claimedOn` is the base a lane was claimed on (null with no record); `tests` holds the
 test branches, each `{ "branch", "commits", "folder", "piece", "agent" }` (`folder`, `piece` and `agent` null when none).
@@ -442,7 +442,7 @@ at all (no event and no line that fails to parse) it prints `trust: no records y
 One line per job:
 
 ```text
-trust <job>: landed <n>/<m>; proofs first try <p>/<q> (strong <s>, weak <wk>, ungraded <ug>, vacuous <v>, failed <f>, pending <w>, unproved <u>, guard only <g>); fixes after land <x> (owner <o>, spot <sp>, tess <t>, codex <c>, other <r>, unknown <k>); no defect <nd>
+trust <job>: landed <n>/<m>; proofs first try <p>/<q> (strong <s>, weak <wk>, old <od>, ungraded <ug>, vacuous <v>, failed <f>, pending <w>, unproved <u>, guard only <g>); fixes after land <x> (owner <o>, spot <sp>, tess <t>, codex <c>, other <r>, unknown <k>); no defect <nd>
 ```
 
 - `m`: the pieces of the plan. `n`: the pieces with a land of their branch in the land ledger after the plan's `base` (the
@@ -451,8 +451,9 @@ trust <job>: landed <n>/<m>; proofs first try <p>/<q> (strong <s>, weak <wk>, un
   piece at the sha it landed as, in file order.
 - `p`: the pieces of `q` whose first result is `pass`. `v`: those whose first result is `vacuous` (so `v` is part of `q`, not
   of `p`). `f`: the pieces with a `fail` among their results, first or later.
-- `s`, `wk` and `ug`: the pieces of `p` by the strength tess graded on that first pass: `strong`, `weak`, or `ungraded` when
-  the event has no strength or an unknown one (a proof recorded before `--strength` existed). `s + wk + ug` is `p`.
+- `s`, `wk`, `od` and `ug`: the pieces of `p` by the grade their first pass counts for: `strong`, `weak`, `old` (tess graded
+  it strong before wrong builds were run: the event has no `wrong` count, so it is not strong), or `ungraded` when the event
+  has no strength or an unknown one. `s + wk + od + ug` is `p`.
 - `w` and `u`: the pieces of `q` with no result yet. `w` (pending) while proofs are on, for a remembered job; `u` (unproved)
   with `BOARD_PROOFS=off` and for every forgotten job, as no proof will run for it.
 - `g` (guard only): the landed pieces with a `guard` and no `proof`: a guard shows the area still passes, not that the change
@@ -504,7 +505,7 @@ bar: unknown (the land ledger cannot be read: <why>)
 
 `not yet` while fewer than 10 jobs were forgotten. The bar is met when, summed over the 10: no fix was found by the owner or by spot
 (`o + sp` is 0), no landed proof piece is unproved (`u` is 0), and at least 90% of the proofs passed strong on the first try (`s` is at
-least 90% of `q`, with `q` above 0; a weak, ungraded or vacuous first result does not count); guard-only pieces (`g`) are not counted. Otherwise `not met` lists each failing part, in
+least 90% of `q`, with `q` above 0; a weak, old, ungraded or vacuous first result does not count); guard-only pieces (`g`) are not counted. Otherwise `not met` lists each failing part, in
 this order, joined with `; `:
 
 - `owner or spot fixes <o+sp>`
@@ -760,7 +761,7 @@ appends a `layer` event with the `--stage` given and prints `ladder: <run> moves
 
 `ladder --spot <run>` takes only `--repo`. The first call for a run draws 1 in N, where N is the rate in force (0 is off), and
 appends a `spot` event. When the run's first `proof` event is weak (a verdict other than `pass`, or a strength other than
-`strong`, ungraded included) and the rate is above 0, the run is picked; otherwise the draw is 1 in N. Every call, the first and
+`strong`, `old` and ungraded included) and the rate is above 0, the run is picked; otherwise the draw is 1 in N. Every call, the first and
 each later one, prints the run's first recorded draw and exits 0:
 
 - `spot <run>: picked (weak proof): a tess review of the run's feature is due`
@@ -851,8 +852,10 @@ Each attempt gets one of five verdicts, checked in this order:
    run has not landed or the attempt has no land, or when the pieces are unknown. The run line shows the first of these that
    holds, in this order: `proof not run yet`, `not all landed`, `pieces unknown`.
 4. Else it is `unproved` when a piece that landed in it has no proof or only a guard, its first proof was `vacuous`, or its
-   first proof was a `pass` that tess graded `weak` or did not grade (a proof recorded before plan final-round has no grade).
-5. Else it is `pass`: each landed piece's first proof was a `pass` that tess graded `strong`.
+   first proof was a `pass` whose grade counts `weak` or `old` or that was not graded (a proof recorded before plan
+   final-round has no grade).
+5. Else it is `pass`: each landed piece's first proof was a `pass` whose grade counts strong: at least 3 wrong builds a breaker
+   showed, every one caught.
 
 Then a late fix can turn an attempt into `fail` (see the rules below), and a spot check can change a layer-1 attempt (see
 below). `open` never counts as a pass. A `pass` or `unproved`
@@ -946,8 +949,8 @@ brackets when it is `open`) and these counts:
 
 - `landed 2/2`: the pieces of the run that have landed, of all its pieces;
 - `proofs first try 2/2 (strong 2, vacuous 0)`: of the landed pieces that have a proof, those whose first proof was `pass`;
-  `strong`, how many of those tess graded `strong`; `vacuous`, how many first proofs were `vacuous` (they are not in the first
-  number);
+  `strong`, how many of those count strong (at least 3 wrong builds shown, every one caught); `vacuous`, how many first
+  proofs were `vacuous` (they are not in the first number);
 - `fixes after land 0 (owner or spot 0)`: the fixes counted against the run's attempts, plus its moves that had a `--found`, and
   how many of them were found by the owner or by a spot check;
 - `layer 2 last 4: pass 3, fail 1`: the line (b) numbers of that layer.
@@ -993,8 +996,13 @@ no record either.
 events written before plan final-round have no `strength` and read as ungraded.
 
 ```json
-{ "v": 1, "at": "<ISO time>", "kind": "proof", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "verdict": "pass|fail|vacuous", "strength": "strong|weak", "detail": "<abs path>" }
+{ "v": 1, "at": "<ISO time>", "kind": "proof", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "verdict": "pass|fail|vacuous", "strength": "strong|weak", "wrong": 3, "caught": 3, "detail": "<abs path>" }
 ```
+
+`wrong` and `caught`: the wrong builds the breaker showed and how many a command caught (`wrong2`, `caught2`: the second
+breaker's, on 1 in 4 shas). readTrust gives each `proof` event `graded`, its written strength, and `strength`, the grade it
+counts for: `old` for a strong grade without counts, `weak` once any event of its job, piece and sha shows a missed wrong
+build; nothing raises a grade.
 
 `board start --proof` writes the `proof-start` event, after it claims the snapshot, to mark the start of a proof run:
 
@@ -1036,7 +1044,7 @@ first move. A move counts only when its layer is above the current one; a move w
 
 `board ladder --spot` writes the `spot` event (`lib/ladder-spot.mjs`), once for a run: its first call. `picked` is `true` or
 `false`, and `rate` is the rate in force at the draw (0 when spot checks are off). The optional `why` is `"weak proof"` when the draw
-picked the run because its first proof was weak, vacuous or ungraded; it is absent otherwise. Every reader takes the run's first `spot` line
+picked the run because its first proof was weak, old, vacuous or ungraded; it is absent otherwise. Every reader takes the run's first `spot` line
 in file order, so a second line from a draw made at the same time never counts.
 
 ```json

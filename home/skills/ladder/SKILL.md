@@ -76,8 +76,8 @@ detail files: what landed stays, what was read is reused.
 
 ## Spot checks
 
-- A layer-1 run is drawn for a tess review of its feature: 1 in 3 by default; a run whose first proof tess graded weak, vacuous
-  or ungraded is always picked (unless spot checks are off). The view's `spot checks:` line shows the rate.
+- A layer-1 run is drawn for a tess review of its feature: 1 in 3 by default; a run whose first proof does not count strong
+  (weak, old, vacuous or ungraded) is always picked (unless spot checks are off). The view's `spot checks:` line shows the rate.
 - After a layer-1 run's proof passes: `node ~/.claude/tools/board/board.mjs ladder --repo <repo> --spot <run>`. On picked,
   tess reviews the run's feature (`board start --tess <feature> --job <job> --qa review`); a must-fix moves the run up
   (Move up row 3, `--found spot`), and the run's fail stands: a later ok never clears it.
@@ -89,9 +89,10 @@ detail files: what landed stays, what was read is reused.
 ## Scores and learning
 
 `board ladder` scores each attempt (a run at one layer) from the trust log and the land ledger: `pass` (every piece landed,
-each proof passed first try at its landed sha and tess graded it strong, no move, no fix under its job and none charged to it
-(see `fail`)), `unproved` (the same, but a piece had no proof, only a guard, or a vacuous one, or one tess graded weak (or not
-at all)), `fail` (moved up after a build, a failed proof, or a fix found by the owner, tess, a spot check, Codex or another: under
+each proof passed first try at its landed sha and its grade counts strong (at least 3 wrong builds a breaker showed, every
+one caught: home/agents/tess.md Proof mode), no move, no fix under its job and none charged to it
+(see `fail`)), `unproved` (the same, but a piece had no proof, only a guard, or a vacuous one, or one whose grade counts weak (or `old`:
+graded strong before wrong builds were run, or not graded at all)), `fail` (moved up after a build, a failed proof, or a fix found by the owner, tess, a spot check, Codex or another: under
 its job (`--job <run>`) at any time, or on lines it landed: once the fix has landed, `git blame` at the fix's base names the land
 that wrote each line the fix changed (a fix that only adds lines: the line before each insertion; test files only when it changed
 nothing else), and that land's attempt fails, while a line older than every recorded land charges no one; until the fix lands,
