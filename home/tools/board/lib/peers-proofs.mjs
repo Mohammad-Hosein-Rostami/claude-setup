@@ -1,5 +1,5 @@
 // Purpose: the proof counts of `board peers` (peers.mjs): over the landed pieces that have a proof or guard, how many proofs are
-//   pending, running or stale, and which failed.
+//   pending, running or stale (a running re-grade of a piece counts as a running proof), and which failed.
 // Exports: readProofs(repo, plans, entries, now) -> { proofs, isTrustUnreadable }.
 // Invariants: reads the trust log only and never throws past a read problem: with no ledger entries proofs is null, with a trust
 //   log that cannot be read proofs is null and isTrustUnreadable is true.
@@ -8,10 +8,25 @@ import { landsOfPlan } from './tick-jobs.mjs';
 import { short } from './tick-lines.mjs';
 import { PROOF_STALE_MS, readTrust, latestProof } from './trust-log.mjs';
 
+const START_KINDS = ['proof-start', 'regrade-start'];
+
 function countProof(proofs, event, now) {
   if (event === null) proofs.pending += 1;
-  else if (event.kind === 'proof-start') proofs[now - Date.parse(event.at) < PROOF_STALE_MS ? 'running' : 'stale'] += 1;
+  else if (START_KINDS.includes(event.kind)) proofs[now - Date.parse(event.at) < PROOF_STALE_MS ? 'running' : 'stale'] += 1;
   else if (event.kind === 'proof' && event.verdict === 'fail') proofs.failed.push(`${event.piece}@${short(event.sha)}`);
+}
+
+/**
+ * The newest `regrade-start` of a piece's land that no `regrade` of the same run (its runAt) answered.
+ * @param {object[]} events readTrust's events
+ * @param {{ job: string, piece: string, sha: string }} key the job, piece and landed sha
+ * @returns {object | null} the open start event, or null
+ */
+function openRegradeStart(events, { job, piece, sha }) {
+  const isAtLand = (event, kind) => event.kind === kind && event.job === job && event.piece === piece && event.sha === sha;
+  const start = events.findLast((event) => isAtLand(event, 'regrade-start')) ?? null;
+  if (start === null) return null;
+  return events.some((event) => isAtLand(event, 'regrade') && event.runAt === start.runAt) ? null : start;
 }
 
 /**
@@ -40,6 +55,8 @@ export function readProofs(repo, plans, entries, now) {
       const land = lands.findLast((entry) => entry.branch === branch);
       if (land === undefined) continue;
       countProof(proofs, latestProof(trust.events, plan.job, piece.id, land.to), now);
+      const regradeStart = openRegradeStart(trust.events, { job: plan.job, piece: piece.id, sha: land.to });
+      if (regradeStart !== null) countProof(proofs, regradeStart, now);
     }
   }
   return { proofs, isTrustUnreadable: false };
