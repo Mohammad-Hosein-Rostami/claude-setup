@@ -1,9 +1,12 @@
 // Purpose: the parts of a state's render key (lib/inputs.mjs inputsKey, `run --reuse`) that come from ui-check itself and from the machine it
-// renders on: ui-check's own code, a state's Figma files, and the render host (the OS build, the font folders, the locale and time zone).
+// renders on: ui-check's own code, a state's Figma files, and the render host (the OS build, the font folders, the fontconfig config on Linux,
+// the locale and time zone).
 // Exports: toolSha, figmaSha, renderHost.
-// Invariants: only reads (the bytes of ui-check's code, the Figma files and a few OS files; only the stat of each font file, never its bytes,
-// since a font folder can hold gigabytes); a file or folder that cannot be read counts as the text `missing`, so it changes the key instead
-// of failing the run; renderHost is used only inside the key hash and is never written to disk; the same machine and env give the same result.
+// Invariants: only reads (the bytes of ui-check's code, the Figma files, a few OS files and the fontconfig config files, which are small text;
+// only the stat of each font file, never its bytes, since a font folder can hold gigabytes; a link in a font folder by its resolved target too,
+// and a linked folder by its files); a file or folder that cannot be read counts as the text `missing`, so it changes the key instead of
+// failing the run; renderHost is used only inside the key hash and is never written to disk; the same machine and env give the same result,
+// except that an input that cannot be keyed exactly adds a fresh random value, so the state renders.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,6 +23,9 @@ const LINUX_VERSION_FILES = ['/etc/os-release'];
 const MAC_ASSETS_DIR = '/System/Library/AssetsV2';
 const MAC_FONT_ASSETS_PREFIX = 'com_apple_MobileAsset_Font'; // fonts macOS downloads on demand
 const WINDOWS_ROOT = 'C:\\Windows'; // when SystemRoot is not set
+const XML_COMMENTS = /<!--[\s\S]*?-->/g; // a commented-out element is not loaded
+const FONTCONFIG_ELEMENTS = /<(include|dir|remap-dir)(\s[^>]*)?>([^<]*)<\/\1\s*>/g; // an element naming a config file or folder, or a font folder: tag, attributes, text
+const FONTCONFIG_OPENINGS = /<(include|dir|remap-dir)[\s>/]/g; // every opening of those elements, so one FONTCONFIG_ELEMENTS cannot read (CDATA text, a self-closing tag) is seen
 
 /** Code-unit order, the same on every machine (localeCompare follows the machine's locale). */
 function compareText(a, b) {
@@ -39,6 +45,12 @@ function readOrNull(read) {
 
 /** A file's bytes, or the text `missing` when a file-system error (ENOENT, EACCES ...) stops the read; any other error is thrown. */
 const bytesOrMissing = (file) => readOrNull(() => fs.readFileSync(file)) ?? MISSING;
+
+/**
+ * A line that matches no other run (a fresh random value), so a key holding it reuses nothing and the state renders; used for an input that
+ * cannot be keyed exactly.
+ */
+const unkeyable = (what) => `${what}\0unkeyable\0${crypto.randomUUID()}\n`;
 
 /** sha256 (hex) of named files in list order: each name, then the file's bytes or the text `missing`. */
 function filesSha(files) {
@@ -109,8 +121,20 @@ function addFontEntry(hash, file) {
   hash.update(stat === null ? `${file}\0${MISSING}\n` : `${file}\0${stat.size}\0${stat.mtimeMs}\0${stat.ctimeMs}\n`);
 }
 
-/** Add every file under `dir`, entries in code-unit order, or `<dir>\0missing` when the folder cannot be read. */
-function addFontFolder(hash, dir) {
+/**
+ * Add every file under `dir`, entries in code-unit order: the resolved path of `dir` first (a link to another folder changes the key), links
+ * walked as what they point to. `walked` holds the resolved folders already added. `<dir>\0missing` when the folder cannot be read.
+ */
+function addFontFolder(hash, dir, walked) {
+  const real = readOrNull(() => fs.realpathSync(dir));
+  if (real === null) {
+    hash.update(`${dir}\0${MISSING}\n`);
+    return;
+  }
+  hash.update(`${dir}\0${real}\n`);
+  // Reached again (a link back up the tree, or two links to one folder): its files are in the hash already, so a link loop ends here.
+  if (walked.has(real)) return;
+  walked.add(real);
   const entries = readOrNull(() => fs.readdirSync(dir, { withFileTypes: true }));
   if (entries === null) {
     hash.update(`${dir}\0${MISSING}\n`);
@@ -118,28 +142,94 @@ function addFontFolder(hash, dir) {
   }
   for (const entry of entries.toSorted((a, b) => compareText(a.name, b.name))) {
     const entryPath = path.join(dir, entry.name);
-    // A link to a folder is no Dirent folder: it is only stat'ed, never walked into, so a link loop cannot happen.
-    if (entry.isDirectory()) addFontFolder(hash, entryPath);
+    if (entry.isDirectory()) addFontFolder(hash, entryPath, walked);
+    else if (entry.isSymbolicLink()) addFontLink(hash, entryPath, walked);
     else addFontEntry(hash, entryPath);
   }
 }
 
-/** sha256 (hex) of the font folders: ctime changes on any write and no tool can set it, so an added or changed font file changes it. */
+/** Add a link inside a font folder: a link to a folder is walked as that folder; any other link adds its resolved target (`missing` when it
+ *  dangles), then the target's stat. */
+function addFontLink(hash, link, walked) {
+  if (readOrNull(() => fs.statSync(link))?.isDirectory()) {
+    addFontFolder(hash, link, walked);
+    return;
+  }
+  hash.update(`${link}\0${readOrNull(() => fs.realpathSync(link)) ?? MISSING}\n`);
+  addFontEntry(hash, link);
+}
+
+/** sha256 (hex) of the font folders: ctime changes on any write and no tool can set it, so an added or changed font file changes it; a link is
+ *  keyed by its target, a linked folder by its files. */
 function fontsSha(dirs) {
   const hash = crypto.createHash('sha256');
-  for (const dir of dirs) addFontFolder(hash, dir);
+  const walked = new Set();
+  for (const dir of dirs) addFontFolder(hash, dir, walked);
+  return hash.digest('hex');
+}
+
+/** True when `name` is a path this code resolves exactly as fontconfig does: absolute, no surrounding space, no XML entity, no prefix attribute. */
+const isExactPath = (name, attributes) => path.isAbsolute(name) && name === name.trim() && !name.includes('&') && !/\bprefix\b/.test(attributes);
+
+/** Add one config file's path and bytes (`missing` when unreadable), then each file it includes and each font folder it names; `seen` holds
+ *  the config files already added (an include loop ends) and the walked font folders. A name in a form this code does not resolve exactly, or
+ *  an element it cannot read, adds an unkeyable line. */
+function addConfigFile(hash, file, seen) {
+  if (seen.files.has(file)) return;
+  seen.files.add(file);
+  const bytes = bytesOrMissing(file);
+  hash.update(file).update('\0').update(bytes).update('\0');
+  if (bytes === MISSING) return;
+  const text = bytes.toString('utf8').replace(XML_COMMENTS, '');
+  const elements = [...text.matchAll(FONTCONFIG_ELEMENTS)];
+  if (elements.length !== (text.match(FONTCONFIG_OPENINGS) ?? []).length) {
+    hash.update(unkeyable(file));
+    return;
+  }
+  for (const [, tag, attributes = '', name] of elements) {
+    if (!isExactPath(name, attributes)) hash.update(unkeyable(`${file}\0${tag}`));
+    else if (tag === 'include') addConfigInclude(hash, name, seen);
+    else addFontFolder(hash, name, seen.walked);
+  }
+}
+
+/** Add an included config: a folder adds every file in it in code-unit order (all of them, a superset of the ones fontconfig loads); anything
+ *  else is added as a file. */
+function addConfigInclude(hash, name, seen) {
+  const names = readOrNull(() => fs.readdirSync(name));
+  if (names === null) {
+    addConfigFile(hash, name, seen);
+    return;
+  }
+  for (const entry of names.toSorted(compareText)) addConfigFile(hash, path.join(name, entry), seen);
+}
+
+/**
+ * sha256 (hex) of the fontconfig setup the env names, on Linux (Chromium draws through fontconfig there, not on macOS or Windows): the bytes of
+ * FONTCONFIG_FILE and of every file it includes, and the files of every font folder they name. '' when no FONTCONFIG_FILE, FONTCONFIG_PATH or
+ * FONTCONFIG_SYSROOT is set (the default config lives in /etc/fonts, a font folder already). FONTCONFIG_SYSROOT, or a FONTCONFIG_FILE that is
+ * unset or relative (looked up in FONTCONFIG_PATH), cannot be resolved exactly: unkeyable.
+ */
+function fontconfigSha(env) {
+  if (process.platform !== 'linux' || !(env.FONTCONFIG_FILE || env.FONTCONFIG_PATH || env.FONTCONFIG_SYSROOT)) return '';
+  const hash = crypto.createHash('sha256');
+  if (env.FONTCONFIG_SYSROOT || !path.isAbsolute(env.FONTCONFIG_FILE ?? '')) hash.update(unkeyable('FONTCONFIG_FILE'));
+  else addConfigFile(hash, env.FONTCONFIG_FILE, { files: new Set(), walked: new Set() });
   return hash.digest('hex');
 }
 
 /**
- * The facts of the machine that change a render beyond the browser version: the exact OS build, the installed fonts, the locale and time
- * zone env, and the Intl time zone and locale the process resolved. Why: the same Chromium draws other pixels on another OS build, with
+ * The facts of the machine that change a render beyond the browser version: the exact OS build, the installed fonts, the fontconfig
+ * config (Linux), the locale and time zone env, and the Intl time zone and locale the process resolved. Why: the same Chromium draws other pixels on another OS build, with
  * another font file, or with another TZ or LANG.
  * @param {Record<string, string|undefined>} [env] the environment (default process.env): its TZ, LANG, LANGUAGE, LC_*, PLAYWRIGHT_* and
- *   FONTCONFIG_* entries are keyed; SystemRoot, LOCALAPPDATA and XDG_DATA_HOME locate OS files and font folders
- * @returns {{os: {platform: string, arch: string, release: string, version: string, files: string}, fonts: string, env: Record<string, string>,
- *   intl: {timeZone: string, locale: string}}} a plain object for the key hash only (never written to disk); files and fonts are sha256 hex;
- *   env has its names sorted; the same env gives the same JSON, another TZ or LANG value other JSON
+ *   FONTCONFIG_* entries are keyed; SystemRoot, LOCALAPPDATA, XDG_DATA_HOME and (fontconfig, Linux) FONTCONFIG_FILE, FONTCONFIG_PATH and
+ *   FONTCONFIG_SYSROOT locate OS files, font folders and config files
+ * @returns {{os: {platform: string, arch: string, release: string, version: string, files: string}, fonts: string, fontconfig: string,
+ *   env: Record<string, string>, intl: {timeZone: string, locale: string}}} a plain object for the key hash only (never written to disk);
+ *   files, fonts and fontconfig are sha256 hex (fontconfig is '' off Linux or with no FONTCONFIG_FILE, FONTCONFIG_PATH or FONTCONFIG_SYSROOT);
+ *   env has its names sorted; the same env gives the same JSON unless an input cannot be keyed exactly (then a fresh random value, so no
+ *   reuse), another TZ or LANG value other JSON
  * @throws any error that is not a file-system error
  */
 export function renderHost(env = process.env) {
@@ -147,6 +237,7 @@ export function renderHost(env = process.env) {
   return {
     os: { platform: process.platform, arch: process.arch, release: os.release(), version: os.version(), files: filesSha(osFiles(env).map((file) => ({ name: file, file }))) },
     fonts: fontsSha(fontDirs(env)),
+    fontconfig: fontconfigSha(env),
     env: Object.fromEntries(Object.keys(env).filter((name) => KEYED_ENV.test(name)).sort().map((name) => [name, env[name]])),
     intl: { timeZone, locale },
   };
