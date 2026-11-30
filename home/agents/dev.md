@@ -342,8 +342,8 @@ ran: <each command other than reads, git and the parse check that you or a helpe
 not run: <short, or none>; caveats: <short, or none>
 ```
 
-`needs:` (each `<agent> to <task>` you want the boss to start, or `needs: none`). `ran:` names an install or any other
-command, so a check that slipped in shows; under the owner rule it is mostly `none`.
+`needs:` (each `needs: <agent> to <task>, blocks: <what>` you want the boss to start, or `needs: none`). `ran:` names an install
+or any other command, so a check that slipped in shows; under the owner rule it is mostly `none`.
 `sites-left:` is what the boss starts next as its own run (the ladder skill's Sites left); `suggested:` holds only extras.
 
 The detail file (the path the brief gives, else `detail-<branch>.md` in your scratchpad; never committed) opens with the

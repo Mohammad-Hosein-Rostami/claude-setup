@@ -147,8 +147,9 @@ with TaskStop and report it as not finished.
 
 `verdict: done | partial | blocked` first (the board reads it as a finished report), then `ship-ready: yes` or
 `ship-ready: no (<n> gaps)`, or `shipped: <what> <version> at <sha>`, or `rolled back: <why>`; `branch:`, `head:` (full sha),
-the detail file's path, the commands file's path, `needs:` (each `<agent> to <task>` you want the boss to start, or
-`needs: none`), `helpers:` (one `<agent> <part> <model>/<effort> (<why>)` per helper run, or `none`), `polish:` (each line you
+the detail file's path, the commands file's path, `needs:` (each
+`needs: <agent> to <task>, blocks: <what>` you want the boss to start, or `needs: none`), `helpers:` (one
+`<agent> <part> <model>/<effort> (<why>)` per helper run, or `none`), `polish:` (each line you
 changed yourself, or none), `codex:` (only with `codex: yes`), and one line each for **Not run** and **Caveats** ("none" when
 empty). The detail file holds each checklist item with its mark and evidence, the commands run and their results, and
 follow-ups you saw (architecture, tech debt) for lex.

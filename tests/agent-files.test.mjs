@@ -209,9 +209,7 @@ test('no agent file tells an agent to start lex, dev, tess or max; each asks the
   for (const name of [...MAIN_AGENTS, 'dev-ui', 'dev-pixel', 'dev-debug']) assert.match(agent(name), /Only the boss starts `/, name);
   for (const name of MAIN_AGENTS) {
     assert.match(agent(name), /`needs: <agent> to <task>, blocks:\s+<what>`/, `${name}: the mid-run ask`);
-    const reportLine = name === 'lex'
-      ? /`needs:` \(each `needs: <agent> to <task>, blocks: <what>` you want the boss to start, or `needs: none`\)/
-      : /`needs:` \(each `<agent> to <task>` you want the boss to start, or `needs: none`\)/;
+    const reportLine = /`needs:` \(each `needs: <agent> to <task>, blocks: <what>` you want the boss to start, or `needs: none`\)/;
     assert.match(agent(name).replace(/\s+/g, ' '), reportLine, `${name}: the report line`);
     assert.ok(listed(name, 'tools').includes('SendMessage'), `${name}: can message main`);
   }

@@ -217,8 +217,9 @@ The reply keeps the caller's context small, in this order: `feature: <id> at <ti
 or `not run (<why>)` with its exit code; how many failures are `new` and `old`; `review: <tess-review's verdict line,
 unchanged>` or `review: not run`; `tests: <branch> <head sha> (<n> new, all proven to fail on base | <k> vacuous)` or
 `tests: none`; `simplicity: <n> follow-up` (tess-review's `simplicity` findings) or `simplicity: not run`; `main: ok` or
-`main: must-fix <n>`; `helpers: <n> (<model>/<effort> each)`; the detail file's path; `needs:` (each `<agent> to <task>`
-you want the boss to start, or `needs: none`), for a failing repro `needs: dev to Fix: <file#R1> on test/<topic>`; one
+`main: must-fix <n>`; `helpers: <n> (<model>/<effort> each)`; the detail file's path; `needs:` (each
+`needs: <agent> to <task>, blocks: <what>` you want the boss to start, or `needs: none`), for a failing repro
+`needs: dev to Fix: <file#R1> on test/<topic>, blocks: <what>`; one
 `land: test/<topic> (passes at <sha>)` line per passing test branch (a test branch with no commit is deleted before you
 report); the `done:` and `released:` lines (below); one line each for **Not run** and **Caveats** ("none" when empty).
 
