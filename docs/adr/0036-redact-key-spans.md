@@ -3,6 +3,9 @@
 - Status: accepted. Date: 2026-11-29. lex's design after three fix-and-review rounds on agent-tree's `redact()` and a security
   review (plan redact-redesign, `after-redesign: yes`); over-masking before a leak is a default, unconfirmed.
   Supersedes the "six known secret shapes" line of 0032 (its Decision, Privacy bullet); 0032 is otherwise unchanged.
+- Superseded in part by [0043](0043-redact-quoted-values-long-names.md) (2026-11-30): the value and name rules of item 2 (quoted
+  keys in single quotes, escaped quotes, names of any length, unclosed values to the line end) and the leak and speed lines of
+  Consequences.
 
 ## Context
 
