@@ -9,7 +9,10 @@
 // that sha (lib/tick-marks.mjs writeDone; with `--at`, only the mark written then; a feature of a remembered plan with no mark
 // gets one), and only an `ok` there checks the feature; a must-fix also writes a `spot-found` trust line for each picked spot run
 // of the feature (lib/ladder-spot.mjs), so a later ok never clears it; with `--proof`, the verdict of a piece's proof run at that sha is
-// appended to the trust log (lib/done-proof.mjs), no plan needed, only for a proof run `start --proof` began at a landed sha.
+// appended to the trust log (lib/done-proof.mjs), no plan needed, only for a proof run `start --proof` began at a landed sha;
+// with `--tests <piece>`, tess's tests-first result for a piece (`ready` on its `test/*` branch, or `none` with why) is appended to the
+// trust log as a `tests` event (lib/done-tests.mjs), for a piece of a remembered plan; `--tess` with `--tests <test/a,test/b>` also
+// appends one `tests` event per branch once the mark is written.
 // `start` claims the lane of a startable plan piece, or a snapshot for tess (then its mark), and prints the brief to send (lib/start.mjs); `--proof`
 // claims a snapshot at a landed piece's sha for tess's proof run (lib/start-proof.mjs builds its brief); `--fix`
 // first adds an off-plan fix to a plan as a piece (lib/start-fix.mjs). `peers` prints a short read-only status of main, the lanes
@@ -24,8 +27,9 @@
 //        node board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json]
 //        node board.mjs tick --repo <abs> --plan <abs> --mark-tess <feature> --sha <40-hex>
 //        node board.mjs tick --repo <abs> --forget-plan <abs pieces.json>
-//        node board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix
+//        node board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix [--tests <test/a,test/b>]
 //        node board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--caught <caught>/<shown>] [--second <caught>/<shown>] [--detail <abs path>]
+//        node board.mjs done --repo <abs> --job <slug> --tests <piece> (--branch test/<topic> --verdict ready | --verdict none --why <text>) [--why <text>]
 //        node board.mjs start --repo <abs> --piece <id> [--job <slug>] [--session <id>]   |   --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]   |   --proof <piece> [--job <slug>] [--session <id>]
 //        node board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] --found owner|tess|spot|codex|other|none [--proof-of <piece>] [--session <id>]
 //        node board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]   (session default CLAUDE_CODE_SESSION_ID)
@@ -38,9 +42,10 @@
 // Exit: refresh 0 after a refresh (written or not: a refresh never fails loudly); show 0 shown, 1 no board file for the session
 // (it prints the refresh command to run); tick 0 shown, 1 findings, 2 usage or a bad plan (lib/tick.mjs); done 0 recorded, 1 the
 // feature's mark is at another sha or `--at`, 2 usage (no mark and no remembered plan, a feature not in it, a sha not on the base)
-// or marks that cannot be read or written, or a must-fix whose spot-found record is not written, done --proof 0 recorded, 1 refused
+// or marks that cannot be read or written, or a must-fix whose spot-found record is not written, or test links not written (2), done --proof 0 recorded, 1 refused
 // (done --proof: no proof run started for it, a sha the ledger does not name, or a strong grade without its wrong-build counts),
-// 2 usage (nothing written) or the record not written;
+// 2 usage (nothing written) or the record not written, done --tests 0 recorded, 1 refused (no remembered plan of the job, the piece not in it,
+// a branch that is no test branch, the trust log not written), 2 usage (nothing written);
 // start 0 started or brief again, 1 refused, 2 usage (lib/start.mjs); peers 0 shown, 2 usage (lib/peers.mjs); trust 0 shown, 2 usage (lib/trust-view.mjs);
 // ladder 0 recorded or shown, 1 refused, 2 usage (lib/ladder.mjs); set-proof 0 recorded, 1 refused, 2 usage (lib/set-proof.mjs); 2 usage.
 import { realpathSync } from 'node:fs';
@@ -54,8 +59,9 @@ import { showLines } from './lib/show.mjs';
 const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.mjs show [--session <id>] [--refresh] [--json]\n'
   + '       board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json] (run `board.mjs tick` for all of it)\n'
   + '       board.mjs tick --repo <abs> --forget-plan <abs pieces.json>\n'
-  + '       board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix\n'
+  + '       board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix [--tests <test/a,test/b>]\n'
   + '       board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--caught <caught>/<shown>] [--second <caught>/<shown>] [--detail <abs path>]\n'
+  + '       board.mjs done --repo <abs> --job <slug> --tests <piece> (--branch test/<topic> --verdict ready | --verdict none --why <text>) [--why <text>]\n'
   + '       board.mjs start --repo <abs> --piece <id> [--job <slug>] [--session <id>] | --tess <feature> [--job <slug>] [--qa <level>] [--session <id>] | --proof <piece> [--job <slug>] [--session <id>]\n'
   + '       board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] --found owner|tess|spot|codex|other|none [--proof-of <piece>] [--session <id>]\n'
   + '       board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]\n'
@@ -129,12 +135,19 @@ function doneFailure(error, UsageError) {
   return DONE_EXIT.usage;
 }
 
+/** Why the feature has no tess mark at `sha`: marked again by a later tess, or its mark is at another sha. */
+function noMarkReason(result, sha) {
+  if (result.markSha === sha) return `it was marked again at ${cleanText(result.markAt, PLAIN_LOOK)} (a later tess)`;
+  return `its mark is at ${result.markSha.slice(0, SHORT_SHA)}`;
+}
+
 /**
  * The `done` command, tess's record that it returned: writes tess's verdict into the job's tess mark of the feature at
  * that sha (tick-marks.mjs writeDone, under the marks lock) and prints `done <feature> at <sha8>: <verdict>`. A feature with no
  * mark gets one with the verdict, when its job is a remembered plan. A must-fix then also appends a `spot-found` trust line for
  * each picked spot run of the feature (ladder-spot.mjs recordSpotFound), so a later `ok` never clears it. `--proof` is
- * lib/done-proof.mjs runDoneProof. Imported only when run, as tick is: refresh must never fail on a module only these commands need.
+ * lib/done-proof.mjs runDoneProof; `--tests` without `--tess` is lib/done-tests.mjs runDoneTests, and `--tess` with `--tests` appends
+ * the feature's test links (addFeatureLinks) after the mark is written. Imported only when run, as tick is: refresh must never fail on a module only these commands need.
  * @param {string[]} args the arguments after `done`
  * @returns {Promise<number>} the exit code (DONE_EXIT): usage also when the `spot-found` record of a must-fix is not written
  */
@@ -142,24 +155,30 @@ async function done(args) {
   if (args.includes('--proof')) {
     return (await import('./lib/done-proof.mjs')).runDoneProof(args, { flagValue, usage: USAGE, doneFailure });
   }
-  const [{ UsageError }, { openRepo }, { writeDone }, { recordSpotFound }] = await Promise.all([
+  if (args.includes('--tests') && !args.includes('--tess')) {
+    return (await import('./lib/done-tests.mjs')).runDoneTests(args, { flagValue, usage: USAGE, doneFailure, rememberedPlan });
+  }
+  const [{ UsageError }, { openRepo }, { writeDone }, { recordSpotFound }, { parseTestBranches, addFeatureLinks }] = await Promise.all([
     import('../git-tidy/lib/git.mjs'), import('../git-tidy/lib/repo.mjs'), import('./lib/tick-marks.mjs'), import('./lib/ladder-spot.mjs'),
+    import('./lib/done-tests.mjs'),
   ]);
   const [repoDir, job, feature, sha, at, verdict] = ['--repo', '--job', '--tess', '--sha', '--at', '--verdict'].map((name) => flagValue(args, name));
   try {
     if (!isAbsolute(repoDir ?? '')) throw new UsageError(`done needs --repo <absolute path of the main checkout>. ${USAGE}`);
     if (args.includes('--at') && at === undefined) throw new UsageError(`--at needs the ISO time of the tess mark. ${USAGE}`);
     const repo = openRepo(repoDir, null);
+    const branches = args.includes('--tests') ? parseTestBranches(repo, flagValue(args, '--tests')) : [];
     // writeDone checks job, feature, sha, at and verdict first, so the names printed below are plain ones
     const plan = await rememberedPlan(repo, job);
     const result = writeDone({ repo, job, plan, feature, sha, at: at ?? null, verdict });
     const sha8 = sha.slice(0, SHORT_SHA);
     if (result.file === null) {
-      const why = result.markSha === sha
-        ? `it was marked again at ${cleanText(result.markAt, PLAIN_LOOK)} (a later tess)`
-        : `its mark is at ${result.markSha.slice(0, SHORT_SHA)}`;
-      console.error(`no tess mark for ${feature} at ${sha8}: ${why}`);
+      console.error(`no tess mark for ${feature} at ${sha8}: ${noMarkReason(result, sha)}`);
       return DONE_EXIT.noMark;
+    }
+    if (!addFeatureLinks(repo, { job, feature, branches })) {
+      console.error(`board done: the test links of ${feature} at ${sha8} were not written (the trust log cannot be written)`);
+      return DONE_EXIT.usage;
     }
     if (verdict === 'must-fix' && !recordSpotFound(repo, { job, feature, sha, plan })) {
       console.error(`board done: the spot-found record of ${feature} at ${sha8} was not written (the trust log cannot be read or written)`);

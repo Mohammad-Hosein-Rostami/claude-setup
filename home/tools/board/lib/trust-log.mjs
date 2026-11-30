@@ -1,10 +1,11 @@
 // Purpose: the per-repository trust log: one JSON line per event, read later by the trust view. `board start --fix` appends a
 //   `fix` event for each new fix piece; `board done --proof` appends a `proof` event; `board start --proof` a `proof-start`,
 //   `board tick --forget-plan` a `job`, `board trust --review` a `review`, `board ladder` a `layer`, `board ladder --spot` a `spot`,
-//   `board ladder --spot-rate` a `spot-rate` and `board done --verdict must-fix` a `spot-found` event.
+//   `board ladder --spot-rate` a `spot-rate`, `board done --verdict must-fix` a `spot-found` event, and
+//   `board done --tests` and `board done --tess --tests` a `tests` event.
 // Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, NO_DEFECT, PROOF_VERDICTS, PROOF_STRENGTHS, OLD_GRADE, MIN_WRONG_BUILDS,
-//   SECOND_GRADE_EVERY, PROOF_STALE_MS, LAYER_STAGES, appendTrust, readTrust, latestProof, currentLayer, runOf, drawsSecondGrade,
-//   gradeOf, withGrades.
+//   SECOND_GRADE_EVERY, PROOF_STALE_MS, LAYER_STAGES, TEST_VERDICTS, appendTrust, readTrust, latestProof, testLinks, currentLayer, runOf,
+//   drawsSecondGrade, gradeOf, withGrades.
 // File: <repoStateDir>/trust.jsonl, that is <HOME>/.claude/state/board/repos/<repo-key>/trust.jsonl.
 // Line: {"v": 1, "at": "<ISO time>", "kind": "<kind>", ...}. The kinds:
 //   `fix` = { job, feature, piece, found, proofOf?, sha? }, written by `board start --fix` for a new fix piece (`found` one of FOUND,
@@ -29,7 +30,11 @@
 //   force, 1 in 3 without one);
 //   `spot-found` = { run, job, feature, sha }, written by `board done --tess ... --verdict must-fix` (ladder-spot.mjs
 //   recordSpotFound) for each run of that feature whose spot draw was picked: tess found a must-fix, and a later `ok` mark never
-//   clears it.
+//   clears it;
+//   `tests` = { job, piece, feature, branch, verdict, why? }, written by `board done --tests` (piece set, feature null; branch a
+//   `test/*` name or null; verdict one of TEST_VERDICTS; why only when given) and by `board done --tess --tests` (feature set, piece
+//   null, one event per branch, verdict `ready`); many per piece or feature, and the newest per (piece or feature, branch) counts
+//   (testLinks).
 // Invariants:
 // - Append only, no lock: one append of one line under 4 KB per event with O_APPEND, so two writers never interleave, as the land
 //   ledger (land/ledger.mjs) relies on. The file is opened without following a link or waiting on a FIFO, never through a second
@@ -61,6 +66,8 @@ export const OLD_GRADE = 'old';
 export const MIN_WRONG_BUILDS = 3;
 /** A second, blind breaker grades 1 in this many shas (owner decision 2026-11-30, ADR 0045 Decision 3). */
 export const SECOND_GRADE_EVERY = 4;
+/** The verdicts of `board done --tests`: tests-first tests are on a branch, or there are none. */
+export const TEST_VERDICTS = Object.freeze(['ready', 'none']);
 /** The stages of a `layer` event: `start` comes from `board ladder --start`, the others from `--move`. */
 export const LAYER_STAGES = Object.freeze(['start', 'entry', 'built', 'landed']);
 // A proof-start younger than this may still have a live tess; an older one with no verdict is a tess that died.
@@ -220,6 +227,25 @@ export function readTrust(repoDir, env = process.env) {
  */
 export function latestProof(events, job, piece, sha) {
   return events.findLast((event) => PROOF_KINDS.includes(event.kind) && event.job === job && event.piece === piece && event.sha === sha) ?? null;
+}
+
+/**
+ * The test links tess recorded for a job, the newest per (piece or feature, branch): the log is append-only, so file order is
+ * time order, and a link written again replaces the older one.
+ * @param {object[]} events readTrust's events
+ * @param {string} job the job's slug
+ * @returns {object[]} the `tests` events of that job with a verdict in TEST_VERDICTS, one per key, in the order of each one's
+ *   newest write; never throws
+ */
+export function testLinks(events, job) {
+  const newest = new Map();
+  for (const event of events) {
+    if (event.kind !== 'tests' || event.job !== job || !TEST_VERDICTS.includes(event.verdict)) continue;
+    const key = JSON.stringify([event.piece ?? null, event.feature ?? null, event.branch ?? null]);
+    newest.delete(key);
+    newest.set(key, event);
+  }
+  return [...newest.values()];
 }
 
 /**
