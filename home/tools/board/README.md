@@ -648,10 +648,10 @@ holds `..`, NUL or a line break; a spec that is empty, over 500 characters or mo
 as a feature or piece with other files, branch or spec; a `lane/<id>` that exists, or a branch that has landed before; and,
 without `--job`, a remembered plan of lex's whose job is `fixes`. A bad id or branch name is usage (exit 2), before anything is
 written; an id that is not 1 to 64 letters, digits, `-` and `_` gives `--fix needs an id of letters, digits, - and _, at most
-64 characters`. When the start is refused after the fix was added (the piece overlaps a lane, the base has a finding), its first line ends `the fix is
-queued as piece <id> of job <job>: start it with node ~/.claude/tools/board/board.mjs start --repo <repo> --piece <id> --job
-<job> once the tick says startable`; the tick shows it in the queue meanwhile. A lex re-plan that rewrites its pieces.json
-drops a piece `--fix` appended to it (`docs/adr/0023-off-plan-fix-start.md`).
+64 characters`. When the start is refused after the fix was added (the piece overlaps a lane, the base has a finding), its
+first line ends `the fix is queued as piece <id> of job <job>: start it with node ~/.claude/tools/board/board.mjs start
+--repo <repo> --piece <id> --job <job> once the tick says startable`; the tick shows it in the queue meanwhile. A lex
+re-plan that rewrites its pieces.json drops a piece `--fix` appended to it (`docs/adr/0023-off-plan-fix-start.md`).
 
 `--found owner|tess|codex|other` says who found the defect the fix is for; without it the record says `unknown`. Another value is
 usage (exit 2): `--found takes owner, tess, codex, other, got "<value>"`, refused before anything is written. `--found` goes only
