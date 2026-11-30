@@ -210,6 +210,7 @@ function openReasonOf({ pieces, piecesUnknown, lands }, landedHere) {
 /**
  * The verdict of one attempt before late fixes. A move ends it; a first proof that failed at any land fails it; a pass
  * needs every landed piece to have a proof whose first result passed graded strong (ADR 0042), else it is unproved.
+ * An attempt open only because a proof has not run yet settles as unproved once SETTLE_MS has passed since its newest land.
  * @param {{ next: object | null, pieces: object[], piecesUnknown?: boolean, lands: object[] }} attempt the attempt's facts
  * @param {Map<string, object | null>} proofs the first proof results, from firstProofs
  * @param {number} now the clock in milliseconds
@@ -224,15 +225,18 @@ export function verdictOf(attempt, proofs, now) {
 
   const landedHere = piecesAt(pieces, lands, proofs).filter(({ landedTo }) => landedTo !== null);
   if (lands.some(({ job, piece, to }) => proofs.get(proofKey(job, piece, to))?.verdict === 'fail')) return { verdict: 'fail' };
+  const newestLandTime = lands.reduce((latest, { at }) => Math.max(latest, Date.parse(at)), -Infinity);
+  const settlesInMs = Math.max(0, SETTLE_MS - (now - newestLandTime));
   const openReason = openReasonOf(attempt, landedHere);
+  // A proof still not run once the settle window has passed never checked this build: unproved, not open for ever.
+  if (openReason === 'proof not run yet' && settlesInMs === 0) return { verdict: 'unproved', settlesInMs };
   if (openReason !== null) return { verdict: 'open', openReason };
   // A pass must mean a checked behaviour (ADR 0042): no proof, a vacuous one (it passed at base too) or a weak one (a
   // wrong build passes it too) says nothing about this build, so the attempt is unproved rather than pass.
   const isUnproved = landedHere.some(({ hasProof, firstResult }) =>
     !hasProof || firstResult.verdict !== 'pass' || firstResult.strength !== 'strong');
   const verdict = isUnproved ? 'unproved' : 'pass';
-  const newestLandTime = lands.reduce((latest, { at }) => Math.max(latest, Date.parse(at)), -Infinity);
-  return { verdict, settlesInMs: Math.max(0, SETTLE_MS - (now - newestLandTime)) };
+  return { verdict, settlesInMs };
 }
 
 function filesIn(lands) {

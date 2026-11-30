@@ -62,9 +62,9 @@ A bug in what a layer-2 or layer-3 run landed is no new request: it is a fix rou
 | lex's `needs: lex at xhigh to <task>, blocks: <what>`, or the tick's round-3 line of a layer-2 piece | `--move <run> --layer 3 --stage built\|landed --why <why>`, then lex at `effort: "xhigh"` |
 | a fail at layer 3 (the tick's round-3 line, or dev or lex stuck) | stop: ask the owner, with what each layer tried |
 
-`--move` is one-way and refused past layer 3. A moved brief starts `layer <n> from <m>: <why>`, then `Job: <run>` (lex's
-plan keeps the run as its job, with new piece ids, so the board links its pieces to the run), and names the lower layer's
-detail files: what landed stays, what was read is reused.
+`--move` is one-way and refused past layer 3 and at stage entry once the run has landed. A moved brief starts
+`layer <n> from <m>: <why>`, then `Job: <run>` (lex's plan keeps the run as its job, with new piece ids, so the board
+links its pieces to the run), and names the lower layer's detail files: what landed stays, what was read is reused.
 
 ## Sites left
 
@@ -99,10 +99,10 @@ that wrote each line the fix changed (a fix that only adds lines: the line befor
 nothing else), and that land's attempt fails, while a line older than every recorded land charges no one; until the fix lands
 it charges no one (`board ladder` shows `fixes not landed: <n>`); when git cannot tell, any attempt that landed one of its
 files in the 72 h before it; also a picked spot check whose tess review found a must-fix, which a later ok never clears),
-`bounce` (moved up before any build: a detection miss, not a quality fail), `open` (not settled yet; at layer 1 also
-`spot not drawn` until you run `--spot <run>`, and `spot check pending` until tess's review of a picked run's feature has a
-verdict). Per layer it shows the last 10 settled attempts. A fix of docs or
-comments weighs the same as any other: Markdown here is agent behaviour.
+`bounce` (moved up before any build: a detection miss, not a quality fail), `open` (not settled yet; a proof still not run
+72 h after the newest land settles it as `unproved`; at layer 1 also `spot not drawn` until you run `--spot <run>`, and
+`spot check pending` until tess's review of a picked run's feature has a verdict). Per layer it shows the last 10 settled
+attempts. A fix of docs or comments weighs the same as any other: Markdown here is agent behaviour.
 - Narrowing is automatic: an area (a file's folder, at most 3 parts deep) closes for layer 1 when its newest 5 settled
   attempts hold 2 layer-1 fails or 1 owner- or spot-found one; it opens again once 5 newer ones push them out. Layer 1 pauses
   when its last 10 settled attempts hold 3 fails or 2 owner- or spot-found ones; it resumes only through the evidence review
@@ -118,4 +118,5 @@ comments weighs the same as any other: Markdown here is agent behaviour.
 
 When a run's last land has its proof result (tess's proof report; a piece with no proof: its land), give the owner
 `node ~/.claude/tools/board/board.mjs ladder --repo <repo> --run <run>`'s one line; until the run settles it says `pass so
-far` or `unproved so far` with the hours left, and `open (<reason>)` while a proof or a land is missing.
+far` or `unproved so far` with the hours left, and `open (<reason>)` while a land is missing or, for 72 h after the
+newest land, a proof result; a proof still not run then settles the run as `unproved`.
