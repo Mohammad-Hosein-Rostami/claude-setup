@@ -1,5 +1,5 @@
 // Purpose: locate, read and write the per-node Figma cache (baseline.png, spec.json, meta.json).
-// Exports: CACHE_FILES, cacheDir, isCached, writeCache, cachedMetas, readCache.
+// Exports: CACHE_FILES, cacheDir, isCached, writeCache, cachedMetas, sameVersion, readCache.
 // Invariants: same layout whether filled by figma-pull (one node, --bulk or --from-export) or by the MCP fallback;
 // cacheDir's optional root only moves the layout (figma-refresh writes its fresh copies under a temp root, never the cache).
 import fs from 'node:fs';
@@ -63,6 +63,16 @@ export function cachedMetas(fileKey) {
         throw new UsageError(`${file} is not valid JSON: ${error.message}`);
       }
     });
+}
+
+/**
+ * True when the cache was pulled at this Figma file version: `metas` is not empty and every meta.version equals `version`.
+ * @param {object[]} metas meta.json objects (cachedMetas(...).map(({ meta }) => meta))
+ * @param {string} version the file version from fetchFileVersion
+ * @returns {boolean} false for an empty list, a meta without `version` (an old cache, the MCP fallback, an export) or another version
+ */
+export function sameVersion(metas, version) {
+  return metas.length > 0 && metas.every((meta) => meta.version === version);
 }
 
 /**

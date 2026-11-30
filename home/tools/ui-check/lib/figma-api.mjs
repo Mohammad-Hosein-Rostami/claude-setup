@@ -1,7 +1,8 @@
-// Purpose: minimal Figma REST client (node trees + PNG exports). Never logs or returns the token.
-// Exports: fetchNode(fileKey, nodeId, depth?), fetchNodes(fileKey, nodeIds, depth?), fetchBaseline, fetchImages.
+// Purpose: minimal Figma REST client (node trees + PNG exports) and the file version. Never logs or returns the token.
+// Exports: fetchNode(fileKey, nodeId, depth?), fetchNodes(fileKey, nodeIds, depth?), fetchBaseline, fetchImages, fetchFileVersion.
 // Invariants: error messages carry status codes only; fetchNodes and fetchImages each make ONE API call however many
-// ids they get (the image downloads that follow go to Figma's signed URLs, which take no token).
+// ids they get (the image downloads that follow go to Figma's signed URLs, which take no token); fetchFileVersion never
+// throws for a network, HTTP or answer failure (it returns `{ status }`), only for a missing token.
 import { UsageError } from './errors.mjs';
 
 const API = 'https://api.figma.com/v1';
@@ -72,4 +73,24 @@ export async function fetchImages(fileKey, nodeIds, scale) {
 /** Download the exact-bounds PNG export of a node at the given scale. */
 export async function fetchBaseline(fileKey, nodeId, scale) {
   return (await fetchImages(fileKey, [nodeId], scale)).get(nodeId);
+}
+
+/**
+ * Ask Figma for the file's current version with one call to /v1/files/:key/meta (rate-limit Tier 3, cheaper than the
+ * Tier 1 nodes and images calls). The version changes whenever the file is modified.
+ * @param {string} fileKey Figma file key
+ * @returns {Promise<{version: string} | {status: string}>} the version, or why there is none: the HTTP status (`403`: the
+ *   token lacks the file_metadata:read scope), `no version in the answer`, or the network error's message
+ * @throws {UsageError} only when FIGMA_TOKEN is not set, as every call here; never for a network, HTTP or answer failure
+ */
+export async function fetchFileVersion(fileKey) {
+  const headers = { 'X-Figma-Token': token() };
+  try {
+    const res = await fetch(`${API}/files/${encodeURIComponent(fileKey)}/meta`, { headers });
+    if (!res.ok) return { status: String(res.status) };
+    const version = (await res.json())?.file?.version;
+    return typeof version === 'string' ? { version } : { status: 'no version in the answer' };
+  } catch (error) {
+    return { status: error?.message ?? String(error) }; // the token is only in a header, never in a fetch error's message
+  }
 }
