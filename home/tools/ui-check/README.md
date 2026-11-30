@@ -356,7 +356,7 @@ A state renders anyway when one of these holds; the first one found is printed:
 | `reads the clock or random values (<APIs>)` | The page called one of the watched APIs (see below). |
 | `web worker` | The page started a web worker. |
 | `sets a cookie <url>` | The response of that url had a `Set-Cookie` header. |
-| `changed <url>` | The request sent again got another status or body. |
+| `changed <url>` | The request sent again got another status, body or response headers (`Date` and the connection-level ones left out). |
 | `no earlier records` | RUN's `results.json` holds no records for the state. |
 
 A `file:` state always renders.
