@@ -282,3 +282,50 @@ test('run: a component set asked for as its own --node lists its variants as fra
   assert.deepEqual(both.written.variants, [], 'the variants already listed as frames are not listed again');
   assert.ok(both.printed.at(-1).includes(': 2 frames and 0 variants from 2 nodes'), both.printed.at(-1));
 });
+
+test('framesFileOf: fetchedAt is the given `now` as an ISO time, not the clock', () => {
+  const data = framesFileOf({ file: FILE, source: 'test', frames: [], now: NOW, cacheRoot: cacheRootOf() });
+  assert.equal(data.fetchedAt, '2026-11-30T12:00:00.000Z');
+});
+
+test('a stale line ends with the exact repair command for its file and node, for a stale and for an uncached frame', () => {
+  seed('16:1');
+  const lines = linesOf([entry('16:1', BOX.width + 1, BOX.height), entry('16:2', BOX.width, BOX.height)]);
+  assert.equal(lines.length, 2);
+  for (const [line, node] of [[lines[0], '16:1'], [lines[1], '16:2']]) {
+    assert.ok(line.endsWith(`: run ui-check figma-pull --file ${FILE} --node ${node} --refresh`), line);
+  }
+});
+
+/** Every file and folder under `dir` with its size, mtime and content, sorted: what a write of any kind would change. */
+function snapshot(dir) {
+  return fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+    .map((item) => {
+      const file = path.join(item.parentPath, item.name);
+      const stat = fs.statSync(file);
+      return [path.relative(dir, file), stat.mtimeMs, item.isFile() ? fs.readFileSync(file, 'latin1') : null];
+    })
+    .sort(([a], [b]) => a.localeCompare(b));
+}
+
+// Seeded files get an old mtime, so a rewrite with the same bytes still changes the snapshot.
+function agePast(dir) {
+  const past = new Date(NOW - 86400000);
+  for (const item of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (item.isFile()) fs.utimesSync(path.join(item.parentPath, item.name), past, past);
+  }
+}
+
+test('framesFileOf and run never write the cache: no file changes and no folder for an uncached node', async () => {
+  seed('17:1', { width: 100, height: 100 });
+  seed('17:2', { width: 100, height: 100 });
+  agePast(cacheRootOf());
+  const before = snapshot(cacheRootOf());
+  const frames = [entry('17:1', 100, 100), entry('17:2', 200, 100), entry('17:3', 100, 100)];
+  framesFileOf({ file: FILE, source: 'test', frames, now: NOW, cacheRoot: cacheRootOf() });
+  assert.deepEqual(snapshot(cacheRootOf()), before, 'after framesFileOf');
+  const page = { id: '17:0', name: 'Page', type: 'CANVAS', children: frames.map(({ node, width, height }) => figmaFrame(node, width, height)) };
+  await runFrames({ '17:0': page });
+  assert.deepEqual(snapshot(cacheRootOf()), before, 'after run');
+  assert.equal(fs.existsSync(cacheDir(FILE, '17:3', cacheRootOf())), false);
+});
