@@ -66,7 +66,7 @@ Steps, in order; nothing changes until every check has passed:
      `cs-lane-pool <branch>`) is not removed: git-tidy's `detachLandedSlot` (`../git-tidy/lib/lane-pool.mjs`) detaches it at
      the landed sha and unlocks it, so `git-tidy lane list` shows it `free` (`busy` while untracked files a `--test` run left
      are there) and the next claim reuses it with its caches warm (`lane folder <path> detached at <sha> (kept for the next
-     lane)`). Its ignored files (`node_modules`, a local `.env`) stay; the next claim cleans them, and `git-tidy lane reclaim`
+     lane)`); an old-place folder is never handed out again. Its ignored files (`node_modules`, a local `.env`) stay; the next claim cleans them, and `git-tidy lane reclaim`
      removes idle folders (`../git-tidy/README.md`, "lane"). The detach reads the worktrees under the pool lock, so no
      claim or release can change the folder between that read and the switch. A pool folder that cannot be freed (its HEAD
      is not the landed sha, it has tracked changes, or git fails) is never removed or unlocked: it is kept, locked, the
