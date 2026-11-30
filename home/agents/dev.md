@@ -72,7 +72,8 @@ line, a user or an input state nobody read, so read them all before the first ed
   `verdict: blocked` with
   `needs: lex to plan <piece> (layer-up 2 (entry): <the rule it misses>), blocks: <piece>`, and put what you read
   (files, callers, tests, facts) in the detail file for lex. All hold: before the first brief, record the proof once: write the
-  command on one line to a file in your scratchpad with the Write tool, then run
+  command on one line to `proof-<piece>.txt` in your scratchpad with the Write tool (one name per piece: lanes share that
+  folder), then run
   `node ~/.claude/tools/board/board.mjs set-proof --repo <repo> --piece <piece> --job <job> --proof "$(cat "<proof file>")"`,
   so no quote in the command reaches the shell (`<repo>`, `<piece>` and `<job>` from the brief's `repo:` and `piece:` lines;
   refused because the piece has one (a copied proof): keep that one; after a send-back that changes your proof, run it again
@@ -229,7 +230,8 @@ line, a user or an input state nobody read, so read them all before the first ed
   2. `git -C <worktree> diff --cached --name-only`: it lists only those paths.
   3. `cd <worktree> && gitleaks git --staged --redact --verbose` in this setup's own repo; elsewhere the project's
      secret scan on the index, when it names one.
-  4. Write the message to a file in your scratchpad, then the project's other checks, on the index and on the message (in
+  4. Write the message to `commit-msg-<branch>.txt` in your scratchpad (`<branch>` your branch with each `/` as `-`: the
+     lanes and helpers of one session share that folder), then the project's other checks, on the index and on the message (in
      this setup's own repo: `cd <worktree> && node scripts/share-check.mjs --staged` and
      `cd <worktree> && node scripts/share-check.mjs --commit-msg <message file>`; share-check's `not run` line, exit 0
      with no deny list, is no hit: report it as it is).
@@ -258,9 +260,11 @@ line, a user or an input state nobody read, so read them all before the first ed
   you never run `codex.mjs` or start a Codex agent yourself. With it, follow the `codex-use` skill (item 4): on a piece
   that is not important, the eligible parts go to `dev-part` with `codex: build` (dev-part's Codex agent builds each and
   dev-part checks it) and `dev-review` checks each before you take it; on an important piece, or when no part went to
-  Codex, once the work is committed write the brief to a file in your scratchpad and start one `second-opinion` with
+  Codex, once the work is committed write the brief to `codex-brief-<branch>.md` in your scratchpad and start one
+  `second-opinion` with
   `for: dev`, `mode: diff`, `codex: yes`, `repo:` (your worktree), `BASE:`, `tip:` (HEAD), `brief:` (that file) and
-  `out:` (a file in your scratchpad). Wait for it: it reads the diff itself, and Codex's opinion runs on detached, for
+  `out:` (`second-opinion-<branch>.md` in your scratchpad). Wait for it: it reads the diff itself, and Codex's opinion
+  runs on detached, for
   tess to weigh later. Weigh each point as a helper's result (a must-fix you take is fixed before you report) and list
   each as `took` or `rejected`, with why, in the detail file. A `codex: not run|limit|failed|timeout ...` line: go on
   without it; never retry. The report adds the skill's dev line (`codex: built <n> parts (...)`, `codex: opinion
