@@ -1,8 +1,9 @@
 // Purpose: find Playwright's chromium launcher. Playwright is not a dependency of ui-check, so it is looked up in, in order: the --project
 // folder (default: the current directory), the folder named by env UI_CHECK_PROJECT, then the tool's own node_modules.
-// Exports: loadChromium, resolutionPlaces. Invariants: installs nothing; the browser binaries are NOT found here - Playwright looks them up
-// itself in its cache (~/Library/Caches/ms-playwright, ~/.cache/ms-playwright or %LOCALAPPDATA%\ms-playwright, or PLAYWRIGHT_BROWSERS_PATH)
-// by the revision its own version needs, so any copy of that version works once its Chromium is in the cache.
+// Exports: loadChromium, playwrightVersion, resolutionPlaces. Invariants: loadChromium and playwrightVersion share one walk, so the version
+// is that of the Playwright loaded; installs nothing; the browser binaries are NOT found here - Playwright looks them up itself in its cache
+// (~/Library/Caches/ms-playwright, ~/.cache/ms-playwright or %LOCALAPPDATA%\ms-playwright, or PLAYWRIGHT_BROWSERS_PATH) by the revision its
+// own version needs, so any copy of that version works once its Chromium is in the cache.
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +27,8 @@ export function resolutionPlaces(project, env, toolDir) {
   return [first, fromEnv, own].filter(({ dir }) => dir === null || !seen.has(dir) && seen.add(dir));
 }
 
-function chromiumFrom(dir) {
+/** The first Playwright package that resolves from `dir`, as its require and resolved entry, when it has a chromium launcher; else null. */
+function playwrightFrom(dir) {
   const require = createRequire(path.join(dir, 'package.json'));
   for (const name of PACKAGES) {
     let resolved;
@@ -36,7 +38,7 @@ function chromiumFrom(dir) {
       if (error.code === 'MODULE_NOT_FOUND') continue;
       throw error;
     }
-    return require(resolved).chromium;
+    return require(resolved).chromium ? { require, resolved } : null;
   }
   return null;
 }
@@ -51,6 +53,16 @@ function notFound(places, toolDir) {
   ].join('\n'));
 }
 
+/** The Playwright of the first place that has one, as playwrightFrom gives it. @throws {UsageError} when no place has Playwright */
+function firstPlaywright(project, env, toolDir) {
+  const places = resolutionPlaces(project, env, toolDir);
+  for (const { dir } of places) {
+    const found = dir === null ? null : playwrightFrom(dir);
+    if (found) return found;
+  }
+  throw notFound(places, path.resolve(toolDir));
+}
+
 /**
  * Find Playwright's chromium launcher.
  * @param {string} [project] value of --project; undefined means the current directory
@@ -59,10 +71,20 @@ function notFound(places, toolDir) {
  * @throws {UsageError} when no place has Playwright; the message lists every place tried and the fix commands
  */
 export function loadChromium(project, { env = process.env, toolDir = TOOL_DIR } = {}) {
-  const places = resolutionPlaces(project, env, toolDir);
-  for (const { dir } of places) {
-    const chromium = dir === null ? null : chromiumFrom(dir);
-    if (chromium) return chromium;
-  }
-  throw notFound(places, path.resolve(toolDir));
+  const { require, resolved } = firstPlaywright(project, env, toolDir);
+  return require(resolved).chromium;
+}
+
+/**
+ * The version of the playwright-core that the Playwright loadChromium loads uses, for the reuse key: emulation and screenshot code live
+ * in Playwright, not in the Chromium build, so another version can draw other pixels with the same browser.
+ * @param {string} [project] value of --project; undefined means the current directory
+ * @param {{env?: Record<string, string|undefined>, toolDir?: string}} [where] test hooks: environment and the tool's folder
+ * @returns {string} the `version` of playwright-core's package.json, resolved from the entry of the package loadChromium loads
+ * @throws {UsageError} when no place has Playwright (the same error as loadChromium); a module error when playwright-core does not resolve
+ *   from that package
+ */
+export function playwrightVersion(project, { env = process.env, toolDir = TOOL_DIR } = {}) {
+  const { resolved } = firstPlaywright(project, env, toolDir);
+  return createRequire(resolved)('playwright-core/package.json').version;
 }
