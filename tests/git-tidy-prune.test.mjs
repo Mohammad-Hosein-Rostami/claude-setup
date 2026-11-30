@@ -172,11 +172,11 @@ test('a stale worktree is pruned; a locked stale one is kept with the reason', (
 
 test('a pool lane with no commit is "a pool folder in use" when another lane lands, never "unlock it"', () => {
   const repo = makeRepo();
-  commit(repo, '.gitignore', '.claude/\n'); // the pool folders live in <repo>/.claude/worktrees; a project ignores them
+  commit(repo, '.gitignore', '.claude/\n'); // old-place lane folders and Claude Code's own worktrees live in <repo>/.claude/; a project ignores them
   const base = git(repo, 'rev-parse', 'HEAD');
   const env = laneEnv();
   for (const branch of ['lane/n', 'lane/m']) assert.equal(claim(repo, branch, base, env).status, 0);
-  commit(poolPath(repo, 2), 'm.txt');
+  commit(poolPath(repo, 2, env), 'm.txt');
   const landed = spawnSync(process.execPath, [LAND, 'lane/m', '--repo', repo], { cwd: repo, encoding: 'utf8', env: { ...CLEAN_ENV, ...env } });
   assert.equal(landed.status, 0, landed.stderr);
   const out = lines(landed);

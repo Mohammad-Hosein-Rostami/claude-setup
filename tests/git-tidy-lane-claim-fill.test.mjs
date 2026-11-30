@@ -38,7 +38,7 @@ test('two claims started together get two different slots, both with a clean sta
   const results = await Promise.all([claimAsync(repo, 'one', base, env), claimAsync(repo, 'two', base, env)]);
   assert.deepEqual(results.map(({ status, stderr }) => [status, stderr]), [[0, ''], [0, '']]);
   const folders = results.map(({ stdout }) => JSON.parse(stdout).folder).sort();
-  assert.deepEqual(folders, [poolPath(repo, 1), poolPath(repo, 2)]);
+  assert.deepEqual(folders, [poolPath(repo, 1, env), poolPath(repo, 2, env)]);
   for (const folder of folders) assert.equal(git(folder, 'status', '--porcelain'), '', folder);
   assert.deepEqual(readdirSync(join(commonDirOf(repo), 'cs-lane-fill')), [], 'every claim deleted its fill file');
   assert.deepEqual(listOf(repo, env).map((line) => line.split(' ').slice(0, 2).join(' ')), ['lane-1 busy', 'lane-2 busy']);
@@ -73,7 +73,7 @@ test('a claim killed during its fill leaves a broken slot; the next claim takes 
   const { repo, block, started } = repoWithBlockingFilter();
   const base = head(repo);
   const env = laneEnv();
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   const waiting = waitForFile(started);
   const child = spawn(process.execPath, [CLI, 'lane', 'claim', '--repo', repo, '--branch', 'feat/killed', '--base', base], { env: { ...CLEAN_ENV, ...env }, stdio: 'ignore', detached: true });
   const ended = new Promise((resolve) => child.on('close', resolve));
@@ -102,7 +102,7 @@ test('a released slot is reused: node_modules stays while no lockfile changed, a
   writeFile(join(repo, '.env'), 'SECRET=main');
   writeFile(join(repo, 'dist', 'out.js'), 'built in main');
   const env = laneEnv();
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   assert.equal(claim(repo, 'a', head(repo), env).status, 0);
   writeFile(join(folder, 'node_modules', 'lane-only.txt'), 'installed in the lane');
   writeFile(join(folder, '.env'), 'SECRET=edited in the lane');
@@ -144,6 +144,6 @@ test('with GIT_TIDY_LANE_FILL=checkout the claim prints fill: checkout (reason) 
   const json = lane(['claim', '--repo', repo, '--branch', 'b', '--base', base, '--json'], env);
   assert.equal(json.status, 0, json.stderr);
   assert.equal(JSON.parse(json.stdout).fill.mode, 'checkout');
-  assert.equal(git(poolPath(repo, 1), 'status', '--porcelain'), '');
-  assert.ok(existsSync(join(poolPath(repo, 1), 'base.txt')));
+  assert.equal(git(poolPath(repo, 1, env), 'status', '--porcelain'), '');
+  assert.ok(existsSync(join(poolPath(repo, 1, env), 'base.txt')));
 });

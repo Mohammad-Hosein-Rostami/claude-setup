@@ -120,7 +120,7 @@ test('fillFresh refuses the main checkout and a plain folder, naming why, before
   const repo = jsRepo();
   const target = head(repo);
   const mainFolder = realpathSync(repo);
-  const poolFolder = poolPath(repo, 1);
+  const poolFolder = poolPath(repo, 1, process.env);
   writeFile(join(poolFolder, 'mine.txt'), 'my own work'); // a lane-<n> folder that is no worktree
   const elsewhere = join(mainFolder, '..', 'plain-folder');
   writeFile(join(elsewhere, 'mine.txt'), 'my own work');

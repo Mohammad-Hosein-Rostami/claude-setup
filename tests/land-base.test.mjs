@@ -13,7 +13,7 @@ import { makeTempDir } from './temp-dir-helpers.mjs';
 
 const LAND = fileURLToPath(new URL('../home/tools/land/land.mjs', import.meta.url));
 const LANE = 'lane/a';
-const POOL_IGNORE = '.claude/\n'; // the pool folders live in <repo>/.claude/worktrees; ignored, so the base checkout stays clean
+const POOL_IGNORE = '.claude/\n'; // old-place lane folders and Claude Code's own worktrees live in <repo>/.claude/; ignored, so the base checkout stays clean
 // The step the refusal prints to move a lane to the checked-out base: `git config <key> <base>`.
 const MOVE_STEP = /move the lane on purpose: git config (\S+) (\S+), then land again/;
 
@@ -36,9 +36,10 @@ function configOf(repo, key) {
 function laneOfMainWhileOnFeat() {
   const repo = makeRepo();
   commit(repo, '.gitignore', POOL_IGNORE);
-  const claimed = lane(['claim', '--repo', repo, '--branch', LANE], laneEnv());
+  const env = laneEnv();
+  const claimed = lane(['claim', '--repo', repo, '--branch', LANE], env);
   assert.equal(claimed.status, 0, claimed.stderr);
-  commit(poolPath(repo, 1), 'lane.txt');
+  commit(poolPath(repo, 1, env), 'lane.txt');
   git(repo, 'switch', '-q', '-c', 'feat');
   commit(repo, 'feat.txt');
   return repo;

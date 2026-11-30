@@ -439,7 +439,7 @@ test('a --test on a branch with no worktree is refused before anything changes; 
 // tests, lands and keeps the pool folder detached.
 test('the lane claim a --test refusal advises gives the branch a pool folder, and the next land --test lands and detaches it', () => {
   const repo = makeRepo();
-  commit(repo, '.gitignore', '.claude/\n'); // the pool folders live in <repo>/.claude/worktrees; ignored, so the base stays clean
+  commit(repo, '.gitignore', '.claude/\n'); // old-place lane folders and Claude Code's own worktrees live in <repo>/.claude/; ignored, so the base stays clean
   const branchTree = addWorktree(repo, 'plain', TEST_BRANCH);
   const branchTip = commit(branchTree, 'repro.test.txt');
   git(repo, 'worktree', 'remove', branchTree);
@@ -451,7 +451,7 @@ test('the lane claim a --test refusal advises gives the branch a pool folder, an
 
   const claimed = lane(['claim', '--repo', repo, '--branch', TEST_BRANCH], env);
   assert.equal(claimed.status, 0, claimed.stderr);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   assert.ok(lines(claimed).includes(`lane: ${folder}`), claimed.stdout);
   const landed = land([TEST_BRANCH, '--repo', repo, '--test', PASS], { cwd: repo, env });
   assert.equal(landed.status, 0, landed.stderr);

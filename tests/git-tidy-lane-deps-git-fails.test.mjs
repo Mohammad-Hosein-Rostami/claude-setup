@@ -61,7 +61,7 @@ test('a git that cannot list the untracked files fails the next claim as not rea
   git(repo, 'commit', '-q', '-m', 'add a lockfile');
   const first = claim(repo, 'a', env);
   assert.equal(first.status, 0, first.stdout + first.stderr);
-  const slot = poolPath(repo, 1);
+  const slot = poolPath(repo, 1, env);
   const dependency = join(slot, 'node_modules', 'dep');
   mkdirSync(dependency, { recursive: true });
   git(dependency, 'init', '-q', '-b', 'main');

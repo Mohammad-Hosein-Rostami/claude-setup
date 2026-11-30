@@ -56,7 +56,7 @@ test('a second lane for the same lockfile is ready with no package manager on PA
   const second = lane(['claim', '--repo', repo, '--branch', 'b', '--base', head(repo), '--json'], noInstaller);
   assert.equal(second.status, 0, second.stderr);
   const result = JSON.parse(second.stdout);
-  assert.equal(result.folder, poolPath(repo, 2), 'a new slot, so nothing was kept');
+  assert.equal(result.folder, poolPath(repo, 2, first), 'a new slot, so nothing was kept');
   assert.equal(result.ready, true);
   assert.equal(result.installs[0].outcome, 'cloned');
   assert.equal(installLog(first).length, 1, 'no second install ran');

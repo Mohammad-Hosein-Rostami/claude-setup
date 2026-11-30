@@ -29,7 +29,7 @@ function claimedLaneWithCommit() {
   env.TMPDIR = makeTempDir('land-detach-tmp-');
   const claimed = claim(repo, LANE_BRANCH, base, env);
   assert.equal(claimed.status, 0, claimed.stderr);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   return { repo, env, folder, tip: commit(folder, 'lane.txt') };
 }
 

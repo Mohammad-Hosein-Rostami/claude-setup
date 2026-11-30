@@ -26,9 +26,9 @@ const probe = cloneSupport(probeRepo, probePool, {}); // no env: the tests' own 
 /** Test options of a case that is about the clone fill: it is skipped where cloneSupport says the temp folder cannot be cloned. */
 export const NEEDS_CLONE = { skip: probe.mode !== 'clone' && `no file clones here (${probe.why})` };
 
-/** `git worktree add --no-checkout --detach` of `<repo>/.claude/worktrees/lane-<number>` at `sha`, as a claim's first step does; returns the folder. */
+/** `git worktree add --no-checkout --detach` of the new-place `lane-<number>` folder (`poolPath`) at `sha`, as a claim's first step does; returns the folder. */
 export function addEmptySlot(repo, number, sha) {
-  const folder = poolPath(repo, number);
+  const folder = poolPath(repo, number, process.env);
   mkdirSync(dirname(folder), { recursive: true });
   git(repo, 'worktree', 'add', '--quiet', '--no-checkout', '--detach', '--', folder, sha);
   return folder;

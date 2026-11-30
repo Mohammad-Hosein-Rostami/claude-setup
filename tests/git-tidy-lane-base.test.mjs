@@ -23,12 +23,13 @@ const branchExists = (repo, branch) =>
 test('claim with no --base starts at the base tip, records the base and marks it', () => {
   const repo = makeRepo();
   const tip = head(repo);
-  const result = claimNoBase(repo, 'lane/a', laneEnv());
+  const env = laneEnv();
+  const result = claimNoBase(repo, 'lane/a', env);
   assert.equal(result.status, 0, result.stderr);
   const claimed = JSON.parse(result.stdout);
   assert.equal(claimed.base, tip);
   assert.equal(claimed.baseBranch, 'main');
-  assert.equal(head(poolPath(repo, 1)), tip);
+  assert.equal(head(poolPath(repo, 1, env)), tip);
   assert.equal(configOf(repo, 'branch.lane/a.cs-lane-base'), 'main');
   assert.equal(configOf(repo, 'branch.main.cs-base'), 'true');
 });
@@ -37,9 +38,10 @@ test('the record names the branch checked out in the main checkout (develop)', (
   const repo = makeRepo();
   git(repo, 'switch', '-q', '-c', 'develop');
   const tip = commit(repo, 'develop.txt');
-  const result = claimNoBase(repo, 'lane/a', laneEnv());
+  const env = laneEnv();
+  const result = claimNoBase(repo, 'lane/a', env);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(head(poolPath(repo, 1)), tip);
+  assert.equal(head(poolPath(repo, 1, env)), tip);
   assert.equal(configOf(repo, 'branch.lane/a.cs-lane-base'), 'develop');
   assert.equal(configOf(repo, 'branch.develop.cs-base'), 'true');
 });
@@ -48,9 +50,10 @@ test('--base with a full sha on the base still works (old callers)', () => {
   const repo = makeRepo();
   const older = head(repo);
   commit(repo, 'newer.txt');
-  const result = claim(repo, 'lane/a', older, laneEnv());
+  const env = laneEnv();
+  const result = claim(repo, 'lane/a', older, env);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(head(poolPath(repo, 1)), older);
+  assert.equal(head(poolPath(repo, 1, env)), older);
   assert.equal(configOf(repo, 'branch.lane/a.cs-lane-base'), 'main');
 });
 
@@ -71,9 +74,10 @@ test('claim of an existing branch records the base and keeps its tip', () => {
   git(repo, 'switch', '-q', '-c', 'test/x');
   const testTip = commit(repo, 'test.txt');
   git(repo, 'switch', '-q', 'main');
-  const result = claimNoBase(repo, 'test/x', laneEnv());
+  const env = laneEnv();
+  const result = claimNoBase(repo, 'test/x', env);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(head(poolPath(repo, 1)), testTip);
+  assert.equal(head(poolPath(repo, 1, env)), testTip);
   assert.equal(configOf(repo, 'branch.test/x.cs-lane-base'), 'main');
 });
 
@@ -100,12 +104,13 @@ test('a record left for a branch that does not exist (a failed claim) is written
 test('--snapshot with no --base is detached at the base tip and records nothing', () => {
   const repo = makeRepo();
   const tip = head(repo);
-  const result = lane(['claim', '--repo', repo, '--snapshot', '--json'], laneEnv());
+  const env = laneEnv();
+  const result = lane(['claim', '--repo', repo, '--snapshot', '--json'], env);
   assert.equal(result.status, 0, result.stderr);
   const claimed = JSON.parse(result.stdout);
   assert.equal(claimed.base, tip);
   assert.equal(claimed.baseBranch, null);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   assert.equal(head(folder), tip);
   assert.equal(spawnSync('git', ['symbolic-ref', '-q', 'HEAD'], { cwd: folder, env: CLEAN_ENV }).status, 1); // detached
   assert.equal(spawnSync('git', ['config', '--get-regexp', '\\.cs-lane-base$'], { cwd: repo, env: CLEAN_ENV }).status, 1);

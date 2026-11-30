@@ -57,7 +57,7 @@ test('an npm workspace with file: links: the second lane runs the install, so th
   assert.equal(first.status, 0, first.stderr);
   assert.equal(second.status, 0, second.stderr);
   const results = [first, second].map(({ stdout }) => JSON.parse(stdout));
-  assert.deepEqual(results.map(({ folder }) => folder), [poolPath(repo, 1), poolPath(repo, 2)]);
+  assert.deepEqual(results.map(({ folder }) => folder), [poolPath(repo, 1, env), poolPath(repo, 2, env)]);
   assert.deepEqual(results.map(({ ready }) => ready), [true, true]);
   assert.equal(installOf(results[1], '.').outcome, 'installed', 'not cloned from the cache of the first lane');
   for (const { folder } of results) assert.ok(existsSync(join(folder, WORKSPACE_MEMBER, 'node_modules', 'dup')), `${folder} lacks the member's node_modules`);
@@ -74,7 +74,7 @@ test('a pnpm workspace: the second lane has the member node_modules that the ins
   assert.equal(first.status, 0, first.stderr);
   assert.equal(second.status, 0, second.stderr);
   const result = JSON.parse(second.stdout);
-  assert.equal(result.folder, poolPath(repo, 2), 'a new slot, so nothing was kept');
+  assert.equal(result.folder, poolPath(repo, 2, env), 'a new slot, so nothing was kept');
   assert.equal(installOf(result, '.').outcome, 'installed');
   assert.ok(existsSync(join(result.folder, WORKSPACE_MEMBER, 'node_modules', 'ad')), 'the member\'s node_modules of the install');
   assert.ok(existsSync(join(result.folder, 'node_modules', 'd')));
@@ -86,7 +86,7 @@ test('a git repository inside node_modules fails the install of the next claim a
   const env = laneEnv();
   const first = claim(repo, 'a', head(repo), env);
   assert.equal(first.status, 0, first.stderr);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   const dependency = join(folder, 'node_modules', 'dep');
   mkdirSync(dependency, { recursive: true });
   git(dependency, 'init', '-q', '-b', 'main');

@@ -49,7 +49,7 @@ function claimOverNestedRepository(folder) {
   const { repo, env } = lockfileFolderRepo(folder);
   const first = claim(repo, 'a', env);
   assert.equal(first.status, 0, first.stdout + first.stderr);
-  const slot = poolPath(repo, 1);
+  const slot = poolPath(repo, 1, env);
   const dependency = join(slot, folder, 'node_modules', 'dep');
   mkdirSync(dependency, { recursive: true });
   git(dependency, 'init', '-q', '-b', 'main');

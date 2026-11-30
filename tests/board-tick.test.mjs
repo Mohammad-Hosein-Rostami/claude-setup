@@ -305,7 +305,7 @@ test('a lane claimed on main while the main checkout is now on feat lands only o
 test('snapshot claims count as snapshot on the folders line, with the age of the oldest lock', () => {
   const { repo, env } = poolRepo();
   for (let count = 0; count < 3; count++) assert.equal(lane(['claim', '--repo', repo, '--snapshot', '--base', headOf(repo)], env).status, 0);
-  const released = lane(['release', '--repo', repo, '--folder', poolPath(repo, 1)], env);
+  const released = lane(['release', '--repo', repo, '--folder', poolPath(repo, 1, env)], env);
   assert.equal(released.status, 0, released.stdout + released.stderr);
   const shown = lines(tick(env.HOME, ['--repo', repo]));
   assert.ok(shown.includes('folders 1 free, 2 snapshot (oldest 0 h)'), shown.join('\n'));

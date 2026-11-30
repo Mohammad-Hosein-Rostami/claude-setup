@@ -21,7 +21,7 @@ const LEDGER_FIELDS = ['at', 'repo', 'branch', 'from', 'to', 'commits'];
 const REPO_KEY_HEX = 16; // the design's <repo-key>: the first 16 hex of the sha256 of the real git common dir
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const NESTED_FOLDER = 'scratch'; // ignored by the repo's .gitignore, so git status of the worktree stays empty
-const POOL_IGNORE = '.claude/'; // the pool folders live in <repo>/.claude/worktrees; a real project ignores them, or the base is dirty
+const POOL_IGNORE = '.claude/'; // old-place lane folders and Claude Code's own worktrees live in <repo>/.claude/; a real project ignores them, or the base is dirty
 
 /** Runs land.mjs with `args` from `cwd`, with `home` as HOME and USERPROFILE (where the ledger goes). */
 const landWith = (home, args, cwd) =>
@@ -59,7 +59,7 @@ function poolLaneBehindMain() {
   const env = laneEnv();
   const baseBefore = headOf(repo);
   assert.equal(claim(repo, LANE, baseBefore, env).status, 0);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   commit(folder, 'lane.txt');
   commit(repo, 'other.txt');
   return { repo, env, folder, laneBase: baseBefore, mainBefore: headOf(repo) };
@@ -114,7 +114,7 @@ test('a second landing appends a second ledger line and keeps the first as it wa
   assert.equal(landWith(env.HOME, [LANE, '--repo', repo], repo).status, 0);
   const [first] = ledgerLines(env.HOME, repo);
   assert.equal(claim(repo, 'lane/y', headOf(repo), env).status, 0);
-  commit(poolPath(repo, 1), 'second.txt');
+  commit(poolPath(repo, 1, env), 'second.txt');
   assert.equal(landWith(env.HOME, ['lane/y', '--repo', repo], repo).status, 0);
   const written = ledgerLines(env.HOME, repo);
   assert.equal(written.length, 2, written.join('\n'));
@@ -127,7 +127,7 @@ test('a land that is refused before the fast-forward writes no ledger line', () 
   const repo = poolRepo();
   const env = laneEnv();
   assert.equal(claim(repo, LANE, headOf(repo), env).status, 0);
-  commit(poolPath(repo, 1), 'base.txt', 'lane side');
+  commit(poolPath(repo, 1, env), 'base.txt', 'lane side');
   commit(repo, 'base.txt', 'main side');
   const mainBefore = headOf(repo);
   const result = landWith(env.HOME, [LANE, '--repo', repo], repo);
@@ -195,7 +195,7 @@ test('a pool lane folder holding a nested repository is detached and kept, with 
   const repo = poolRepo(`${NESTED_FOLDER}/`);
   const env = laneEnv();
   assert.equal(claim(repo, LANE, headOf(repo), env).status, 0);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   commit(folder, 'lane.txt');
   const { nested, nestedCommit } = addNestedRepo(folder);
   const result = landWith(env.HOME, [LANE, '--repo', repo], repo);

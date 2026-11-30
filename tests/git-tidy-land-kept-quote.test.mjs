@@ -40,7 +40,7 @@ function keptLand(name) {
   env.TMPDIR = makeTempDir('land-kept-quote-tmp-');
   const claimed = claim(repo, LANE_BRANCH, git(repo, 'rev-parse', 'HEAD'), env);
   assert.equal(claimed.status, 0, claimed.stderr);
-  const folder = poolPath(repo, 1);
+  const folder = poolPath(repo, 1, env);
   const tip = commit(folder, 'lane.txt');
   const indexLock = join(adminDir(folder), 'index.lock');
   writeFileSync(indexLock, '');

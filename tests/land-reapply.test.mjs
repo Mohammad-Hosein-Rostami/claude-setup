@@ -22,7 +22,7 @@ const TEST = 'test/t';
 const SHARED = 'shared.txt';
 const ADDED = 'NEW';
 const PASS = 'exit 0'; // a test command both sh and cmd run as typed
-const POOL_IGNORE = '.claude/\n'; // the pool folders live in <repo>/.claude/worktrees, so the base checkout stays clean
+const POOL_IGNORE = '.claude/\n'; // old-place lane folders and Claude Code's own worktrees live in <repo>/.claude/, so the base checkout stays clean
 
 /** Runs land.mjs with `args` from `repo`, with `home` as HOME and USERPROFILE (where the ledger goes). */
 const landWith = (home, repo, args) =>
@@ -46,7 +46,7 @@ function r2WithLaneLanded({ pool = false } = {}) {
   commit(repo, SHARED, `${twice}g\nh\n${twice}`);
   const env = pool ? laneEnv() : { HOME: makeHome() };
   if (pool) assert.equal(claim(repo, TEST, git(repo, 'rev-parse', 'HEAD'), env).status, 0);
-  const testTree = pool ? poolPath(repo, 1) : addWorktree(repo, 'test', TEST);
+  const testTree = pool ? poolPath(repo, 1, env) : addWorktree(repo, 'test', TEST);
   const testTip = commit(testTree, SHARED, `a\nb\nc\n${ADDED}\nd\ne\nf\ng\nh\n${twice}`);
   const laneTree = addWorktree(repo, 'lane', LANE);
   const laneTip = commit(laneTree, SHARED, `${twice}g\nh\na\nb\nc\n${ADDED}\nd\ne\nf\n`);
