@@ -6,8 +6,11 @@
 //   section; without one `frameChecks` reports `figma-section-missing` when compare records exist, and nothing else.
 //   Node ids are compared in their API form (`12-40` is `12:40`). Problem codes: frame-source (unreadable, empty or another file),
 //   frame-source-stale (the frames file was read from Figma over a day ago, or never), frame-size (a matrix frame width or
-//   `widths` differs from Figma), frame-baseline (a cached baseline is missing or has another size than Figma), frame-missing,
-//   frame-unmapped, frame-cell, no-compare, figma-section-missing. `check` stays offline: it reads the frames file only, never
+//   `widths` differs from Figma, or Figma gave the frame no usable width or height), frame-baseline (a cached baseline is missing,
+//   unusable (`cacheProblem`) or has another size than Figma), frame-missing,
+//   frame-unmapped, frame-cell, no-compare, figma-section-missing. A matrix frame is looked up among the frames file's `frames`, then
+//   its `variants` (component-set variants; expand never adds them, so a variant is compared only when the matrix maps it by hand,
+//   and is never frame-missing). `check` stays offline: it reads the frames file only, never
 //   Figma; `--frames-cached` (`framesCached`) only drops the age rule. A record counts
 //   as a compare record only when it carries `part: "compare"` (ui-check batch writes it); a pass from another probe, or a
 //   record without `part`, does not. A frame is "passing" when it has cells and every cell passes with a passing compare record.
@@ -20,11 +23,19 @@ const COMPARE = 'compare';
 export const FRAMES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const UNKNOWN_TIME = 'at an unknown time';
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isEntry = (entry) => isObject(entry) && isText(entry.node);
+const isSize = (value) => Number.isFinite(value) && value > 0;
+const sizeText = (value) => value ?? 'none';
+// The Figma entries a matrix frame can name: the frames, then the component-set variants (an older frames file has none).
+const figmaEntries = (source) => [...source.frames, ...(source.variants ?? [])];
+// expand reads only the frames list, so a variant the matrix maps takes a new Figma width by hand.
+const widthFix = (isVariant, width) => (isVariant ? `set its matrix width to ${width} and add ${width} to widths by hand (expand reads no variants)` : 'run ui-coverage expand');
+const rereadCommand = (matrix, source) => `${isText(source.source) ? source.source : `ui-check figma-frames --file ${matrix.figma.file} --node <id>`} --out ${matrix.figma.framesFile}`;
 
 /**
  * Parses the text of a frames file.
  * @param {string|null} text file text (null: no such file)
- * @returns {{file: string, source?: string, fetchedAt?: string, frames: {node: string, name?: string, width?: number|null, height?: number|null, cache?: {width: number, height: number, scale: number, fetchedAt: string|null}|null}[]}|null} null when it is not a frames file
+ * @returns {{file: string, source?: string, fetchedAt?: string, frames: {node: string, name?: string, width?: number|null, height?: number|null, cache?: {width: number, height: number, scale: number, fetchedAt: string|null}|null, cacheProblem?: string}[], variants?: {node: string, name?: string, set?: string, width?: number|null, height?: number|null, cache?: {width: number, height: number, scale: number, fetchedAt: string|null}|null, cacheProblem?: string}[]}|null} null when it is not a frames file
  */
 export function readFramesFile(text) {
   if (text === null) return null;
@@ -34,7 +45,8 @@ export function readFramesFile(text) {
   } catch {
     return null; // not JSON: the caller reports it as an unreadable frames file
   }
-  const sound = isObject(data) && isText(data.file) && Array.isArray(data.frames) && data.frames.every((frame) => isObject(frame) && isText(frame.node));
+  const sound = isObject(data) && isText(data.file) && Array.isArray(data.frames) && data.frames.every(isEntry)
+    && (data.variants === undefined || (Array.isArray(data.variants) && data.variants.every(isEntry)));
   return sound ? data : null;
 }
 
@@ -88,41 +100,49 @@ function sourceProblems(matrix, source) {
 function staleProblems(matrix, source, now) {
   const readAt = readTime(source.fetchedAt);
   if (readAt !== null && now - Date.parse(source.fetchedAt) <= FRAMES_MAX_AGE_MS) return [];
-  const { framesFile, file } = matrix.figma;
-  const command = isText(source.source) ? source.source : `ui-check figma-frames --file ${file} --node <id>`;
-  return [problem('frame-source-stale', `figma.framesFile ${framesFile} was read from Figma ${readAt ?? 'never'}: re-read it (${command} --out ${framesFile}), then run ui-coverage expand; if Figma cannot be read, run check with --frames-cached and name the copy in the report`)];
+  const { framesFile } = matrix.figma;
+  return [problem('frame-source-stale', `figma.framesFile ${framesFile} was read from Figma ${readAt ?? 'never'}: re-read it (${rereadCommand(matrix, source)}), then run ui-coverage expand; if Figma cannot be read, run check with --frames-cached and name the copy in the report`)];
 }
 
 function sizeProblems(matrix, source) {
-  const figmaFrames = new Map(source.frames.map((frame) => [normalizeNode(frame.node), frame]));
+  const figmaFrames = new Map(figmaEntries(source).map((entry) => [normalizeNode(entry.node), entry]));
+  const variants = new Set((source.variants ?? []).map((entry) => normalizeNode(entry.node)));
   const read = readTime(source.fetchedAt) ?? UNKNOWN_TIME;
   return (matrix.frames ?? []).flatMap((frame) => {
-    const width = figmaFrames.get(normalizeNode(frame.node))?.width;
-    if (!Number.isFinite(width) || width <= 0) return [];
-    if (frame.width !== width) return [problem('frame-size', `frame ${frame.node} ${frameName(frame)} is ${width} px wide in Figma (read ${read}) but ${frame.width} in the matrix: run ui-coverage expand`)];
+    const entry = figmaFrames.get(normalizeNode(frame.node));
+    if (entry === undefined) return []; // a matrix frame that is not in the file is not this check
+    if (!isSize(entry.width) || !isSize(entry.height)) return [problem('frame-size', `frame ${frame.node} ${frameName(frame)} has no usable size in Figma (width ${sizeText(entry.width)}, height ${sizeText(entry.height)}; read ${read}): re-read the frames file (${rereadCommand(matrix, source)}); if it stays unknown, give the node a size in Figma`)];
+    const { width } = entry;
+    const fix = widthFix(variants.has(normalizeNode(frame.node)), width);
+    if (frame.width !== width) return [problem('frame-size', `frame ${frame.node} ${frameName(frame)} is ${width} px wide in Figma (read ${read}) but ${frame.width} in the matrix: ${fix}`)];
     // A not-built frame has no cells, so it needs no width in `widths`.
-    if (frameCells(frame).length > 0 && !matrix.widths.includes(width)) return [problem('frame-size', `frame ${frame.node} width ${width} is not in widths: run ui-coverage expand`)];
+    if (frameCells(frame).length > 0 && !matrix.widths.includes(width)) return [problem('frame-size', `frame ${frame.node} width ${width} is not in widths: ${fix}`)];
     return [];
   });
 }
 
 function baselineProblems(matrix, source) {
   const mapped = new Set((matrix.frames ?? []).filter((frame) => frameCells(frame).length > 0).map((frame) => normalizeNode(frame.node)));
-  return source.frames.flatMap((frame) => {
+  return figmaEntries(source).flatMap((entry) => {
     // A frames file from an older figma-frames has no `cache` key: nothing to compare.
-    if (!mapped.has(normalizeNode(frame.node)) || !Object.hasOwn(frame, 'cache')) return [];
-    const pull = `ui-check figma-pull --file ${source.file} --node ${frame.node}`;
-    if (!isObject(frame.cache)) return [problem('frame-baseline', `frame ${frame.node} has no cached baseline: run ${pull}`)];
-    const { cache, width, height } = frame;
-    if (!Number.isFinite(width) || !Number.isFinite(height) || (cache.width === width && cache.height === height)) return [];
-    return [problem('frame-baseline', `frame ${frame.node} baseline is ${cache.width}x${cache.height} (pulled ${pulledDate(cache.fetchedAt)}) but Figma is ${width}x${height}: run ${pull} --refresh, then re-read the frames file`)];
+    if (!mapped.has(normalizeNode(entry.node)) || !Object.hasOwn(entry, 'cache')) return [];
+    const pull = `ui-check figma-pull --file ${source.file} --node ${entry.node}`;
+    if (!isObject(entry.cache)) {
+      // figma-pull skips a complete cache folder without --refresh.
+      if (isText(entry.cacheProblem)) return [problem('frame-baseline', `frame ${entry.node} baseline cannot be used (${entry.cacheProblem}): run ${pull} --refresh, then re-read the frames file`)];
+      return [problem('frame-baseline', `frame ${entry.node} has no cached baseline: run ${pull}`)];
+    }
+    const { cache, width, height } = entry;
+    // a Figma size that is not usable cannot be compared: sizeProblems lists it as frame-size
+    if (!isSize(width) || !isSize(height) || (cache.width === width && cache.height === height)) return [];
+    return [problem('frame-baseline', `frame ${entry.node} baseline is ${cache.width}x${cache.height} (pulled ${pulledDate(cache.fetchedAt)}) but Figma is ${width}x${height}: run ${pull} --refresh, then re-read the frames file`)];
   });
 }
 
 /**
  * The problems of frame sizes read from Figma: a stale frames file, a matrix that has other sizes, a baseline of another size.
  * @param {object} matrix a structurally sound matrix with a `figma` section
- * @param {{file: string, source?: string, fetchedAt?: string, frames: object[]}} source the frames file (readFramesFile) of the matrix's Figma file
+ * @param {{file: string, source?: string, fetchedAt?: string, frames: object[], variants?: object[]}} source the frames file (readFramesFile) of the matrix's Figma file; its variants are compared only when the matrix maps them
  * @param {{now?: number, framesCached?: boolean}} [options] `now`: ms since epoch (default now); `framesCached`: a saved copy counts, so the age rule is off
  * @returns {{code: string, message: string}[]} frame-source-stale, then frame-size, then frame-baseline problems
  */
