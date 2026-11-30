@@ -70,8 +70,8 @@ line, a user or an input state nobody read, so read them all before the first ed
   refused because the piece has one (a copied proof): keep that one; after a send-back that changes your proof, run it again
   with `--replace`); then one writing helper for the code (`effort: "medium"` under about 30 changed lines, else `"high"`),
   no `echo: yes`, and `dev-docs` for any docs or user-facing text the change needs, as for any piece. Mid-build, a part
-  missed twice or a change past 2 files or about 100 changed lines: stop, commit what is good and report `partial (safe to
-  land: yes|no)` with `needs: lex to plan <piece> (layer-up 2 (built): <why>)`.
+  missed twice or a change past 2 files or about 100 changed lines: stop, commit what is good and report
+  `partial (safe to land: yes|no)` with `needs: lex to plan <piece> (layer-up 2 (built): <why>)`.
 - Open every file you change; read each function you touch whole, with its callers and neighbours. Never write from a guess
   about code you have not opened, and never guess a library API. Read by target, so your context holds the code that matters:
   find the place with Grep (`-n`) or LSP (definitions, references), then Read that range with `offset` and `limit`; a whole
