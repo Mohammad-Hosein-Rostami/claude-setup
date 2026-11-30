@@ -206,8 +206,9 @@ match, or differ only where nothing was promised, is the same build in other wor
 `strong`: verdict `pass`, base ran, at least 3 kept rows, every kept row caught (some command exits non-zero on it) and the
 `same` row passed every command (or the breaker found no such edit); with `second grader: yes`, the second breaker's kept rows
 meet the same bar. `weak` otherwise: a kept row no command catches, fewer than 3 kept rows after one more breaker run asked for
-more, the `same` row failing a command (the proof pins bytes, not behaviour), a breaker that did not report, `base: not run`, or
-a `fail` or `vacuous` verdict. Write in `detail:` each breaker's rows, kept or dropped with why, and the counts. `done:` takes
+more, the `same` row failing a command (the proof pins bytes, not behaviour), a breaker that did not report, `base: not run`
+(nothing showed the proof fails before the change), or a `fail` or `vacuous` verdict. Write in `detail:` each breaker's
+rows, kept or dropped with why, and the counts. `done:` takes
 `--caught <caught>/<kept>` from the first breaker and, with `second grader: yes`, `--second <caught>/<kept>` from the second;
 with no breaker report, no `--caught` and `--strength weak`. Write `detail:` (Bash): each command and exit, a
 failure's last 40 lines, the diff findings; then `rev-parse HEAD` and `status --porcelain` again: only at `sha:` with an empty
