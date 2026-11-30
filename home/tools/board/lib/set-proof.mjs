@@ -24,6 +24,8 @@ const REPLACE_FLAG = '--replace';
 const SET_PROOF_FLAGS = Object.freeze({ '--repo': 'repo', '--piece': 'piece', '--job': 'job', '--proof': 'proof', '--guard': 'guard' });
 const SET_PROOF_EXIT = Object.freeze({ recorded: 0, refused: 1, usage: 2 });
 const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/])/;
+/** The refusal for a piece no remembered plan (or no file that should hold it) has. */
+const noPiece = (pieceId) => new FixRefusal(`no piece ${pieceId} in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`);
 
 function parseSetProofArgs(args) {
   const options = { repo: '', piece: null, job: null, proof: null, guard: null, replace: false };
@@ -62,7 +64,7 @@ function planWithPiece(repo, pieceId, job, env) {
       matches.push({ planPath, job: plan.job });
     }
   }
-  if (matches.length === 0) throw new FixRefusal(`no piece ${pieceId} in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`);
+  if (matches.length === 0) throw noPiece(pieceId);
   if (matches.length > 1) throw new FixRefusal(`${pieceId} is in jobs ${matches.map((match) => match.job).join(' and ')}: add --job <slug>`);
   return matches[0];
 }
@@ -93,7 +95,7 @@ export function setProof({ repo, pieceId, job, proof, guard, replace = false, en
       removeDeadTemps(writePath);
       const plan = currentPlan(repo, null, { planPath, writePath, isOwn: false, isAdded }, env);
       const piece = plan.checked.pieces.find((each) => each.id === pieceId);
-      if (piece === undefined) throw new FixRefusal(`no piece ${pieceId} in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`);
+      if (piece === undefined) throw noPiece(pieceId);
       if (!piece.acceptance?.startsWith(FIX_PREFIX)) throw new FixRefusal(`${pieceId} is a planned piece: its proofs are lex's; ask lex to change them in the plan`);
       if (!replace && (piece.proof?.length ?? 0) + (piece.guard?.length ?? 0) > 0) {
         throw new FixRefusal(`${pieceId} has a proof already: to change it before its build (after a send-back), run set-proof again with --replace`);
@@ -103,7 +105,7 @@ export function setProof({ repo, pieceId, job, proof, guard, replace = false, en
         throw new FixRefusal(`${pieceId} has landed: a proof is recorded before the build; start a new fix with board start --fix and set its proof before its build`);
       }
       const rawPiece = plan.raw.pieces.find((each) => each.id === pieceId);
-      if (rawPiece === undefined) throw new FixRefusal(`no piece ${pieceId} in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`);
+      if (rawPiece === undefined) throw noPiece(pieceId);
       rawPiece.proof = [proof];
       if (guard !== null) rawPiece.guard = [guard];
       else if (replace) delete rawPiece.guard;

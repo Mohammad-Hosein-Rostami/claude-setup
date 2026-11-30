@@ -10,9 +10,9 @@
 // Exports: START_USAGE, runStart(args, session) -> exit code, startPiece({ repo, tick, pieceId, job }), startTess({ repo, tick,
 //   featureId, job, qa }) and startProof({ repo, tick, pieceId, job }) -> { lines, exit }.
 // Facts: the tick's own: `board tick --json` runs as a child process, so the queue, the lanes and their agents are the
-//   ones the tick prints, from the one tick code; the pieces and features of the job's plan from added-pieces.mjs readJobPlan. The claim
-//   is git-tidy's (lane-cli.mjs claimPrepared: claimLane under the pool lock, then the deps prep), at the base's tip: the base is
-//   the branch checked out in the main checkout, so no `--base` is given.
+//   ones the tick prints, from the one tick code; the pieces and features of the job's plan from added-pieces.mjs readJobPlan.
+//   The claim is git-tidy's (lane-cli.mjs claimPrepared: claimLane under the pool lock, then the deps prep), at the base's tip:
+//   the base is the branch checked out in the main checkout, so no `--base` is given.
 // Invariants: a piece is claimed only when the tick calls it startable (after, waits, overlap, clash), the base has no finding
 //   of its own and the ledger reads (an unread ledger hides every land); the pool lock lets two starts of one piece make one claim.
 //   A piece whose branch a pool lane holds gets no second claim: its brief prints again when no live agent is on it, its
