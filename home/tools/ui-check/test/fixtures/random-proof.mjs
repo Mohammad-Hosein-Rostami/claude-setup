@@ -51,10 +51,10 @@ writeJson('states.json', {
   })),
 });
 
-// One `na` cell keeps `ui-coverage scaffold` from adding entries, so the two states above stay as written.
+// One `na` cell per width keeps `ui-coverage scaffold` from adding entries, so the two states above stay as written.
 writeJson('matrix.json', {
   locales: [{ tag: 'en', dir: 'ltr' }],
   widths: WIDTHS,
   surfaces: [{ id: SURFACE, kind: 'other', source: 'home/tools/ui-check/test/fixtures/random-proof.mjs', controls: 'none: two static fixture pages with no controls' }],
-  cells: [{ surface: SURFACE, state: 'rest', locale: 'en', width: WIDTHS[0], status: 'na', evidence: '', reason: 'the random-proof states rs and nd are hand-made states.json entries' }],
+  cells: WIDTHS.map((width) => ({ surface: SURFACE, state: 'rest', locale: 'en', width, status: 'na', evidence: '', reason: 'the random-proof states rs and nd are hand-made states.json entries' })),
 });
