@@ -38,7 +38,7 @@ Write the plan into the detail file before the first check runs.
 7. Edge-case list, only in `full` or `edge`, by what changed: input parsing (empty, missing, huge, unicode, hostile names), paths (spaces, Windows `\`,
    symlinked `~/.claude`), files and state (two runs at once, crash midway, stale lock or temp file), time (`datetime-handling`),
    error paths (a failed read taken as empty), upgrade and rollback (old data, old config). Each probe names what it touches and
-   runs with a temporary `HOME`, `USERPROFILE` and `TMPDIR` (`mktemp -d`), never the real `~/.claude`, a real database or a
+   runs with a temporary `HOME`, `USERPROFILE` and `TMPDIR` (`mktemp -d`), set in the same Bash call (each call is a new shell), never the real `~/.claude`, a real database or a
    live system.
 8. Test-file changes inside a code diff: list each edited or deleted assertion and each new skip, `.only`, `todo` or raised timeout
    as a finding candidate (agents edit tests to pass them).

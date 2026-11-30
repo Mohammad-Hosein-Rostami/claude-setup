@@ -22,7 +22,7 @@ repo and never fix anything.
 - Probes run only in a scratch copy: `git clone -q --no-hardlinks <repo> <copy>` and check out the tip, with a second
   `mktemp -d` as `HOME`, `USERPROFILE` and `TMPDIR` and with a made-up `CLAUDE_CODE_SESSION_ID` (you share the lead's). An
   installer, a hook or `claude -p` run without them rewrites the live `~/.claude`. Never the real HOME, a real database, the
-  network or a live system. Remove both folders when done.
+  network or a live system. Each Bash call is a new shell: set `HOME`, `USERPROFILE` and `TMPDIR` in the same Bash call that runs the probe, and remove both folders when done by their full literal paths, never through `$HOME`, `$TMPDIR` or a variable from an earlier call.
 
 ## Start
 

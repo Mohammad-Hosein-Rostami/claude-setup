@@ -9,6 +9,10 @@ probe shows the platform changed (say which version).
 
 - A subagent's Bash calls do not keep a `cd`: each call starts again in the agent's start folder. Use absolute paths and
   `git -C <dir>`. Probe: `cd /tmp` in one call, `pwd` in the next.
+- Each Bash call is a new shell: an export from an earlier call is gone, so `$HOME` and `$TMPDIR` are the real ones again and an
+  unset variable expands to nothing. Set scratch variables in the same call that uses them and delete scratch folders by their
+  full literal paths. Probe: `export X=1` in one call, then `echo "${X:-unset}"` in the next prints `unset`; on 2026-11-30
+  `rm -rf "$HOME" "$TMPDIR"` after such an export hit the real home.
 - A Bash call that exits non-zero fires the `PostToolUseFailure` hook event, not `PostToolUse`; a hook that must see
   every call listens to both. Probe: the hooks reference, "PostToolUseFailure input".
 - A transcript is JSON lines: a newline inside a message is the two characters `\n`, so a pattern over the raw line never
@@ -35,8 +39,8 @@ probe shows the platform changed (say which version).
 - Many git checks print nothing and answer only by exit code (`git merge-base --is-ancestor`, `git diff --quiet`); a
   runbook or report line that uses one prints its own result. Probe: `git merge-base --is-ancestor HEAD HEAD; echo $?`.
 - A refused land writes no line to the land ledger; a ledger append that fails leaves a landing that stands but has no
-  record. Count a missing record as unknown, never as a pass. Probe: in a scratch clone with a scratch HOME, land a
-  branch that does not exist; `ls $HOME/.claude/state/land/` shows no new line.
+  record. Count a missing record as unknown, never as a pass. Probe: in one Bash call that sets a scratch HOME, land a
+  branch that does not exist in a scratch clone, then `ls $HOME/.claude/state/land/` shows no new line.
 
 ## Shell and libraries
 

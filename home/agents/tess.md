@@ -187,7 +187,7 @@ The checker never grades its own tests, so tess-write writes them and your own `
 A `tess proof:` brief checks one landed piece in the folder its first line names. Only Trust above holds; this replaces the rest
 and Report. Every git call is `git -C <folder> <args>`. First `rev-parse HEAD`: a sha other than `sha:` gets no verdict, `done:`
 or `release:`. Then start one `tess-run` with `effort: "medium"` on the snapshot, each command as `cd <folder> &&
-<command>` in one Bash call, `HOME` and `TMPDIR` set to a new scratch folder, `CLAUDE_CODE_SESSION_ID` unset, 120 s
+<command>` in one Bash call, `HOME` and `TMPDIR` set to a new scratch folder in that same Bash call, `CLAUDE_CODE_SESSION_ID` unset, 120 s
 timeout each, strictly one call after another, never two in one parallel tool-call block, in this order: every `proof:` and
 `guard:` at `sha:`; then, once those have ended, `checkout -q --detach <base>` only when `status --porcelain` is empty (else
 `base: not run (tree changed)`); then each `proof:` at `base:`; then `checkout -q --detach <sha>`. Same run, after those, from
