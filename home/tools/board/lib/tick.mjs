@@ -203,9 +203,9 @@ function openPlans(repo, given) {
 /**
  * One job's facts: its queue, features and ledger lands (`lands`), and whether it is done: every piece landed, no feature tess
  * (not a proof tess) running on a feature whose mark has no `done`, no must-fix waiting for its fix, and a result for each landed
- * piece with a proof (pass, vacuous, or fail with its fix started or its run moved up) unless `BOARD_PROOFS=off`. A done job stays
- * remembered until the boss forgets it (`--forget-plan`). A feature tess that started and has not returned only holds the job
- * while a feature tess runs: with none running, it died.
+ * piece with a proof (pass, vacuous, or fail with its fix started or its run moved up) and, at layer 1, its spot draw and a picked
+ * draw's verdict (isProofOpen) unless `BOARD_PROOFS=off`. A done job stays remembered until the boss forgets it (`--forget-plan`).
+ * A feature tess that started and has not returned only holds the job while a feature tess runs: with none running, it died.
  */
 function jobOf({ path, plan, work, entries, proofs, counts }, queue, featureTessRunning, isProofsOn) {
   const isEveryPieceLanded = work.features.every((feature) => feature.landed === feature.pieces);
@@ -234,9 +234,9 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
   const tessRunning = liveTess.length;
   const works = plans.map(({ path, plan }) => {
     const entries = landsOfPlan(repo, plan, ledger.entries);
-    return {
-      path, plan, entries, work: planState(repo, plan, { lanes, entries, marks: readMarks(repo, plan.job) }),
-      proofs: proofsOf(plan, entries, trust.events),
+    const marks = readMarks(repo, plan.job);
+    return { path, plan, entries, work: planState(repo, plan, { lanes, entries, marks }),
+      proofs: proofsOf(plan, entries, trust.events, marks),
       counts: trustCounts({ job: plan.job, pieces: jobPieces(plan), entries, events: trust.events, isPending: isProofsOn, jobs: plans.map(({ plan: each }) => each.job) }),
     };
   });

@@ -1,11 +1,14 @@
 // Purpose: the proof facts of each job's landed pieces in `board tick`, including their ladder run (trust-log.mjs runOf),
-//   its current layer and whether it moved up after a failed proof.
-// Exports: readTrustLog(repoDir), fixIdOf(root, round), proofsOf(plan, entries, events), isProofOpen(proof).
+//   its current layer and whether it moved up after a failed proof. At layer 1, each fact carries its spot check state
+//   (ladder-spot.mjs spotState).
+// Exports: readTrustLog(repoDir), fixIdOf(root, round), proofsOf(plan, entries, events, marks), isProofOpen(proof).
 // Invariants: pure apart from readTrustLog's read, which never throws.
 //   A fix event counts only when its piece and proofOf are both valid names.
 //   A fail whose run moved up after it is closed like one with a fix (plan ladder).
 //   A fix id is at most MAX_NAME_CHARS (a cut root with 6 hex of its sha-256); a failed proof whose fix id is a piece of the job's plan counts as fixed.
+//   A layer-1 pass or vacuous result stays open while its spot check is undrawn or pending (plan final-round fr-spothold).
 import { createHash } from 'node:crypto';
+import { spotState } from './ladder-spot.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { MAX_NAME_CHARS, isName } from './tick-plan.mjs';
 import { currentLayer, latestProof, readTrust, runOf } from './trust-log.mjs';
@@ -74,11 +77,13 @@ function isMovedAfter(events, run, record) {
  * @param {object} plan tick-plan.mjs readPlan's result
  * @param {{ branch: string, from: string, to: string }[]} entries the job's lands in ledger order
  * @param {object[]} events the parsed trust events in log order
+ * @param {Record<string, object>} [marks] tess's marks of the job by feature (tick-marks.mjs readMarks), {} by default
  * @returns {{ piece: string, feature: string, files: string[], sha: string, base: string, record: object | null,
  *   fix: object | null, root: string, round: number, run: string | null, layer: number | null,
- *   movedAfter: boolean }[]} the proof facts. Never throws.
+ *   movedAfter: boolean, spot: string | null }[]} the proof facts; `spot` is ladder-spot.mjs spotState of a layer-1 run, else null.
+ *   Never throws.
  */
-export function proofsOf(plan, entries, events) {
+export function proofsOf(plan, entries, events, marks = {}) {
   const fixes = events.filter((event) => event.kind === 'fix' && event.job === plan.job && isName(event.piece) && isName(event.proofOf));
   return plan.pieces.filter(hasProof).flatMap((piece) => {
     const land = entries.findLast((entry) => entry.branch === pieceBranch(piece));
@@ -88,23 +93,28 @@ export function proofsOf(plan, entries, events) {
     const fix = fixes.findLast((each) => each.proofOf === piece.id && each.sha === land.to) ?? planFix(plan, piece.id, fixIdOf(root, round), land.to);
     const record = latestProof(events, plan.job, piece.id, land.to);
     const run = runOf(events, { job: plan.job, piece: piece.id });
+    const layer = run === null ? null : currentLayer(events, run)?.layer ?? null;
     return [{
       piece: piece.id, feature: piece.feature, files: piece.files, sha: land.to, base: land.from,
       record,
       fix, root, round,
-      run, layer: run === null ? null : currentLayer(events, run)?.layer ?? null,
+      run, layer,
       movedAfter: isMovedAfter(events, run, record),
+      spot: layer === 1 ? spotState(events, run, Object.hasOwn(marks, piece.feature) ? marks[piece.feature] : undefined) : null,
     }];
   });
 }
 
 /**
  * Checks whether a landed piece's proof still holds the job open (plan v3 Decision 4).
- * @param {{ record: object | null, fix: object | null, movedAfter: boolean }} proof the proof's record, fix and move status
- * @returns {boolean} true until a pass, a vacuous result, or a fail with a fix or with its run moved up after it. Never throws.
+ * @param {{ record: object | null, fix: object | null, movedAfter: boolean, spot: string | null }} proof the proof's record, fix,
+ *   move status and spot check state
+ * @returns {boolean} true until a pass or vacuous result (at layer 1, also until its spot check is drawn and, when picked, tess's
+ *   verdict is in), or a fail with a fix or with its run moved up after it. Never throws.
  */
-export function isProofOpen({ record, fix, movedAfter }) {
+export function isProofOpen({ record, fix, movedAfter, spot }) {
   if (record?.kind !== 'proof') return true;
   if (record.verdict === 'fail') return fix === null && !movedAfter;
-  return record.verdict !== 'pass' && record.verdict !== 'vacuous';
+  if (record.verdict !== 'pass' && record.verdict !== 'vacuous') return true;
+  return spot === 'undrawn' || spot === 'pending';
 }
