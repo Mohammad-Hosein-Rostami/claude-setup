@@ -329,17 +329,20 @@ read or written, or the lock busy.
 A second form records a proof run's verdict. tess runs it after a proof run of a landed piece; `<sha>` is the landed commit the proof ran on:
 
 ```sh
-node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous [--detail <abs path>]
+node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--detail <abs path>]
 ```
 
 It appends a `proof` event to the trust log (see below) and prints `done proof <piece> at <sha8>: <verdict>`. It needs no
 remembered plan and writes no tess mark. The verdicts: `pass` (every command passed at the landed commit and the proof failed
 at the base, main before the land), `vacuous` (the proof passed at the base too, so it shows nothing) and `fail` (a command
-failed or timed out at the landed commit). `--detail` is the path of a file with the run's output.
+failed or timed out at the landed commit). `--strength` is tess's grade of how much the proof shows: `strong` or `weak`
+(the rubric is in home/agents/tess.md, Proof mode). `--detail` is the path of a file with the run's output.
 
 Exit 0 recorded; 2 usage, nothing written: a `--repo` that is not an absolute path or a git repository, `--tess` or `--at`
-given with `--proof`, a job or piece that is not a name, a sha that is not 40 lowercase hex characters, another verdict, a
-`--detail` that is not one absolute line of at most 1024 characters. It is also 2 when the record cannot be written:
+given with `--proof`, a job or piece that is not a name, a sha that is not 40 lowercase hex characters, another verdict,
+a `--strength` other than `strong` or `weak`
+(`--strength takes strong or weak (how much the proof shows: home/agents/tess.md Proof mode)`),
+a `--detail` that is not one absolute line of at most 1024 characters. It is also 2 when the record cannot be written:
 `board done: the proof record of <piece> at <sha8> was not written (the trust log cannot be made or written)`.
 
 ## The peers command
@@ -633,7 +636,7 @@ files: <the piece's files, comma-space separated>
 proof: <command>
 guard: <command>
 detail: <repoStateDir>/proofs/<job>-<piece>-<T8>.md
-done: node ~/.claude/tools/board/board.mjs done --repo <repo> --job <job> --proof <piece> --sha <T> --verdict <pass|fail|vacuous> --detail <detail>
+done: node ~/.claude/tools/board/board.mjs done --repo <repo> --job <job> --proof <piece> --sha <T> --verdict <pass|fail|vacuous> --strength <strong|weak> --detail <detail>
 release: node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder>
 ```
 
@@ -877,10 +880,11 @@ lex re-plan drops the piece, it is added and recorded again). A start
 killed between adding the piece and writing the record leaves that fix unrecorded; fixes started before the log existed have
 no record either.
 
-`done --proof` writes the `proof` event: the verdict of a proof run of a piece at one sha. `detail` is there only when given.
+`done --proof` writes the `proof` event: the verdict and strength of a proof run of a piece at one sha. `detail` is there only when given;
+events written before plan final-round have no `strength` and read as ungraded.
 
 ```json
-{ "v": 1, "at": "<ISO time>", "kind": "proof", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "verdict": "pass|fail|vacuous", "detail": "<abs path>" }
+{ "v": 1, "at": "<ISO time>", "kind": "proof", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "verdict": "pass|fail|vacuous", "strength": "strong|weak", "detail": "<abs path>" }
 ```
 
 `board start --proof` writes the `proof-start` event, after it claims the snapshot, to mark the start of a proof run:
