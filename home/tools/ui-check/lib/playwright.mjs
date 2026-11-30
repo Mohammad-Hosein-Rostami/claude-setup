@@ -4,6 +4,7 @@
 // is that of the Playwright loaded; installs nothing; the browser binaries are NOT found here - Playwright looks them up itself in its cache
 // (~/Library/Caches/ms-playwright, ~/.cache/ms-playwright or %LOCALAPPDATA%\ms-playwright, or PLAYWRIGHT_BROWSERS_PATH) by the revision its
 // own version needs, so any copy of that version works once its Chromium is in the cache.
+import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,11 +81,25 @@ export function loadChromium(project, { env = process.env, toolDir = TOOL_DIR } 
  * in Playwright, not in the Chromium build, so another version can draw other pixels with the same browser.
  * @param {string} [project] value of --project; undefined means the current directory
  * @param {{env?: Record<string, string|undefined>, toolDir?: string}} [where] test hooks: environment and the tool's folder
- * @returns {string} the `version` of playwright-core's package.json, resolved from the entry of the package loadChromium loads
- * @throws {UsageError} when no place has Playwright (the same error as loadChromium); a module error when playwright-core does not resolve
- *   from that package
+ * @returns {string} the `version` of playwright-core's package.json, resolved from the entry of the package loadChromium loads, else through
+ *   the `playwright` package it resolves (pnpm without hoisting); when neither resolves, `unknown (<random UUID>)`, a value that never
+ *   repeats, so no state reuses and the run still works
+ * @throws {UsageError} when no place has Playwright (the same error as loadChromium); any module error other than MODULE_NOT_FOUND
  */
 export function playwrightVersion(project, { env = process.env, toolDir = TOOL_DIR } = {}) {
   const { resolved } = firstPlaywright(project, env, toolDir);
-  return createRequire(resolved)('playwright-core/package.json').version;
+  const fromEntry = createRequire(resolved);
+  const version = nullIfNotFound(() => fromEntry('playwright-core/package.json').version)
+    ?? nullIfNotFound(() => createRequire(fromEntry.resolve('playwright/package.json'))('playwright-core/package.json').version);
+  return version ?? `unknown (${crypto.randomUUID()})`;
+}
+
+/** What `read()` returns, or null when a module it needs is not found (MODULE_NOT_FOUND); any other error is thrown. */
+function nullIfNotFound(read) {
+  try {
+    return read();
+  } catch (error) {
+    if (error.code === 'MODULE_NOT_FOUND') return null;
+    throw error;
+  }
 }
