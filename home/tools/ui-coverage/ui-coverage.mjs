@@ -6,7 +6,7 @@
 //        written by `ui-check figma-frames`, adds the `figma` section and every frame as unmapped)
 //        ui-coverage.mjs init <new matrix.json> --from <old matrix.json>
 //        (--from copies an earlier matrix (no cells, no accepted differences) and its folder's states.json, paths rebased; it refuses the other init flags)
-//        ui-coverage.mjs expand <matrix.json> [--out <file>]    (also appends the frames of the matrix's figma.framesFile that the matrix lacks, gives a listed frame the frames file's width and adds each frame width to widths)
+//        ui-coverage.mjs expand <matrix.json> [--out <file>]    (also appends the frames of the matrix's figma.framesFile that the matrix lacks, gives a listed frame the frames file's width and adds each frame width to widths and, with localeChecks rules, to localeWidths)
 //        ui-coverage.mjs check <matrix.json> [--results <file>]... [--verbose] [--frames-cached]    (--verbose lists every problem, not the groups; repeat --results; each file is an array of
 //        `{surface,state,locale,width,status,evidence}` records, or an object with a `results` array; --frames-cached counts a saved frames file over 24 hours old
 //        (Figma could not be read; name the copy in the report))
