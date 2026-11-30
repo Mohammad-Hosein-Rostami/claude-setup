@@ -2,7 +2,7 @@
 // land's detach, the pool lock, the job-made record, the installs a claim runs, and `check`'s info lines. Every repo is a temp repo.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLI, CLEAN_ENV, commit, git, makeRepo, tidy, lines } from './git-tidy-helpers.mjs';
@@ -192,7 +192,8 @@ test('lane-prep: a package manager inside the lane folder or on a relative PATH 
   writeFile(join(repo, 'bin', 'npm'), `#!${process.execPath}\nrequire('fs').appendFileSync(process.env.FAKE_INSTALL_LOG, '{"program":"repo"}\\n');\n`);
   git(repo, 'update-index', '--add', '--chmod=+x', 'bin/npm');
   commit(repo, 'package-lock.json', '{}');
-  const env = laneEnv({ pathFirst: [join(poolPath(repo, 1), 'bin'), 'bin'] });
+  const base = laneEnv();
+  const env = { ...base, PATH: [join(poolPath(repo, 1, base), 'bin'), 'bin', base.PATH].join(delimiter) };
   assert.equal(claim(repo, 'a', head(repo), env).status, 0);
   assert.deepEqual(installLog(env).map(({ program }) => program), ['npm']);
 });
@@ -218,20 +219,20 @@ test('check: idle lane folders holding node_modules are one info line, no findin
   const repo = jsRepo();
   const env = laneEnv();
   for (const branch of ['a', 'b', 'c']) assert.equal(claim(repo, branch, head(repo), env).status, 0);
-  const fresh = check(repo);
+  const fresh = check(repo, env);
   assert.equal(fresh.status, 0, fresh.stdout);
   assert.ok(lines(fresh).includes(`not started: a in ${poolPath(repo, 1, env)} (locked, no commit of its own yet)`), fresh.stdout);
   for (const number of [1, 2, 3]) {
     writeFile(join(poolPath(repo, number, env), 'node_modules', 'dep', 'index.js'), 'x');
     assert.equal(release(repo, poolPath(repo, number, env), env).status, 0);
   }
-  const idle = check(repo);
+  const idle = check(repo, env);
   assert.equal(idle.status, 0, idle.stdout);
   assert.deepEqual(lines(idle).filter((line) => line.startsWith('lane folders')), ['lane folders: 3 free']);
   assert.ok(!lines(idle).some((line) => line.startsWith('ignored-files?')), idle.stdout);
   assert.match(lines(idle).at(-1), /^git-tidy: 0 findings, 0 hints/);
 });
-const check = (repo) => tidy(['check', repo]);
+const check = (repo, env) => tidy(['check', repo], { env: { HOME: env.HOME, USERPROFILE: env.HOME } }); // lanes live under HOME: the claims' HOME
 
 test('two processes claiming at once get two folders', async () => {
   const repo = makeRepo();

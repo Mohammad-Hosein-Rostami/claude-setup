@@ -66,9 +66,10 @@ const fillFileOf = (repo, number) => join(git(repo, 'rev-parse', '--path-format=
 function laneHandedOutByKilledClaim(t) {
   const repo = sharedFileRepo();
   const base = git(repo, 'rev-parse', 'HEAD');
-  const killed = claimJson(repo, KILLED_BRANCH, base, laneEnv({ pathFirst: [killAfterSwitchBin(KILLED_BRANCH)] }));
+  const killedEnv = laneEnv({ pathFirst: [killAfterSwitchBin(KILLED_BRANCH)] });
+  const killed = claimJson(repo, KILLED_BRANCH, base, killedEnv);
   assert.equal(killed.signal, 'SIGKILL', `the claim of ${KILLED_BRANCH} was not killed: ${killed.stdout}${killed.stderr}`);
-  const folder = poolPath(repo, FIRST_SLOT);
+  const folder = poolPath(repo, FIRST_SLOT, killedEnv);
   assert.equal(git(folder, 'branch', '--show-current'), KILLED_BRANCH, 'the killed claim had switched its folder to the branch');
   t.diagnostic(`fill file left by the killed claim: ${existsSync(fillFileOf(repo, FIRST_SLOT))}`);
   writeFileSync(join(folder, SHARED_FILE), 'lane edit\n');
@@ -76,17 +77,18 @@ function laneHandedOutByKilledClaim(t) {
   writeFileSync(join(folder, NOTES_FILE), NOTES_TEXT);
   writeFileSync(join(repo, SHARED_FILE), 'main edit\n');
   git(repo, 'commit', '-q', '-am', 'main moved');
-  return { repo, base, folder };
+  return { repo, base, folder, home: killedEnv.HOME };
 }
 
 /** The next claim, of NEXT_BRANCH in clone mode (CLEAN_ENV holds no GIT_TIDY_LANE_FILL): the lane's notes stay, the claim gets a new slot. */
-function assertNextClaimKeepsNotes({ repo, base, folder }) {
-  const next = claimJson(repo, NEXT_BRANCH, base, laneEnv());
+function assertNextClaimKeepsNotes({ repo, base, folder, home }) {
+  const nextEnv = { ...laneEnv(), HOME: home, USERPROFILE: home }; // lanes live under HOME: both claims share one HOME to share the pool
+  const next = claimJson(repo, NEXT_BRANCH, base, nextEnv);
   const notes = join(folder, NOTES_FILE);
   assert.ok(existsSync(notes), `the claim of ${NEXT_BRANCH} deleted ${KILLED_BRANCH}'s untracked ${NOTES_FILE} in ${folder} (claim output: ${`${next.stdout}${next.stderr}`.trim()})`);
   assert.equal(readFileSync(notes, 'utf8'), NOTES_TEXT);
   assert.equal(next.status, 0, next.stderr);
-  assert.equal(JSON.parse(next.stdout).folder, poolPath(repo, NEXT_SLOT), `${NEXT_BRANCH} is not given ${KILLED_BRANCH}'s folder`);
+  assert.equal(JSON.parse(next.stdout).folder, poolPath(repo, NEXT_SLOT, nextEnv), `${NEXT_BRANCH} is not given ${KILLED_BRANCH}'s folder`);
 }
 
 test('a claim killed right after its switch never lets a later claim empty its lane while a rebase there stops on a conflict', { skip: SKIP }, (t) => {
