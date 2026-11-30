@@ -4,12 +4,13 @@
 // `same:` table against `--same <base run>` (lib/same-run.mjs: per responsive capture identical / equal / changed / new / missing / refused).
 // Exports: options, runRoot, reportLines, run. Exit 0 every record passes, the matrix check passes, nothing is worse and the self-test is clean / 1 otherwise /
 // 2 usage or setup error (an open states entry without a url, a bad flag, an unreadable ledger, a --same base in this run's own --out
-// folder or with no head or this run's own head, a --reuse folder that is this run's own --out or lacks ledger.json or results.json).
+// folder or with no head or this run's own head, a --reuse folder that is, holds or sits inside this run's --out or lacks ledger.json or results.json).
 // Invariants: images are printed only for failures, as crops; PASS and FAIL are the numbers, never a look at an image. `--step
 // <plan>.s<N>` and the commit sha of HEAD are stored in ledger.json, so a baseline run on the base tip is that step's start record.
 // The ledger also stores `root`, the git top-level of the folder the run started in, and with `--same` its `same` section; `--same` never
 // changes the exit code. The output has a `time:` line after the counts line (the batch's wall, per-phase sums, the self-test's wall; lib/timing.mjs).
-// `--reuse <previous run folder>` (build rounds only) copies the states whose inputs are byte-identical to that run's; a `reuse:` line follows the
+// `--reuse <previous run folder>` (build rounds only) copies the states whose inputs are byte-identical to that run's (never one that reads the clock, runs a
+// worker, sets a cookie or failed that run's self-test); a `reuse:` line follows the
 // time line, and the self-test neither captures nor compares a reused state (its capture is a copy of an earlier render).
 // `--settle full|ready` goes to batch, which sets it on every state and puts it into the reuse key.
 // Every printed line comes from reportLines (pure, so the line order can be checked without a browser).
@@ -119,6 +120,17 @@ function sameFolder(a, b) {
   return CASE_BLIND_PLATFORMS.has(process.platform) ? left.toLowerCase() === right.toLowerCase() : left === right;
 }
 
+/** Do two folder paths name one folder, or is one inside the other (real paths, letter case folded on a case-blind platform)? */
+function foldersOverlap(a, b) {
+  const fold = (dir) => (CASE_BLIND_PLATFORMS.has(process.platform) ? realFolderPath(dir).toLowerCase() : realFolderPath(dir));
+  const [left, right] = [fold(a), fold(b)];
+  const isInside = (parent, child) => {
+    const rel = path.relative(parent, child);
+    return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+  };
+  return isInside(left, right) || isInside(right, left);
+}
+
 /**
  * Refuse a `--same` base before anything runs: this run overwrites its --out folder (a base there would be compared with this run's
  * own captures), and a base that names no head or this run's own head proves nothing about the change (lib/same-run.mjs baseRefusal).
@@ -133,7 +145,8 @@ function checkSameBase(sameBase, { flag, outDir, head }) {
 }
 
 /**
- * Refuse a `--reuse` folder before anything runs: this run clears its --out folder, and a run killed midway left no ledger.json and results.json to copy from.
+ * Refuse a `--reuse` folder before anything runs: this run clears its --out folder, so a --reuse folder that is, holds or sits inside it would be cleared or
+ * copied into itself, and a run killed midway left no ledger.json and results.json to copy from.
  * @param {string} flag the --reuse value as given
  * @param {string} outDir this run's --out folder
  * @returns {string} the previous run's absolute folder
@@ -141,7 +154,7 @@ function checkSameBase(sameBase, { flag, outDir, head }) {
  */
 function checkReuseFolder(flag, outDir) {
   const from = path.resolve(flag);
-  if (sameFolder(from, outDir)) throw new UsageError(`--reuse names this run's own --out folder (${flag}); give the previous round's run folder`);
+  if (foldersOverlap(from, outDir)) throw new UsageError(`--reuse ${flag}: this run's --out is that folder, inside it or around it; give the previous round's own run folder`);
   if (!fs.existsSync(path.join(from, 'ledger.json')) || !fs.existsSync(path.join(from, 'results.json'))) {
     throw new UsageError(`--reuse ${flag}: needs both ledger.json and results.json there, which only a finished run writes (a run killed midway is never reused)`);
   }

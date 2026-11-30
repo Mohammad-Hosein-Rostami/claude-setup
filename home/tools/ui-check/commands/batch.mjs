@@ -7,7 +7,8 @@
 // (change, no-gain, PLATEAU). executeBatch is the shared core `run` calls. A capture-only CSP bypass comes from states-file defaults.bypassCSP.
 // Writes <out>/results.json (records are read by `ui-coverage check --results`, see lib/batch-records.mjs) and <out>/summary.md; while it runs
 // <out>/results.partial.json holds the finished states, and `--resume` reuses them and the passing states of an earlier results.json.
-// Every rendered state gets <state dir>/inputs.json (its key and what its pages loaded, lib/inputs.mjs) unless a record has an error finding; values.reuse
+// Every rendered state gets <state dir>/inputs.json (its key, what its pages loaded, and `nondeterministic` when an earlier self-test found it unstable, lib/inputs.mjs)
+// unless a record has an error finding; states that read the clock or random values, run a worker or set a cookie always render. values.reuse
 // (`run --reuse <earlier run>`, lib/reuse.mjs) copies the states whose inputs are unchanged from that run: their records carry `reused`, the ledger and result `reuse`.
 // `--settle full|ready` (default full) is set on every state like the rule and handed to each page open with the state's `ready` selector.
 // After the run, the rtl-mirror pass (lib/mirror.mjs) checks each rtl state's widths as the mirror of the first locale's render of the same surface, state and width.
@@ -21,7 +22,9 @@ import { loadChromium, launch } from '../lib/browser.mjs';
 import { buildLedger, COMPARATOR, compareRounds, formatRounds, readLedger, writeLedger } from '../lib/ledger.mjs';
 import { readCache } from '../lib/cache.mjs';
 import { UsageError } from '../lib/errors.mjs';
-import { figmaSha, inputsCollector, inputsKey, toolSha } from '../lib/inputs.mjs';
+import { inputsCollector, inputsKey } from '../lib/inputs.mjs';
+import { playwrightVersion } from '../lib/playwright.mjs';
+import { figmaSha, renderHost, toolSha } from '../lib/render-key.mjs';
 import { reuseFrom } from '../lib/reuse.mjs';
 import { addSameAsDefaultHints } from '../lib/same-as-default.mjs';
 import { addMirrorFindings } from '../lib/mirror.mjs';
@@ -198,19 +201,19 @@ function nothingToRun(outDir, all, only) {
   return 1;
 }
 
-/** Write <state dir>/inputs.json (`{key, inputs}`, read by a later `--reuse`) for each state that ran, once all its contexts are closed. A state with an error finding
+/** Write <state dir>/inputs.json (`{key, inputs}`, plus `nondeterministic: true` for a state index in the `nondeterministic` set; read by a later `--reuse`) for each state that ran, once all its contexts are closed. A state with an error finding
  * (a part threw, a context did not close) gets none and loses one left by an earlier run in the same --out: freezing such a run would keep its error in every later round. */
-async function writeInputsFiles(outDir, states, { collectors, recordsOf, keys }) {
+async function writeInputsFiles(outDir, states, { collectors, recordsOf, keys, nondeterministic }) {
   for (const state of states.filter((s) => collectors.has(s.index))) {
     const inputs = await collectors.get(state.index).done();
     const file = path.join(outDir, stateDirName(state), 'inputs.json');
     if (recordsOf.get(state.index).some((r) => r.findings.some((f) => f.check === 'error'))) fs.rmSync(file, { force: true });
-    else fs.writeFileSync(file, JSON.stringify({ key: keys.get(state.index), inputs }, null, 2));
+    else fs.writeFileSync(file, JSON.stringify({ key: keys.get(state.index), inputs, ...(nondeterministic.has(state.index) ? { nondeterministic: true } : {}) }, null, 2));
   }
 }
 
 /** Run the todo states (scheduleParts: responsive page loads `jobs` at a time across the run, then compare captures `compareJobs` at a time); records come back in `states` order. */
-async function runAll(browser, { states, todo, reused, jobs, compareJobs, outDir, keys }) {
+async function runAll(browser, { states, todo, reused, jobs, compareJobs, outDir, keys, nondeterministic }) {
   const done = new Map(reused);
   const workMs = new Map(); // per state index: ms of its own page work, slot waits left out (what the progress line showed when widths ran in sequence)
   const collectors = new Map(); // per state index: the inputsCollector both parts of the state attach to
@@ -239,7 +242,7 @@ async function runAll(browser, { states, todo, reused, jobs, compareJobs, outDir
     writePartialResults(outDir, ordered());
   };
   await scheduleParts(todo, { compareJobs, run, onDone });
-  await writeInputsFiles(outDir, todo, { collectors, recordsOf: done, keys });
+  await writeInputsFiles(outDir, todo, { collectors, recordsOf: done, keys, nondeterministic });
   return ordered();
 }
 
@@ -247,10 +250,12 @@ async function runAll(browser, { states, todo, reused, jobs, compareJobs, outDir
 const rendererOf = (browser) => ({ platform: `${os.platform()}-${os.arch()}`, chromium: browser?.version() ?? 'not launched (every state reused)' });
 
 /** The inputs key of each state to run, by state index (lib/inputs.mjs), computed once right after launch (the renderer is part of it) and before any page loads,
- * so a Figma file edited mid-run makes the next round render, never reuse records made against the old file. @returns {Map<number, string>} */
-function inputsKeys(browser, todo, conditions) {
+ * so a Figma file edited mid-run makes the next round render, never reuse records made against the old file. The key's renderer adds the Playwright version and the
+ * host (lib/render-key.mjs); the ledger's renderer stays `rendererOf`. With nothing to run no Playwright lookup happens. @returns {Map<number, string>} */
+function inputsKeys(browser, todo, conditions, project) {
+  if (todo.length === 0) return new Map();
   const tool = toolSha();
-  const renderer = rendererOf(browser);
+  const renderer = { ...rendererOf(browser), playwright: playwrightVersion(project), host: renderHost() };
   return new Map(todo.map((state) => [state.index, inputsKey({ state, toolSha: tool, renderer, comparator: COMPARATOR, rule: state.rule, settle: state.settle, conditions, figmaSha: figmaSha(state) })]));
 }
 
@@ -284,10 +289,10 @@ export async function executeBatch(values, meta = {}) {
   const browser = todo.length > 0 ? await launch(loadChromium(values.project)) : null;
   const clock = startClock();
   try {
-    const keys = inputsKeys(browser, todo, meta.conditions ?? null);
+    const keys = inputsKeys(browser, todo, meta.conditions ?? null, values.project);
     const reuse = values.reuse !== undefined && todo.length > 0 ? await reuseFrom({ from: path.resolve(values.reuse), todo, keys, outDir, dirOf: stateDirName }) : null;
     const work = { todo: reuse?.todo ?? todo, reused: new Map([...reused, ...(reuse?.kept ?? [])]) };
-    const records = withRunFacts(addMirrorFindings(addSameAsDefaultHints(await runAll(browser, { states, ...work, jobs, compareJobs, outDir, keys }), states), states), meta);
+    const records = withRunFacts(addMirrorFindings(addSameAsDefaultHints(await runAll(browser, { states, ...work, jobs, compareJobs, outDir, keys, nondeterministic: reuse?.nondeterministic ?? new Set() }), states), states), meta);
     const { summary } = writeBatchResults(outDir, records);
     removePartialResults(outDir);
     const timing = { wallMs: Date.now() - startedAt, phases: { ...clock } };

@@ -8,6 +8,7 @@
 - `browser.mjs` - open deterministic pages (CPU raster and explicit autofocus by default; opt-in `bypassCSP`, `steps`, locale, colour scheme, storage, cookies, expected direction).
 - `cache.mjs` - locate and read the per-node Figma cache (baseline.png, spec.json, meta.json).
 - `click-cover.mjs` - explains a timed-out click: what covers the target, label hint for a hidden input.
+- `clock-probe.mjs` - the init script that reports page reads of the clock and random values, for `run --reuse`.
 - `context.mjs` - validation of the context flags (`--locale`, `--color-scheme`, `--storage`, `--cookie`, `--expect-dir`) and widths; UsageErrors name the flag or JSON path.
 - `drawn-fonts.mjs` - reads the fonts Chromium actually drew for every glyph of mapped text elements (CDP `CSS.getPlatformFontsForNode` per text node, shadow roots and fields included); an element with no text gets `noText`, an unread one `{unknown: why}`.
 - `elements.mjs` - compare measured DOM boxes/styles to the flattened Figma spec (the element gate), including the drawn-font row.
@@ -19,12 +20,13 @@
 - `measure.mjs` - in-page measurement of mapped elements (serialised into the browser by Playwright).
 - `mirror.mjs` - the `rtl-mirror` pass of `batch`: the in-page collector of `[data-testid]` boxes, the pure mirror decision, and the update of the rtl records and their reports.
 - `pixels.mjs` - the pixel gate - odiff (threshold 0.1, anti-aliasing ignored) with size-mismatch padding.
+- `render-key.mjs` - what else goes into the reuse key: ui-check's code, the Figma files, and the host (OS build, fonts, Playwright, TZ and LANG).
 - `rendered-checks.mjs` - pure decisions for `raw-i18n-key`, `focus-indicator`, `focus-ring-width` (report-only), `rtl-physical-align`, `tap-target`.
 - `report.mjs` - write report.json and a report.md capped at 40 lines.
 - `spec.mjs` - flatten a Figma REST node tree into a list of boxes relative to the frame root.
 - `inputs.mjs` - a state's render inputs for `run --reuse`: the inputs collector (requests, sockets, service workers), the key, the replay of recorded GET requests, the reuse verdict and the copy of a reused state's folder and records.
 - `ledger.mjs` - the round ledger (`ledger.json`): compare rows (`states`) with `--prev` and `--no-worse`, plus `root` and the responsive `captures` (sha256, finding ids, page errors) that `--same` reads, and `timing` (the run's wall and per-phase ms, never compared).
-- `reuse.mjs` - the `--reuse` step of `batch`: reads the earlier run's records and inputs.json files, replays once, and splits the states into copied and rendered.
+- `reuse.mjs` - the `--reuse` step of `batch`: reads the earlier run's records and inputs.json files, replays once, and splits the states into copied and rendered; a state the earlier run's self-test found nondeterministic always renders.
 - `same-run.mjs` - `run --same <base run>`: per responsive capture identical / equal (pixel-identical) / changed / new / missing / other-renderer / refused, with new finding ids and new page errors; a capture counts only when its bytes, read now from a plain file inside its run folder, hash to its recorded sha256.
 - `same-as-default.mjs` - the `same-as-default?` pass of `batch`: saves each page's comparable texts beside its report, compares later locales with the first, updates their report and record.
 - `states.mjs` - `batch --states` file schema validation (errors name `states[i].field`), `defaults.neverMirrored` and `--only` selection.
