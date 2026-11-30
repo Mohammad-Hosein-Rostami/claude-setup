@@ -51,8 +51,9 @@ test('T5 an entry with a reason accepts the cell with no owner approval (an owne
   assert.equal(lines[0], 'result: PASS');
   assert.match(lines[1], /\| pass 0 \| fail 0 \| accepted 1 \| na 0 /);
   assert.equal(lines[2], 'frames: 0/1 compared and passing, 1 accepted, 0 not built');
-  assert.equal(lines[3], 'accepted differences (1):');
-  assert.equal(lines[4], `  signin rest en @1440 (frame 12:40) - ${REASON}`);
+  assert.match(lines[3], /^frame sizes: read from Figma \d{4}-\d{2}-\d{2} \d{2}:\d{2}Z \(frames\.json\)$/);
+  assert.equal(lines[4], 'accepted differences (1):');
+  assert.equal(lines[5], `  signin rest en @1440 (frame 12:40) - ${REASON}`);
 });
 
 test('T5 an uncovered element, a percent above maxPercent, or a pixel finding with no number keeps the cell failing; a percent equal to maxPercent is covered', () => {
