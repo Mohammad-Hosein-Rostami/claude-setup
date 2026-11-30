@@ -3,7 +3,7 @@
 - `args.mjs` - strict CLI flag parsing that reports mistakes as UsageError.
 - `audit.mjs` - in-page responsive audit (serialised into the browser by Playwright).
 - `batch-records.mjs` - `batch` result records ({surface, state, locale, width, status, evidence, findings, part}; a pixel finding has `percent`; a responsive record with a screenshot has `capture` and `pageErrors`), results.json, summary.md and checkpoint writers, prior-record reader for `--resume`.
-- `batch-schedule.mjs` - `batch` scheduling: `--jobs` and `--compare-jobs` parsing, the run-wide page-load limiter (`makeLimiter`), the split into states without and with a compare part, worker pool, progress line, `--resume` decision.
+- `batch-schedule.mjs` - `batch` scheduling: `--jobs` and `--compare-jobs` parsing, the run-wide page-load limiter (`makeLimiter`), the split into states without and with a compare part, worker pool, `settleAll` (waits for every started part before it throws the first rejection), progress line, `--resume` decision.
 - `bidi.mjs` - the pure `bidi-field` (filled state), `bidi-placeholder` and `bidi-placeholder?` decisions for fields in an rtl context (the containing element, not only `<html>`).
 - `browser.mjs` - open deterministic pages (CPU raster and explicit autofocus by default; opt-in `bypassCSP`, `steps`, locale, colour scheme, storage, cookies, expected direction).
 - `cache.mjs` - locate and read the per-node Figma cache (baseline.png, spec.json, meta.json).
@@ -17,6 +17,7 @@
 - `image.mjs` - PNG read/write, padding to a common size and diff-region scan.
 - `playwright.mjs` - finds Playwright: `--project`, `UI_CHECK_PROJECT`, the tool's own `node_modules`; the not-found message.
 - `measure.mjs` - in-page measurement of mapped elements (serialised into the browser by Playwright).
+- `mirror.mjs` - the `rtl-mirror` pass of `batch`: the in-page collector of `[data-testid]` boxes, the pure mirror decision, and the update of the rtl records and their reports.
 - `pixels.mjs` - the pixel gate - odiff (threshold 0.1, anti-aliasing ignored) with size-mismatch padding.
 - `rendered-checks.mjs` - pure decisions for `raw-i18n-key`, `focus-indicator`, `focus-ring-width` (report-only), `rtl-physical-align`, `tap-target`.
 - `report.mjs` - write report.json and a report.md capped at 40 lines.
@@ -26,7 +27,7 @@
 - `reuse.mjs` - the `--reuse` step of `batch`: reads the earlier run's records and inputs.json files, replays once, and splits the states into copied and rendered.
 - `same-run.mjs` - `run --same <base run>`: per responsive capture identical / equal (pixel-identical) / changed / new / missing / other-renderer / refused, with new finding ids and new page errors; a capture counts only when its bytes, read now from a plain file inside its run folder, hash to its recorded sha256.
 - `same-as-default.mjs` - the `same-as-default?` pass of `batch`: saves each page's comparable texts beside its report, compares later locales with the first, updates their report and record.
-- `states.mjs` - `batch --states` file schema validation (errors name `states[i].field`) and `--only` selection.
+- `states.mjs` - `batch --states` file schema validation (errors name `states[i].field`), `defaults.neverMirrored` and `--only` selection.
 - `steps.mjs` - opt-in `--steps` interaction steps: schema validation (fixed action table, step-numbered UsageErrors) and the runner; format in ../README.md.
 - `timing.mjs` - the run clock (`startClock`, `stopClock`, `timed`) and the `time:` line of `run` (`formatTiming`); standalone `compare` and `responsive` keep no clock.
 - `tolerances.mjs` - the single tolerance table used by the element check. Documented in standards/figma.md.
