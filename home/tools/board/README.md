@@ -550,6 +550,7 @@ BRANCH: lane/<id>
 BASE: <40-hex>
 repo: <abs main checkout>
 piece: <id> (feature <feature>, job <slug>)
+[layer: <n> (fast|planned|deep): <why>]
 spec: <feature spec>#<id>|none in the plan
 files: <file>, <file>, ...
 tests: none (owner rule): write and run no tests; where your change alters text a test pins, update only that expectation, by reading, and name it as a stale pin
@@ -713,6 +714,7 @@ appends a `layer` event with the `--stage` given and prints `ladder: <run> moves
 - `<run> has moved: its start is fixed`, for a `--start` after a move
 - `<run> has landed: its start is fixed`, for a `--start` after a land of the run's branch (`lane/<run>`, or the piece's own
   `branch`), or of any piece of a job named `<run>`
+- `the remembered plans cannot be read: <why>`, for a `--start` while the list of remembered plans cannot be read (torn, a link or too big): the land check needs it
 - `<run> has no start: run --start first`
 - `layer 3 is the top: stop and ask the owner`
 - `moves are one-way: <run> is at layer <n>`, for a `--layer` that is not above the current one
@@ -750,10 +752,11 @@ that is not one printable line of 300 characters at most. The view forms add mor
 `ladder` with none of `--start`, `--move` and `--reopen` shows how the runs did. It reads the trust log, the land ledger, the
 remembered plans and git, and writes nothing. It prints a few lines and exits 0.
 
-An attempt is the span of one run at one layer. The start opens the first attempt; each move that is applied (one that goes up)
-ends the attempt and opens the next at the new layer. A run with no start has no attempt and is not shown. An attempt holds the
-lands of the run's pieces that fall inside its span. The pieces of a run come from the remembered plans, or from the `job` event
-the trust log kept when the plan was forgotten; when neither has them, the pieces are unknown.
+An attempt is the span of one run at one layer. The start opens the first attempt; each move that is applied (one that goes
+up) ends the attempt and opens the next at the new layer. A run with no start has no attempt and is not shown. An attempt
+holds the lands of the run's pieces that fall inside its span. The pieces of a run come from the remembered plans, or from
+the `job` event the trust log kept when the plan was forgotten; when neither has them, the pieces are unknown. An attempt
+after a move leaves out its run's own fix piece when that piece never landed.
 
 Each attempt gets one of five verdicts, checked in this order:
 
@@ -764,7 +767,7 @@ Each attempt gets one of five verdicts, checked in this order:
 3. Else the last attempt is `open` when a piece that landed in it has a proof and no proof result yet, or when a piece of the
    run has not landed or the attempt has no land, or when the pieces are unknown. The run line shows the first of these that
    holds, in this order: `proof not run yet`, `not all landed`, `pieces unknown`.
-4. Else it is `unproved` when a piece that landed in it has no proof, or its first proof was `vacuous`.
+4. Else it is `unproved` when a piece that landed in it has no proof or only a guard, or its first proof was `vacuous`.
 5. Else it is `pass`.
 
 Then a late fix can turn an attempt into `fail` (see the window below). `open` never counts as a pass. A `pass` or `unproved`
@@ -819,7 +822,7 @@ layer of its attempt and its age in whole hours.
 `--run <id>` replaces all lines with one line for that run:
 
 ```
-ladder fix-login: layer 2 (planned) from layer 1: the fix touched two areas -> pass so far, settles in 40 h; landed 3/3, proofs first try 2/3 (vacuous 0), fixes after land 1 (owner 0); layer 2 last 4: pass 3, fail 1
+ladder fix-login: layer 2 (planned) from layer 1: the fix touched two areas -> pass so far, settles in 40 h; landed 2/2, proofs first try 2/2 (vacuous 0), fixes after land 0 (owner 0); layer 2 last 4: pass 3, fail 1
 ladder fix-typo: layer 1 (fast) -> open (proof not run yet); landed 1/1, proofs first try 0/1 (vacuous 0), fixes after land 0 (owner 0); layer 1 last 6: pass 4, fail 2
 ```
 
@@ -827,10 +830,10 @@ It names the layer the run is at now and, when the run has moved, `from layer <n
 of the last attempt (`so far, settles in <n> h` when it is a `pass` or `unproved` that has not settled, and the reason in
 brackets when it is `open`) and these counts:
 
-- `landed 3/3`: the pieces of the run that have landed, of all its pieces;
-- `proofs first try 2/3 (vacuous 0)`: of the landed pieces that have a proof, those whose first proof was `pass` or `vacuous`,
+- `landed 2/2`: the pieces of the run that have landed, of all its pieces;
+- `proofs first try 2/2 (vacuous 0)`: of the landed pieces that have a proof, those whose first proof was `pass` or `vacuous`,
   and how many of them were `vacuous`;
-- `fixes after land 1 (owner 0)`: the fixes counted against the run's attempts, plus its moves that had a `--found`, and how many
+- `fixes after land 0 (owner 0)`: the fixes counted against the run's attempts, plus its moves that had a `--found`, and how many
   of them were found by the owner;
 - `layer 2 last 4: pass 3, fail 1`: the line (b) numbers of that layer.
 

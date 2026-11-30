@@ -39,19 +39,20 @@ the doubt is what to build.
 ## Say it and record it
 
 - To the owner, one line: `layer <n> (fast|planned|deep): <the rule's words>; say "full path" to change`.
-- Before the start: `node ~/.claude/tools/board/board.mjs ladder --repo <repo> --start <run> --layer <n> --why '<the rule's
-  words>'`. `<run>` is the fix id for layer 1 (then `board start --fix <run> ...`, with the owner's or tess's repro, if any,
+- Before the start: `node ~/.claude/tools/board/board.mjs ladder --repo <repo> --start <run> --layer <n> --why <the rule's
+  words>`. `<run>` is the fix id for layer 1 (then `board start --fix <run> ...`, with the owner's or tess's repro, if any,
   in `--spec`) or the job slug you give lex for layers 2 and 3. A start can be stated again until the run lands or moves.
+- Each `<value>` goes in as one shell word: in single quotes, each `'` inside written as `'\''`.
 
 ## Move up
 
 | signal | next |
 |---|---|
-| dev's `needs: lex to plan <piece> (layer-up 2 (entry\|built): <why>)` | `--move <run> --layer 2 --stage entry\|built --why '<why>'`; a `partial (safe to land: yes)` lands first; then lex |
+| dev's `needs: lex to plan <piece> (layer-up 2 (entry\|built): <why>)` | `--move <run> --layer 2 --stage entry\|built --why <why>`; a `partial (safe to land: yes)` lands first; then lex |
 | the tick's `proof-fix` line of a layer-1 piece | run its `--move` command, then lex with the proof's detail file |
-| an owner- or tess-found bug in what a layer-1 run landed (`repeat:` names the run) | `--move <run> --layer 2 --stage landed --found owner\|tess --why '<the bug>'`, then lex |
-| the same in a layer-2 or layer-3 run | `board start --fix <id> --files <path,...> --spec '<the bug and its repro>' --found owner\|tess --job <run> --feature <its feature>` (rounds 1 and 2 by dev) |
-| lex's `needs: lex at xhigh to <task>`, or the tick's round-3 line of a layer-2 piece | `--move <run> --layer 3 --stage built\|landed --why '<why>'`, then lex at `effort: "xhigh"` |
+| an owner- or tess-found bug in what a layer-1 run landed (`repeat:` names the run) | `--move <run> --layer 2 --stage landed --found owner\|tess --why <the bug>`, then lex |
+| the same in a layer-2 or layer-3 run | `board start --fix <id> --files <path,...> --spec <the bug and its repro> --found owner\|tess --job <run> --feature <its feature> [--branch <its repro's test/<topic> branch>]` (rounds 1 and 2 by dev) |
+| lex's `needs: lex at xhigh to <task>`, or the tick's round-3 line of a layer-2 piece | `--move <run> --layer 3 --stage built\|landed --why <why>`, then lex at `effort: "xhigh"` |
 | a fail at layer 3 (the tick's round-3 line, or dev or lex stuck) | stop: ask the owner, with what each layer tried |
 
 `--move` is one-way and refused past layer 3. A moved brief starts `layer <n> from <m>: <why>`, then `Job: <run>` (lex's
@@ -61,14 +62,15 @@ detail files: what landed stays, what was read is reused.
 ## Scores and learning
 
 `board ladder` scores each attempt (a run at one layer) from the trust log and the land ledger: `pass` (every piece landed,
-each proof passed first try at its landed sha, no move, no fix on its files within 72 h), `unproved` (the same, but a piece
-had no proof or a vacuous one), `fail` (moved up after a build, a failed proof, or a fix found by the owner, tess, Codex or
-another on a file it landed within 72 h), `bounce` (moved up before any build: a detection miss, not a quality fail), `open`
-(not settled yet). Per layer it shows the last 10 settled attempts.
+each proof passed first try at its landed sha, no move, no fix under its job and none on its files within 72 h), `unproved`
+(the same, but a piece had no proof, only a guard, or a vacuous one), `fail` (moved up after a build, a failed proof, or a
+fix found by the owner, tess, Codex or another: under its job (`--job <run>`) at any time, or on a file it landed within 72
+h), `bounce` (moved up before any build: a detection miss, not a quality fail), `open` (not settled yet). Per layer it shows
+the last 10 settled attempts.
 - Narrowing is automatic: an area (a file's folder, at most 3 parts deep) closes for layer 1 when its newest 5 settled
   attempts hold 2 layer-1 fails or 1 owner-found one; it opens again once 5 newer ones push them out. Layer 1 pauses when its
   last 10 settled attempts hold 3 fails or 2 owner-found ones; it resumes only through the evidence review (`board ladder
-  --reopen --why '<what the review fixed>'`).
+  --reopen --why <what the review fixed>`).
 - Widening is never automatic: the evidence review (`board trust --review`) may propose one step (2 -> 3 files, or one kind
   of change from rule 3 to rule 4) only when layer 1's last 10 settled attempts hold at least 9 pass and no fail; lex asks
   the owner with that evidence, and the step lands as a change to this skill.
