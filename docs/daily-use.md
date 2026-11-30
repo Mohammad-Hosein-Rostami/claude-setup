@@ -89,8 +89,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        piece its command `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the first piece of its
        fix chain) adds a fix piece that carries the same proof and lands like any piece. From the third round the line says to
        start lex to redesign the piece: a layer-2 piece gets a `board ladder --move <run> --layer 3` command first, a layer-3
-       piece stops and asks you instead, and any other piece gets no command. To switch proofs off, set `BOARD_PROOFS=off` where the boss runs: export it in
-       the shell you start Claude from, or put it under `env` in `settings/local.json` and re-run `scripts/install.sh`. A
+       piece stops and asks you instead, and any other piece gets no command. To switch proofs off, set `BOARD_PROOFS=off`
+       where the boss runs: export it in the shell you start Claude from, or put it under `env` in `settings/local.json` and re-run `scripts/install.sh`. A
        running session keeps the environment it started with. While it is off, a land of a piece with a proof counts as
        `unproved`.
      - `spot`: the random spot check of fast-path (layer-1) work. After a layer-1 piece's proof passes (or is vacuous), the tick
@@ -132,9 +132,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   A small fix with no plan: write the fix's description to a file first.
   `node ~/.claude/tools/board/board.mjs start --repo <abs> --fix <id> --files <path,...> --spec "$(cat <file>)"
   --found owner|tess|spot|codex|other|none` claims the lane and prints dev's brief; `"$(cat <file>)"` passes the text whole,
-  quotes and all. The fix joins the repository's `fixes`
-  job. `--found` is required: who found the defect, or `none` for new work or a planned follow-up (no defect). Each other
-  `<value>` is one shell word: single quotes, each `'` inside written as `'\''`.
+  quotes and all. The fix joins the repository's `fixes` job. `--found` is required: who found the defect, or `none` for
+  new work or a planned follow-up (no defect). Each other `<value>` is one shell word: single quotes, each `'` inside written as `'\''`.
 
   The tick's `agents` and `job` lines answer "where are we" and "how long": the agents running and for how long, each job's
   pieces landed, in lanes and waiting, its features checked, and its pace measured from the land ledger
