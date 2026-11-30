@@ -60,10 +60,10 @@ A bug in what a layer-2 or layer-3 run landed is no new request: it is a fix rou
   `--found tess` with the repro in `--spec` for a known finding) or the job slug you give lex for layers 2 and 3. A start can
   be stated again until the run lands or moves.
 - Then the rounds (skill `ask-owner`, Brainstorm at the start of a job): layer 1 wakes `lex-brainstorm` with `layer: 1`;
-  layers 2 and 3 begin with lex. On `verdict: aligned`, a layer-1 run's dev start uses its file: `board start --fix <run>
-  --files <its files:> --spec <its goal:>; aligned: <its brief:> --found <who>`. Every other `board start --fix` (Move up, a tick
-  `proof-fix` line, Sites left) first runs `lex-brainstorm` the same way, with the finding; a printed command runs as
-  printed, and its brief goes with an `aligned: <path>` line after it.
+  layers 2 and 3 begin with lex. On `verdict: aligned`, a layer-1 run's dev start uses its file: `board start --fix
+  <run> --files <its files:> --spec <its goal:>; aligned: <its brief:> --found <who>`. Every other `board start --fix`
+  (Move up, a tick `proof-fix` line, Sites left) first runs `lex-brainstorm` the same way, with the finding; a printed
+  command runs as printed, and its brief goes with an `aligned: <path>` line after it.
 - Each `<value>` goes in as one shell word: in single quotes, each `'` inside written as `'\''`.
 
 ## Move up

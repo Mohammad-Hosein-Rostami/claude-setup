@@ -9,25 +9,26 @@ keep background work running. Never finish with a list of open decisions.
 
 ## Brainstorm at the start of a job
 
-Every job the owner starts (a build, change, fix, research, check or ship; not a status question, a land, a sync or a push
-the owner commands) and every `board start --fix` (a fix round, a tick `proof-fix` line's fix, a follow-up of sites left, a
-fix our checks found) opens with question rounds (skill `brainstorm`), after the `ladder` pick and its `--start`:
+Every job the owner starts (a build, change, fix, research, check or ship; not a status question, a land, a sync or a
+push the owner commands) and every `board start --fix` (a fix round, a tick `proof-fix` line's fix, a follow-up of sites
+left, a fix our checks found) opens with question rounds (skill `brainstorm`), after the `ladder` pick and its
+`--start`:
 - Layers 2 and 3, and research: lex runs the rounds itself, before its plan.
 - Layer 1, a fix start, or a check or ship the owner asks for: start `lex-brainstorm` in the background with
   `brainstorm: <job>`, `for: dev|tess|max`, `layer:` (for dev), `repo:`, `out:` (the aligned brief's path, in the folder
-  plans go to), for a fix `found:` and `finding:` (the finding, its repro, its detail file), `decisions:` (the answers so
-  far), then the owner's words quoted whole.
-- Each round comes back as a `questions:` block: ask all of it at once (up to 4 per call, more calls if needed), beside its
-  `you will see:` lines, then send the answers with the Decisions block to the same agent by its id with SendMessage; it
-  keeps its earlier work. Repeat until it returns `verdict: aligned`. Send the owner's "enough, start" as the answer. Other
-  jobs go on meanwhile.
-- `verdict: aligned`: start the work from its file. dev: `board start --fix <run> --files <its files:> --spec <its goal:>;
-  aligned: <its brief:> --found <who>`; for a fix whose command the tick printed, run it as printed and send its brief with
-  an `aligned: <its brief:>` line after it. A tess or max brief carries the Decisions block, and max's `spec:` names the file.
-  Its `needs: lex to plan <job> (layer-up ...)`: the `ladder` skill's Move up, then lex with `aligned: <path>`.
-  `verdict: waiting`: hold that job and ask its questions again in your next message to the owner.
-- Later questions only for facts that could not be known at the start. A plan from lex ends with its `questions:` block: ask
-  them before any work starts.
+  plans go to), for a fix `found:` and `finding:` (the finding, its repro, its detail file), `decisions:` (the answers
+  so far), then the owner's words quoted whole.
+- Each round comes back as a `questions:` block: ask all of it at once (up to 4 per call, more calls if needed), beside
+  its `you will see:` lines, then send the answers with the Decisions block to the same agent by its id with
+  SendMessage; it keeps its earlier work. Repeat until it returns `verdict: aligned`. Send the owner's "enough, start"
+  as the answer. Other jobs go on meanwhile.
+- `verdict: aligned`: start the work from its file. dev: `board start --fix <run> --files <its files:> --spec <its
+  goal:>; aligned: <its brief:> --found <who>`; for a fix whose command the tick printed, run it as printed and send its
+  brief with an `aligned: <its brief:>` line after it. A tess or max brief carries the Decisions block, and max's
+  `spec:` names the file. Its `needs: lex to plan <job> (layer-up ...)`: the `ladder` skill's Move up, then lex with
+  `aligned: <path>`. `verdict: waiting`: hold that job and ask its questions again in your next message to the owner.
+- Later questions only for facts that could not be known at the start. A plan from lex ends with its `questions:` block:
+  ask them before any work starts.
 
 ## Questions from agents
 
@@ -92,10 +93,10 @@ tells you nobody answered (the mechanics are in `docs/daily-use.md` "Long or una
 - A strategic, big or deleting change never goes ahead on a timeout: make "wait for the owner" its recommended option, so a
   timeout pauses only that part; every other piece of work goes on.
 
-In question rounds (skill `brainstorm`): a found site's recommended option includes it; a question between different builds
-recommends "Wait for me", which holds only that job; a round whose answers all timed out ends the rounds; the closing summary
-with no answer starts the work, marked UNCONFIRMED (timeout), and you ask it again in your next message to the owner. A
-timeout never lowers a layer or skips a check.
+In question rounds (skill `brainstorm`): a found site's recommended option includes it; a question between different
+builds recommends "Wait for me", which holds only that job; a round whose answers all timed out ends the rounds; the
+closing summary with no answer starts the work, marked UNCONFIRMED (timeout), and you ask it again in your next message
+to the owner. A timeout never lowers a layer or skips a check.
 
 So an unattended boss asks only real owner calls and logs each default it takes.
 
