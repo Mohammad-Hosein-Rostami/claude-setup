@@ -95,6 +95,8 @@ do <n>: proof of <root> failed <n> times: start lex to redesign it: node ~/.clau
 do <n>: proof of <root> failed <n> times at layer 3, the top: stop and ask the owner
 do <n>: proof of <root> failed <n> times: start lex to redesign it
 do <n>: proof unknown: the trust log cannot be read (<why>), so no proof line prints and no job with a proof is done; tell the owner
+do <n>: draw the spot check of layer-1 run <run> (job <slug>): node ~/.claude/tools/board/board.mjs ladder --repo <repo> --spot <run>
+do <n>: the spot check picked run <run>: start tess for a review of feature <feature>, then send it the brief start prints: node ~/.claude/tools/board/board.mjs start --repo <repo> --tess <feature> --job <slug> --qa review
 do <n>: start dev on <piece> (job <slug>[, branch <branch>]): node ~/.claude/tools/board/board.mjs start --repo <repo> --piece <piece>[ --job <slug>]
 do <n>: land <test branch> if tess passed it (a failing repro gets a Fix: piece on its branch): node ~/.claude/tools/land/land.mjs <test branch> --repo <repo>
 do <n>: sync in the background (base <sha>, synced <sha>|never|unknown[; <machine> behind, ...]): node <repo>/scripts/sync-machines.mjs --repo <repo>
@@ -186,7 +188,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   file cannot be read (a link, another owner, over 4 KiB) or is not such a record, never taken as ok. No line when the record
   says ok or there is none yet. No finding (the exit is unchanged).
 - **next** and **do**: only suggestions: the boss runs each `do` line in order, as printed, and keeps every judgement; the
-  lines of a new tick replace every earlier one (a land prints the next tick). The order is land, resume, release, proof, start dev,
+  lines of a new tick replace every earlier one (a land prints the next tick). The order is land, resume, release, proof, spot, start dev,
   test branches, sync, report. `dev <n>/3` counts the lanes not on `test/*`. **land**: each ready lane not on `test/*`,
   one in an overlap or a stray last, with the repository's suite as `--test` (copied as printed,
   `'<suite>'` fails and nothing lands). **resume**: a lane whose agent stopped (whatever its commits: it lands only after a report), or is done but left changes or no commit. **release**: a
@@ -211,6 +213,12 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   one `proof unknown` line prints instead of every proof line. These lines print only on the normal path (not while the base
   has a finding, the land ledger cannot be read or the agents are unknown) and never hold a land or a start.
   `BOARD_PROOFS=off` in the boss's environment stops the proof and fix lines and the **report** hold below.
+  **spot**: for each landed layer-1 piece whose proof says `pass` or `vacuous` while its run has no draw, a line to draw the
+  spot check (`ladder --spot <run>`); once the draw is `picked` and pending, a line to start tess for a review of the run's
+  feature (`start --tess <feature> --job <slug> --qa review`), unless a feature tess is on that feature now (its mark has no
+  verdict and a feature tess runs; a tess that died no longer counts, so the line prints again). Two proofs that need the same
+  command print one line. These lines print only on the normal path and never hold a land or a start. `BOARD_PROOFS=off` in the
+  boss's environment stops them.
   **start dev**: the
   startable pieces of every job in plan order (none share a file, none is in a clash) while fewer than 3 dev lanes are
   in flight; `--job` when the tick reads two or more jobs. **test branches**: a ready pool
@@ -225,7 +233,9 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   **report**: last, on every tick, one for each job whose pieces have all landed (a `rolling` job too, whenever they all have),
   while no feature tess runs on a feature whose mark has no `done` (a proof tess, `tess <slot> proof <piece>`, does not count; with none running, such a mark means that tess died, so it holds
   nothing back), no feature has a `must-fix` waiting for its fix, and every landed piece with a proof has a result: `pass`,
-  `vacuous`, or `fail` with its fix started or its run moved up a layer after it. A trust log that cannot be read holds every job with a landed proof piece. It names the pieces landed, the job's proofs that
+  `vacuous`, or `fail` with its fix started or its run moved up a layer after it. A landed piece of a layer-1 run whose proof passed or was vacuous also holds the job until
+  its spot check is drawn and, when it is picked, tess's review of its feature has a verdict (`found` ends the hold: the
+  feature's `must-fix` then holds the job until its fix lands). A trust log that cannot be read holds every job with a landed proof piece. It names the pieces landed, the job's proofs that
   passed first try (how many of them were strong, and how many landed pieces were guard only) and its fixes after land (what they count: [The trust command](#the-trust-command)), the features checked by tess
   and the base, with the `sync` status line when there is one. While the trust log cannot be read, the proof and fix part of the
   line reads `, proofs and fixes unknown (the trust log cannot be read)`. The boss reports the job to the owner, adds the open questions,
@@ -234,7 +244,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   agents are unknown. A `must-fix` waits until its fix lands: a piece of its feature after the mark, or any commit on the base
   since the mark's sha that touches the feature's files (its landed pieces' declared files and every file its lands changed), so
   a fix made on a branch that is no plan piece counts too; a land whose files git cannot list is exit 2. No `do` line starts
-  a feature's tess: the boss starts it with `board start --tess` ([The start command](#the-start-command)); only the proof line
+  a feature's tess, except the `spot` line of a picked spot check: the boss starts it with `board start --tess` ([The start command](#the-start-command)); only the proof line
   starts a proof run's tess.
 
 `--mark-tess <feature> --sha <40-hex>` (with exactly one `--plan`, which it does not add to the list) records that tess was
@@ -250,7 +260,7 @@ files, folders with why and `lockedAtMs`, `agents` (the session board's agents),
 `lands` (the plan's lands in the land ledger, each its ledger line), `queue` (each piece with its `files`,
 `after`, `waits`, `overlaps`, `isClash` and `isStartable`), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
 tess's `verdict` on a mark holding all its lands, or null, `isChecked` and `tessOn`, the sha of that mark while tess has not
-returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, strong, weak, ungraded, vacuous, failed, pending, unproved, guardOnly, fixes: { all, owner, tess, spot, codex, other, unknown, noDefect } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record) and `isProofOpen` (some proof has no result yet; false with `BOARD_PROOFS=off`); `clashes`,
+returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, strong, weak, ungraded, vacuous, failed, pending, unproved, guardOnly, fixes: { all, owner, tess, spot, codex, other, unknown, noDefect } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter, spot }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record, `spot` the spot check state of a layer-1 run (`undrawn`, `not picked`, `pending`, `clean` or `found`; ladder-spot.mjs) or null) and `isProofOpen` (some proof has no result yet, or a layer-1 `pass` or `vacuous` result is waiting on its spot check; false with `BOARD_PROOFS=off`); `clashes`,
 `planProblems`, `listProblem`, `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`, and `isProofsOn`, `trustSkipped` (trust lines that did not parse) and `trustUnreadable`: null, or why the trust log cannot be read); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
 side ones, each `{ "kind", "subject" }`; `lanes[].claimedOn` is the base a lane was claimed on (null with no record); `tests` holds the
 test branches, each `{ "branch", "commits", "folder", "piece", "agent" }` (`folder`, `piece` and `agent` null when none).
@@ -725,6 +735,7 @@ The order of use:
   refused: stop and ask the owner.
 - After a layer-1 run's proof passes, the boss runs `ladder --spot`. When it prints `picked`, tess reviews the run's feature
   (`start --tess <feature> --job <job> --qa review`), and a must-fix moves the run up (`--move ... --found spot`).
+  `board tick` prints the draw and, when it is picked, the tess start as `spot` do lines.
 - The boss runs `ladder --spot-rate` only on the owner's word, with the owner's words as `--why`.
 - dev runs `set-proof` on a layer-1 fix before its first helper brief.
 
