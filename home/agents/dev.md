@@ -66,7 +66,7 @@ line, a user or an input state nobody read, so read them all before the first ed
   writes, so a wrong build that keeps the new names fails it; for a text-only diff (every changed line Markdown, a comment,
   usage or help text, stale-pin test lines aside), one that checks added text (a phrase absent at BASE) where a reader sees
   it is strong, one that checks none of it is weak; an
-  existing test file is a `guard:`, never the proof (it passes on BASE); at most 300 characters; by your reading it fails on
+  existing test file is a `guard:`, never the proof (it passes on BASE); at most 1000 characters; by your reading it fails on
   BASE and passes once built; you write it and never run it: tess runs it at the landed sha and at BASE (a repro in the brief
   is that command). A miss (no strong proof included): build nothing, report
   `verdict: blocked` with

@@ -44,7 +44,7 @@ let dev take alone ends its heading with `fast-candidate`, so the evidence revie
   or writes, so a wrong build that keeps the new names fails it (for a text-only diff, every changed line Markdown, a comment,
   usage or help text, Stale pins aside, it is strong if it checks added text where a reader sees it, weak if it checks none);
   a proof that records its own verdict, or checks only an exit code or usage text of a change that does more, is weak, and tess
-  grades it so; each command at most 300 characters; `guard:` existing test files of the area that must stay green. Each under
+  grades it so; each command at most 1000 characters; `guard:` existing test files of the area that must stay green. Each under
   2 min, no network, secret or write outside its folder and `$TMPDIR` (a folder it needs is made under `$TMPDIR` and
   removed by the command); `Proof: none (<why>)` only when nothing runnable shows it.
 - Cases: each input and state it meets (empty, missing, huge or hostile input, two runs at once, existing state, a crash midway)
