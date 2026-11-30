@@ -331,32 +331,47 @@ A reused state:
 - Its ledger rows are built from the copied files (the same sha256). The ledger gets `reuse: { from, reused, rendered }`.
 - After the time line `run` prints `reuse: <r> of <n> states reused; rendered: <why> x<count>, ...`, for example `reuse: 3 of 5 states reused; rendered: changed http://localhost:5173/src/App.tsx x2`. It reads `rendered: none` when every state was reused.
 
-How a state is judged: every state that renders writes `<out>/<state folder>/inputs.json`, `{ key, inputs }`. A state with an `error` finding (a part threw or a context did not close) writes none, so it renders again next round.
-- `key` is a sha256 of: the normalised state (url, steps with the contents of a steps file, widths, locale, colour scheme, storage, cookies, the Figma cache and map paths, rule, `ready`, `devSockets`, ...), the `--settle` setting, the sha256 of every file in ui-check's `lib/` and `commands/`, the renderer (platform and Chromium version), the comparator (odiff version and options), the viewing conditions, and the bytes of the state's Figma `baseline.png`, `spec.json`, `meta.json` and map file.
-- `inputs` lists every request the state's pages made (method, url, status, sha256 of the body, headers without `cookie` and `authorization`), the failed or unfinished requests, the websockets, the service workers, and the requests outside the state's own origin.
-- Before it reuses a state, `run` sends every recorded GET request again with Node fetch: the recorded headers, the state's own cookies when the page sent them, no redirects followed, a 10 s timeout, 8 at once, one request per unique url and headers across the run. The status and the body sha256 must match. Only GET requests to the state's own http(s) origin are ever sent.
+How a state is judged: every state that renders writes `<out>/<state folder>/inputs.json`, `{ key, inputs }`, plus `nondeterministic: true` for a state marked as below. A state with an `error` finding (a part threw or a context did not close) writes none, so it renders again next round.
+- `key` is a sha256 of: the normalised state (url, steps with the contents of a steps file, widths, locale, colour scheme, storage, cookies, the Figma cache and map paths, rule, `ready`, `devSockets`, ...), the `--settle` setting, ui-check's code, the renderer, the host, the comparator (odiff version and options), the viewing conditions, and the bytes of the state's Figma `baseline.png`, `spec.json`, `meta.json` and map file.
+  - ui-check's code: the sha256 of `cli.mjs`, every file in `lib/` and `commands/`, every file in ui-coverage's `lib/`, and the pngjs version.
+  - The renderer: platform and architecture, Chromium build, and Playwright version. The Playwright version also fixes whether the headless shell or the full Chromium runs.
+  - The host: the OS build, the font folders (the path, size and change times of every file in them), the `TZ`, `LANG`, `LC_*`, `PLAYWRIGHT_*` and `FONTCONFIG_*` variables, and the time zone and locale that Node resolves.
+- `inputs` lists every request the state's pages made (method, url, status, sha256 of the body, the request headers without `cookie` and `authorization`, and `headersSha`, a sha256 of the response headers), the failed or unfinished requests, the websockets, the service workers, and the requests outside the state's own origin. It also holds `clockReads` (the clock or random APIs the page called), `workers` (how many web workers it started) and `cookiesSet` (the urls whose response set a cookie). No cookie, `Set-Cookie` or `authorization` value is stored. An `inputs.json` written before these fields existed makes the state render once.
+- Before it reuses a state, `run` sends every recorded GET request again with Node fetch: the recorded headers, the state's own cookies when the page sent them, no redirects followed, a 10 s timeout, 8 at once, one request per unique url and headers across the run. The status, the body sha256 and the response headers must match. The headers leave out `Date` and the connection-level ones (`Connection`, `Keep-Alive`, `Transfer-Encoding`); `Content-Type` with its charset, `Content-Security-Policy` and `Link` count. Only GET requests to the state's own http(s) origin are ever sent.
 
 A state renders anyway when one of these holds; the first one found is printed:
 
 | Printed reason | When |
 | -------------- | ---- |
 | `no earlier inputs` | RUN holds no `inputs.json` for the state. |
+| `earlier self-test unreadable` | RUN has a `self-test` folder whose ledger cannot be read. Every state with an earlier `inputs.json` renders. |
 | `state, tool, renderer or design changed` | The key differs from RUN's. |
+| `nondeterministic in an earlier run` | The `--self-test` of an earlier run found the state nondeterministic (see below). |
+| `no recorded requests` | The state recorded no request. |
 | `<METHOD> <url>` | The page made a request other than GET. |
 | `outside request <url>` | A request went to another origin, carried an `authorization` header, or carried a cookie beyond the state's own. |
 | `a request failed` | A request failed, its body could not be read, it was a redirect, or it was still open at capture. |
 | `websocket <url>` | The page opened a websocket (but see `devSockets`). |
 | `service worker` | The page registered a service worker. |
+| `reads the clock or random values (<APIs>)` | The page called one of the watched APIs (see below). |
+| `web worker` | The page started a web worker. |
+| `sets a cookie <url>` | The response of that url had a `Set-Cookie` header. |
 | `changed <url>` | The request sent again got another status or body. |
 | `no earlier records` | RUN's `results.json` holds no records for the state. |
 
 A `file:` state always renders.
 
+An input that cannot be keyed exactly makes the state render, because a copy must never differ from a fresh render:
+- A page that reads the clock or random values always renders: such a render can differ from the copy with every body unchanged. A small probe, added to every page before its scripts, reports these calls: `Date()`, `new Date()` with no argument, `Date.now`, `Math.random`, `crypto.getRandomValues`, `crypto.randomUUID`, `performance.timeOrigin`, the `Intl.DateTimeFormat` `format` and `formatToParts` methods called with no date, and every `Temporal.Now` function. The probe also runs in the gate's renders. It returns every value unchanged.
+- A page that runs a web worker always renders, because the probe does not run inside workers. A response that sets a cookie always renders.
+- A state that the `--self-test` of an earlier run found nondeterministic always renders, and stays marked through later `--reuse` rounds. A run without `--reuse` starts clean. When the ledger of that self-test cannot be read, every state renders.
+- Known limits: a font that a font manager activates from another folder is not seen. `performance.now` and animation-frame timestamps are not watched; a render they drive differs between two loads, which the self-test catches.
+
 - `defaults.devSockets` (array of URL parts, for example `["ws://localhost:5173/"]`): a socket whose URL contains one of them does not stop reuse. It is for a dev server's reload socket (for Vite, the socket at the server root). Any other socket makes the state render.
 - Use the dev server for build rounds. A production-build server changes its one bundle on any code change, so every state renders again.
-- Exit 2 before anything runs: `--reuse` names this run's own `--out` (compared by real path, as for `--same`), or RUN lacks `ledger.json` or `results.json` (only a finished run writes both; a run killed midway is never reused).
+- Exit 2 before anything runs: `--reuse` is this run's own `--out`, holds it, or sits inside it (compared by real path, as for `--same`), or RUN lacks `ledger.json` or `results.json` (only a finished run writes both; a run killed midway is never reused).
 - With `--resume` too, reuse applies to the states `--resume` did not keep.
-- Known gap: the key holds the renderer's platform and Chromium version, not the fonts installed on the machine or the OS version. The text of `report.md` and `report.json` inside a copied folder still names the old folder.
+- Known gap: the text of `report.md` and `report.json` inside a copied folder still names the old folder.
 
 ## Figma bulk, refresh and export (`figma-pull --bulk`, `figma-refresh`, `figma-pull --from-export`)
 
