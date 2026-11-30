@@ -84,13 +84,21 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        with it, in the background. tess runs the commands and records `pass`, `vacuous` (the proof passes before the land
        too; it counts as passed and is shown apart) or `fail` (`board done --proof`). A proof never holds a land or the next
        start; at most 3 minus the running tess print at once.
-     - `proof-fix`: a failed proof. Its command `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the
-       first piece of its fix chain) adds a
-       fix piece that carries the same proof and lands like any piece; from the third round the line says to start lex to
-       redesign the piece, with no command. To switch proofs off, set `BOARD_PROOFS=off` where the boss runs: export it in
+     - `proof-fix`: a failed proof. For a layer-1 piece its command is `board ladder --move <run> --layer 2 --stage landed
+       --found tess`: the boss moves the run up a layer, then starts lex with the job and the proof's detail file. For any other
+       piece its command `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the first piece of its
+       fix chain) adds a fix piece that carries the same proof and lands like any piece. From the third round the line says to
+       start lex to redesign the piece: a layer-2 piece gets a `board ladder --move <run> --layer 3` command first, a layer-3
+       piece stops and asks you instead, and any other piece gets no command. To switch proofs off, set `BOARD_PROOFS=off` where the boss runs: export it in
        the shell you start Claude from, or put it under `env` in `settings/local.json` and re-run `scripts/install.sh`. A
        running session keeps the environment it started with. While it is off, a land of a piece with a proof counts as
        `unproved`.
+     - `spot`: the random spot check of fast-path (layer-1) work. After a layer-1 piece's proof passes (or is vacuous), the tick
+       prints a `spot` line that draws it (`board ladder --spot <run>`); 1 in 3 are picked at random. A picked one gets a second
+       `spot` line that starts tess for a review of its feature (`board start --tess <feature> --qa review`). A must-fix from
+       that review counts as a fail of the run, and a later ok never clears it; the job is not done until its spot check is. To
+       have every one checked or none, tell the boss: it sets the rate with `board ladder --spot-rate <n> --why <your words>`
+       (`1` checks every one, `0` switches spot checks off, and any `n` up to 10 checks 1 in `n`).
      - `resume`: an agent that ended with work left; the boss sends it what it needs by SendMessage. A notice that an agent
        only waits on its own background work is no report: no tick and no words (helper results for it that reached the
        boss go to it by SendMessage). A waiting notice whose result holds a finished report (a `verdict:`, `main:` or
@@ -114,18 +122,19 @@ Keep extra usage off in claude.ai so nothing can bill credits.
      what was not run (the line counts the proofs passed on the first try and the fixes after the land), and runs that
      line's command (`board tick --repo <repo> --forget-plan <path>`) to forget the job. The tick never forgets a job itself.
      `node ~/.claude/tools/board/board.mjs trust --repo <main checkout>` shows those counts per job and whether the last 10
-     finished jobs meet the bar (0 fixes you or the spot check found, 0 unproved lands, at least 90% of proofs passed on the
-     first try); `--review` prints the brief for the evidence review the boss gives lex (due after 5 finished jobs or any fix
-     you or the spot check found).
+     finished jobs meet the bar (0 fixes you or the spot check found, 0 unproved lands, a strong first try for at least 90% of
+     proofs: a pass on the first run that tess graded `strong`); `--review` prints the brief for the evidence review the boss
+     gives lex (due after 5 finished jobs or any fix or move up that you or a spot check found).
   4. A report's `questions:` go to you (skill `ask-owner`); a `needs:` line starts that agent with the description
      `<type> for <asker id7>: <task>`, so the board keeps who asked after a compaction. A failed step (a land or a claim
      refused, a sync that failed) is told to you once and becomes a fix (`board start --fix`).
 
-  A small fix with no plan:
-  `node ~/.claude/tools/board/board.mjs start --repo <abs> --fix <id> --files <path,...> --spec '<what>'
-  --found owner|tess|spot|codex|other|none` claims the lane and prints dev's brief. The fix joins the repository's `fixes`
-  job. `--found` is required: who found the defect, or `none` for new work or a planned follow-up (no defect). Each `<value>` is
-  one shell word: single quotes, each `'` inside written as `'\''`.
+  A small fix with no plan: write the fix's description to a file first.
+  `node ~/.claude/tools/board/board.mjs start --repo <abs> --fix <id> --files <path,...> --spec "$(cat <file>)"
+  --found owner|tess|spot|codex|other|none` claims the lane and prints dev's brief; `"$(cat <file>)"` passes the text whole,
+  quotes and all. The fix joins the repository's `fixes`
+  job. `--found` is required: who found the defect, or `none` for new work or a planned follow-up (no defect). Each other
+  `<value>` is one shell word: single quotes, each `'` inside written as `'\''`.
 
   The tick's `agents` and `job` lines answer "where are we" and "how long": the agents running and for how long, each job's
   pieces landed, in lanes and waiting, its features checked, and its pace measured from the land ledger

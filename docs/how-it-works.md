@@ -63,9 +63,15 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    and tess runs those one or two commands (never the whole suite) on the landed commit in a snapshot, in the background,
    and records `pass`, `vacuous` (it passes before the land too; counted as passed, shown apart) or `fail`
    (`board done --proof`). A proof run is its own short tess, apart from the feature checks, and a proof never holds a land
-   or the next start. A failed proof prints a `proof-fix` line (`board start --fix <root>-f<n> ... --found tess
-   --proof-of <piece>`, `<root>` the first piece of its fix chain): the fix piece carries the same proof and lands like any piece; from the third round the line says
-   to start lex to redesign it, with no command. `BOARD_PROOFS=off` in the boss's environment stops both lines.
+   or the next start. A failed proof prints a `proof-fix` line. For a layer-1 piece its command is `board ladder --move <run>
+   --layer 2 --stage landed --found tess`: the boss moves the run up a layer, then starts lex with the job and the proof's
+   detail file. For any other piece it is `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the
+   first piece of its fix chain): the fix piece carries the same proof and lands like any piece. From the third round the
+   line says to start lex to redesign the piece: a layer-2 piece gets a `board ladder --move <run> --layer 3` command first, a
+   layer-3 piece stops and asks the owner instead, and any other piece gets no command. After a layer-1 piece's proof passes,
+   the tick draws a spot check: 1 in 3 such pieces, picked at random, get a tess review of their feature, and the job waits for
+   it; the owner can have every one checked or none (`board ladder --spot-rate 1` or `--spot-rate 0`). `BOARD_PROOFS=off` in
+   the boss's environment stops these lines.
    Beyond the proofs, tests, type check, lint and reviews run on main, one feature at a time, only when the boss starts
    `tess` (you ask, or a check is really needed; the `qa-plan` skill, "When tess runs", and `home/CLAUDE.md`, "Quality
    checks", say it). By default tess does a quick look, one `tess-run` and one `tess-review`: the tests the change touched, a type or syntax check, and
@@ -73,9 +79,10 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    tick, land or job end starts it. Once every piece of a job has landed and each landed piece's proof has a result (pass,
    vacuous, or fail with its fix in the plan), the tick prints a `report` do line (it counts the proofs passed on the first
    try and the fixes after the land): the boss reports the job to you and forgets it with that line's command. `node ~/.claude/tools/board/board.mjs trust --repo <main checkout>` shows those
-   counts per job and whether the last 10 finished jobs meet the bar (0 fixes the owner found, 0 unproved lands, at least
-   90% of proofs passed on the first try); `--review` prints the brief for the evidence review the boss gives lex (due after
-   5 finished jobs or any fix the owner found). The heavy checks (`full`: the whole suite, edge cases, a deep review, new tests,
+   counts per job and whether the last 10 finished jobs meet the bar (0 fixes the owner or a spot check found, 0 unproved
+   lands, and a strong first try for at least 90% of proofs: a pass on the first run that tess graded `strong`); `--review`
+   prints the brief for the evidence review the boss gives lex (due after 5 finished jobs or any fix or move up that the
+   owner or a spot check found). The heavy checks (`full`: the whole suite, edge cases, a deep review, new tests,
    long checks) run only when you ask for them in chat, and what you ask for runs at once. Nobody tests or edits in the main
    folder: it is only where the boss lands, and it keeps moving. Each tess tests its own feature in a snapshot lane, a lane
    detached at the base's commit (`board start --tess` claims it); tess records its verdict (`board done`) and releases the
