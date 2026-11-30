@@ -3,7 +3,8 @@
 //   ui-proof record --as <dev-run|pixel-qa> [--repo DIR] -- <ui-check run arguments>
 //     runs `ui-check run` with those arguments in DIR (default: here), passes its output through, and writes the proof record of the
 //     run from its own `result:` line (lib/record-run.mjs), whatever its verdict. Exit: the run's own code; 2 = usage, or the run
-//     ended but its record could not be written (no record then).
+//     ended but its record could not be written (no record then). `--reuse` among the run arguments is refused (exit 2): a recorded
+//     run renders every state.
 //   ui-proof check --tip <sha> [--against <sha>] [--repo DIR]
 //     0 = a pixel-qa PASS for the tip's UI tree and (with --against) no state worse than that record; a state with no
 //     reference row prints `new` (INFO), never worse. 1 = no such PASS, a state worse, another comparator or renderer, or no record with
@@ -239,10 +240,11 @@ function runUiCheck(args, cwd) {
 async function record(argv) {
   const end = argv.indexOf(ARGS_END);
   if (end === -1) throw new UsageError(USAGE);
+  const runArgs = argv.slice(end + 1);
+  if (runArgs.some((arg) => arg === '--reuse' || arg.startsWith('--reuse='))) throw new UsageError('record: --reuse is for build rounds; the recorded run renders every state');
   const values = flags(argv.slice(0, end), ['as']);
   if (!RECORD_KINDS.includes(values.as)) throw new UsageError(`--as must be one of ${RECORD_KINDS.join(', ')}`);
   const cwd = path.resolve(values.repo ?? '.');
-  const runArgs = argv.slice(end + 1);
   const { code, output } = await runUiCheck(runArgs, cwd);
   const written = recordRun({ output, args: runArgs, cwd, kind: values.as });
   console.log(written
