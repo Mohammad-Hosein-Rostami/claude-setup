@@ -54,7 +54,7 @@ own source or Figma's export at 2x (`ui-check figma-pull --file <key> --node <id
    self-test's `nondeterministic` finding names that state. A round whose `reuse:` line names `reads random values with no
    self-test proof` adds `--random-proof` once (it implies `--self-test`), so those states may reuse from the next round. A
    state with no ready marker keeps the 1.5 s wait under `--settle ready`: give each gallery state a `ready` selector.
-   `--self-test` once to prove captures are stable. Between full rounds, after each fix, run
+   Add `--self-test` once to prove captures are stable. Between full rounds, after each fix, run
    `ui-check compare --url <state url> --cache <dir> --map <map> --root <root>` on the frame (seconds) and read its element
    rows; run the full round with `--reuse` once compare passes. Fix only the failing rows, every root cause once: causes in
    different elements or states may share a round; a shared cause (font, theme, a design-system component; a wrong font moves
