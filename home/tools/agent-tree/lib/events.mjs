@@ -11,9 +11,7 @@
 import { Buffer } from 'node:buffer';
 import { noticeOf } from './notice.mjs';
 import { redact } from './redact.mjs';
-
 export { redact } from './redact.mjs';
-
 export const EVENT_MAX_BYTES = 64 * 1024;
 export const TEXT_MAX_BYTES = 16 * 1024;
 const MAX_PARSE_CHARS = 256 * 1024;
@@ -38,7 +36,6 @@ const META_FIELDS = ['agentType', 'spawnDepth', 'parentAgentId', 'toolUseId', 'm
 const START_FIELDS = ['model', 'effort', 'isolation'];
 const USAGE_TOKENS = { input: 'input_tokens', cacheWrite: 'cache_creation_input_tokens', cacheRead: 'cache_read_input_tokens',
   output: 'output_tokens' };
-
 const asObject = (value) => (value !== null && typeof value === 'object' ? value : {});
 const firstString = (...values) => values.find((value) => typeof value === 'string');
 const blockText = (block) => (typeof block?.text === 'string' ? block.text : '');
@@ -48,7 +45,6 @@ const bump = (counts, key) => counts.set(key, (counts.get(key) ?? 0) + 1);
 const countUnknown = (pass) => { pass.unknown += 1; };
 const idOf = (pass, offset, index, kind) => `${pass.author}:${offset}:${index}:${kind}`;
 const resultText = (content) => (typeof content === 'string' ? content : Array.isArray(content) ? textBlocks(content) : '');
-
 function pick(source, names) {
   const isScalar = (name) => ['string', 'number', 'boolean'].includes(typeof source?.[name]);
   return Object.fromEntries(names.filter(isScalar).map((name) => [name, source[name]]));
