@@ -13,6 +13,7 @@ import { FOCUS_INDICATOR_FAILS, MAX_FOCUS_STOPS, focusIndicatorFindings, focusRi
 import { CONTEXT_OPTIONS, readContextFlags, validateWidths } from '../lib/context.mjs';
 import { loadSteps } from '../lib/steps.mjs';
 import { writeReport } from '../lib/report.mjs';
+import { timed } from '../lib/timing.mjs';
 import { writeComparableTexts } from '../lib/same-as-default.mjs';
 import { RESPONSIVE } from '../lib/tolerances.mjs';
 import { ltrRunInRtlHints, parseAllowList, untranslatedHints } from '../lib/translation-hints.mjs';
@@ -64,7 +65,7 @@ export async function focusChecks(page, maxFocusStops, max) {
 export async function auditWidth(browser, target, width, outDir) {
   const page = await openPage(browser, { ...target, width });
   const audit = { minTarget: RESPONSIVE.minTarget, minText: RESPONSIVE.minText, smallViewport: RESPONSIVE.smallViewport, max: RESPONSIVE.maxFindingsPerCheck };
-  const { findings: layout, fields, texts, attributeTexts, blocks, inlineTargets } = await page.evaluate(auditInPage, audit);
+  const { findings: layout, fields, texts, attributeTexts, blocks, inlineTargets } = await timed('audit', () => page.evaluate(auditInPage, audit));
   const placeholders = bidiPlaceholderFindings({ fields }, audit.max);
   const findings = [...layout, ...bidiFieldFindings({ fields }, audit.max), ...placeholders.findings];
   const hints = [
@@ -73,9 +74,9 @@ export async function auditWidth(browser, target, width, outDir) {
     ...placeholders.hints, ...ltrRunInRtlHints({ texts }, audit.max), ...untranslatedHints({ texts: [...texts, ...attributeTexts] }, target.sameInAllLocales),
   ]; // the older, reliable hints first: report.md shows only the first rows of the hints section
   if (target.saveTexts) writeComparableTexts(outDir, width, texts);
-  await page.screenshot({ path: path.join(outDir, `w${width}.png`), fullPage: true, animations: 'disabled', caret: 'hide' });
+  await timed('screenshot', () => page.screenshot({ path: path.join(outDir, `w${width}.png`), fullPage: true, animations: 'disabled', caret: 'hide' }));
   // Last, because pressing Tab can fire the page's focus handlers.
-  const focus = await focusChecks(page, target.maxFocusStops, audit.max);
+  const focus = await timed('focus', () => focusChecks(page, target.maxFocusStops, audit.max));
   await page.context().close();
   return [...findings, ...focus.findings, ...[...hints, ...focus.hints].map((h) => ({ ...h, hint: true }))].map((f) => ({ width, ...f }));
 }

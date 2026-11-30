@@ -18,6 +18,7 @@ import { loadSteps } from '../lib/steps.mjs';
 import { measureInPage } from '../lib/measure.mjs';
 import { pixelCheck } from '../lib/pixels.mjs';
 import { writeReport } from '../lib/report.mjs';
+import { timed } from '../lib/timing.mjs';
 import { PIXEL } from '../lib/tolerances.mjs';
 
 export const options = {
@@ -157,12 +158,12 @@ export async function compareOnce(browser, { pageOpts, root, cache, map, maxDiff
   fs.mkdirSync(outDir, { recursive: true });
   const page = await openPage(browser, pageOpts);
   if (await page.locator(root).count() === 0) throw new UsageError(`root selector matched nothing: ${root}`);
-  const { rows: elementRows, skipped } = applySkips(await elementCheck(page, root, cache.spec, map), skips, strict);
+  const { rows: elementRows, skipped } = applySkips(await timed('elements', () => elementCheck(page, root, cache.spec, map)), skips, strict);
   const renderCap = renderCapture(cache);
-  const actualFile = await capture(page, root, outDir, renderCap);
+  const actualFile = await timed('capture', () => capture(page, root, outDir, renderCap));
   const { scale } = cache.meta;
   const deviceBands = bands.map((b) => ({ y: Math.floor(b.y * scale), h: Math.ceil(b.h * scale) }));
-  const pixels = await pixelCheck({ baselineFile: cache.baseline, actualFile, outDir, maxDiffPercent: strict ? 0 : maxDiff, textBoxes: textBoxesOf(cache.spec, scale), strict, bands: deviceBands, nodeBox: renderCap?.nodeBox ?? null });
+  const pixels = await timed('pixels', () => pixelCheck({ baselineFile: cache.baseline, actualFile, outDir, maxDiffPercent: strict ? 0 : maxDiff, textBoxes: textBoxesOf(cache.spec, scale), strict, bands: deviceBands, nodeBox: renderCap?.nodeBox ?? null }));
   const pass = elementRows.length === 0 && pixels.pass;
   const rows = [...elementRows, ...skipped].map((r) => [r.element, r.prop, r.is, r.should, r.delta]);
   const md = writeReport(outDir, {

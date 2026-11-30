@@ -5,9 +5,11 @@
 // focused explicitly because Chromium skips autofocus in about one load in seven, which flips the focus ring between runs.
 // Opt-in context (locale, colour scheme, localStorage and cookies for the --url origin, expected direction) is applied before the page
 // loads; defaults (no locale, light, nothing set, no direction check) leave a run exactly as it was.
+// The load, idle, settle, steps and freeze waits are timed into the active run clock (lib/timing.mjs); with none, nothing changes.
 import { UsageError } from './errors.mjs';
 import { loadChromium } from './playwright.mjs';
 import { runSteps } from './steps.mjs';
+import { timed } from './timing.mjs';
 
 const NETWORK_IDLE_TIMEOUT_MS = 5000; // long-polling / websocket apps never go idle, so the wait is bounded
 const HTTP_ERROR_MIN = 400;
@@ -110,20 +112,24 @@ export async function openPage(browser, opts) {
   if (storage.length > 0) await seedStorage(context, url, storage);
   if (cookies.length > 0) await seedCookies(context, url, cookies);
   const page = await context.newPage();
-  const response = await page.goto(url, { waitUntil: 'load' });
+  const response = await timed('load', () => page.goto(url, { waitUntil: 'load' }));
   // file:// and about: navigations give a null response; HTTP error pages must not be audited as the app.
   if (response && response.status() >= HTTP_ERROR_MIN) throw new UsageError(`${url} returned HTTP ${response.status()}`);
+  await timed('idle', () => waitForNetworkIdle(page));
+  await timed('settle', () => page.waitForTimeout(SPA_SETTLE_MS));
+  if (autofocus) await applyAutofocus(page);
+  if (steps.length > 0) await timed('steps', () => runSteps(page, steps));
+  if (expectDir !== undefined) await assertDirection(page, expectDir);
+  await timed('freeze', () => freezeAndSettle(page));
+  return page;
+}
+
+async function waitForNetworkIdle(page) {
   try {
     await page.waitForLoadState('networkidle', { timeout: NETWORK_IDLE_TIMEOUT_MS });
   } catch (error) {
     if (error.name !== 'TimeoutError') throw error; // never idle is expected for some apps; anything else is real
   }
-  await page.waitForTimeout(SPA_SETTLE_MS);
-  if (autofocus) await applyAutofocus(page);
-  if (steps.length > 0) await runSteps(page, steps);
-  if (expectDir !== undefined) await assertDirection(page, expectDir);
-  await freezeAndSettle(page);
-  return page;
 }
 
 async function freezeAndSettle(page) {
