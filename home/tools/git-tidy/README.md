@@ -240,7 +240,9 @@ node_modules) stay warm, and no folder is left behind:
   switches the folder to the branch (a new branch at `--base`, else at the base's
   tip; an existing one as it is, never reset), runs `git clean -fdx` (one -f: a git repository inside an ignored folder stays) but keeps `node_modules` (any depth) when none of `pnpm-lock.yaml`, `yarn.lock`,
   `package-lock.json`, `bun.lock`, `bun.lockb`, `package.json` differ between the folder's old HEAD and the new tip (`.venv` the
-  same for `uv.lock`, `poetry.lock`, `Pipfile.lock`, `requirements*.txt`, `pyproject.toml`), and locks the worktree with
+  same for `uv.lock`, `poetry.lock`, `Pipfile.lock`, `requirements*.txt`, `pyproject.toml`), except in a folder that carries the
+  moved mark (`cs-lane-moved` in its worktree admin folder, written when reclaim moves a folder out of the old place): its next
+  claim keeps neither, since a lane's own `.venv` scripts name the folder's old path, and locks the worktree with
   `cs-lane-pool <branch>`. When every folder is busy it adds the lowest unused `lane-<n>` (no cap); a stale entry whose folder is
   gone is removed and made again, unless its HEAD is off the base, its reflog holds commits found nowhere else or its index holds staged changes (then it stays
   and a new number is used). Where the main checkout can be cloned, the folder is filled by clones instead of a checkout (Fill by
