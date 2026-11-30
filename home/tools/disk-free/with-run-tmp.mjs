@@ -25,13 +25,26 @@ const USAGE = 'usage: with-run-tmp.mjs [--shell] -- <command> [args...]';
 export function runWithRunTmp(words, { shell = false, cwd, stdio = 'inherit' } = {}) {
   const runDir = mkdtempSync(join(tmpdir(), RUN_TMP_PREFIX));
   const env = { ...process.env, TMPDIR: runDir, TMP: runDir, TEMP: runDir };
-  const child = shell ? spawn(words.join(' '), { env, cwd, stdio, shell: true }) : spawn(words[0], words.slice(1), { env, cwd, stdio });
+  let child;
   const forward = (signal) => child.kill(signal);
+  const stop = () => {
+    for (const signal of FORWARDED_SIGNALS) process.off(signal, forward);
+    rmSync(runDir, { recursive: true, force: true });
+  };
+  // Listening starts before the command does: a stop signal that came in between would end this process by its default
+  // action and leave the command and the folder behind. A listener runs only after this function has returned, so child is set.
   for (const signal of FORWARDED_SIGNALS) process.on(signal, forward);
+  try {
+    child = shell
+      ? spawn(words.join(' '), { env, cwd, stdio, shell: true })
+      : spawn(words[0], words.slice(1), { env, cwd, stdio });
+  } catch (error) {
+    stop();
+    throw error;
+  }
   return new Promise((resolve) => {
     const finish = (code) => {
-      for (const signal of FORWARDED_SIGNALS) process.off(signal, forward);
-      rmSync(runDir, { recursive: true, force: true });
+      stop();
       resolve(code);
     };
     child.on('error', (error) => {
