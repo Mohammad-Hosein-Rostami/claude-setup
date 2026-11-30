@@ -367,7 +367,8 @@ control states: hover, focus, disabled). Hidden targets (`visible: false`) are l
 them. Each target gets the usual cache folder (`baseline.png`, `spec.json` from `flattenSpec` on the node's raw
 document, `meta.json`); `meta.json` also holds `kind` (`frame` or `variant`), `set` (the component set's name, variants
 only), `pulledFrom` (the `--node`, or the export entry), `source` (`api` or `export`) and `version` (the Figma file
-version at the pull; API pulls only, none when Figma did not answer the version call).
+version at the pull; API pulls only, none when Figma did not answer the version call; Figma's own export keeps the one
+already there).
 
 - `figma-pull --bulk --file KEY --node ID`: one file-version call (`GET /v1/files/KEY/meta`, which stores `version` in each
   `meta.json`), one nodes call (the whole subtree of the node) and one images call for the
@@ -381,7 +382,7 @@ version at the pull; API pulls only, none when Figma did not answer the version 
   `meta: <why>, full refresh` (`<why>` is the HTTP status such as `403`, a network error, `no version in the answer`,
   `file version <v>, <node> not in the cache` or `file version <v>, not in every cached meta.json`) and goes on as
   follows. A token without the scope gets `meta: 403, full refresh`. A cache with no `version` (pulled before this check,
-  written by hand, or from an export) always downloads in full. Then the same two calls for every target, written under a new temp folder
+  written by hand, or from a `nodes.json` export) always downloads in full. Then the same two calls for every target, written under a new temp folder
   (`<os temp>/ui-check-refresh-*/<KEY>/<ID>/`, printed at the end), then per target: `unchanged` (spec.json deep-equal
   and baseline bytes equal), `changed` (names `spec`, `baseline bytes` or both), `new` (not in the cache), and `gone` (a
   cache folder whose `meta.json` says an earlier `--bulk` of this node pulled it, no longer under the node or now hidden).
