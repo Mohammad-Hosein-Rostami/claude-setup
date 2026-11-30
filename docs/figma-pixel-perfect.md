@@ -16,7 +16,7 @@ Commands assume bash (Git Bash on Windows, which Claude Code's Bash tool uses). 
     UI="node ~/.claude/tools/ui-check/cli.mjs"
 
 ## 1. Pull the baseline (once per frame)
-    export FIGMA_TOKEN=...            # see docs/setup.md; never echo it
+    export FIGMA_TOKEN=...            # not needed on macOS with the figma-token keychain item (docs/setup.md); never echo it
     $UI figma-pull --file <fileKey> --node 12:34 --scale 1
 
 Cache: `~/.cache/figma/<fileKey>/12-34/` (colon becomes dash)

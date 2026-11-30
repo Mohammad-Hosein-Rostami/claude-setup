@@ -68,8 +68,11 @@ some, `--json` for one JSON row per machine (the old `--base` and `--checks` are
 ## FIGMA_TOKEN (for `figma-pull`)
 Create a personal access token in Figma (Settings > Security) with read access to files. Keep it out of the repo,
 `.env` files and shell history.
-- macOS keychain: `security add-generic-password -a "$USER" -s figma-token -w` (prompts for the value), then in
-  `~/.zshrc`: `export FIGMA_TOKEN="$(security find-generic-password -a "$USER" -s figma-token -w)"`.
+- macOS keychain: `security add-generic-password -a "$USER" -s figma-token -w` (prompts for the value). On macOS the
+  ui-check Figma commands read that item themselves when `FIGMA_TOKEN` is unset: no shell line and no session restart. If
+  macOS asks whether `security` may read the item, allow it: a read with no answer within 10 seconds counts as no token.
+  The `~/.zshrc` line `export FIGMA_TOKEN="$(security find-generic-password -a "$USER" -s figma-token -w)"` is only for
+  other tools.
 - Any OS: export it from your shell profile (`~/.zshrc`, `~/.bashrc`, or the Windows Environment Variables dialog; `setx FIGMA_TOKEN <value>` also works but leaves the value in console history).
   Never print it; `ui-check` never logs it. Without a token use the MCP fallback in `docs/figma-pixel-perfect.md`.
 
