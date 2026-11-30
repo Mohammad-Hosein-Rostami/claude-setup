@@ -4,13 +4,15 @@
 //   A ladder move with `found` (a `layer` event, `board ladder --move --found`) counts as one fix after land of that finder,
 //   in the job whose slug is its run; only when its run is no known job's slug (the `jobs` option) does it count in a job that
 //   has a piece with that id.
+//   A fix or move whose `found` is NO_DEFECT (`start --fix --found none`: new work or a planned follow-up) counts only in
+//   `fixes.noDefect`, never in `fixes.all`.
 //   A landed piece with a guard and no proof (`isGuardOnly`) counts only in `guardOnly`, outside the first-try share. A piece with
 //   no `isGuardOnly` field (a job event saved before it existed) counts in `guardOnly` when it has a proof or guard (`hasProof`):
 //   its record cannot tell a proof from a guard, so it is never a pass. `firstTry` counts a first result of pass only; a vacuous
 //   one counts in `vacuous` and `proved`. Each first-try pass counts once by its strength in `strong`, `weak` or `ungraded` (no
 //   strength or an unknown one: events written before plan final-round), so strong + weak + ungraded === firstTry.
 import { pieceBranch } from './tick-features.mjs';
-import { FOUND, PROOF_STRENGTHS, UNKNOWN_FOUND } from './trust-log.mjs';
+import { FOUND, NO_DEFECT, PROOF_STRENGTHS, UNKNOWN_FOUND } from './trust-log.mjs';
 
 /** @import { readPlan } from './tick-plan.mjs' */
 
@@ -37,10 +39,14 @@ function isMoveOf(event, job, pieces, jobs) {
 }
 
 function countFixes(events, job, pieces, jobs) {
-  const fixes = { all: 0, owner: 0, tess: 0, codex: 0, other: 0, unknown: 0 };
+  const fixes = { all: 0, owner: 0, tess: 0, spot: 0, codex: 0, other: 0, unknown: 0, noDefect: 0 };
   for (const event of events) {
     const isFixOfJob = isFix(event) && event.job === job;
     if (!isFixOfJob && !isMoveOf(event, job, pieces, jobs)) continue;
+    if (event.found === NO_DEFECT) {
+      fixes.noDefect += 1;
+      continue;
+    }
     const found = FOUND.includes(event.found) ? event.found : UNKNOWN_FOUND;
     fixes.all += 1;
     fixes[found] += 1;

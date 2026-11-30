@@ -25,10 +25,10 @@
 //        node board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix
 //        node board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--detail <abs path>]
 //        node board.mjs start --repo <abs> --piece <id> [--job <slug>]   |   --tess <feature> [--job <slug>] [--qa <level>]   |   --proof <piece> [--job <slug>]
-//        node board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other] [--proof-of <piece>]
+//        node board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] --found owner|tess|spot|codex|other|none [--proof-of <piece>]
 //        node board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]   (session default CLAUDE_CODE_SESSION_ID)
 //        node board.mjs trust --repo <abs> [--job <slug>] [--review]
-//        node board.mjs ladder --repo <abs> --start <run> --layer <1|2|3> --why <text>   |   --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|codex|other] --why <text>
+//        node board.mjs ladder --repo <abs> --start <run> --layer <1|2|3> --why <text>   |   --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|spot|codex|other] --why <text>
 //        node board.mjs ladder --repo <abs> [--files <path,...> | --run <id>]
 //        node board.mjs ladder --repo <abs> --reopen --why <text>
 //        node board.mjs set-proof --repo <abs> --piece <id> [--job <slug>] --proof <command> [--guard <command>] [--replace]
@@ -51,10 +51,10 @@ const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.m
   + '       board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix\n'
   + '       board.mjs done --repo <abs> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--detail <abs path>]\n'
   + '       board.mjs start --repo <abs> --piece <id> [--job <slug>] | --tess <feature> [--job <slug>] [--qa <level>] | --proof <piece> [--job <slug>]\n'
-  + '       board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other] [--proof-of <piece>]\n'
+  + '       board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] --found owner|tess|spot|codex|other|none [--proof-of <piece>]\n'
   + '       board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]\n'
   + '       board.mjs trust --repo <abs> [--job <slug>] [--review]\n'
-  + '       board.mjs ladder --repo <abs> --start <run> --layer <1|2|3> --why <text> | --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|codex|other] --why <text>\n'
+  + '       board.mjs ladder --repo <abs> --start <run> --layer <1|2|3> --why <text> | --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|spot|codex|other] --why <text>\n'
   + '       board.mjs ladder --repo <abs> [--files <path,...> | --run <id>]\n'
   + '       board.mjs ladder --repo <abs> --reopen --why <text>\n'
   + '       board.mjs set-proof --repo <abs> --piece <id> [--job <slug>] --proof <command> [--guard <command>] [--replace]';

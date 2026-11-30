@@ -20,7 +20,7 @@ import { FOUND, LAYER_STAGES, TRUST_FILE, appendTrust, currentLayer, readTrust }
 
 /** The usage text printed for invalid `board ladder` arguments. */
 export const LADDER_USAGE = 'usage: board.mjs ladder --repo <abs main checkout> --start <run> --layer <1|2|3> --why <text>\n'
-  + '       board.mjs ladder --repo <abs main checkout> --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|codex|other] --why <text>\n'
+  + '       board.mjs ladder --repo <abs main checkout> --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|spot|codex|other] --why <text>\n'
   + '       board.mjs ladder --repo <abs main checkout> [--files <path,...> | --run <id>]\n'
   + '       board.mjs ladder --repo <abs main checkout> --reopen --why <text>';
 const EXIT = Object.freeze({ recorded: 0, shown: 0, refused: 1, usage: 2 });

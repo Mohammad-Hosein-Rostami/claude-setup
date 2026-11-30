@@ -1,8 +1,8 @@
 // Purpose: `board start` (plan-core-best cb-start-1): claims the pool lane of a startable plan piece, or a snapshot for tess, and
 //   prints the brief to send whole, so the boss never writes a claim, a tess mark or a brief by hand. `--fix` first adds an
 //   off-plan fix to a plan as a piece (start-fix.mjs addFix), then starts that piece; a fix piece's brief starts `Fix: <spec>`.
-//   A new fix piece also gets a `fix` event in the trust log (trust-log.mjs), with `--found` (owner, tess, codex or other; unknown
-//   when not given), and with `--proof-of <piece>` the piece it proves and that piece's landed sha: the new fix piece gets that
+//   A new fix piece also gets a `fix` event in the trust log (trust-log.mjs), with `--found` (required: owner, tess, spot, codex or other, or none
+//   for a fix that repairs no defect), and with `--proof-of <piece>` the piece it proves and that piece's landed sha: the new fix piece gets that
 //   piece's `proof` and `guard`. `--proof` claims a snapshot at the sha a piece landed at and gives tess's brief for its proof run.
 //   start-tess.mjs builds the brief for tess, start-proof.mjs the brief for a proof run, start-dev.mjs dev's brief.
 // Exports: START_USAGE, runStart(args, session) -> exit code, startPiece({ repo, tick, pieceId, job }), startTess({ repo, tick,
@@ -39,12 +39,12 @@ import { clean, short } from './tick-lines.mjs';
 import { writeMark } from './tick-marks.mjs';
 import { isName, readPlan } from './tick-plan.mjs';
 import { queueLine } from './tick-queue.mjs';
-import { FOUND, UNKNOWN_FOUND, appendTrust } from './trust-log.mjs';
+import { FOUND, NO_DEFECT, appendTrust } from './trust-log.mjs';
 
 export const START_USAGE = 'usage: board.mjs start --repo <abs main checkout> --piece <id> [--job <slug>] [--session <id>]\n'
   + '       board.mjs start --repo <abs main checkout> --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]\n'
   + '       board.mjs start --repo <abs main checkout> --proof <piece> [--job <slug>] [--session <id>]\n'
-  + '       board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found owner|tess|codex|other] [--proof-of <piece>] [--session <id>]';
+  + '       board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] --found owner|tess|spot|codex|other|none [--proof-of <piece>] [--session <id>]';
 const EXIT = Object.freeze({ started: 0, refused: 1, usage: 2 });
 // `--session` is the board the tick loads; board.mjs resolves it (the flag, else CLAUDE_CODE_SESSION_ID)
 const VALUE_FLAGS = Object.freeze({ '--repo': 'repo', '--piece': 'piece', '--tess': 'tess', '--fix': 'fix', '--files': 'files', '--spec': 'spec',
@@ -72,10 +72,9 @@ function qaLevel(value) {
   return words.join(' ');
 }
 
-/** `--found`'s value, `unknown` when it is not given. */
+/** `--fix`'s `--found`: who found the defect, or NO_DEFECT for new work or a planned follow-up; required. */
 function foundOf(value) {
-  if (value === null) return UNKNOWN_FOUND;
-  if (!FOUND.includes(value)) throw new UsageError(`--found takes ${FOUND.join(', ')}, got ${JSON.stringify(value)}. ${START_USAGE}`);
+  if (value === null || ![...FOUND, NO_DEFECT].includes(value)) throw new UsageError(`--fix needs --found ${FOUND.join('|')} (who found the defect) or ${NO_DEFECT} (new work or a planned follow-up: no defect). ${START_USAGE}`);
   return value;
 }
 
@@ -96,7 +95,7 @@ function parseStartArgs(args) {
   if (!isFix && (options.branch !== null || options.feature !== null || options.found !== null || options.proofOf !== null)) throw new UsageError(`--branch, --feature, --found and --proof-of go with --fix. ${START_USAGE}`);
   if (options.proofOf !== null && !isName(options.proofOf)) throw new UsageError(`--proof-of needs a piece id of letters, digits, - and _. ${START_USAGE}`);
   if (isFix && (options.job === null) !== (options.feature === null)) throw new UsageError(`--fix takes --job and --feature together. ${START_USAGE}`);
-  return { ...options, qa: qaLevel(options.qa), found: foundOf(options.found) };
+  return { ...options, qa: qaLevel(options.qa), found: isFix ? foundOf(options.found) : null };
 }
 
 /** The tick's facts as `board tick --json` prints them (exit 0 or 1); a tick that fails is a UsageError with its first line. */

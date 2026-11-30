@@ -213,7 +213,7 @@ function reportSteps(tick) {
     const checked = job.features.filter((feature) => feature.isChecked).length;
     const { counts } = job;
     const trustPart = tick.trustUnreadable === null
-      ? `, proofs ${counts.firstTry}/${counts.proved} first try (strong ${counts.strong}, guard only ${counts.guardOnly}), fixes after land ${counts.fixes.all} (owner ${counts.fixes.owner})`
+      ? `, proofs ${counts.firstTry}/${counts.proved} first try (strong ${counts.strong}, guard only ${counts.guardOnly}), fixes after land ${counts.fixes.all} (owner ${counts.fixes.owner}, spot ${counts.fixes.spot})`
       : ', proofs and fixes unknown (the trust log cannot be read)';
     const text = `report job ${clean(job.job)} to the owner: ${pieces}/${pieces} pieces landed${trustPart}, ${checked}/${job.features.length} features checked by tess, `
       + `base ${clean(tick.main.branch)} with no finding${syncPart}; add from the reports the open questions, follow-ups and what was not run; then forget it`;

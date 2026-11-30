@@ -122,7 +122,7 @@ function formatJob(key, counts, ledgerProblem) {
   const results = ledgerProblem === null
     ? `landed ${landed}/${total}; proofs first try ${firstTry}/${proved} (strong ${strong}, weak ${weak}, ungraded ${ungraded}, vacuous ${vacuous}, failed ${failed}, pending ${pending}, unproved ${unproved}, guard only ${guardOnly})`
     : `landed unknown/${total}; proofs first try unknown`;
-  return `trust ${name}: ${results}; fixes after land ${fixes.all} (owner ${fixes.owner}, tess ${fixes.tess}, codex ${fixes.codex}, other ${fixes.other}, unknown ${fixes.unknown})`;
+  return `trust ${name}: ${results}; fixes after land ${fixes.all} (owner ${fixes.owner}, spot ${fixes.spot}, tess ${fixes.tess}, codex ${fixes.codex}, other ${fixes.other}, unknown ${fixes.unknown}); no defect ${fixes.noDefect}`;
 }
 
 function formatBar(keys, { ledgerProblem, unreadable }, countForgotten) {
@@ -130,13 +130,13 @@ function formatBar(keys, { ledgerProblem, unreadable }, countForgotten) {
   if (keys.length < BAR_JOBS) return `bar: not yet (${keys.length} of ${BAR_JOBS} jobs)`;
   const jobs = keys.map(countForgotten).filter((counts) => counts !== null);
   const sum = (field) => jobs.reduce((total, counts) => total + field(counts), 0);
-  const owner = sum((counts) => counts.fixes.owner);
+  const ownerOrSpot = sum((counts) => counts.fixes.owner + counts.fixes.spot);
   const unproved = sum((counts) => counts.unproved);
   const strong = sum((counts) => counts.strong);
   const proved = sum((counts) => counts.proved);
   const unknown = keys.length - jobs.length;
   const failures = [];
-  if (owner > 0) failures.push(`owner fixes ${owner}`);
+  if (ownerOrSpot > 0) failures.push(`owner or spot fixes ${ownerOrSpot}`);
   if (unproved > 0) failures.push(`unproved ${unproved}`);
   if (proved === 0 || strong * WHOLE_PERCENT < proved * BAR_PERCENT) failures.push(`strong first try ${strong}/${proved} under ${BAR_PERCENT}%`);
   if (unknown > 0) failures.push(`${unknown} jobs unknown`);
@@ -147,17 +147,17 @@ function formatBar(keys, { ledgerProblem, unreadable }, countForgotten) {
 /**
  * Says when an evidence review is due and why, so the count that caused it is visible.
  * @param {{ events: object[], lastReview: number }} view the trust events and the index of the last review (-1 for none)
- * @returns {string[]} one line when the jobs or the owner-found fixes and moves since the last review reach the limit, else none
+ * @returns {string[]} one line when the jobs or the owner- or spot-found fixes and moves since the last review reach the limit, else none
  */
 export function reviewDueLines({ events, lastReview }) {
   const since = events.slice(lastReview + 1);
   const jobs = newestJobs(since).size;
-  const ownerFound = since.filter((event) => (isFix(event) || isFoundMove(event)) && event.found === 'owner').length;
-  if (jobs < REVIEW_JOBS && ownerFound === 0) return [];
+  const ownerOrSpotFound = since.filter((event) => (isFix(event) || isFoundMove(event)) && (event.found === 'owner' || event.found === 'spot')).length;
+  if (jobs < REVIEW_JOBS && ownerOrSpotFound === 0) return [];
   const day = dayText(Date.parse(events[Math.max(0, lastReview)].at), systemTimeZone());
   const jobWord = jobs === 1 ? 'job' : 'jobs';
-  const fixWord = ownerFound === 1 ? 'fix' : 'fixes';
-  return [`review due: ${jobs} ${jobWord} and ${ownerFound} owner-found ${fixWord} since ${day} (due at ${REVIEW_JOBS} jobs or 1 owner-found fix)`];
+  const fixWord = ownerOrSpotFound === 1 ? 'fix' : 'fixes';
+  return [`review due: ${jobs} ${jobWord} and ${ownerOrSpotFound} owner- or spot-found ${fixWord} since ${day} (due at ${REVIEW_JOBS} jobs or 1 owner- or spot-found fix)`];
 }
 
 // A job event saved before `isGuardOnly` existed cannot tell a proof from a guard. Count it from its plan when that plan is

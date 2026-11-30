@@ -1,12 +1,13 @@
 // Purpose: the per-repository trust log: one JSON line per event, read later by the trust view. `board start --fix` appends a
 //   `fix` event for each new fix piece; `board done --proof` appends a `proof` event; `board start --proof` a `proof-start`,
 //   `board tick --forget-plan` a `job`, `board trust --review` a `review` and `board ladder` a `layer` event.
-// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, PROOF_VERDICTS, PROOF_STRENGTHS, PROOF_STALE_MS, LAYER_STAGES,
+// Exports: TRUST_FILE, FOUND, UNKNOWN_FOUND, NO_DEFECT, PROOF_VERDICTS, PROOF_STRENGTHS, PROOF_STALE_MS, LAYER_STAGES,
 //   appendTrust, readTrust, latestProof, currentLayer, runOf.
 // File: <repoStateDir>/trust.jsonl, that is <HOME>/.claude/state/board/repos/<repo-key>/trust.jsonl.
 // Line: {"v": 1, "at": "<ISO time>", "kind": "<kind>", ...}. The kinds:
-//   `fix` = { job, feature, piece, found, proofOf?, sha? }, written by `board start --fix` for a new fix piece (proofOf and sha,
-//   the newest landed sha of that piece or null, only with `--proof-of`);
+//   `fix` = { job, feature, piece, found, proofOf?, sha? }, written by `board start --fix` for a new fix piece (`found` one of FOUND,
+//   NO_DEFECT, or `unknown` for records written before plan final-round; proofOf and sha, the newest landed sha of that piece or
+//   null, only with `--proof-of`);
 //   `proof` = { job, piece, sha, verdict, strength, detail? }, written by `board done --proof` (verdict one of PROOF_VERDICTS,
 //   strength one of PROOF_STRENGTHS (events written before plan final-round have none and read as ungraded), detail an
 //   absolute path, only when given);
@@ -31,9 +32,11 @@ import { appendPlainFile, readPlainFile, readPlainFileWith } from '../../../hook
 import { repoStateDir } from './tick-jobs.mjs';
 
 export const TRUST_FILE = 'trust.jsonl';
-/** Who found the defect a fix is for (`start --fix --found`). */
-export const FOUND = Object.freeze(['owner', 'tess', 'codex', 'other']);
-/** The `found` of a fix started without `--found`. */
+/** Who found a defect (`start --fix --found`, `ladder --move --found`); `spot` = the board's random spot check, `board ladder --spot`. */
+export const FOUND = Object.freeze(['owner', 'tess', 'spot', 'codex', 'other']);
+/** A fix piece that repairs no defect (new work or a planned follow-up): `start --fix --found none`. */
+export const NO_DEFECT = 'none';
+/** The `found` of a fix recorded before plan final-round, when `--found` was optional. */
 export const UNKNOWN_FOUND = 'unknown';
 /** The verdicts of `board done --proof`. */
 export const PROOF_VERDICTS = Object.freeze(['pass', 'fail', 'vacuous']);
