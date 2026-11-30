@@ -1,12 +1,15 @@
 // Purpose: free and remove the lane pool's folders: `releaseLane` frees a folder whose lane landed (or a snapshot), land calls
-//   `detachLandedSlot` after its fast-forward, `reclaimLanes` removes folders idle for RECLAIM_IDLE_MS. Also the facts and steps a
-//   claim shares with them (lane-pool.mjs imports these): the base names, a branch tip, a slot's worktree entry and the job-made
-//   record.
+//   `detachLandedSlot` after its fast-forward, `reclaimLanes` removes free old-place folders at once and free folders idle for
+//   RECLAIM_IDLE_MS. Also the facts and steps a claim shares with them (lane-pool.mjs imports these): the base names, a branch tip,
+//   a slot's worktree entry and the job-made record.
 // Exports: RECLAIM_IDLE_MS, releaseLane, detachLandedSlot, reclaimLanes, baseNames, branchTip, slotTree, recordFolder (lane-pool.mjs
 //   re-exports the first four, so callers import them from there).
 // Invariants:
-// - Release, reclaim and land's detach run under the one pool lock of the repository (pool-lock.mjs), the lock a claim takes too.
-// - Facts are read again right before each detach and removal (lane-slots.mjs readSlot), never trusted from an earlier read.
+// - Release and land's detach run under the one pool lock of the repository (pool-lock.mjs), the lock a claim takes too; reclaim takes
+//   it once per folder and reads that slot again inside, so no run holds it long; a lock still held after its wait leaves the rest
+//   for later.
+// - Facts are read again right before each detach and removal (lane-slots.mjs readSlot, and the idle time), never trusted from an
+//   earlier read.
 // - Release detaches, unlocks and deletes a landed branch (prune's compare-and-delete; kept when its reflog holds commits found nowhere
 //   else); it never detaches or deletes a base branch and refuses a folder a claim is filling. Land detaches the landed folder and
 //   prune deletes the branch. The folder stays a plain detached worktree that `git-tidy prune` keeps.
@@ -16,17 +19,19 @@
 //   detached, pool-locked slot (lane-slots.mjs), the state both pass through.
 // - Land's detach runs under the pool lock and reads the slot inside it; it frees only the pool slot that holds the landed branch at
 //   the landed sha with clean tracked files (fill file, switch, unlock, in that order); any other pool slot holding it is kept as it
-//   is, locked, and the result says why and the `lane release` step. Neither land unlocks or removes a pool slot.
-// - Reclaim removes a free folder with `git worktree remove` (never --force; it deletes ignored files too, such as a cloned `.env`)
-//   only when its HEAD reflog holds no commit found nowhere else (prune's rule) and no ignored folder holds a git repository
-//   (lane-slots.mjs removalLossWhy). Every removal writes a job-made record (disk-free/lib/job-made.mjs) when a session id is known.
+//   is, locked, and the result says why and the `lane release` step. Land's detach never unlocks or removes another pool slot; land
+//   removes free folders only through reclaimLanes, after its sweep.
+// - Reclaim removes a free folder (old place at once, new place when idle) with `git worktree remove` (never --force; it deletes
+//   ignored files too, such as a cloned `.env`) only when its HEAD reflog holds no commit found nowhere else (prune's rule) and no
+//   ignored folder holds a git repository (lane-slots.mjs removalLossWhy). Every removal writes a job-made record
+//   (disk-free/lib/job-made.mjs) when a session id is known.
 // - Imports nothing from lane-pool.mjs, which imports this file.
-import { gitText, runGit } from './git.mjs';
+import { gitText, runGit, UsageError } from './git.mjs';
 import { deleteBranch } from './prune.mjs';
 import { reflogOnlyCommits } from './reflog.mjs';
 import { listWorktrees } from './repo.mjs';
 import { shellWord } from './shell-word.mjs';
-import { withPoolLock } from './pool-lock.mjs';
+import { PoolBusy, withPoolLock } from './pool-lock.mjs';
 import { deleteFillFile } from './lane-fill-state.mjs';
 import { commonDirOf, contentBusyWhy, isPoolSlot, lastUsedMs, LOCK_REASON_PREFIX, poolFolderOf, poolSlots, readSlot, removalLossWhy, slotKey } from './lane-slots.mjs';
 import { recordJobMade } from '../../disk-free/lib/job-made.mjs';
@@ -34,6 +39,8 @@ import { recordJobMade } from '../../disk-free/lib/job-made.mjs';
 export const RECLAIM_IDLE_MS = 24 * 60 * 60 * 1000; // fixes-spec revision 2 (U8): a folder unused for a day is reclaimed
 const HEADS = 'refs/heads/';
 const MS_PER_HOUR = 60 * 60 * 1000;
+const OLD_PLACE_WHY = 'free, in the old place inside the project';
+const IDLE_WHY = 'idle, landed, clean';
 const SESSION_VARIABLES = ['CLAUDE_CODE_SESSION_ID', 'CLAUDE_SESSION_ID'];
 const RELEASE_COMMAND = 'node ~/.claude/tools/git-tidy/git-tidy.mjs lane release'; // ~ unquoted: the shell expands it
 
@@ -118,12 +125,26 @@ const keptSlot = (repo, folder, why) => ({
   why: `${why}; deal with that, then free it with: ${RELEASE_COMMAND} --repo ${shellWord(repo.dir)} --folder ${shellWord(folder)}`,
 });
 
+/**
+ * isPoolSlot for land's detach. When the lane home cannot be read (a relative or missing HOME: lane-home.mjs laneHomeOf throws), a
+ * `lane-<n>` folder outside the old place counts as a pool slot: it is detached and kept, never removed as a worktree outside the
+ * pool, and the land goes on (its lane folder step prints the lane home's problem).
+ */
+function isPoolSlotAtLand(repo, folder, worktrees) {
+  try {
+    return isPoolSlot(repo, folder, worktrees);
+  } catch (error) {
+    if (error instanceof UsageError) throw error;
+    return true; // isPoolSlot reads the lane home only for a `lane-<n>` folder that is not in the old place
+  }
+}
+
 // Every fact is read here, under the pool lock, so no claim, release or reclaim can change the slot between the read and the act.
 function detachUnderLock(repo, branch, landedSha) {
   const worktrees = listWorktrees(repo);
   const tree = worktrees.find((entry) => !entry.main && !entry.missing && entry.branch === branch);
   if (tree === undefined) return { folder: null, kept: null, other: null };
-  if (!isPoolSlot(repo, tree.path, worktrees)) return { folder: null, kept: null, other: tree };
+  if (!isPoolSlotAtLand(repo, tree.path, worktrees)) return { folder: null, kept: null, other: tree };
   const head = gitText(tree.path, ['rev-parse', '--verify', 'HEAD^{commit}']);
   if (head !== landedSha) return keptSlot(repo, tree.path, `its HEAD is at ${head}, not at the landed ${landedSha}`);
   const tracked = gitText(tree.path, ['status', '--porcelain', '--untracked-files=no', '--ignore-submodules=none']);
@@ -159,45 +180,81 @@ export function detachLandedSlot(repo, branch, landedSha) {
   }
 }
 
-/** One reclaim decision for a free slot: remove when idle and not the kept lowest one, else keep with why. */
-function reclaimVerdict(slot, keepNumber, now, idleMs) {
-  if (slot.number === keepNumber) return `the lowest free folder of a repository used in the last ${idleMs / MS_PER_HOUR} h`;
-  if (slot.lastUsed === null) return 'its last use cannot be read';
-  const idle = now - slot.lastUsed;
-  return idle < idleMs ? `used ${Math.floor(idle / MS_PER_HOUR)} h ago` : null;
+const keptItem = (slot, why) => ({ slot: slot.slot, folder: slot.folder, action: 'kept', why });
+
+/** A free slot whose removal was left for the next reclaim. */
+const laterItem = (slot, why) => ({ ...keptItem(slot, `left for later: ${why}`), later: true });
+
+/** Why a new-place free folder last used at `lastUsed` is not idle for `idleMs` yet, or null when it is. */
+function idleWhy(lastUsed, now, idleMs) {
+  if (lastUsed === null) return 'its last use cannot be read';
+  const idle = now - lastUsed;
+  return idle < idleMs ? `used ${Math.max(0, Math.floor(idle / MS_PER_HOUR))} h ago` : null; // a use after `now` reads 0 h
 }
 
-function removeSlot(repo, slot, env) {
+/** One reclaim decision for a free slot: null to remove it, else why it stays. An old-place folder goes once free; a new-place one when idle and not the kept lowest. */
+function reclaimVerdict(slot, keepNumber, now, idleMs) {
+  if (slot.old) return null;
+  if (slot.number === keepNumber) return `the lowest free folder of a repository used in the last ${idleMs / MS_PER_HOUR} h`;
+  return idleWhy(slot.lastUsed, now, idleMs);
+}
+
+// Runs inside the pool lock: every fact is read again, the idle time included.
+function removeSlot(repo, slot, { now, idleMs, env }) {
   const fresh = readSlot(repo, slot.folder);
-  if (fresh.state !== 'free') return { slot: slot.slot, folder: slot.folder, action: 'kept', why: fresh.why };
+  if (fresh.state !== 'free') return keptItem(slot, fresh.why);
+  const notIdle = fresh.old ? null : idleWhy(lastUsedMs(slot.folder), now, idleMs); // a use since the first read keeps it
+  if (notIdle !== null) return keptItem(slot, notIdle);
   const loss = removalLossWhy(repo, slot.folder); // read right before the removal: what `git worktree remove` would destroy
-  if (loss !== null) return { slot: slot.slot, folder: slot.folder, action: 'kept', why: loss };
+  if (loss !== null) return keptItem(slot, loss);
   const removed = runGit(repo.dir, ['worktree', 'remove', '--', slot.folder]);
   if (removed.status !== 0) return { slot: slot.slot, folder: slot.folder, action: 'failed', why: removed.stderr.split('\n')[0] };
-  return { slot: slot.slot, folder: slot.folder, action: 'removed', why: `idle, landed, clean`, record: recordFolder(env, slot.folder, 'gone', 'git-tidy lane reclaim') };
-}
-
-function reclaimUnderLock(repo, { now, idleMs, env }) {
-  const slots = poolSlots(repo).map((slot) => ({ ...slot, lastUsed: slot.state === 'free' ? lastUsedMs(slot.folder) : null }));
-  const recent = (slot) => slot.lastUsed === null || now - slot.lastUsed < idleMs;
-  // used: a lane in flight (a folder holding a branch) or a free folder used within idleMs (a busy folder's admin files may not be its own)
-  const repoUsed = slots.some((slot) => slot.branch !== null || (slot.state === 'free' && recent(slot)));
-  const free = slots.filter((slot) => slot.state === 'free');
-  const keepNumber = repoUsed && free.length > 0 ? free[0].number : null;
-  return slots.map((slot) => {
-    if (slot.state !== 'free') return { slot: slot.slot, folder: slot.folder, action: 'kept', why: `${slot.state}: ${slot.why}` };
-    const why = reclaimVerdict(slot, keepNumber, now, idleMs);
-    return why === null ? removeSlot(repo, slot, env) : { slot: slot.slot, folder: slot.folder, action: 'kept', why };
-  });
+  return { slot: slot.slot, folder: slot.folder, action: 'removed', why: fresh.old ? OLD_PLACE_WHY : IDLE_WHY, record: recordFolder(env, slot.folder, 'gone', 'git-tidy lane reclaim') };
 }
 
 /**
- * Removes the pool folders that are free (detached, clean, landed, unlocked) and idle for `idleMs`, with `git worktree remove` (never
- * --force); when the repository was used in that time (a busy folder, or a free one used), its lowest free folder stays.
+ * Removes the pool folders that are free (detached, clean, landed, unlocked), with `git worktree remove` (never --force): the
+ * old-place ones (inside the project) at once, the new-place ones when idle for `idleMs`, except the lowest free new-place folder
+ * of a repository used in that time (a busy folder, or a free one used). Each removal holds the pool lock alone and reads its slot
+ * again inside it (removeSlot), so a claim waits for one removal at most. Once `budgetMs` is spent no new removal starts; when the
+ * pool lock stays held for its whole wait (PoolBusy) none starts either: the remaining free folders come back with `later: true`
+ * and go at the next reclaim. Any other error is thrown. The caller must not hold the pool lock (withPoolLock is not re-entrant).
  * @param {object} repo openRepo's result
- * @param {{ now?: number, idleMs?: number, env?: NodeJS.ProcessEnv }} [options]
- * @returns {Array<{ slot: string, folder: string, action: 'removed'|'kept'|'failed', why: string, record?: string }>}
+ * @param {{ now?: number, idleMs?: number, env?: NodeJS.ProcessEnv, budgetMs?: number, clock?: () => number }} [options] now: ms since
+ *   the epoch, for the idle time; idleMs: idle time a new-place folder needs; env: where the session id is read; budgetMs: the time
+ *   removals may start in; clock: ms now, for the budget
+ * @returns {Array<{ slot: string, folder: string, action: 'removed'|'kept'|'failed', why: string, record?: string, later?: true }>}
  */
-export function reclaimLanes(repo, { now = Date.now(), idleMs = RECLAIM_IDLE_MS, env = process.env } = {}) {
-  return withPoolLock(commonDirOf(repo), 'reclaim', () => reclaimUnderLock(repo, { now, idleMs, env }));
+export function reclaimLanes(repo, { now = Date.now(), idleMs = RECLAIM_IDLE_MS, env = process.env, budgetMs = Infinity, clock = Date.now } = {}) {
+  const started = clock();
+  // read without the lock: each removal takes it and reads its slot again (removeSlot)
+  const slots = poolSlots(repo).map((slot) => ({ ...slot, lastUsed: slot.state === 'free' && !slot.old ? lastUsedMs(slot.folder) : null }));
+  const recent = (slot) => slot.lastUsed === null || now - slot.lastUsed < idleMs;
+  // used: a lane in flight (a folder in either place holding a branch) or a new-place free folder used within idleMs
+  const repoUsed = slots.some((slot) => slot.branch !== null || (slot.state === 'free' && !slot.old && recent(slot)));
+  const lowestFree = slots.find((slot) => slot.state === 'free' && !slot.old);
+  const keepNumber = repoUsed && lowestFree !== undefined ? lowestFree.number : null;
+  const ordered = [...slots].sort((a, b) => Number(b.old) - Number(a.old) || a.number - b.number); // old place first: it goes at once
+  const items = [];
+  let laterWhy = null; // set once the budget is spent or the pool lock stayed busy: every removal after that is left for later
+  for (const slot of ordered) {
+    const verdict = slot.state === 'free' ? reclaimVerdict(slot, keepNumber, now, idleMs) : `${slot.state}: ${slot.why}`;
+    if (verdict !== null) {
+      items.push(keptItem(slot, verdict));
+      continue;
+    }
+    if (laterWhy === null && clock() - started >= budgetMs) laterWhy = `the time budget of ${budgetMs / 1000} s is spent`;
+    if (laterWhy !== null) {
+      items.push(laterItem(slot, laterWhy));
+      continue;
+    }
+    try {
+      items.push(withPoolLock(commonDirOf(repo), `reclaim ${slot.slot}`, () => removeSlot(repo, slot, { now, idleMs, env })));
+    } catch (error) {
+      if (!(error instanceof PoolBusy)) throw error;
+      laterWhy = error.message;
+      items.push(laterItem(slot, laterWhy));
+    }
+  }
+  return items;
 }

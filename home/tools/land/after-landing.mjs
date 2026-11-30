@@ -1,13 +1,15 @@
 // Purpose: the steps of `land` after the fast-forward (land.mjs): mark the base as a base, write the land ledger line, clear the
-//   lane's worktree away and delete its branch, then sweep the other branches (sweep.mjs).
+//   lane's worktree away and delete its branch, then sweep the other branches (sweep.mjs), then remove the free old-place and
+//   idle lane folders (git-tidy reclaimLanes).
 // Exports: finishLanding(landing).
 // Invariants: the lane has landed when these run, so every message says the landing stands. A ledger line that cannot be
 //   written stops before the clean-up (the lane is kept for a re-run that records it); a kept pool folder, a nested repository
-//   or a failed git step stops the clean-up with the step to take; a failed sweep is one stderr line and keeps the rest.
+//   or a failed git step stops the clean-up with the step to take; a failed sweep or a failed lane folder step (after the sweep)
+//   is one stderr line and keeps the land's exit.
 import { join } from 'node:path';
 import { markBase } from '../git-tidy/lib/base-record.mjs';
 import { gitFlag, gitText } from '../git-tidy/lib/git.mjs';
-import { detachLandedSlot } from '../git-tidy/lib/lane-pool.mjs';
+import { detachLandedSlot, reclaimLanes } from '../git-tidy/lib/lane-pool.mjs';
 import { nestedRepositoryPaths, nestedRepositoryWhy } from '../git-tidy/lib/nested-repository.mjs';
 import { openRepo } from '../git-tidy/lib/repo.mjs';
 import { appendLandEntry, readLandEntries } from './ledger.mjs';
@@ -15,6 +17,7 @@ import { LandRefusal, firstLine } from './refusal.mjs';
 import { sweepRepo } from './sweep.mjs';
 
 const HEADS = 'refs/heads/';
+const LAND_RECLAIM_BUDGET_MS = 60_000; // a land spends at most this on lane folder removals; the rest goes at the next land
 
 // Refuses the clean-up of a landed lane whose worktree holds a git repository inside an ignored folder: `git worktree remove`
 // would delete it with commits that may be its only copy. The advice names the repository and never says to delete anything.
@@ -101,8 +104,30 @@ function sweepAfter(checkout, branch, tip) {
 }
 
 /**
- * After the fast-forward: marks the base, writes the ledger line, clears the lane away and sweeps the other branches, printing
- * one line per step. A ledger line that cannot be written throws LandRefusal before the clean-up: with the lane kept, a re-run
+ * The lane folder step (git-tidy reclaimLanes): removes the repository's free old-place lane folders and its free folders idle
+ * 24 h, within LAND_RECLAIM_BUDGET_MS, so the pool does not grow with every land. Returns the lines to print: one per removed
+ * folder, one per folder that could not be removed, and one for the folders left for the next land. Never throws: the lane has
+ * landed by then, so a failure (a lane home that cannot be read, git failing) is one stderr line and returns no lines.
+ */
+function reclaimAfter({ dir, base }, branch, tip) {
+  let items;
+  try {
+    items = reclaimLanes(openRepo(dir, base), { budgetMs: LAND_RECLAIM_BUDGET_MS });
+  } catch (error) {
+    console.error(`land: ${branch} landed on ${base} at ${tip}; the lane folder clean-up was skipped: ${firstLine(error.message)}`);
+    return [];
+  }
+  const later = items.filter((item) => item.later);
+  return [
+    ...items.filter((item) => item.action === 'removed').map(({ folder, why }) => `lane folder ${folder} removed (${why})`),
+    ...items.filter((item) => item.action === 'failed').map(({ folder, why }) => `lane folder ${folder} not removed: ${why}`),
+    ...(later.length > 0 ? [`lane folders: ${later.length} left for the next land (${later[0].why})`] : []),
+  ];
+}
+
+/**
+ * After the fast-forward: marks the base, writes the ledger line, clears the lane away, sweeps the other branches and removes the
+ * free old-place and idle lane folders (reclaimAfter), printing one line per step. A ledger line that cannot be written throws LandRefusal before the clean-up: with the lane kept, a re-run
  * records it (the tick counts a piece as landed only by its ledger line).
  * @param {{checkout: {dir: string, base: string}, branch: string, baseSha: string, laneTip: string, tip: string, count: string}}
  *   landing what land.mjs fastForwardLane landed: the base's sha before, the lane's tip before the rebase, the landed sha and
@@ -120,4 +145,5 @@ export function finishLanding({ checkout, branch, baseSha, laneTip, tip, count }
   }
   for (const line of removeLane(checkout, branch, tip)) console.log(line);
   for (const line of sweepAfter(checkout, branch, tip)) console.log(line);
+  for (const line of reclaimAfter(checkout, branch, tip)) console.log(line);
 }
