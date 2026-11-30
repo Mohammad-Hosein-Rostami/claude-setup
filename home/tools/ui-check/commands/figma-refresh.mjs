@@ -1,15 +1,19 @@
 // Purpose: `figma-refresh` - re-fetch the frames and component-set variants under a Figma node into a temp folder and
 // say, per frame, whether the cache still matches Figma (spec deep-equal, baseline bytes equal).
 // Exports: options, compareEntry, run.
-// Invariants: NEVER writes to the cache (fresh copies go under a new os.tmpdir() folder, printed at the end); one nodes
-// call and one images call (figma-pull's fetchTargets); FIGMA_TOKEN is never printed. Exit 0 when every frame is
-// unchanged, 1 when any is changed, new or gone, 2 on a usage or API error (cli.mjs).
+// Invariants: first asks the file version (one Tier 3 call to /v1/files/:key/meta); when every cached meta.json of the
+// file holds that version and one was pulled from this node it prints `refresh <node>: unchanged (file version <v>), no
+// download` and makes no other call; otherwise it prints `meta: <why>, full refresh` and does one nodes call and one
+// images call (figma-pull's fetchTargets). NEVER writes to the cache (fresh copies go under a new os.tmpdir() folder,
+// printed at the end); FIGMA_TOKEN is never printed. Exit 0 when every frame is unchanged (or the version shortcut
+// applies), 1 when any is changed, new or gone, 2 on a usage or API error (cli.mjs).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, need, toNumber } from '../lib/args.mjs';
-import { cacheDir, cachedMetas, isCached, writeCache } from '../lib/cache.mjs';
+import { cacheDir, cachedMetas, isCached, sameVersion, writeCache } from '../lib/cache.mjs';
+import { fetchFileVersion } from '../lib/figma-api.mjs';
 import { tableRow } from '../lib/report.mjs';
 import { apiNodeId } from './figma-frames.mjs';
 import { fetchTargets } from './figma-pull.mjs';
@@ -54,12 +58,31 @@ function goneRows(fileKey, node, freshNodes) {
 
 const tally = (rows) => Object.entries(Object.groupBy(rows, (row) => row.status)).map(([status, list]) => `${list.length} ${status}`).join(', ');
 
-/** Run figma-refresh. @returns {Promise<number>} exit code: 0 all unchanged, 1 something changed */
+/**
+ * Why the version check cannot skip the download, or null when it can: the cache holds Figma's current file version in
+ * every meta.json of the file and at least one folder was pulled from this node (a node never pulled is still fetched,
+ * so its frames show as `new`).
+ */
+function fullRefreshReason(answer, metas, node) {
+  if (answer.status !== undefined) return answer.status;
+  if (!metas.some((meta) => meta.pulledFrom === node || apiNodeId(String(meta.nodeId)) === node)) return `file version ${answer.version}, ${node} not in the cache`;
+  if (!sameVersion(metas, answer.version)) return `file version ${answer.version}, not in every cached meta.json`;
+  return null;
+}
+
+/** Run figma-refresh. @returns {Promise<number>} exit code: 0 all unchanged (or the file version is the cached one), 1 something changed */
 export async function run(argv) {
   const values = parse(argv, options);
   need(values, 'file', 'node');
   const scale = toNumber(values.scale, 'scale', MIN_SCALE);
   const node = apiNodeId(values.node);
+  const answer = await fetchFileVersion(values.file);
+  const reason = fullRefreshReason(answer, cachedMetas(values.file).map(({ meta }) => meta), node);
+  if (reason === null) {
+    console.log(`refresh ${node}: unchanged (file version ${answer.version}), no download`);
+    return 0;
+  }
+  console.log(`meta: ${reason}, full refresh`);
   const { entries } = await fetchTargets(values.file, node, scale);
   const freshRoot = fs.mkdtempSync(path.join(os.tmpdir(), TEMP_PREFIX)); // unique per run; the cache is never a target
   for (const entry of entries) writeCache(cacheDir(values.file, entry.target.node, freshRoot), entry);

@@ -3,13 +3,15 @@
 // the nodes-JSON + `<id>.png` folder, or Figma's own PNG export, see lib/native-export.mjs).
 // Exports: options, fetchTargets (one nodes call + one images call, shared with figma-refresh), run.
 // Invariants: a complete cache folder is skipped unless --refresh; every spec.json comes from flattenSpec on the node's raw
-// document; FIGMA_TOKEN is read by lib/figma-api.mjs and never printed; --from-export makes no network call.
+// document; FIGMA_TOKEN is read by lib/figma-api.mjs and never printed; the API paths ask /v1/files/:key/meta first (one
+// Tier 3 call) and write its `version` into each meta.json they write (none when /meta does not answer);
+// --from-export makes no network call.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse, need, toNumber } from '../lib/args.mjs';
 import { UsageError } from '../lib/errors.mjs';
 import { cacheDir, isCached, writeCache } from '../lib/cache.mjs';
-import { fetchNode, fetchBaseline, fetchNodes, fetchImages } from '../lib/figma-api.mjs';
+import { fetchFileVersion, fetchNode, fetchBaseline, fetchNodes, fetchImages } from '../lib/figma-api.mjs';
 import { applyNativeExport, isNativeExport, planNativeExport } from '../lib/native-export.mjs';
 import { flattenSpec } from '../lib/spec.mjs';
 import { apiNodeId, targetsOf } from './figma-frames.mjs';
@@ -72,12 +74,16 @@ export async function fetchTargets(fileKey, node, scale, skip = () => false) {
   return { targets, hidden: all.length - targets.length, entries };
 }
 
+/** meta with the Figma file version added when /meta answered one (an export, or a failed /meta, writes none). */
+const withVersion = (meta, version) => (version === undefined ? meta : { ...meta, version });
+
 const countKind = (targets, kind) => targets.filter((target) => target.kind === kind).length;
 
 async function pullBulk(fileKey, node, scale, refresh) {
+  const { version } = await fetchFileVersion(fileKey); // before the nodes call: see pullOne
   const skip = (target) => !refresh && isCached(cacheDir(fileKey, target.node));
   const { targets, hidden, entries } = await fetchTargets(fileKey, node, scale, skip);
-  for (const entry of entries) writeCache(cacheDir(fileKey, entry.target.node), entry);
+  for (const entry of entries) writeCache(cacheDir(fileKey, entry.target.node), { ...entry, meta: withVersion(entry.meta, version) });
   const kinds = `${countKind(targets, 'frame')} frames, ${countKind(targets, 'variant')} variants`;
   const hiddenNote = hidden > 0 ? `; ${hidden} hidden skipped` : '';
   console.log(`bulk ${node}: ${targets.length} targets (${kinds}); pulled ${entries.length}, already cached ${targets.length - entries.length}${hiddenNote} -> ${path.dirname(cacheDir(fileKey, node))}`);
@@ -90,10 +96,13 @@ async function pullOne(fileKey, node, scale, refresh) {
     console.log(`cached: ${dir} (use --refresh to refetch)`);
     return 0;
   }
+  // Asked before the nodes call: a design edit between the two calls leaves the older version in meta.json, so the next
+  // refresh downloads again (never a newer version over older content).
+  const { version } = await fetchFileVersion(fileKey);
   const document = await fetchNode(fileKey, node);
   const spec = flattenSpec(document);
   const png = await fetchBaseline(fileKey, node, scale);
-  const meta = { fileKey, nodeId: node, scale, width: spec.root.w, height: spec.root.h, fetchedAt: new Date().toISOString() };
+  const meta = withVersion({ fileKey, nodeId: node, scale, width: spec.root.w, height: spec.root.h, fetchedAt: new Date().toISOString() }, version);
   writeCache(dir, { png, spec, meta });
   console.log(`pulled ${spec.nodes.length} nodes -> ${dir}`);
   return 0;
