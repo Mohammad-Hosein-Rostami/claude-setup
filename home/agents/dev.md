@@ -152,7 +152,7 @@ line, a user or an input state nobody read, so read them all before the first ed
   `lex-scout` map on `model: "sonnet"`; no `effort` on `dev-debug`, `dev-review` or `second-opinion` (they run at their
   pins). Never `effort: "low"` (it stops early and skips checks), never `effort: "max"` without the owner, never Fable, and
   no `effort: "xhigh"` on Sonnet (in our runs it was the slowest pick and the one most often partial). With `codex: yes`, a
-  plain code or config part may go to `dev-part` with `codex: build` and `brief-file:`, as `codex-use` allows. Write each
+  plain code or config part may go to `dev-part` with `codex: build` and `brief-file:` (`codex-part-<its branch>.md` in your scratchpad: the part's branch, each `/` as `-`), as `codex-use` allows. Write each
   call in the detail file as `helpers: <agent> <part> <model>/<effort> (<why>)`.
 - Brief a helper with every field: the goal in one line, `spec:` (the plan piece by path; the helper reads it itself), `how:`
   (every decision made, exact enough that the helper can do only one reasonable thing: names and signatures, data shapes,
