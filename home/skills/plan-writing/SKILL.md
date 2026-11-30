@@ -45,7 +45,8 @@ let dev take alone ends its heading with `fast-candidate`, so the evidence revie
   usage or help text, Stale pins aside, it is strong if it checks added text where a reader sees it, weak if it checks none);
   a proof that records its own verdict, or checks only an exit code or usage text of a change that does more, is weak, and tess
   grades it so; each command at most 300 characters; `guard:` existing test files of the area that must stay green. Each under
-  2 min, no network, secret or write outside its folder and TMPDIR; `Proof: none (<why>)` only when nothing runnable shows it.
+  2 min, no network, secret or write outside its folder and `$TMPDIR` (a folder it needs is made under `$TMPDIR` and
+  removed by the command); `Proof: none (<why>)` only when nothing runnable shows it.
 - Cases: each input and state it meets (empty, missing, huge or hostile input, two runs at once, existing state, a crash midway)
   with the result expected; the P-ids of `~/.claude/rules/principles.md` that fit; `helpers:` and their files;
   `hard: <files or function>: <why>` on the one part only Opus should build (dev raises just that part, never to Codex).
@@ -78,10 +79,12 @@ and board ladder count it against that job. No other field. Ids start with a sho
 
 Before the report; each result, with its command, goes in the plan's Contact check section.
 1. Old forms: for each changed name, text, flag, exit code, default or rule, grep its old form in code, tests, docs, agent and
-   skill text, READMEs and comments (an impact brief to `lex-scout` for a wide one), and find the test files that import,
-   start or read by path the changed file; for a new rule, the rules already on its topic. Each hit is in a piece (a test that
-   pins the old form under its Stale pins), or named out of scope with why. A piece that repairs what an earlier job's piece
-   landed wrong names it in `repairs`.
+   skill text, READMEs and comments (and one `lex-scout`, `model: "sonnet"`, `effort: "high"`, per feature, given each new or
+   changed rule in one plain line, not its words, lists every place that states, implements, pins or documents it in any words,
+   with file:line and its search; its table goes in this section), and find the test files that import, start or read by path
+   the changed file; for a new rule, the rules already on its topic. Each hit is in a piece (a test that pins the old form under
+   its Stale pins), or named out of scope with why. A piece that repairs what an earlier job's piece landed wrong names it in
+   `repairs`.
 2. Callers and siblings: every caller of a changed interface (code, CLIs, the agent and rule text that tells someone to run
    it, the loop that runs it, its error and missing-input paths) and every other place that does the same operation.
 3. Rules against cases: evaluate each new rule or predicate on every existing test case of its area, first the cases it
@@ -95,9 +98,11 @@ Before the report; each result, with its command, goes in the plan's Contact che
    tick --repo <scratch>/clone --plan <abs pieces.json>`; no two pieces with no `after` path between them share a file (the
    tick does not show that yet); the open plans the brief names share no file without a `waits`.
 6. Builder's read: one `lex-scout` with `model: "sonnet"` gets only the plan and the repo and, per piece, lists each line where
-   it would guess, each question it would ask and each name it cannot find; each gets an answer written into its piece.
-7. Fresh: read the base sha again last, also after any Codex or owner change; when it moved, `git diff --stat <old>..<new>`
-   and re-run checks 1 and 2 for what it touched.
+   it would guess, each question it would ask, each name it cannot find and each site of the same rule the piece leaves out;
+   each gets an answer written into its piece.
+7. Fresh: read the base sha again last, also after any Codex or owner change or a decision added once pieces were written
+   (re-run checks 1 and 2 for its rule and edit each piece it touches); when it moved, `git diff --stat <old>..<new>` and
+   re-run checks 1 and 2 for what it touched.
 
 ## Pre-mortem
 
