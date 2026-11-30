@@ -1,6 +1,6 @@
 ---
 name: pixel-qa
-description: Use for the independent final pixel gate of dev-pixel's tip - ui-check against the Figma baseline at the matrix widths, plus the owner review page. Read-only; a numeric verdict and crop paths.
+description: Use for the independent final pixel gate of dev-pixel's tip - ui-check against the Figma baseline at each Figma frame's own size, responsive, UX and standard checks at every other width, plus the owner review page. Read-only; a numeric verdict and crop paths.
 model: claude-sonnet-5-5
 effort: high
 disallowedTools: Edit, Write, NotebookEdit, Agent, Artifact, mcp__plugin_miro_miro, mcp__easel
