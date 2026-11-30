@@ -1,4 +1,4 @@
-// Temp folders for tests that remove themselves. Exports: TEST_TEMP_PREFIX, makeTempDir, removeTempDir.
+// Temp folders for tests that remove themselves. Exports: TEST_TEMP_PREFIX, makeTempDir, removeTempDir, shortTempRoot.
 // Why: 82 of 107 test files used to call mkdtemp and never remove the folder, so every test run left thousands of folders in
 // os.tmpdir() (1.1 million entries measured). Every test makes its folders here; the process-exit hook below removes whatever
 // is left, also when a test throws. The prefix lets home/tools/disk-free/disk-clean.mjs find leftovers of a killed run.
@@ -30,6 +30,15 @@ export function testTempRoot(temp = tmpdir()) {
   const tree = parts.findIndex((part) => CLAUDE_TREE_FOLDER.test(part));
   const root = tree === -1 ? temp : parts.slice(0, tree).join(sep) || sep;
   return root.length > MAX_TEMP_ROOT_CHARS && process.platform !== 'win32' ? SHORT_POSIX_ROOT : root;
+}
+
+/**
+ * The root for a test whose child gets the folder as its own TMPDIR: `/tmp` on POSIX, testTempRoot() on Windows, so the
+ * child's temp root stays under MAX_TEMP_ROOT_CHARS (testTempRoot would otherwise replace it with `/tmp` in the child).
+ * @returns {string} a short root to pass to makeTempDir
+ */
+export function shortTempRoot() {
+  return process.platform === 'win32' ? testTempRoot() : SHORT_POSIX_ROOT;
 }
 
 const madeHere = new Set();

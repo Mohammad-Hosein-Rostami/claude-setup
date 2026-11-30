@@ -20,7 +20,7 @@ import { madeUpToken } from './e2e-fixtures.mjs';
 import { REDACTED } from './e2e/lib/redact.mjs';
 import { RUN_PREFIX } from './e2e/lib/scratch.mjs';
 import { NO_ACCOUNT_LINE } from './e2e/lib/stored-login.mjs';
-import { makeTempDir, testTempRoot } from './temp-dir-helpers.mjs';
+import { makeTempDir, shortTempRoot, testTempRoot } from './temp-dir-helpers.mjs';
 
 const RUNNER = fileURLToPath(new URL('./e2e/run.mjs', import.meta.url));
 const RUNNER_TIMEOUT_MS = 120_000;
@@ -67,7 +67,7 @@ const ECHO_COPIES = [['transcripts', ECHO_PROJECT, 'echo.jsonl'], ['home-logs', 
  * @param {{stored?: boolean, terminalToken?: string}} [spec] false: the store holds no account; the terminal's own login
  */
 function makeCase({ stored = true, terminalToken } = {}) {
-  const dir = makeTempDir('e2el-');
+  const dir = makeTempDir('e2el-', shortTempRoot());
   assert.equal(testTempRoot(dir), dir, 'the case folder is short enough to be the runner temp root');
   const home = join(dir, 'home');
   mkdirSync(join(home, '.claude'), { recursive: true });
