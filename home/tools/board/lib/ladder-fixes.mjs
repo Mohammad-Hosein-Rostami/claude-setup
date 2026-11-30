@@ -40,7 +40,8 @@ function findOverlappingAttempt(lands, files, fixTime) {
  * shipped it. Only a fix with a finder in FOUND and no proofOf counts, and none from before the first `layer` event. It goes
  * to its run's last attempt when its job is a run, else to each attempt in its `causes` list (and to no other; an empty list
  * charges no one), else, when it is pending (not landed yet), to no one, and when it has no `causes` (git failed), to the
- * attempt whose land touched the fixed piece's files at most SETTLE_MS before the fix. `fixes.owner` and `owner` count owner- or spot-found fixes (ADR 0042).
+ * attempt whose land touched the fixed piece's files at most SETTLE_MS before the fix. `fixes.owner` and `owner` count owner-
+ * or spot-found fixes (ADR 0042).
  * @param {object[]} attempts the attempts from finishAttempt; each one a fix matches is changed in place
  * @param {object[]} fixes the trust log's `fix` events
  * @param {Map<string, object>} planPieces the remembered plan pieces by pieceKey
