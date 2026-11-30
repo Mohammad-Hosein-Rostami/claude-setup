@@ -2,7 +2,8 @@
 //   Linux reflink, through lane-fill.mjs cloneTree) instead of a second install. One cache per repository, shared by all its worktrees.
 // Exports: depsKey, cloneFromCache, saveToCache, pruneCache.
 // Invariants:
-// - An entry is `<git common dir>/cs-lane-deps/<key>/node_modules`. The key is a sha256 of the lockfile's folder, name and sha256, the
+// - An entry is `<git common dir>/cs-lane-deps/<key>/node_modules`; the common dir sits with the main checkout, so lane-prep.mjs uses the
+//   cache only where the main checkout and the lane folder can clone (one volume). The key is a sha256 of the lockfile's folder, name and sha256, the
 //   Node ABI, the platform and the CPU type: one plain folder name that never holds `.tmp-`.
 // - An entry is written once and never changed: saveToCache clones into `<key>.tmp-<pid>-<random>`, then renames it to `<key>`; when
 //   `<key>` is already there the temp is deleted (both copies are equal). So a `<key>` folder is always whole.
@@ -13,6 +14,7 @@
 //   renames the folder to a fresh temp name, then deletes it: a reader whose entry goes mid-clone finds its reader file gone and drops the
 //   clone, a save whose temp goes cannot rename it, and a crash mid-delete leaves only a temp that the next prune removes.
 // - Writes only under `<git common dir>/cs-lane-deps` and to `<folder>/node_modules`; a node_modules that is a link is never saved.
+//   Entries are cloned into lanes, which live outside the main checkout.
 //   Deleting the whole cache folder is always safe: the next claim installs again.
 import { createHash, randomBytes } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';

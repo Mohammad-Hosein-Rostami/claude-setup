@@ -103,7 +103,8 @@ export function cloneTree(source, target, platform = process.platform) {
   return run.status === 0 ? { ok: true } : { ok: false, why: run.stderr.trim().split('\n')[0] || `exit ${run.status ?? run.signal}` };
 }
 
-/** The paths of the pool slot `folder` (`<main>/.claude/worktrees/lane-<n>`, a plain folder, a registered non-main worktree of `repo`
+/** The paths of the pool slot `folder` (`<lane home>/lane-<n>`, i.e. `.cs-lanes/<name>-<8 hex>/lane-<n>` (lane-home.mjs), or an old-place
+ *  `<main>/.claude/worktrees/lane-<n>`; a plain folder, a registered non-main worktree of `repo`
  *  whose git folder lies under `<git common dir>/worktrees`); anything else throws UsageError. */
 function openSlot(repo, folder) {
   const worktrees = listWorktrees(repo);

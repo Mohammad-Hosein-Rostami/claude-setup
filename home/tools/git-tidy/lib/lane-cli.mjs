@@ -24,6 +24,7 @@ export const LANE_USAGE = 'usage: git-tidy.mjs lane claim --repo <abs> --branch 
   + '       git-tidy.mjs lane list --repo <abs> [--json]\n'
   + '       git-tidy.mjs lane release --repo <abs> --folder <abs lane folder> [--expect <lock reason>] [--json]\n'
   + '       git-tidy.mjs lane reclaim --repo <abs> [--json]';
+const OLD_PLACE_NOTE = ' (old place inside the project: removed once free)';
 const EXIT = Object.freeze({ ok: 0, notReady: 1, failed: 1, usage: 2, refused: 3, busy: 4, git: 14 });
 const NEEDS = Object.freeze({ claim: ['repo', 'branch'], list: ['repo'], release: ['repo', 'folder'], reclaim: ['repo'] });
 // flags a command takes but does not need (claim: the base's tip by default; release: no lock reason check by default)
@@ -117,7 +118,7 @@ function runClaim(repo, options) {
 function runList(repo, options) {
   const slots = poolSlots(repo);
   if (options.json) console.log(JSON.stringify({ slots }, null, 2));
-  else console.log(slots.length === 0 ? 'no lane folders' : slots.map(({ slot, state, why }) => `${slot} ${state} ${why}`).join('\n'));
+  else console.log(slots.length === 0 ? 'no lane folders' : slots.map(({ slot, state, why, old }) => `${slot} ${state} ${why}${old ? OLD_PLACE_NOTE : ''}`).join('\n'));
   return EXIT.ok;
 }
 

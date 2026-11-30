@@ -14,7 +14,7 @@
 //   Before anything (`tip`): a branch that is not at the `tip` sha the caller gave is refused as `tip-moved` with nothing changed.
 //   A full land fast-forwards only the `tip` sha the caller gave (the commit its own checks ran on): when the rebase rewrites it (the base
 //   moved after the caller rebased and checked it), the result is `base-moved` with the new tip, the lane stays rebased and nothing lands.
-//   A lane held by a pool folder (`.claude/worktrees/lane-<n>`, lib/lane-pool.mjs) is detached at the landed sha right after the
+//   A lane held by a pool folder (`.cs-lanes/<name>-<8 hex>/lane-<n>`, or an old-place `.claude/worktrees/lane-<n>`, lib/lane-pool.mjs) is detached at the landed sha right after the
 //   fast-forward and before cleanup, so prune deletes its branch and keeps the folder for the next lane (`detached`); a pool folder
 //   that cannot be detached stays locked (`detached.kept`, `detached.why`).
 import { mkdtempSync, rmSync } from 'node:fs';

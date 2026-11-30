@@ -11,7 +11,7 @@
 //   clone from the deps cache brings the marker of the install it was saved from).
 //   A lockfile that is a link, or over MAX_LOCKFILE_BYTES, is refused (not ready), never followed.
 //   The deps cache is never used in the main checkout, so its node_modules is never replaced by a clone, nor where lane-fill.mjs
-//   cloneSupport says cloning is not possible (GIT_TIDY_LANE_FILL=checkout turns it off); where it is used, each prepareLane prunes
+//   cloneSupport says cloning is not possible between the main checkout and the lane folder (GIT_TIDY_LANE_FILL=checkout turns it off); where it is used, each prepareLane prunes
 //   it once. Nor is it used for a lockfile folder with a tracked package.json below it whose nearest lockfile folder is that one
 //   (a workspace or a `file:` link): one install there writes several node_modules, and the cache holds only the folder's own.
 //   Before a cache clone or an install replaces node_modules, a git repository inside a node_modules under the folder fails the
@@ -151,14 +151,16 @@ function lockfileHash(lane, install) {
 }
 
 /**
- * The git common dir, where the deps cache lives; null when the cache is not used: in the main checkout (the cache never writes its
- * node_modules), or when lane-fill.mjs cloneSupport says cloning is not possible (GIT_TIDY_LANE_FILL=checkout in `env` among them).
+ * The git common dir, where the deps cache lives (inside the main checkout's `.git`, cloned into the lane); null when the cache is not
+ * used: in the main checkout (the cache never writes its node_modules), or when lane-fill.mjs cloneSupport says the main checkout cannot
+ * be cloned into the lane folder (another volume, or GIT_TIDY_LANE_FILL=checkout in `env`): lanes live outside the main checkout, so the
+ * common dir beside main is no proof that the lane can clone.
  */
 function depsCacheDirOf(lane, env) {
   const [gitDir, commonDir] = gitText(lane, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']).split('\n');
   if (gitDir === commonDir) return null;
   const [mainField] = gitText(lane, ['worktree', 'list', '--porcelain', '-z']).split('\0'); // git lists the main worktree first
-  return cloneSupport(mainField.slice(WORKTREE_FIELD.length), commonDir, env).mode === 'clone' ? commonDir : null;
+  return cloneSupport(mainField.slice(WORKTREE_FIELD.length), lane, env).mode === 'clone' ? commonDir : null;
 }
 
 /**

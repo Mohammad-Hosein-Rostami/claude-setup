@@ -22,7 +22,7 @@
 // read only as a plain file, never waiting on a FIFO and never past its byte cap (read-part.mjs).
 // The base branch is the one checked out in the main checkout (its HEAD, from worktreeRecords), whatever its name; none (null) when
 // that checkout is detached or the repository is bare: the board never guesses a name such as main or master.
-// Current and own: the deepest worktree holding the session folder (a lane in `.claude/worktrees/` lies inside the main checkout, so
+// Current and own: the deepest worktree holding the session folder (a lane in the old place `.claude/worktrees/` lies inside the main checkout, so
 // only the lane is current and counts new files); a live agent's folder makes only its deepest worktree active (rule b).
 // Unknown, never null (P3): a git call that times out, fails or is skipped for the budget leaves the last good answer with its age;
 // with none, the worktree's counts are `unknown` and its `unknown` field (or the repository's `refsUnknown`) says why.

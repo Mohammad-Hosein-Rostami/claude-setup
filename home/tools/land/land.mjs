@@ -26,7 +26,7 @@
 //   it, and a base that moved meanwhile is refused. A rebase that stops is aborted, so the lane is left as it was.
 // - After the fast-forward the base is marked as a base (`branch.<base>.cs-base`), so no later sweep deletes it once the owner
 //   works on another branch; a mark that cannot be written is one stderr warning, and the landing goes on and exits 0.
-// - Never pushes and never forces: a pool folder (`<main>/.claude/worktrees/lane-<n>`) is detached and unlocked by git-tidy's
+// - Never pushes and never forces: a pool folder (`.cs-lanes/<name>-<8 hex>/lane-<n>`, or an old-place `.claude/worktrees/lane-<n>`) is detached and unlocked by git-tidy's
 //   detachLandedSlot (../git-tidy/lib/lane-pool.mjs) under the pool lock, never removed or unlocked here; one it cannot free stays
 //   locked and land exits 1 naming the `lane release` step. A worktree outside the pool that holds the branch (read under that
 //   lock) is unlocked when locked, then removed with `git worktree remove`; the branch goes with `git branch -d`, and a branch
