@@ -63,9 +63,18 @@ export function runTestCommand(command, cwd, timeoutSeconds) {
     // Listening starts before the command does: a stop signal that came in between would kill `land` by its default action and
     // leave the command's tree, a process group of its own, running. A listener runs only after this function has returned.
     for (const signal of STOP_SIGNALS) process.on(signal, stopOnSignal);
-    const child = spawn(command, {
-      cwd, shell: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-    });
+    // A NUL byte or a bad argument makes spawn throw before any child exists, so no 'error' event follows; the result is the
+    // same as for that event, and the listeners go now, since nothing would remove them later.
+    let child;
+    try {
+      child = spawn(command, {
+        cwd, shell: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+      });
+    } catch (error) {
+      for (const signal of STOP_SIGNALS) process.off(signal, stopOnSignal);
+      resolve({ passed: false, reason: `could not start: ${error.message}`, tail: [] });
+      return;
+    }
     let output = '';
     const keep = (chunk) => {
       output = (output + chunk).slice(-OUTPUT_KEPT_BYTES);
