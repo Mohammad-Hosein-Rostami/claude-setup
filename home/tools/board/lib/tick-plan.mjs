@@ -11,12 +11,15 @@
 //   passes the same branch-name check. A plan's optional `rolling` (only true or false; `board start --fix` writes it for the
 //   fixes job, whose pieces are added over time) reads false when absent. An old plan's feature `risk` is read and ignored.
 //   A piece's optional `proof` and `guard` are lists of one-line printable commands of at most MAX_PROOF_CHARS, at most MAX_PROOFS
-//   in all (an empty list is no proof); an old board drops both fields.
+//   in all (an empty list is no proof); an old board drops both fields. A piece's optional `repairs` (1 to MAX_REPAIRS
+//   `{ job, piece, found }` entries: job and piece names, found one of trust-log.mjs FOUND) names the earlier jobs' landed pieces it
+//   repairs; it is kept only when given.
 import { UsageError, runGit } from '../../git-tidy/lib/git.mjs';
 import { checkBranchName } from '../../git-tidy/lib/lane-pool.mjs';
 import { baseNames } from '../../git-tidy/lib/lane-release.mjs';
 import { readPlainFile } from '../../../hooks/lib/plain-file.mjs';
 import { pieceBranch } from './tick-features.mjs';
+import { FOUND } from './trust-log.mjs';
 
 const MAX_PLAN_BYTES = 1024 * 1024;
 /** The most characters a job, feature or piece id may have (NAME). */
@@ -29,6 +32,7 @@ const FORMAT_HINT = 'see "pieces.json" in ~/.claude/tools/board/README.md';
 const FEATURE_TEXTS = Object.freeze(['spec', 'qa', 'acceptance']);
 const PIECE_TEXTS = Object.freeze(['acceptance']);
 const MAX_WAITS = 16; // a piece waits on a few branches of other jobs; more is a plan written wrong
+const MAX_REPAIRS = 4; // a piece repairs a few earlier pieces; more is a plan written wrong (plan final-round, fr-repairs)
 const MAX_PROOFS = 2; // proof and guard together: a proof is 1-2 cheap commands (plan v3, Decision 1)
 const MAX_PROOF_CHARS = 300;
 const PIECE_COMMANDS = Object.freeze(['proof', 'guard']);
@@ -50,6 +54,8 @@ export function isPrintableLine(text, maxChars) {
 }
 const isPathList = (value) => Array.isArray(value) && value.length > 0 && value.every((path) => typeof path === 'string' && path !== '');
 const isWaitList = (value) => Array.isArray(value) && value.length <= MAX_WAITS && value.every((branch) => typeof branch === 'string');
+const isRepairList = (value) => Array.isArray(value) && value.length > 0 && value.length <= MAX_REPAIRS
+  && value.every((entry) => isObject(entry) && isName(entry.job) && isName(entry.piece) && FOUND.includes(entry.found));
 const duplicateOf = (ids) => ids.find((id, at) => ids.indexOf(id) !== at);
 /** The first of `names` that `entry` gives as something other than a string, or undefined. */
 const badText = (entry, names) => names.find((name) => entry[name] !== undefined && typeof entry[name] !== 'string');
@@ -71,6 +77,13 @@ function proofProblem(piece) {
   return isValid ? null : `piece ${piece.id} needs "proof" and "guard" as lists of one-line commands (each 1 to ${MAX_PROOF_CHARS} printable characters, at most ${MAX_PROOFS} in all)`;
 }
 
+/** The problem with a piece's `repairs` (absent is fine), or null. */
+function repairsProblem(piece) {
+  return piece.repairs === undefined || isRepairList(piece.repairs)
+    ? null
+    : `piece ${piece.id} needs "repairs" as a list of at most ${MAX_REPAIRS} { job, piece, found } entries (found: owner, tess, spot, codex or other)`;
+}
+
 /** The first thing wrong with one piece entry, or null. */
 function pieceProblem(piece, featureIds, pieceIds) {
   if (!isObject(piece) || !isName(piece.id)) return `a piece needs an "id" of letters, digits, - and _, at most ${MAX_NAME_CHARS} characters`;
@@ -80,7 +93,7 @@ function pieceProblem(piece, featureIds, pieceIds) {
   if (!Array.isArray(after) || !after.every((id) => pieceIds.includes(id))) return `piece ${piece.id} has an "after" entry that is no piece of the plan`;
   if (!isWaitList(piece.waits ?? [])) return `piece ${piece.id} needs "waits" as a list of at most ${MAX_WAITS} branch names`;
   const bad = badText(piece, PIECE_TEXTS);
-  return bad === undefined ? proofProblem(piece) : `piece ${piece.id} has a non-string "${bad}"`;
+  return bad === undefined ? proofProblem(piece) ?? repairsProblem(piece) : `piece ${piece.id} has a non-string "${bad}"`;
 }
 
 /** The first thing wrong with the whole plan, or null. */
@@ -166,9 +179,9 @@ function branchProblem(repo, pieces) {
  * @param {{ dir: string }} repo openRepo's result: a piece's `branch` and `waits` are checked against its git, `branch` also against
  *   its base branches
  * @returns {{ job: string, base: string, rolling: boolean, features: { id: string, spec?: string, qa?: string, acceptance?: string }[],
- *   pieces: { id: string, feature: string, files: string[], after: string[], branch: string | null, waits?: string[],
+ *   pieces: { id: string, feature: string, files: string[], after: string[], branch: string | null, waits?: string[], repairs?: { job: string, piece: string, found: string }[],
  *   acceptance?: string, proof?: string[], guard?: string[] }[] }} the plan, files with `/` separators, `branch` null when the
- *   piece names none (it is then `lane/<id>`), `waits`, each optional text and each command list only when the plan gives them,
+ *   piece names none (it is then `lane/<id>`), `waits`, `repairs`, each optional text and each command list only when the plan gives them,
  *   `rolling` false when the plan gives none
  * @throws {UsageError} `plan <path>: <problem>`: the file is missing, unreadable, not JSON or not in the pieces.json format
  */
@@ -201,6 +214,7 @@ export function readPlan(path, repo) {
       after: piece.after ?? [],
       branch: piece.branch ?? null,
       ...(piece.waits === undefined ? {} : { waits: piece.waits }),
+      ...(piece.repairs === undefined ? {} : { repairs: piece.repairs.map(({ job, piece: id, found }) => ({ job, piece: id, found })) }),
       ...textsOf(piece, PIECE_TEXTS),
       ...textsOf(piece, PIECE_COMMANDS),
     })),
