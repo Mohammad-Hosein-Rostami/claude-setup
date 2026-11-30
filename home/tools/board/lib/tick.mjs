@@ -201,15 +201,15 @@ function openPlans(repo, given) {
 }
 
 /**
- * One job's facts: its queue, features and ledger lands (`lands`), and whether it is done: every piece landed, no tess running on
- * a feature whose mark has no `done`, no must-fix waiting for its fix, and a result for each landed piece with a proof (pass,
- * vacuous, or fail with its fix started or its run moved up) unless `BOARD_PROOFS=off`.
- * A done job stays remembered until the boss forgets it
- * (`--forget-plan`). A tess that started and has not returned only holds the job while one runs: with none running, it died.
+ * One job's facts: its queue, features and ledger lands (`lands`), and whether it is done: every piece landed, no feature tess
+ * (not a proof tess) running on a feature whose mark has no `done`, no must-fix waiting for its fix, and a result for each landed
+ * piece with a proof (pass, vacuous, or fail with its fix started or its run moved up) unless `BOARD_PROOFS=off`. A done job stays
+ * remembered until the boss forgets it (`--forget-plan`). A feature tess that started and has not returned only holds the job
+ * while a feature tess runs: with none running, it died.
  */
-function jobOf({ path, plan, work, entries, proofs, counts }, queue, tessRunning, isProofsOn) {
+function jobOf({ path, plan, work, entries, proofs, counts }, queue, featureTessRunning, isProofsOn) {
   const isEveryPieceLanded = work.features.every((feature) => feature.landed === feature.pieces);
-  const isTessWorking = work.features.some((feature) => feature.tessOn !== null && tessRunning > 0);
+  const isTessWorking = work.features.some((feature) => feature.tessOn !== null && featureTessRunning > 0);
   const isFixWaiting = work.features.some((feature) => feature.verdict !== null && !feature.isChecked);
   const hasOpenProof = isProofsOn && proofs.some(isProofOpen);
   const isDone = isEveryPieceLanded && !isTessWorking && !isFixWaiting && !hasOpenProof;
@@ -248,7 +248,7 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
   return {
     repo: repo.dir, main, tidy, folders: slots, lanes: readyLanes, tests, overlaps,
     strays: straysOf(lanes, pieces), clashes,
-    jobs: works.map((entry, at) => jobOf(entry, queues[at], tessRunning, isProofsOn)), planProblems: problems, listProblem,
+    jobs: works.map((entry, at) => jobOf(entry, queues[at], liveTess.filter(({ isProof }) => !isProof).length, isProofsOn)), planProblems: problems, listProblem,
     ledgerSkipped: ledger.skipped, ledgerUnreadable: ledger.unreadable, tessRunning, liveTess, agents, agentsProblem: problem,
     isProofsOn, trustSkipped: trust.skipped, trustUnreadable: trust.problem,
     agentsRunning: agents.filter((agent) => isMainAgent(agent) && agent.state !== 'done').length, sync: syncFacts(repo),

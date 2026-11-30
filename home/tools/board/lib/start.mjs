@@ -195,7 +195,7 @@ export function startTess({ repo, tick, featureId, job, qa }) {
   const unknown = agentsUnknown(tick);
   if (unknown !== null) return unknown;
   const state = entry.features.find((each) => each.id === feature.id);
-  const why = notDueWhy(state, tick.tessRunning > 0);
+  const why = notDueWhy(state, tick.liveTess.some(({ isProof }) => !isProof));
   if (why !== null) return refused(why);
   const suite = isFirstFull(repo, tick, qa); // read before this tess's own mark is written
   // at the tick's sha, so the snapshot, the mark and the `commits:` ranges are of one commit

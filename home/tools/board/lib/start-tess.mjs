@@ -15,7 +15,7 @@ export const NO_SPEC = 'none in the plan';
 /** The shell command to release the snapshot at `folder` in `repo`'s pool, for the brief and for a failed mark. */
 export const releaseCommand = (repo, folder) => `node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo ${shellWord(clean(repo.dir))} --folder ${shellWord(clean(folder))}`;
 
-/** Why a feature gets no tess now, or null: it has no land, or a tess is on it while a tess runs. */
+/** Why a feature gets no tess now, or null: it has no land, or a tess is on it while a feature tess runs (a proof tess does not count). */
 export function notDueWhy(feature, isTessRunning) {
   if (feature.landed === 0) return `${feature.id} has no land yet: tess checks landed work`;
   if (isTessRunning && feature.tessOn !== null) return `tess is on ${feature.id} at ${short(feature.tessOn)}`;
