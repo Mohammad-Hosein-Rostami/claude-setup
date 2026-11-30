@@ -71,7 +71,10 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
 - `start-tess.mjs`: the tess side of `start --tess`: whether a feature can get tess now (it has a land and no tess is on it),
   whether this is the first `full` tess at the base's tip, and tess's brief.
 - `start-proof.mjs`: the proof side of `start --proof`: whether a proof is still running (a `proof-start` under 20 minutes old
-  at that sha, from the trust log), the path of the detail file (it makes the `proofs` folder), and tess's proof brief.
+  at that sha, from the trust log), the path of the detail file (it makes the `proofs` folder), and tess's proof brief, with the
+  feature's `spec:`, the piece's `acceptance:` and its `second grader:` line.
+- `done-proof.mjs`: `board done --proof`: tess's proof verdict and grade, taken only for a proof run the board started at a
+  landed sha; a strong grade only with its wrong-build counts.
 - `start-fix.mjs`: the plan side of `start --fix`: adds an off-plan fix as a piece, to the repository's rolling `fixes` plan or
   to a feature of a remembered plan (one writer at a time, by a lock file; checked by the plan reader before it replaces the plan).
   With `--proof-of` the new piece gets the `proof` and `guard` of the piece it names, and the `fix` record names that piece

@@ -356,20 +356,37 @@ read or written, or the lock busy.
 A second form records a proof run's verdict. tess runs it after a proof run of a landed piece; `<sha>` is the landed commit the proof ran on:
 
 ```sh
-node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--detail <abs path>]
+node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --proof <piece> --sha <40-hex> --verdict pass|fail|vacuous --strength strong|weak [--caught <caught>/<shown>] [--second <caught>/<shown>] [--detail <abs path>]
 ```
 
 It appends a `proof` event to the trust log (see below) and prints `done proof <piece> at <sha8>: <verdict>`. It needs no
 remembered plan and writes no tess mark. The verdicts: `pass` (every command passed at the landed commit and the proof failed
 at the base, main before the land), `vacuous` (the proof passed at the base too, so it shows nothing) and `fail` (a command
 failed or timed out at the landed commit). `--strength` is tess's grade of how much the proof shows: `strong` or `weak`
-(the rubric is in home/agents/tess.md, Proof mode). `--detail` is the path of a file with the run's output.
+(from the wrong builds its breakers showed: home/agents/tess.md, Proof mode). `--caught` and `--second`: the wrong builds
+tess's breaker and, on 1 in 4 shas, the second breaker showed, and how many a command caught (home/agents/tess.md Proof mode);
+recorded as `wrong`/`caught` and `wrong2`/`caught2`. `--detail` is the path of a file with the run's output.
+
+Exit 1 refused, nothing written: no `proof-start` of that job, piece and sha (only `board start --proof` writes one), a sha no
+land ledger entry names, or a `strong` grade with another verdict, without `--caught <caught>/<shown>` of at least 3 shown and
+all caught, or on a drawn sha without `--second` of the same bar:
+
+- `done --proof refused: no proof run of <piece> at <sha8> was started in job <job> (board start --proof writes its proof-start)`
+- `done --proof refused: <sha8> is no landed commit in the land ledger`
+- `done --proof refused: a strong grade needs --verdict pass`
+- `done --proof refused: a strong grade needs --caught <caught>/<shown> with at least 3 shown, every one caught (home/agents/tess.md Proof mode)`
+- `done --proof refused: a strong grade at <sha8> needs --second <caught>/<shown> from the second breaker, at least 3 shown, every one caught`
+
+A drawn sha is 1 in 4, by its last byte (the brief's `second grader: yes`).
 
 Exit 0 recorded; 2 usage, nothing written: a `--repo` that is not an absolute path or a git repository, `--tess` or `--at`
 given with `--proof`, a job or piece that is not a name, a sha that is not 40 lowercase hex characters, another verdict,
 a `--strength` other than `strong` or `weak`
 (`--strength takes strong or weak (how much the proof shows: home/agents/tess.md Proof mode)`),
-a `--detail` that is not one absolute line of at most 1024 characters. It is also 2 when the record cannot be written:
+a `--caught` or `--second` that is not <caught>/<shown>
+(`--caught and --second take <caught>/<shown>: two numbers of 0 to 99, caught at most shown`),
+a `--detail` that is not one absolute line of at most 1024 characters, a trust log or land ledger that cannot be read. It is
+also 2 when the record cannot be written:
 `board done: the proof record of <piece> at <sha8> was not written (the trust log cannot be made or written)`.
 
 ## The peers command
@@ -671,16 +688,20 @@ tess proof: <piece> of job <job> at <T8> (landed) in <folder>; base <B8> (main b
 sha: <T, 40-hex>
 base: <B, 40-hex>
 files: <the piece's files, comma-space separated>
+spec: <the feature's spec, or none>
+acceptance: <the piece's acceptance, or none>
+second grader: <yes|no>
 proof: <command>
 guard: <command>
 detail: <repoStateDir>/proofs/<job>-<piece>-<T8>.md
-done: node ~/.claude/tools/board/board.mjs done --repo <repo> --job <job> --proof <piece> --sha <T> --verdict <pass|fail|vacuous> --strength <strong|weak> --detail <detail>
+done: node ~/.claude/tools/board/board.mjs done --repo <repo> --job <job> --proof <piece> --sha <T> --verdict <pass|fail|vacuous> --strength <strong|weak> --caught <caught>/<shown> [--second <caught>/<shown>] --detail <detail>
 release: node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder>
 ```
 
 `<slot>` is the snapshot's lane (`lane-<n>`), `<T8>` and `<B8>` the first 8 characters of `T` and of `B`, the base commit
 (main before the land). There is one `proof:` line per proof command and one `guard:` line per guard command, in the plan's
-order. tess runs the `done:` line with its verdict, then the `release:` line, which frees the snapshot. Two starts of one
+order. `second grader: yes` on 1 in 4 shas (by the sha's last byte): tess then starts a second breaker, and the done line asks
+for its `--second` counts. tess runs the `done:` line with its verdict, then the `release:` line, which frees the snapshot. Two starts of one
 piece at the same moment can both claim a snapshot and both record `proof-start`: nothing locks it, and the newest result at
 `T` is the one that counts.
 
