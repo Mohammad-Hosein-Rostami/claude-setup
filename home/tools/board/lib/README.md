@@ -76,13 +76,15 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   feature's `spec:`, the piece's `acceptance:` and its `second grader:` line.
 - `done-proof.mjs`: `board done --proof`: tess's proof verdict and grade, taken only for a proof run the board started at a
   landed sha; a strong grade only with its wrong-build counts.
-- `start-fix.mjs`: the plan side of `start --fix`: adds an off-plan fix as a piece, to the repository's rolling `fixes` plan or
-  to a feature of a remembered plan (one writer at a time, by a lock file; checked by the plan reader before it replaces the plan).
-  With `--proof-of` the new piece gets the `proof` and `guard` of the piece it names, and the `fix` record names that piece
-  and its landed sha.
+- `start-fix.mjs`: the plan side of `start --fix`: adds an off-plan fix as a piece, to the repository's rolling `fixes` plan,
+  or for a lex job into the board's own added file (one writer at a time, by a lock file; checked by the plan reader before it
+  replaces the file). With `--proof-of` the new piece gets the `proof` and `guard` of the piece it names, and the `fix` record
+  names that piece and its landed sha.
+- `added-pieces.mjs`: the board's own `added-<job>.pieces.json` of `start --fix --job`, merged into the job's plan on every read
+  (`readJobPlan`); lex's piece of the same id wins.
 - `set-proof.mjs`: the `set-proof` command: records a layer-1 fix's own proof (and guard) once before the build, or replaces it
-  with `--replace`, through start-fix.mjs's lock and checked rename; refuses a planned or landed piece and an unreadable list
-  of remembered plans.
+  with `--replace`, in the file that holds the piece (lex's plan or the fixes plan, else the job's added file), through
+  start-fix.mjs's lock and checked rename; refuses a planned or landed piece and an unreadable list of remembered plans.
 - `ladder.mjs`: the `ladder` command: records a run's layer in the trust log (`--start`, `--move`), shows the view (`--files`,
   `--run`), ends a pause (`--reopen`), draws a layer-1 run's spot check
   (`--spot`), sets the rate of the draw (`--spot-rate`), and makes the `layer:` line of dev's brief.

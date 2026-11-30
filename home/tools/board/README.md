@@ -53,6 +53,15 @@ keep both. The tick never forgets a job, not even a done one: a job leaves the l
 `board tick: trust record not written for the forget of <path>; the forget stands` and the exit stays 0. When every piece of a
 job has landed, the tick prints a `report` do line with that command.
 
+**A job's plan** (`lib/added-pieces.mjs`): every board command (`tick`, `start`, `done`, `peers`, `trust`, `ladder`, `set-proof`)
+reads a job's plan as lex's pieces plus the added pieces of `~/.claude/state/board/repos/<repo-key>/added-<job>.pieces.json`,
+the file `start --fix --job` writes. An added piece counts when lex's plan has no piece of its id (a piece id lex's plan has is
+lex's, and the added one is ignored); a feature lex lacks is added by its id. A lex re-plan keeps the added pieces. The file
+counts only while its `base` is the `base` of lex's plan, which a re-plan keeps: a file of an earlier plan is ignored, and the
+next fix replaces it. A torn or hand-edited file is refused as `added pieces <path>: <problem>`, and so is a merged plan that
+breaks a plan rule (two pieces on one branch, a cycle, an id twice). The tick then shows the job's plan as unreadable (exit 1;
+with `--plan`, exit 2), never as empty. The file of a forgotten job stays, unused.
+
 The lines (`lib/tick.mjs`), every branch name, path and agent name cleaned of control characters; `queue` prints
 for each job the tick reads (none before the first `--plan`), `tests not landed` only when a test branch is left, `ledger` only
 when the land ledger has lines it cannot parse or cannot be read at all, `sync` only in the
@@ -138,7 +147,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   lands after the other one, with `land --test`.
 - **clash**: two plans name one branch (two jobs reuse a piece id, or give the same `branch`): neither piece is startable
   (`clash` in its queue) until one plan changes. Exit 1.
-- **plan**, **plans list**: a remembered plan that cannot be read (gone, not JSON, not the format) is skipped, with the command
+- **plan**, **plans list**: a remembered plan that cannot be read (gone, not JSON, not the format, torn added pieces) is skipped, with the command
   that forgets it; a list file that cannot be read (torn, a link, too big) is never overwritten: delete it. Either is exit 1,
   and the rest of the tick still prints.
 - **queue**: the job's pieces not landed and not in a lane. A piece is landed when the land ledger
@@ -710,12 +719,16 @@ result at `T` is the one that counts.
 any piece, then starts it as `--piece` does. Without `--job`, the piece goes into the repository's own fixes plan,
 `~/.claude/state/board/repos/<repo-key>/fixes.pieces.json` (job `fixes`, `rolling: true`, made and remembered on first use),
 with a feature of its own; with `--job
-<slug> --feature <feature>` it becomes a piece of that feature in the job's remembered plan (the fix of a must-fix, so one tess
-checks the feature again). The piece is `{ "id", "feature", "files", "branch"?, "acceptance": "Fix: <spec>" }`, and the brief
+<slug> --feature <feature>` it becomes a piece of that feature in the job's plan (the fix of a must-fix, so one tess
+checks the feature again). For a lex job the board writes it into its own file, `<repo-key>/added-<job>.pieces.json`
+(`{ "job", "base", "pieces" }`, mode `0600`), never into lex's pieces.json; every command reads a job's plan as lex's pieces and
+the added ones (**A job's plan**, above). With `--job` of the fixes plan, the piece goes there as without `--job`. The piece
+is `{ "id", "feature", "files", "branch"?, "acceptance": "Fix: <spec>" }`, and the brief
 starts `Fix: <spec>`. `--files` is a comma-separated list of repository-relative paths (`\` read as `/`); `--branch` names
-tess-write's `test/<topic>` when the fix makes its failing tests pass, else the branch is `lane/<id>`. The plan is changed only
-by an append under `<plan>.lock`: the new plan is written to `<plan>.<pid>.tmp`, checked by the plan reader, then renamed over
-the plan; a temp file a killed writer left is removed by the next one.
+tess-write's `test/<topic>` when the fix makes its failing tests pass, else the branch is `lane/<id>`. The file is changed only
+by an append under `<file>.lock` (`<file>` is the fixes plan or the added file): the new content is written to
+`<file>.<pid>.tmp`, checked by the plan reader (for the added file, the merged plan must read), then renamed over the file; a
+temp file a killed writer left is removed by the next one.
 
 The same `--fix` again (same id, files, branch and spec) writes nothing and starts the piece again, so a second call prints
 `already claimed in lane-<n>; brief again:`. `--fix` refuses (exit 1, `start refused: <why>`): a file that is empty, absolute,
@@ -726,7 +739,8 @@ written; an id that is not 1 to 64 letters, digits, `-` and `_` gives `--fix nee
 64 characters`. When the start is refused after the fix was added (the piece overlaps a lane, the base has a finding), its
 first line ends `the fix is queued as piece <id> of job <job>: start it with node ~/.claude/tools/board/board.mjs start
 --repo <repo> --piece <id> --job <job> once the tick says startable`; the tick shows it in the queue meanwhile. A lex
-re-plan that rewrites its pieces.json drops a piece `--fix` appended to it (`docs/adr/0023-off-plan-fix-start.md`).
+re-plan keeps a piece `--fix --job` added, as it is in the board's file and not in lex's pieces.json; before that, a re-plan
+dropped it (`docs/adr/0023-off-plan-fix-start.md`).
 
 `--found owner|tess|spot|codex|other|none` is required with `--fix`: who found the defect the fix is for (`spot`: the board's
 spot check), or `none` for new work or a planned follow-up (no defect). Without it, or with another value, it is usage
@@ -827,8 +841,9 @@ proof is picked at any rate above 0.
 The check and the append are not one step, so two `--move` at once may both append. The reader applies one of them (the
 first in the file that is above the current layer), so the layer stays right.
 
-`set-proof` records the `proof` (and the `guard`, when given) of a fix piece in its plan, through the same lock, temp file and
-checked rename as `start --fix`. It prints `set-proof: <id> of job <job> has its proof now`. The plan reader checks the command as
+`set-proof` records the `proof` (and the `guard`, when given) of a fix piece in the file that holds it, through the same lock, temp file and
+checked rename as `start --fix`: lex's pieces.json or the fixes plan when that file has the piece (a fix appended before the added
+file existed), else the job's added file. It prints `set-proof: <id> of job <job> has its proof now`. The plan reader checks the command as
 it checks any proof: one printable line of 1 to 1000 characters, and at most 4 commands in `proof` and 8 in `guard`. A
 proof is set once, or replaced with `--replace` (the proof, and the guard: the one given, else none), only on a fix piece,
 and only before its branch has landed. `set-proof` refuses (exit 1, `set-proof refused: <why>`):
@@ -841,8 +856,8 @@ and only before its branch has landed. `set-proof` refuses (exit 1, `set-proof r
   a fix started with `--proof-of`, which copied a proof. An empty `proof` or `guard` list (`[]`) is no proof, so set-proof
   records over it.
 - `<id> has landed: a proof is recorded before the build; start a new fix with board start --fix and set its proof before its build`
-- `another board command is writing <plan path>; run it again`
-- the plan reader's own message for a command it does not accept; the plan is unchanged
+- `another board command is writing <file>; run it again` (`<file>` is the file that holds the piece)
+- the plan reader's own message for a command it does not accept; the file is unchanged
 
 Exit 0 recorded or shown, 1 refused, 2 usage. A usage error is on stderr and starts `board ladder: ` or `board set-proof: `, then the
 usage text. It is a flag that is unknown or has no value, a `--repo` that is not an absolute path, a run, piece or job that is
@@ -853,7 +868,7 @@ that is not one printable line of 300 characters at most. The view forms add mor
 `--spot` with any flag but `--repo`; a `--spot-rate` with any flag but `--repo` and `--why`, or with a value that is not a whole
 number from 0 to 10; `--layer`, `--why`, `--stage` or `--found` given to the view; `--files` with `--run`; `--files` or `--run` given with
 `--start` or `--move`; a `--files` path that is bad (see below); and an 11th `--files` path. `ladder` writes only the trust log
-(the `layer`, `ladder-open`, `spot` and `spot-rate` events, and the base housekeeping in git config that `openRepo` makes); `set-proof` writes only the plan.
+(the `layer`, `ladder-open`, `spot` and `spot-rate` events, and the base housekeeping in git config that `openRepo` makes); `set-proof` writes only the plan file or the added file that holds the piece.
 
 ### The ladder view
 
@@ -1018,8 +1033,9 @@ kinds today, `fix`, `proof`, `proof-start`, `job`, `review`, `layer`, `ladder-op
 { "v": 1, "at": "<ISO time>", "kind": "fix", "job": "<job>", "feature": "<feature>", "piece": "<id>", "found": "owner|tess|spot|codex|other|none|unknown", "proofOf": "<piece>", "sha": "<40-hex>|null" }
 ```
 
-`proofOf` is the `--proof-of` piece and `sha` the newest commit that piece landed as in the tick's lands, `null` when it has none. The same `--fix` again, while the plan still holds its piece, adds nothing to the plan and writes no second record (after a
-lex re-plan drops the piece, it is added and recorded again). A start
+`proofOf` is the `--proof-of` piece and `sha` the newest commit that piece landed as in the tick's lands, `null` when it has none. The same `--fix` again, while the plan still holds its piece, adds nothing to the plan and writes no second record (a lex
+re-plan keeps a piece in the added file, so that fix adds nothing again; a piece a re-plan dropped from lex's own pieces.json, a fix
+appended before the added file existed, is added and recorded again). A start
 killed between adding the piece and writing the record leaves that fix unrecorded; fixes started before the log existed have
 no record either.
 
