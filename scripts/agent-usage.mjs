@@ -11,7 +11,7 @@
 //   --json     one JSON object { since, project, runs, rules, bossRules, cost, skippedLines, unreadable } instead of the text
 // Reads: <config dir>/projects/<key>/<session>/subagents/*.jsonl (the agent type from the .meta.json beside each) and
 //   <config dir>/projects/<key>/<session>.jsonl (the main session, the boss). <config dir> is CLAUDE_CONFIG_DIR, else ~/.claude.
-//   With --repo also the repository's land ledger (home/tools/land/ledger.mjs) and its board marks files (board/lib/tick-plan.mjs).
+//   With --repo also the repository's land ledger (home/tools/land/ledger.mjs) and its board marks files (board/lib/tick-marks.mjs).
 // Output: a summary line, the table (one row per agent type: runs, cold start, context read, turns and own Bash per run as means,
 //   like the plan's baseline, background shells, TaskStop and `sleep` commands, report words as a median), then one line per
 //   rule `M<n> <what>: <number>`, then one per boss rule `B<n> <what>: <number>` (plan-core-best.md cb-usage-1: B1-B6 how the
