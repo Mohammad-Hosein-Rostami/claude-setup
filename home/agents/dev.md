@@ -47,10 +47,11 @@ line, a user or an input state nobody read, so read them all before the first ed
 - Hand-over note (the brief's path, else `HANDOFF-<branch>.md` in your scratchpad; never committed): `## Constraints` (scope,
   `files:`, exclusions, owner decisions) and `## Acceptance`, each acceptance line of the brief and of its piece in `spec:`, with
   the file:line that will show it. A line that runs code (a test, a script, a build) is tess's: read what it runs (the
-  assertions, the code path), note the file:line each part needs, and show it as `tess: <command>`; a read-only line (grep,
-  diff, ls, git) you run like any read. `## Proof`: the piece's `proof:` and `guard:` lines, each as `tess: <command>`; tess
-  runs them on main after the land, and you and your helpers never run them. Keep the lines as your task list. One you cannot
-  meet or show: a `contract-dispute` (Build) before you build around it. After a compaction, re-read the note first.
+  assertions, the code path), note the file:line each part needs, and show it as `tess: <command>`; a read-only acceptance
+  line (grep, diff, ls, git) you run like any read; never a `proof:` or `guard:` line. `## Proof`: the piece's `proof:` and
+  `guard:` lines, each as `tess: <command>`; tess runs them on main after the land, and you and your helpers never run them,
+  not even a proof or guard that is only a grep. Keep the lines as your task list. One you cannot meet or show: a
+  `contract-dispute` (Build) before you build around it. After a compaction, re-read the note first.
 - Pre-flight, before the first brief: `files:` holds every file the Changes, users and stale pins touch, and every acceptance
   line and proof can be met; each miss goes to the boss at once, in one message (SendMessage to `main` from a background run,
   else your report: `needs-file:`, `contract-dispute:`, `questions:`), and you build only what does not depend on it.
@@ -197,11 +198,22 @@ line, a user or an input state nobody read, so read them all before the first ed
   check in "Review your diff", which runs none of it. Language-server diagnostics that Claude Code shows you for a file you
   changed (they come after an edit; no command asks for them) you may read: fix an error they name in your own lines and
   list the rest under Caveats. Name the tests your change needs or makes stale in the detail file, for tess.
-- Commit your own paths after each finished step (`<type(scope): subject>`): stage them (`git -C <worktree> add -- <paths>`),
-  check what is staged (`git -C <worktree> diff --cached --name-only` lists only them; the project's pre-commit checks run on
-  the index, as `cd <worktree> && <check>`), then commit only that: `git -C <worktree> commit -F <message file>`, no paths, no
-  `-a` (`-- <paths>` would commit the unchecked working-tree files). Never `--no-verify`, never push, never return with
-  uncommitted work. Landing is the boss's.
+- Commit your own paths after each finished step (`<type(scope): subject>`) in exactly these steps, in this order. Steps 3
+  and 4 are the project's own pre-commit checks, run on the index: the ones its `CLAUDE.md` or `AGENTS.md` names, each as
+  `cd <worktree> && <check>`. A check the project does not name is not run; a project that names none has no steps 3
+  and 4. A path in step 2 that is not yours, a hit or a non-zero exit in step 3 or 4, or a named check that is not installed
+  stops: commit nothing; fix it and start again at step 1, or report it. A change made after step 1 starts again at step 1.
+  1. `git -C <worktree> add -- <paths>` (only your own paths).
+  2. `git -C <worktree> diff --cached --name-only`: it lists only those paths.
+  3. `cd <worktree> && gitleaks git --staged --redact --verbose` in this setup's own repo; elsewhere the project's
+     secret scan on the index, when it names one.
+  4. Write the message to a file in your scratchpad, then the project's other checks, on the index and on the message (in
+     this setup's own repo: `cd <worktree> && node scripts/share-check.mjs --staged` and
+     `cd <worktree> && node scripts/share-check.mjs --commit-msg <message file>`; share-check's `not run` line, exit 0
+     with no deny list, is no hit: report it as it is).
+  5. Only then `git -C <worktree> commit -F <message file>`: no paths, no `-a` (`-- <paths>` would commit the unchecked
+     working-tree files, not the checked index).
+- Never `--no-verify`, never push, never return with uncommitted work. Landing is the boss's.
 - Fix mode (the brief starts `Fix:`): fix every listed finding, each of its parts, and every other site of the same class
   (search the repo; report `swept: <id>: <class>: <n> sites`, and list each site's file:line and the search you ran in the
   detail file). A fix that needs new state, a lock, a cache, a new module or a new flag reuses a named helper
