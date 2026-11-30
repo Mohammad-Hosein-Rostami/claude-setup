@@ -24,9 +24,12 @@ Cache: `~/.cache/figma/<fileKey>/12-34/` (colon becomes dash)
 - `spec.json`: root plus a flat node list; `x y w h` relative to the root; text style (fontSize, fontWeight,
   lineHeightPx, letterSpacing px, colour); box style (background, radius, padding, `gap`, `figmaItemSpacing`,
   `derivedGaps`, layoutMode). `gap` is derived from sibling coordinates, not trusted from Figma.
-- `meta.json`: `{ fileKey, nodeId, scale, width, height, fetchedAt, version }` (`version` is the Figma file version, written when Figma answered the version call; a hand-written one has none, so a refresh always downloads).
+- `meta.json`: `{ fileKey, nodeId, scale, width, height, fetchedAt, version }` (`version` is the Figma file version, written by `figma-pull` from Figma's API, `--bulk` too; a `--from-export` copy and a hand-written copy have none, so a refresh of them always downloads).
 
 Re-running skips the fetch; add `--refresh` after the design changes.
+`figma-refresh` first asks the file version (one cheap call). It skips the download only for one frame or component cached in
+its own folder at the same scale, when every cached `meta.json` has that version; otherwise it downloads into a temp folder. It
+reports which baselines differ and writes nothing: re-pull a changed one with `figma-pull --refresh`.
 
 No token: MCP fallback. Call `get_metadata` (geometry), `get_variable_defs` (tokens) and `get_screenshot` (save as
 `baseline.png`), then write `spec.json` and `meta.json` in the same shape (see `home/tools/ui-check/test/fixtures/frame.json`
@@ -35,6 +38,9 @@ for the Figma node shape `spec.json` is flattened from, and `flattenSpec` in `li
 ## 2. Implement
 `get_design_context` once per node only when structure is unclear. Map values to Code Connect components and MUI
 theme tokens. Add stable selectors (`data-testid`) to the elements you want checked.
+Never use pixels cut from the Figma baseline, a screenshot or a crop as an asset (image, icon, mask or background): icons come
+from the design system's icon set by the Figma component's name, else Figma's SVG export of the node; images from the product's
+own source or Figma's export at 2x (`$UI figma-pull --file <fileKey> --node <id> --scale 2`).
 
 ## 3. map.json
 Keys are node ids from `spec.json`; values are CSS selectors (the root may be mapped too). Only mapped nodes are
@@ -48,7 +54,9 @@ checked, and only props present in the spec.
     $UI compare --url http://localhost:4200/page --root "[data-testid=card]" \
         --cache ~/.cache/figma/<fileKey>/12-34 --map map.json --project .
 
-The viewport is set to the frame size and the device scale factor to the scale. The page is frozen (fonts ready,
+The viewport is set to the frame size and the device scale factor to the scale. Each frame is compared at its own size, read from Figma at every job start (`figma-frames`,
+then `ui-coverage expand` and `check`; the skill's step 0), never typed; a mobile frame is a second frame of the same state.
+Every other width gets no pixel compare, only the responsive checks in section 6 and a UX look. The page is frozen (fonts ready,
 images loaded, animations off, caret hidden, reduced motion). Two gates, both must pass:
 - Element gate: box vs root +-1px, font-size, weight, line-height, letter-spacing, colour, background, radius,
   padding, gap (tolerances in `standards/figma.md`).
@@ -60,7 +68,11 @@ failing `element | prop | is | should | delta`), `report.json`, `actual.png`, `d
 Exit 0 pass, 1 fail, 2 setup error.
 
 ## 5. Fix loop
-Fix only the failing rows, one root cause per round (fonts first, then layout, then tokens). There is no round
+Between full rounds, after each fix, run `compare` (section 4) on the frame (seconds) and read its element rows. A full round,
+once compare passes, is `$UI run --matrix <M> --base-url <U> --prev <last round> --no-worse <reference run> --reuse <last round> --settle ready --compare-jobs 4`
+(the first round has no `--reuse`; reuse skips the states whose inputs did not change). Fix only the failing rows, every root
+cause once: causes in different elements or states may share a round; a shared cause (font, theme, a design-system component)
+gets its own round first (fonts first, then layout, then tokens). There is no round
 limit: the loop runs until every check passes. A round that fixes nothing means a wrong diagnosis, so change approach
 rather than repeat it. The loop stops early only when something outside the code blocks it (a missing font or asset,
 an unclear design); the agent then asks. Never raise `--max-diff` to pass. The false-positive list is in `standards/figma.md`.
@@ -72,7 +84,9 @@ an unclear design); the agent then asks. Never raise `--max-diff` to pass. The f
 Per width: no horizontal scroll, nothing outside the viewport, no clipped text (`scrollWidth > clientWidth`
 without ellipsis), tap targets >= 24x24 (WCAG 2.5.8; inline links exempt), text >= 12px under 768. Screenshots
 `w<width>.png` stay on disk. `columns` checks body cells against header cells (left <= 1px, width <= 2px).
+For a matrix, take the widths from `$UI breakpoints --url <url>` (its `widths:` line: both edges of each layout regime, 320 and 1920).
 
 ## Delegating
 Give the `dev-pixel` agent the build and the fix loop (it runs until every state passes); it then gives the `pixel-qa` agent the
-URL, root, cache dir, map and project for the final gate. `pixel-qa` never fixes; it returns <= 20 lines and the report path.
+URL, root, cache dir, map and project for the final gate. The gate renders every state with the full settle and never reuses a round: `ui-proof record`
+refuses `--reuse` and `--settle ready`. `pixel-qa` never fixes; it returns <= 20 lines and the report path.
