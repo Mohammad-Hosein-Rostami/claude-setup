@@ -5,8 +5,9 @@
 // Invariants: only reads (the bytes of ui-check's code, the Figma files, a few OS files and the fontconfig config files, which are small text;
 // only the stat of each font file, never its bytes, since a font folder can hold gigabytes; a link in a font folder by its resolved target too,
 // and a linked folder by its files); a file or folder that cannot be read counts as the text `missing`, so it changes the key instead of
-// failing the run; renderHost is used only inside the key hash and is never written to disk; the same machine and env give the same result,
-// except that an input that cannot be keyed exactly adds a fresh random value, so the state renders.
+// failing the run; a path that is no regular file (FIFO, device, socket) is never opened as a file and adds a fresh random value, as does any
+// other input that cannot be keyed exactly, so the state renders; renderHost is used only inside the key hash and is never written to disk;
+// the same machine and env give the same result otherwise.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,6 +24,7 @@ const LINUX_VERSION_FILES = ['/etc/os-release'];
 const MAC_ASSETS_DIR = '/System/Library/AssetsV2';
 const MAC_FONT_ASSETS_PREFIX = 'com_apple_MobileAsset_Font'; // fonts macOS downloads on demand
 const WINDOWS_ROOT = 'C:\\Windows'; // when SystemRoot is not set
+const NONBLOCKING_READ = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0); // Windows has no O_NONBLOCK and no FIFO in a file path
 const XML_COMMENTS = /<!--[\s\S]*?-->/g; // a commented-out element is not loaded
 const FONTCONFIG_ELEMENTS = /<(include|dir|remap-dir)(\s[^>]*)?>([^<]*)<\/\1\s*>/g; // an element naming a config file or folder, or a font folder: tag, attributes, text
 const FONTCONFIG_OPENINGS = /<(include|dir|remap-dir)[\s>/]/g; // every opening of those elements, so one FONTCONFIG_ELEMENTS cannot read (CDATA text, a self-closing tag) is seen
@@ -43,26 +45,50 @@ function readOrNull(read) {
   }
 }
 
-/** A file's bytes, or the text `missing` when a file-system error (ENOENT, EACCES ...) stops the read; any other error is thrown. */
-const bytesOrMissing = (file) => readOrNull(() => fs.readFileSync(file)) ?? MISSING;
-
 /**
  * A line that matches no other run (a fresh random value), so a key holding it reuses nothing and the state renders; used for an input that
  * cannot be keyed exactly.
  */
 const unkeyable = (what) => `${what}\0unkeyable\0${crypto.randomUUID()}\n`;
 
-/** sha256 (hex) of named files in list order: each name, then the file's bytes or the text `missing`. */
+/**
+ * A regular file's bytes; the text `missing` when a file-system error (ENOENT, EACCES ...) stops it; null when the path is no regular file (a
+ * FIFO, device, socket or folder), which is never opened (opening a device can act) nor read (a FIFO blocks a read forever), so its key
+ * cannot be pinned. Stat'ed before the open; then opened non-blocking and checked again with fstat on the open file, so a file swapped for a
+ * FIFO between the two still never blocks. Any other error is thrown.
+ */
+function regularFileBytes(file) {
+  const before = readOrNull(() => fs.statSync(file));
+  if (before === null) return MISSING;
+  if (!before.isFile()) return null;
+  const fd = readOrNull(() => fs.openSync(file, NONBLOCKING_READ));
+  if (fd === null) return MISSING;
+  try {
+    const stat = readOrNull(() => fs.fstatSync(fd));
+    if (stat === null) return MISSING;
+    if (!stat.isFile()) return null;
+    return readOrNull(() => fs.readFileSync(fd)) ?? MISSING;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** sha256 (hex) of named files in list order: each name, then the file's bytes or the text `missing`; a path that is no regular file adds a
+ *  fresh random value (the state renders). */
 function filesSha(files) {
   const hash = crypto.createHash('sha256');
-  for (const { name, file } of files) hash.update(name).update('\0').update(bytesOrMissing(file)).update('\0');
+  for (const { name, file } of files) {
+    const bytes = regularFileBytes(file);
+    hash.update(name).update('\0').update(bytes ?? unkeyable('not a regular file')).update('\0');
+  }
   return hash.digest('hex');
 }
 
 /**
  * sha256 (hex) of ui-check's own code, so a changed tool renders every state again.
  * @returns {string} over `cli.mjs`, every `*.mjs` of `lib/`, `commands/` and `../ui-coverage/lib/` (named `lib/x.mjs`, `../ui-coverage/lib/x.mjs`)
- *   and `node_modules/pngjs/package.json`, in name order; a file that cannot be read counts as the text `missing`
+ *   and `node_modules/pngjs/package.json`, in name order; a file that cannot be read counts as the text `missing`, a path that is no regular
+ *   file adds a fresh random value (the state renders)
  * @throws when one of those folders cannot be listed, or on any error that is not a file-system error
  */
 export function toolSha() {
@@ -74,7 +100,7 @@ export function toolSha() {
  * sha256 (hex) of the Figma files a state's compare reads: baseline.png, spec.json and meta.json of its cache, then its map file when set.
  * @param {object} state normalised state
  * @returns {string} '' for a state without `figma`; a file that cannot be read counts as the text `missing` (the compare then fails on it,
- *   so no inputs.json is written for that run)
+ *   so no inputs.json is written for that run); a path that is no regular file adds a fresh random value (the state renders)
  * @throws any error that is not a file-system error
  */
 export function figmaSha(state) {
@@ -115,10 +141,13 @@ function fontDirs(env) {
   return [];
 }
 
-/** Add one file's path, size, mtime and ctime (fs.statSync follows a link), or `<path>\0missing` when the stat fails. */
+/** Add one file's path, size, mtime and ctime (fs.statSync follows a link), `<path>\0missing` when the stat fails, or a fresh random value when
+ *  it is no regular file (a FIFO, device or socket: no font, and its key cannot be pinned). */
 function addFontEntry(hash, file) {
   const stat = readOrNull(() => fs.statSync(file));
-  hash.update(stat === null ? `${file}\0${MISSING}\n` : `${file}\0${stat.size}\0${stat.mtimeMs}\0${stat.ctimeMs}\n`);
+  if (stat === null) hash.update(`${file}\0${MISSING}\n`);
+  else if (!stat.isFile()) hash.update(unkeyable(file));
+  else hash.update(`${file}\0${stat.size}\0${stat.mtimeMs}\0${stat.ctimeMs}\n`);
 }
 
 /**
@@ -173,11 +202,15 @@ const isExactPath = (name, attributes) => path.isAbsolute(name) && name === name
 
 /** Add one config file's path and bytes (`missing` when unreadable), then each file it includes and each font folder it names; `seen` holds
  *  the config files already added (an include loop ends) and the walked font folders. A name in a form this code does not resolve exactly, or
- *  an element it cannot read, adds an unkeyable line. */
+ *  an element it cannot read, adds an unkeyable line; so does a path that is no regular file: unkeyable, never read. */
 function addConfigFile(hash, file, seen) {
   if (seen.files.has(file)) return;
   seen.files.add(file);
-  const bytes = bytesOrMissing(file);
+  const bytes = regularFileBytes(file);
+  if (bytes === null) {
+    hash.update(unkeyable(file));
+    return;
+  }
   hash.update(file).update('\0').update(bytes).update('\0');
   if (bytes === MISSING) return;
   const text = bytes.toString('utf8').replace(XML_COMMENTS, '');
@@ -196,7 +229,7 @@ function addConfigFile(hash, file, seen) {
 /** Add an included config: a folder adds every file in it in code-unit order (all of them, a superset of the ones fontconfig loads); anything
  *  else is added as a file. */
 function addConfigInclude(hash, name, seen) {
-  const names = readOrNull(() => fs.readdirSync(name));
+  const names = readOrNull(() => fs.statSync(name))?.isDirectory() ? readOrNull(() => fs.readdirSync(name)) : null;
   if (names === null) {
     addConfigFile(hash, name, seen);
     return;
