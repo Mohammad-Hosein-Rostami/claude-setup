@@ -40,6 +40,7 @@ export const options = {
   states: { type: 'string' }, // default: states.json beside the matrix
   out: { type: 'string' },
   jobs: { type: 'string' },
+  'compare-jobs': { type: 'string' }, // compare captures at once (batch --compare-jobs; default 1)
   prev: { type: 'string' },
   'no-worse': { type: 'string' },
   same: { type: 'string' }, // a base run folder or its ledger.json: per responsive capture, is this run's render the same (lib/same-run.mjs)
@@ -223,7 +224,7 @@ export async function run(argv) {
   const outDir = path.resolve(values.out ?? path.join(os.tmpdir(), 'ui-check', 'run', new Date().toISOString().replace(/[:.]/g, '-')));
   const head = headSha();
   if (sameBase) checkSameBase(sameBase, { flag: values.same, outDir, head });
-  const batchValues = { states: statesFile, only: values.only, out: outDir, jobs: values.jobs, project: values.project, prev: values.prev };
+  const batchValues = { states: statesFile, only: values.only, out: outDir, jobs: values.jobs, 'compare-jobs': values['compare-jobs'], project: values.project, prev: values.prev };
   const measured = await executeBatch(batchValues, { step: values.step ?? null, head, root: runRoot(), runDir: outDir, ...facts });
   const batch = facts.rule === 'strict' ? { ...measured, ...attributeStrict(measured, matrix) } : measured; // P3f class rule
   const noWorse = reference && batch.ledger ? compareReference(batch.ledger, reference) : null;

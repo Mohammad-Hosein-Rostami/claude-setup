@@ -1,6 +1,7 @@
 // Purpose: `batch` - many UI states (locale, direction, colour scheme, opened controls) in ONE run: compare for states with `figma`,
-// responsive for states with widths. Exports: options, guarded, runState, executeBatch, run. Invariants: one browser for the whole run, a fresh context per state,
-// `--jobs N` states at a time (default 4; states with a `figma` part run alone afterwards), a failing state never stops the run, results.json
+// responsive for states with widths. Exports: options, guarded, runPart, scheduleParts, runState, executeBatch, run. Invariants: one browser for the whole run, a fresh context per page,
+// at most `--jobs N` page loads at once across the run (default 4; the widths of every state, those with a `figma` part included), then the compare captures of the states
+// with a `figma` part, after all other page work, `--compare-jobs N` at a time (default 1: pixel captures are load-sensitive), a failing state never stops the run, results.json
 // keeps the states-file order, one progress line per finished state on stderr; exit 0 all records pass / 1 any fails / 2 usage or setup error.
 // Also writes <out>/ledger.json (per compare state: capture sha256, pixels, rows; lib/ledger.mjs; and `timing`: the run's wall and per-phase ms, lib/timing.mjs); `--prev <run>` prints the round table
 // (change, no-gain, PLATEAU). executeBatch is the shared core `run` calls. A capture-only CSP bypass comes from states-file defaults.bypassCSP.
@@ -11,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parse, need } from '../lib/args.mjs';
 import { compareRecords, errorRecords, exitCodeFor, withRunFacts, readPriorRecords, removePartialResults, responsiveRecords, withCloseFailures, withPart, writeBatchResults, writePartialResults } from '../lib/batch-records.mjs';
-import { parseJobs, partitionStates, progressLine, resumeFilter, runPool } from '../lib/batch-schedule.mjs';
+import { makeLimiter, parseJobs, partitionStates, progressLine, resumeFilter, runPool } from '../lib/batch-schedule.mjs';
 import { loadChromium, launch } from '../lib/browser.mjs';
 import { buildLedger, compareRounds, formatRounds, readLedger, writeLedger } from '../lib/ledger.mjs';
 import { readCache } from '../lib/cache.mjs';
@@ -28,6 +29,7 @@ export const options = {
   only: { type: 'string' },
   out: { type: 'string' },
   jobs: { type: 'string' },
+  'compare-jobs': { type: 'string' }, // compare captures at once, after all other page work (default 1: pixel captures are load-sensitive)
   resume: { type: 'boolean', default: false },
   prev: { type: 'string' }, // the previous round's run folder or ledger.json: per state change, no-gain, PLATEAU (lib/ledger.mjs)
   project: { type: 'string' }, // default: current directory, then UI_CHECK_PROJECT, then the tool's own node_modules (lib/playwright.mjs)
@@ -58,9 +60,9 @@ async function compareState(browser, state, dir) {
   return compareRecords(state, { ...result, images }, { root, maxDiff, width: pageOpts.width, scale: pageOpts.scale });
 }
 
-async function responsiveState(browser, state, dir) {
+async function responsiveState(browser, state, dir, limit) {
   const target = { url: state.url, height: RESPONSIVE.height, steps: state.steps, bypassCSP: state.bypassCSP, maxFocusStops: state.maxFocusStops, autofocus: true, sameInAllLocales: state.sameInAllLocales, saveTexts: true, ...state.context };
-  const result = await auditAll(browser, { widths: state.widths, target, outDir: path.join(dir, 'responsive') });
+  const result = await auditAll(browser, { widths: state.widths, target, outDir: path.join(dir, 'responsive'), limit });
   return responsiveRecords(state, state.widths, result);
 }
 
@@ -108,15 +110,48 @@ function scopeBrowser(browser) {
   return { newContext: async (options) => { const context = await browser.newContext(options); own.push(context); return context; }, contexts: () => own };
 }
 
-/** Run every part of one state; the state's folder exists before anything runs, so each record's evidence path exists. */
-export async function runState(sharedBrowser, state, outRoot) {
+/**
+ * Run one part of a state in its own scoped view of the browser; the state's folder exists before anything runs, so each record's
+ * evidence path exists. @param {'compare'|'responsive'} part @param {Function} [limit] the run's page-load limiter (responsive widths only)
+ * @returns {Promise<object[]>} the part's records (an error becomes failing records, see guarded)
+ */
+export async function runPart(sharedBrowser, state, outRoot, part, limit) {
   const browser = scopeBrowser(sharedBrowser);
   const dir = path.join(outRoot, stateDirName(state));
   fs.mkdirSync(dir, { recursive: true });
+  if (part === 'compare') return guarded(browser, { state, dir, part, slots: [frameWidth(state)], job: compareState });
+  return guarded(browser, { state, dir, part, slots: state.widths, job: (view, s, d) => responsiveState(view, s, d, limit) });
+}
+
+/** Run every part of one state, compare then responsive, with no limiter (kept for tests and single-state callers). */
+export async function runState(sharedBrowser, state, outRoot) {
   const records = [];
-  if (state.figma) records.push(...await guarded(browser, { state, dir, part: 'compare', slots: [frameWidth(state)], job: compareState }));
-  if (state.widths) records.push(...await guarded(browser, { state, dir, part: 'responsive', slots: state.widths, job: responsiveState }));
+  if (state.figma) records.push(...await runPart(sharedBrowser, state, outRoot, 'compare'));
+  if (state.widths) records.push(...await runPart(sharedBrowser, state, outRoot, 'responsive'));
   return records;
+}
+
+/**
+ * The order of a run's work: first every responsive part at once (`run` caps their page loads with the run's limiter); then, once all of
+ * them have finished, the compare parts, `compareJobs` at a time, so a pixel capture never shares the machine with responsive page work.
+ * @param {object[]} todo states to run
+ * @param {{compareJobs?: number, run: (state: object, part: 'compare'|'responsive') => Promise<object[]>, onDone?: (state: object, records: object[]) => void}} how
+ *   run gives one part's records; onDone is called once per state, after its last part
+ * @returns {Promise<object[][]>} one records array per state, in `todo` order, compare records first
+ */
+export async function scheduleParts(todo, { compareJobs = 1, run, onDone }) {
+  const compareOf = new Map();
+  const responsiveOf = new Map();
+  const recordsOf = (state) => [...(compareOf.get(state) ?? []), ...(responsiveOf.get(state) ?? [])];
+  await Promise.all(todo.filter((state) => state.widths).map(async (state) => {
+    responsiveOf.set(state, await run(state, 'responsive'));
+    if (!state.figma) onDone?.(state, recordsOf(state));
+  }));
+  await runPool(partitionStates(todo).serial, compareJobs, async (state) => {
+    compareOf.set(state, await run(state, 'compare'));
+    onDone?.(state, recordsOf(state));
+  });
+  return todo.map(recordsOf);
 }
 
 /**
@@ -146,22 +181,31 @@ function nothingToRun(outDir, all, only) {
   return 1;
 }
 
-/** Run the states (those without a `figma` part `jobs` at a time, then the others one by one); records come back in `states` order. */
-async function runAll(browser, { states, todo, reused, jobs, outDir }) {
+/** Run the todo states (scheduleParts: responsive page loads `jobs` at a time across the run, then compare captures `compareJobs` at a time); records come back in `states` order. */
+async function runAll(browser, { states, todo, reused, jobs, compareJobs, outDir }) {
   const done = new Map(reused);
+  const workMs = new Map(); // per state index: ms of its own page work, slot waits left out (what the progress line showed when widths ran in sequence)
   let finished = 0;
   const ordered = () => states.filter((s) => done.has(s.index)).flatMap((s) => done.get(s.index));
-  const execute = async (state) => {
+  const limit = makeLimiter(jobs);
+  const timedWork = async (state, work) => {
     const started = Date.now();
-    const records = await runState(browser, state, outDir);
+    try {
+      return await work();
+    } finally {
+      workMs.set(state.index, (workMs.get(state.index) ?? 0) + Date.now() - started);
+    }
+  };
+  const run = (state, part) => (part === 'compare'
+    ? timedWork(state, () => runPart(browser, state, outDir, part))
+    : runPart(browser, state, outDir, part, (fn) => limit(() => timedWork(state, fn))));
+  const onDone = (state, records) => {
     done.set(state.index, records);
     finished += 1;
-    console.error(progressLine({ done: finished, total: todo.length, state, records, ms: Date.now() - started }));
+    console.error(progressLine({ done: finished, total: todo.length, state, records, ms: workMs.get(state.index) ?? 0 }));
     writePartialResults(outDir, ordered());
   };
-  const { parallel, serial } = partitionStates(todo);
-  await runPool(parallel, jobs, execute);
-  await runPool(serial, 1, execute);
+  await scheduleParts(todo, { compareJobs, run, onDone });
   return ordered();
 }
 
@@ -170,7 +214,7 @@ const rendererOf = (browser) => ({ platform: `${os.platform()}-${os.arch()}`, ch
 
 /**
  * Run the states of a parsed `batch` flag set and write results.json, summary.md and ledger.json (shared by `batch` and `run`).
- * @param {Record<string, unknown>} values parsed flags (states, only, out, jobs, resume, project, prev)
+ * @param {Record<string, unknown>} values parsed flags (states, only, out, jobs, compare-jobs, resume, project, prev)
  * @param {{step?: string|null, rule?: string, conditions?: object|null, head?: string|null, pick?: (states: object[]) => object[]}} [meta] facts the ledger stores (from `run`); pick narrows the selected states (run's self-test)
  * @returns {Promise<{code: number, records: object[], outDir: string, summary: string|null, ledger: object|null, rounds: object[]|null}>}
  *   rounds is the `--prev` comparison (null without --prev)
@@ -180,6 +224,7 @@ export async function executeBatch(values, meta = {}) {
   const startedAt = Date.now(); // the ledger's wall: from here to results written
   need(values, 'states');
   const jobs = parseJobs(values.jobs);
+  const compareJobs = parseJobs(values['compare-jobs'] ?? '1', '--compare-jobs');
   const outDir = path.resolve(values.out ?? path.join(os.tmpdir(), 'ui-check', 'batch', new Date().toISOString().replace(/[:.]/g, '-')));
   const prev = values.prev === undefined ? null : readLedger(path.resolve(values.prev), 'prev');
   fs.mkdirSync(outDir, { recursive: true });
@@ -195,7 +240,7 @@ export async function executeBatch(values, meta = {}) {
   const browser = todo.length > 0 ? await launch(loadChromium(values.project)) : null;
   const clock = startClock();
   try {
-    const records = withRunFacts(addSameAsDefaultHints(await runAll(browser, { states, todo, reused, jobs, outDir }), states), meta);
+    const records = withRunFacts(addSameAsDefaultHints(await runAll(browser, { states, todo, reused, jobs, compareJobs, outDir }), states), meta);
     const { summary } = writeBatchResults(outDir, records);
     removePartialResults(outDir);
     const timing = { wallMs: Date.now() - startedAt, phases: { ...clock } };
