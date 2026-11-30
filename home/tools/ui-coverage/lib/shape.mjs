@@ -1,7 +1,7 @@
 // Purpose: validate a matrix.json with hand-written schema rules (no dependency) and return problems, never throw.
 // Exports: problem(code, message, extra), normalizeNode(node), isText(v), isReason(v), isPlaceholder(v), isValidWidth(v), noneReason(v),
-//   validateStructure(matrix), validateRules(matrix), figmaWidthRules(matrix), SURFACE_KINDS, STATUSES, REST_STATE, MIN_REASON_CHARS, RULES, SCHEMES, controlsOf(surface).
-//   Run keys (optional): rule (default|strict), breakpoints (theme breakpoints), schemes (light|dark), settled (the owner's "do not report again" list).
+//   validateStructure(matrix), validateRules(matrix), figmaWidthRules(matrix), SURFACE_KINDS, STATUSES, REST_STATE, MIN_REASON_CHARS, RULES, SCHEMES, LOCALE_CHECKS, LOCALE_RULES, controlsOf(surface).
+//   Run keys (optional): rule (default|strict), breakpoints (theme breakpoints), schemes (light|dark), localeChecks (full|rules) with localeWidths and localeWidthsReason, settled (the owner's "do not report again" list).
 // Invariants: validateStructure checks only what the cell logic needs to run (locales, widths, stateWidths, surface and
 //   control ids, control class, cell widths); when it returns problems the caller must stop. validateRules assumes a
 //   sound structure and reports the content rules (component, states, reference, default states, searched, deliverable,
@@ -18,6 +18,8 @@ export const MIN_REASON_CHARS = 15;
 const NONE_PREFIX = 'none:';
 export const RULES = ['default', 'strict'];
 export const SCHEMES = ['light', 'dark'];
+export const LOCALE_CHECKS = ['full', 'rules'];
+export const LOCALE_RULES = 'rules';
 const DIRECTIONS = ['ltr', 'rtl'];
 
 /** Builds a problem record; `code` is stable (tests and callers match on it), `message` is for people; `extra` may hold `cell` and `cause`. */
@@ -64,6 +66,16 @@ function widthProblems(widths, stateWidths) {
   if (stateWidths === undefined) return bad;
   const subset = Array.isArray(stateWidths) && stateWidths.length > 0 && stateWidths.every((w) => widths.includes(w));
   return subset ? bad : [...bad, problem('shape', 'stateWidths must be a non-empty subset of widths')];
+}
+
+// `rules` runs the later locales only at localeWidths, so expectedCells needs them to be real widths.
+function localeCheckProblems(matrix) {
+  const { localeChecks, localeWidths, widths } = matrix;
+  if (localeChecks === undefined) return [];
+  if (!LOCALE_CHECKS.includes(localeChecks)) return [problem('shape', 'localeChecks must be full or rules')];
+  if (localeChecks !== LOCALE_RULES) return [];
+  const subset = Array.isArray(localeWidths) && localeWidths.length > 0 && Array.isArray(widths) && localeWidths.every((w) => widths.includes(w));
+  return subset ? [] : [problem('shape', 'localeWidths must be a non-empty subset of widths (localeChecks "rules")')];
 }
 
 function controlStructure(surface) {
@@ -159,7 +171,7 @@ function figmaStructure(figma) {
  */
 export function validateStructure(matrix) {
   if (!isObject(matrix)) return [problem('shape', 'the matrix must be a JSON object')];
-  const common = [...localeProblems(matrix.locales), ...widthProblems(matrix.widths, matrix.stateWidths)];
+  const common = [...localeProblems(matrix.locales), ...widthProblems(matrix.widths, matrix.stateWidths), ...localeCheckProblems(matrix)];
   if (!Array.isArray(matrix.surfaces) || matrix.surfaces.length === 0) return [problem('shape', 'surfaces must be a non-empty array'), ...common];
   const seenIds = new Set();
   return [...common, ...matrix.surfaces.flatMap((surface) => surfaceStructure(surface, seenIds)), ...cellStructure(matrix.cells), ...figmaStructure(matrix.figma), ...frameStructure(matrix.frames), ...acceptedStructure(matrix.accepted), ...runKeyStructure(matrix)];
@@ -219,7 +231,7 @@ function placeholderProblems(matrix) {
 /**
  * Checks the content rules of a structurally sound matrix.
  * @param {object} matrix a matrix that passed validateStructure
- * @returns {{code:string,message:string}[]} problems (control-*, unproven-reference, default-state, surface-controls, state-widths, no-search, deliverable, todo)
+ * @returns {{code:string,message:string}[]} problems (control-*, unproven-reference, default-state, surface-controls, state-widths, locale-widths, no-search, deliverable, todo)
  */
 export function validateRules(matrix) {
   const reference = matrix.searched?.reference;
@@ -231,6 +243,7 @@ export function validateRules(matrix) {
   if (!isText(deliverable.reviewUrl)) found.push(problem('deliverable', 'deliverable.reviewUrl is empty'));
   if (!isReason(deliverable.mockExcluded)) found.push(problem('deliverable', `deliverable.mockExcluded needs the quoted build/grep proof (${MIN_REASON_CHARS}+ characters)`));
   if (matrix.stateWidths !== undefined && !isReason(matrix.stateWidthsReason)) found.push(problem('state-widths', `stateWidths needs stateWidthsReason (${MIN_REASON_CHARS}+ characters)`));
+  if (matrix.localeChecks === LOCALE_RULES && !isReason(matrix.localeWidthsReason)) found.push(problem('locale-widths', `localeChecks "rules" needs localeWidthsReason (${MIN_REASON_CHARS}+ characters)`));
   return [...found, ...figmaWidthRules(matrix)];
 }
 

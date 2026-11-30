@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // CLI of the UI coverage matrix: `init` writes a skeleton matrix, `expand` adds todo cells, `scaffold` writes the
 // ui-check batch states skeleton, `check` decides whether a UI task is done.
-// Usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768,1280 --surfaces login,signup [--frames frames.json]
+// Usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768,1280 --surfaces login,signup [--frames frames.json] [--locale-checks rules|full] [--locale-widths 320,1440]
 //        (refuses to overwrite an existing file; the skeleton has TODO placeholders that `check` rejects; --frames, a file
 //        written by `ui-check figma-frames`, adds the `figma` section and every frame as unmapped)
 //        ui-coverage.mjs expand <matrix.json> [--out <file>]    (also appends the frames of the matrix's figma.framesFile that the matrix lacks)
@@ -20,7 +20,7 @@ import { checkMatrix } from './lib/check.mjs';
 import { expandMatrix } from './lib/cells.mjs';
 import { readFramesFile } from './lib/frames.mjs';
 import { conditionsFile, describeConditions, parseConditions, readConditions, writeConditions } from './lib/conditions.mjs';
-import { initMatrix, parseBreakpoints, parseLocales, parseRule, parseSchemes, parseSurfaces, parseWidths } from './lib/init.mjs';
+import { initMatrix, parseBreakpoints, parseLocaleChecks, parseLocales, parseRule, parseSchemes, parseSurfaces, parseWidths } from './lib/init.mjs';
 import { formatReport } from './lib/report.mjs';
 import { validateStructure } from './lib/shape.mjs';
 import { scaffoldStates } from './lib/scaffold.mjs';
@@ -30,7 +30,7 @@ const EXIT_PROBLEMS = 1;
 const EXIT_USAGE = 2;
 const JSON_INDENT = 2;
 const DEFAULT_STATES_FILE = 'states.json';
-const USAGE = 'usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768 --surfaces login,signup [--frames frames.json] [--rule strict] [--breakpoints 600,900] [--schemes light,dark] | conditions [--project DIR] [--zoom 100 --pixel-ratio 2 --theme light --data TEXT [--rtl fa] [--schemes light,dark]] | expand <matrix.json> [--out <file>] | scaffold <matrix.json> [--out <states.json>] | check <matrix.json> [--results <file>]... [--verbose] | states';
+const USAGE = 'usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768 --surfaces login,signup [--frames frames.json] [--rule strict] [--breakpoints 600,900] [--schemes light,dark] [--locale-checks rules|full] [--locale-widths 320,1440] | conditions [--project DIR] [--zoom 100 --pixel-ratio 2 --theme light --data TEXT [--rtl fa] [--schemes light,dark]] | expand <matrix.json> [--out <file>] | scaffold <matrix.json> [--out <states.json>] | check <matrix.json> [--results <file>]... [--verbose] | states';
 
 class UsageError extends Error {}
 
@@ -89,11 +89,13 @@ function initOptions(flags, framesSource) {
     rule: given('--rule') === undefined ? undefined : parseRule(given('--rule')),
     breakpoints: given('--breakpoints') === undefined ? undefined : parseBreakpoints(given('--breakpoints')),
     schemes: given('--schemes') === undefined ? undefined : parseSchemes(given('--schemes')),
+    localeChecks: given('--locale-checks') === undefined ? undefined : parseLocaleChecks(given('--locale-checks')),
+    localeWidths: given('--locale-widths') === undefined ? undefined : parseWidths(given('--locale-widths'), '--locale-widths'),
   };
 }
 
 function init(argv) {
-  const { flags, positional } = parseArgs(argv, ['--locales', '--widths', '--surfaces', '--frames', '--rule', '--breakpoints', '--schemes']);
+  const { flags, positional } = parseArgs(argv, ['--locales', '--widths', '--surfaces', '--frames', '--rule', '--breakpoints', '--schemes', '--locale-checks', '--locale-widths']);
   const path = matrixPath(positional);
   if (existsSync(path)) throw new UsageError(`${path} already exists; init never overwrites a matrix (delete it or pick another name)`);
   const framesSource = framesSourceOf(flags['--frames'][0], path);

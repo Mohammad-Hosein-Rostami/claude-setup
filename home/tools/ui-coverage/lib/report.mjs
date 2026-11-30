@@ -4,7 +4,7 @@
 // Invariants: pure; the first line is always the verdict (`result: PASS` or `result: FAIL, <n> cells, <m> causes`; the
 //   cells part is left out when no problem belongs to a cell); the counts line is second (the owner report pastes it); the
 //   `frames:` line is third whenever the result has a frames summary (the owner report pastes it too); an `accepted
-//   differences (<n>):` section lists each accepted cell with its reason (the owner reads them when checking the results); the state-widths narrowing, the na/deferred lines and the hand-set fails are printed whenever they exist, also when the
+//   differences (<n>):` section lists each accepted cell with its reason (the owner reads them when checking the results); the state-widths narrowing, the `locale checks:` line, the na/deferred lines and the hand-set fails are printed whenever they exist, also when the
 //   check passes. A group of one problem prints as a plain line; a larger group prints a header with its count and the
 //   first EXAMPLES_PER_GROUP problems, each as its own plain line.
 import { framesLine } from './frames.mjs';
@@ -38,17 +38,18 @@ function groupLines(group) {
 
 /**
  * Formats a checkMatrix result for the terminal and the owner report.
- * @param {{problems: {code:string,message:string,cell?:string,cause?:string}[], cells: object[], counts: object, notes: object[], handSet?: object[], stateWidths: object|null, frames?: object, accepted?: object[]}} result
+ * @param {{problems: {code:string,message:string,cell?:string,cause?:string}[], cells: object[], counts: object, notes: object[], handSet?: object[], stateWidths: object|null, localeChecks?: object|null, frames?: object, accepted?: object[]}} result
  * @param {{verbose?: boolean}} [options] `verbose` lists every problem instead of the groups
  * @returns {string} multi-line text whose first line is the verdict
  */
 export function formatReport(result, { verbose = false } = {}) {
-  const { problems, cells, counts, notes, stateWidths } = result;
+  const { problems, cells, counts, notes, stateWidths, localeChecks } = result;
   const handSet = result.handSet ?? [];
   const groups = groupProblems(problems);
   const lines = [verdict(problems, groups), `cells: ${cells.length} | ${shownCounts(counts).join(' | ')}`];
   if (result.frames) lines.push(framesLine(result.frames));
   if (stateWidths) lines.push(`control states checked only at ${stateWidths.widths.join(', ')} px: ${stateWidths.reason}`);
+  if (localeChecks) lines.push(`locale checks: rules at ${localeChecks.widths.join(', ')}, text states only (${localeChecks.reason})`);
   const accepted = result.accepted ?? [];
   if (accepted.length > 0) lines.push(`accepted differences (${accepted.length}):`, ...accepted.map((item) => `  ${item.cell} (frame ${item.node}) - ${item.reason}`));
   if (notes.length > 0) lines.push(`not covered (${notes.length}):`, ...notes.map((cell) => `  ${noteLine(cell)}`));

@@ -3,7 +3,7 @@
 // Invariants: pure apart from the injected `fileExists` and `readText`; never throws on bad input (a malformed matrix
 //   yields `shape` problems and stops). Done means `problems` is empty. Problem codes: shape, surface-controls,
 //   control-component, control-states, control-reference, unproven-reference, unproven-reuse, unproven-mount, duplicate-mount,
-//   default-state, state-widths, no-search, deliverable, duplicate-cell, bad-result, unmatched-result, missing-cell,
+//   default-state, state-widths, locale-widths, no-search, deliverable, duplicate-cell, bad-result, unmatched-result, missing-cell,
 //   unknown-cell, cell-status, todo, fail, no-reason, no-evidence, evidence-missing, na-locale, no-rtl-pass, and the Figma
 //   inventory codes of frames.mjs (frame-source, frame-missing, frame-unmapped, frame-cell, no-compare,
 //   figma-section-missing) and of accepted.mjs (accepted-reason, accepted-node), frames-missing, breakpoint-widths
@@ -16,7 +16,7 @@ import { acceptedChecks } from './accepted.mjs';
 import { frameChecks } from './frames.mjs';
 import { failCause } from './group.mjs';
 import { reuseProblems } from './reuse.mjs';
-import { MIN_REASON_CHARS, STATUSES, isPlaceholder, isReason, isText, problem, validateRules, validateStructure } from './shape.mjs';
+import { LOCALE_RULES, MIN_REASON_CHARS, STATUSES, isPlaceholder, isReason, isText, problem, validateRules, validateStructure } from './shape.mjs';
 
 const URL_EVIDENCE = /^(https?|file):\/\//i;
 
@@ -101,9 +101,9 @@ const countBy = (cells, status) => cells.filter((cell) => cell.status === status
  *   `conditions` = the project's recorded conditions (lib/conditions.mjs), for the rtl-locale-missing and dark-scheme-missing rules;
  *   where relative paths resolve from (the matrix file's directory), how to test a file and how to read one (null = no
  *   such file); the default accepts every evidence path and skips the mount-site file tests (the CLI passes the real ones)
- * @returns {{problems: {code:string,message:string}[], cells: object[], counts: object, notes: object[], handSet: object[], stateWidths: object|null, frames: object|undefined}}
+ * @returns {{problems: {code:string,message:string}[], cells: object[], counts: object, notes: object[], handSet: object[], stateWidths: object|null, localeChecks: object|null, frames: object|undefined}}
  *   `problems` empty means done; `counts` has pass/fail/na/deferred/todo/missing; `notes` are the na and deferred cells
- *   (reported to the owner); `handSet` are the fail cells nobody measured; `stateWidths` is `{widths, reason}` when control states are narrowed, else null;
+ *   (reported to the owner); `handSet` are the fail cells nobody measured; `stateWidths` is `{widths, reason}` when control states are narrowed, else null; `localeChecks` is `{widths, reason}` when later locales get only the locale cells, else null;
  *   `frames` is the summary of the Figma inventory (see frames.mjs; undefined when the matrix is structurally broken);
  *   `accepted` lists the failing compare cells accepted with a reason (accepted.mjs): their `fail` problem is dropped and `counts` has `accepted <n>` and a `fail` without them
  */
@@ -111,7 +111,7 @@ export function checkMatrix(matrix, allRecords = [], options = {}) {
   // A diagnostic record (ui-check P3c) proves a cause; it never fills a cell.
   const records = allRecords.filter((r) => !(r && typeof r === 'object' && r.diagnostic === true));
   const structure = validateStructure(matrix);
-  if (structure.length > 0) return { problems: structure, cells: [], counts: {}, notes: [], handSet: [], stateWidths: null };
+  if (structure.length > 0) return { problems: structure, cells: [], counts: {}, notes: [], handSet: [], stateWidths: null, localeChecks: null };
   const merged = mergeResults(matrix, records);
   const coverage = coverageProblems(matrix, merged.cells);
   const files = { baseDir: options.baseDir ?? '.', fileExists: options.fileExists ?? (() => true) };
@@ -129,6 +129,7 @@ export function checkMatrix(matrix, allRecords = [], options = {}) {
     notes: merged.cells.filter((cell) => cell.status === 'na' || cell.status === 'deferred'),
     handSet: merged.cells.filter((cell) => cell.status === 'fail' && !merged.recorded.has(cellKey(cell))),
     stateWidths: matrix.stateWidths ? { widths: matrix.stateWidths, reason: String(matrix.stateWidthsReason ?? '').trim() } : null,
+    localeChecks: matrix.localeChecks === LOCALE_RULES ? { widths: matrix.localeWidths, reason: String(matrix.localeWidthsReason ?? '').trim() } : null,
     frames: frames.summary,
     accepted: acceptance.accepted,
   };
