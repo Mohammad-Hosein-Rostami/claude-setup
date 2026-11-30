@@ -16,6 +16,8 @@
 | `ui-check` exit 2: `cannot launch Chromium` | `npx playwright install chromium` in that project (the tool never downloads browsers). |
 | `ui-check` exit 2: `odiff-bin is not installed` | `scripts/install.sh` (or `pnpm install` / `npm install` in `home/tools/ui-check`). |
 | `ui-check` exit 2: `FIGMA_TOKEN is not set and no figma-token keychain item was read` | See `docs/setup.md` (on macOS: save the `figma-token` keychain item, and allow `security` to read it when macOS asks), or fill the cache with the MCP fallback. |
+| `ui-check` exit 2: `FIGMA_TOKEN holds a line break or another character an HTTP header cannot carry` | The token was saved or exported with a line break inside (pasted over two lines); the keychain case names `the figma-token keychain item`. Set it again on one line: on macOS `security add-generic-password -U -a "$USER" -s figma-token -w` (`-U` replaces the item; `-w` last prompts for the value), or export `FIGMA_TOKEN` again (see `docs/setup.md`). |
+| `ui-check` exit 2: `Figma API request failed for <path> (<code>)` | Figma could not be reached (no network, DNS or a proxy; the code, such as `ENOTFOUND`, says which). Check the connection and run the command again. |
 | `figma-pull` 403/404 | Token lacks access to the file, or the node id is wrong (`12:34`, colon not dash, in the command). |
 | `compare` size mismatch | Page root is not the frame size. Fix the root element's size first; padding is applied only so the diff still runs. |
 | `compare` diff high, element table empty | Wrong root, different content, or a font fallback. Check `actual.png` once; set up the same state as the frame. |

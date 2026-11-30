@@ -14,7 +14,7 @@
 - `elements.mjs` - compare measured DOM boxes/styles to the flattened Figma spec (the element gate), including the drawn-font row.
 - `errors.mjs` - one error type for usage and setup problems (exit code 2).
 - `focus-audit.mjs` - presses Tab and gathers the focused/unfocused styles behind `focus-indicator`; each stop also carries `ringWidth` (px).
-- `figma-api.mjs` - minimal Figma REST client (node tree + PNG export). Never logs or returns the token.
+- `figma-api.mjs` - minimal Figma REST client (node tree + PNG export). Never logs or returns the token, and never passes on a fetch error's own message (it can repeat the token): a failed request is reported by its error code only, and a token with a line break inside is a setup error before any call.
 - `image.mjs` - PNG read/write, padding to a common size and diff-region scan.
 - `playwright.mjs` - finds Playwright: `--project`, `UI_CHECK_PROJECT`, the tool's own `node_modules`; the not-found message.
 - `measure.mjs` - in-page measurement of mapped elements (serialised into the browser by Playwright).

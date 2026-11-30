@@ -11,7 +11,8 @@ Run: `node ~/.claude/tools/ui-check/cli.mjs <command> [flags]`.
 The Figma-to-code workflow that uses this tool is in `docs/figma-pixel-perfect.md`.
 
 Exit codes: `0` pass, `1` check failed, `2` usage or setup error (bad flag, no Playwright/Chromium/odiff,
-no Figma token (env `FIGMA_TOKEN`, or on macOS the keychain item `figma-token`), unreachable URL or HTTP status >= 400).
+no Figma token (env `FIGMA_TOKEN`, or on macOS the keychain item `figma-token`), a Figma token with a line break
+inside, unreachable URL or HTTP status >= 400).
 
 ## Finding Playwright
 
@@ -404,7 +405,7 @@ replaces the API render the version belonged to, so the next refresh downloads i
   `COMPONENT` with a complete cache folder of its own pulled at the same `--scale`, and every `meta.json` cached for the
   file has a `version` equal to the current one, it prints
   `refresh <node>: unchanged (file version <v>), no download`, makes no other call and exits 0. Otherwise it prints
-  `meta: <why>, full refresh` (`<why>` is the HTTP status such as `403`, a network error, `no version in the answer`,
+  `meta: <why>, full refresh` (`<why>` is the HTTP status such as `403`, `network error` with the system error code when there is one (`network error (ENOTFOUND)`), `no version in the answer`,
   `file version <v>, <node> not in the cache`, `file version <v>, <node> was pulled with --bulk: every target under it is compared`,
   `file version <v>, <node> is a <type>: every target under it is compared` (`<type>` is the Figma type such as `SECTION`,
   or `node of unknown type`), `file version <v>, <node> cached at scale <s>, not <scale>` or
