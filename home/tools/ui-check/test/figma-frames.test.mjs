@@ -1,5 +1,5 @@
 // Purpose: browser-free tests for `figma-frames` (T9): framesOf on a stub node tree, and the command with a stubbed fetch
-// (request URL with depth 2, output file, dedupe, no token printed, exit 2 without a token). Exports: none.
+// (request URL with depth 3, output file, dedupe, no token printed, exit 2 without a token). Exports: none.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -55,14 +55,14 @@ async function withToken(token, body) {
   }
 }
 
-test('run: writes the frames file for every --node (depth 2), lists a frame once, and never prints the token', async () => {
+test('run: writes the frames file for every --node (depth 3), lists a frame once, and never prints the token', async () => {
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'figma-frames-')), 'frames.json');
   const logs = mock.method(console, 'log', () => {});
   await withToken('secret-token-value', async () => {
     const urls = stubFetch({ '1:1': PAGE, '1:2': { name: 'Second', children: [frame('8199:1', 'Org step 1', 1440), frame('5:5', 'Other', 800)] } });
     assert.equal(await run(['--file', 'KEY', '--node', '1:1', '--node', '1:2', '--out', out]), 0);
     assert.equal(urls.length, 2);
-    assert.match(urls[0], /\/v1\/files\/KEY\/nodes\?ids=1%3A1&depth=2$/);
+    assert.match(urls[0], /\/v1\/files\/KEY\/nodes\?ids=1%3A1&depth=3$/);
   });
   const written = JSON.parse(fs.readFileSync(out, 'utf8'));
   assert.equal(written.file, 'KEY');
@@ -90,7 +90,7 @@ test('run: a --node in the URL form (8199-243551) is asked for, and recorded, as
     return asked;
   });
   logs.mock.restore();
-  assert.match(urls[0], /ids=8199%3A243551&depth=2$/);
+  assert.match(urls[0], /ids=8199%3A243551&depth=3$/);
   assert.match(JSON.parse(fs.readFileSync(out, 'utf8')).source, /--node 8199:243551$/);
 });
 
