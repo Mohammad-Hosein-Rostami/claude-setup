@@ -10,6 +10,7 @@
 // Every rendered state gets <state dir>/inputs.json (its key and what its pages loaded, lib/inputs.mjs) unless a record has an error finding; values.reuse
 // (`run --reuse <earlier run>`, lib/reuse.mjs) copies the states whose inputs are unchanged from that run: their records carry `reused`, the ledger and result `reuse`.
 // `--settle full|ready` (default full) is set on every state like the rule and handed to each page open with the state's `ready` selector.
+// After the run, the rtl-mirror pass (lib/mirror.mjs) checks each rtl state's widths as the mirror of the first locale's render of the same surface, state and width.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,6 +24,7 @@ import { UsageError } from '../lib/errors.mjs';
 import { figmaSha, inputsCollector, inputsKey, toolSha } from '../lib/inputs.mjs';
 import { reuseFrom } from '../lib/reuse.mjs';
 import { addSameAsDefaultHints } from '../lib/same-as-default.mjs';
+import { addMirrorFindings } from '../lib/mirror.mjs';
 import { loadStatesFile, selectSurfaces } from '../lib/states.mjs';
 import { startClock, stopClock } from '../lib/timing.mjs';
 import { PIXEL, RESPONSIVE } from '../lib/tolerances.mjs';
@@ -75,7 +77,7 @@ async function compareState(browser, state, dir, inputs) {
 }
 
 async function responsiveState(browser, state, dir, { limit, inputs }) {
-  const target = { url: state.url, height: RESPONSIVE.height, steps: state.steps, bypassCSP: state.bypassCSP, maxFocusStops: state.maxFocusStops, autofocus: true, sameInAllLocales: state.sameInAllLocales, saveTexts: true, settle: state.settle, ready: state.ready, ...(state.audit ? { audit: state.audit } : {}), ...state.context, ...(inputs ? { inputs } : {}) };
+  const target = { url: state.url, height: RESPONSIVE.height, steps: state.steps, bypassCSP: state.bypassCSP, maxFocusStops: state.maxFocusStops, autofocus: true, sameInAllLocales: state.sameInAllLocales, saveTexts: true, settle: state.settle, ready: state.ready, ...(state.audit ? { audit: state.audit } : {}), ...(state.neverMirrored ? { neverMirrored: state.neverMirrored } : {}), ...state.context, ...(inputs ? { inputs } : {}) };
   const result = await auditAll(browser, { widths: state.widths, target, outDir: path.join(dir, 'responsive'), limit });
   return responsiveRecords(state, state.widths, result);
 }
@@ -285,7 +287,7 @@ export async function executeBatch(values, meta = {}) {
     const keys = inputsKeys(browser, todo, meta.conditions ?? null);
     const reuse = values.reuse !== undefined && todo.length > 0 ? await reuseFrom({ from: path.resolve(values.reuse), todo, keys, outDir, dirOf: stateDirName }) : null;
     const work = { todo: reuse?.todo ?? todo, reused: new Map([...reused, ...(reuse?.kept ?? [])]) };
-    const records = withRunFacts(addSameAsDefaultHints(await runAll(browser, { states, ...work, jobs, compareJobs, outDir, keys }), states), meta);
+    const records = withRunFacts(addMirrorFindings(addSameAsDefaultHints(await runAll(browser, { states, ...work, jobs, compareJobs, outDir, keys }), states), states), meta);
     const { summary } = writeBatchResults(outDir, records);
     removePartialResults(outDir);
     const timing = { wallMs: Date.now() - startedAt, phases: { ...clock } };

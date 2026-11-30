@@ -1,6 +1,7 @@
 // Purpose: `responsive` - layout invariants at several widths; screenshots go to disk, never to the caller.
 // Exports: options, focusChecks, wantsFocusWalk, auditWidth, watchPageErrors, auditAll, run. Invariants: exit 0 pass / 1 fail; one fresh page per width;
 // with batch's limiter the widths of one state load side by side (results stay in widths order);
+// `--widths` audits a repeated width once;
 // every width's uncaught page errors (Playwright `pageerror`) are kept with its capture `w<width>.png` and never change the verdict.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,6 +14,7 @@ import { loadChromium, launch, openPage } from '../lib/browser.mjs';
 import { walkFocus } from '../lib/focus-audit.mjs';
 import { FOCUS_INDICATOR_FAILS, MAX_FOCUS_STOPS, focusIndicatorFindings, focusRingWidthHints, rawI18nKeyFindings, rtlPhysicalAlignFindings, targetSizeHints } from '../lib/rendered-checks.mjs';
 import { CONTEXT_OPTIONS, readContextFlags, validateWidths } from '../lib/context.mjs';
+import { collectBoxesInPage, writeBoxes } from '../lib/mirror.mjs';
 import { loadSteps } from '../lib/steps.mjs';
 import { writeReport } from '../lib/report.mjs';
 import { timed } from '../lib/timing.mjs';
@@ -34,7 +36,8 @@ export const options = {
 };
 
 function parseWidths(text) {
-  return validateWidths(text.split(',').map((w) => Number(w.trim())), '--widths');
+  const widths = text.split(',').map((w) => Number(w.trim()));
+  return validateWidths([...new Set(widths)], '--widths'); // a width given twice (`--widths <defaults>,<frame widths>`) is audited once
 }
 
 /**
@@ -67,8 +70,8 @@ export function wantsFocusWalk(target) {
 /**
  * Audit one width on a fresh page; exported for tests.
  * @param {object} browser Playwright browser
- * @param {{url: string, height: number, sameInAllLocales?: string[], saveTexts?: boolean, audit?: 'locale'} & Record<string, unknown>} target openPage options other than width (steps, bypassCSP, autofocus, context);
- *   sameInAllLocales = terms `untranslated?` ignores; saveTexts (batch) writes the page's comparable texts beside the screenshot for `same-as-default?`;
+ * @param {{url: string, height: number, sameInAllLocales?: string[], saveTexts?: boolean, neverMirrored?: string[], audit?: 'locale'} & Record<string, unknown>} target openPage options other than width (steps, bypassCSP, autofocus, context);
+ *   sameInAllLocales = terms `untranslated?` ignores; saveTexts (batch) writes the page's comparable texts beside the screenshot for `same-as-default?`, and the `[data-testid]` boxes `boxes-w<width>.json` for `rtl-mirror` (lib/mirror.mjs), leaving out elements inside a neverMirrored selector;
  *   audit 'locale' (batch) skips the focus walks (wantsFocusWalk)
  * @param {number} width viewport width in CSS px
  * @param {string} outDir where w<width>.png goes
@@ -86,7 +89,10 @@ export async function auditWidth(browser, target, width, outDir) {
     ...rawI18nKeyFindings({ texts }, audit.max), ...rtlPhysicalAlignFindings({ blocks }, audit.max),
     ...placeholders.hints, ...ltrRunInRtlHints({ texts }, audit.max), ...untranslatedHints({ texts: [...texts, ...attributeTexts] }, target.sameInAllLocales),
   ]; // the older, reliable hints first: report.md shows only the first rows of the hints section
-  if (target.saveTexts) writeComparableTexts(outDir, width, texts);
+  if (target.saveTexts) {
+    writeComparableTexts(outDir, width, texts);
+    writeBoxes(outDir, width, await timed('audit', () => page.evaluate(collectBoxesInPage, target.neverMirrored ?? [])));
+  }
   await timed('screenshot', () => page.screenshot({ path: path.join(outDir, `w${width}.png`), fullPage: true, animations: 'disabled', caret: 'hide' }));
   // Last, because pressing Tab can fire the page's focus handlers.
   const focus = wantsFocusWalk(target) ? await timed('focus', () => focusChecks(page, target.maxFocusStops, audit.max)) : { findings: [], hints: [] };

@@ -3,7 +3,7 @@
 // every schema error is a UsageError that names the state index and field (`states[2].locale: ...`); unknown fields are rejected;
 // nothing is defaulted silently except what `defaults` states. Diagnostic states (P3c: diagnostic, proves) alone may use the page-changing
 // steps (hide, remove, replace) and ignoreBands; size is a frame-in-page viewport; maxFocusStops raises the focus-walk cap with a reason;
-// audit: "locale" marks a locale-check state whose responsive widths skip the focus walks.
+// audit: "locale" marks a locale-check state whose responsive widths skip the focus walks; defaults.neverMirrored lists selectors the rtl-mirror check of batch leaves out (logos, check marks).
 import fs from 'node:fs';
 import path from 'node:path';
 import { cacheDir } from './cache.mjs';
@@ -11,7 +11,7 @@ import { COLOR_SCHEMES, DIRECTIONS, mergeEntries, validateChoice, validateEntrie
 import { UsageError } from './errors.mjs';
 import { DIAGNOSTIC_ACTIONS, loadSteps, validateSteps } from './steps.mjs';
 
-const DEFAULT_KEYS = ['baseUrl', 'locale', 'colorScheme', 'widths', 'storage', 'cookies', 'sameInAllLocales', 'bypassCSP', 'devSockets', 'ready'];
+const DEFAULT_KEYS = ['baseUrl', 'locale', 'colorScheme', 'widths', 'storage', 'cookies', 'sameInAllLocales', 'bypassCSP', 'devSockets', 'ready', 'neverMirrored'];
 const STATE_KEYS = ['surface', 'state', 'locale', 'url', 'steps', 'expectDir', 'storage', 'cookies', 'widths', 'figma', 'sameInAllLocales', 'diagnostic', 'proves', 'ignoreBands', 'size', 'maxFocusStops', 'ready', 'audit'];
 const MIN_WHY_CHARS = 15;
 const FIGMA_KEYS = ['file', 'node', 'map', 'root'];
@@ -67,6 +67,7 @@ function readDefaults(raw) {
     bypassCSP: readFlag(defaults.bypassCSP, 'defaults.bypassCSP'),
     devSockets: readTerms(defaults.devSockets, 'defaults.devSockets', '["ws://localhost:5173/"]') ?? [],
     ready: has('ready') ? text(defaults.ready, 'defaults.ready') : undefined,
+    neverMirrored: readTerms(defaults.neverMirrored, 'defaults.neverMirrored', '["[data-testid=logo]"]'),
   };
 }
 
@@ -162,6 +163,7 @@ function readState(raw, index, defaults, baseDir) {
     widths: widths ?? null, figma: readFigma(raw.figma, baseDir, `${label}.figma`), bypassCSP: defaults.bypassCSP, devSockets: defaults.devSockets,
     ready: raw.ready === undefined ? defaults.ready : text(raw.ready, `${label}.ready`),
     audit: readAudit(raw.audit, label),
+    ...(defaults.neverMirrored ? { neverMirrored: defaults.neverMirrored } : {}),
     ...readDiagnostic(raw, steps, label), ...readFrameOptions(raw, label),
     context: {
       locale, colorScheme: defaults.colorScheme, expectDir,
@@ -175,13 +177,14 @@ function readState(raw, index, defaults, baseDir) {
 
 /**
  * Validate a parsed states file and resolve it against its folder.
- * @param {unknown} raw parsed JSON: { defaults?: {baseUrl, locale, colorScheme, widths, storage, cookies, sameInAllLocales, bypassCSP, devSockets, ready}, states: [{ surface, state, url, locale?, steps?, expectDir?, storage?, cookies?, widths?, sameInAllLocales?, ready?, audit?, figma?: {file, node, map?, root?} }] }
+ * @param {unknown} raw parsed JSON: { defaults?: {baseUrl, locale, colorScheme, widths, storage, cookies, sameInAllLocales, bypassCSP, devSockets, ready, neverMirrored}, states: [{ surface, state, url, locale?, steps?, expectDir?, storage?, cookies?, widths?, sameInAllLocales?, ready?, audit?, figma?: {file, node, map?, root?} }] }
  * @param {string} baseDir folder that relative steps and map paths resolve against
- * @returns {object[]} one normalised state each: { index, surface, state, locale, url, steps, sameInAllLocales, widths, figma, bypassCSP, devSockets, ready, audit, context }; url is absolute, context is the openPage context;
+ * @returns {object[]} one normalised state each: { index, surface, state, locale, url, steps, sameInAllLocales, widths, figma, bypassCSP, devSockets, ready, audit, neverMirrored, context }; url is absolute, context is the openPage context;
  *   bypassCSP (defaults.bypassCSP, capture only) is allowed only when every state URL is loopback or file:;
  *   devSockets (defaults only): dev-server socket URLs (substring match) that do not stop `run --reuse` from reusing a state;
  *   ready (state, else defaults): a selector the page shows when it is ready (`--settle`, lib/browser.mjs settleSteps);
- *   audit: "locale" or undefined (responsive skips the focus walks)
+ *   audit: "locale" or undefined (responsive skips the focus walks);
+   neverMirrored (defaults only, only when set): selectors left out of `rtl-mirror` (lib/mirror.mjs)
  * @throws {UsageError} naming the state index and field of the first mistake
  */
 export function parseStates(raw, baseDir) {
