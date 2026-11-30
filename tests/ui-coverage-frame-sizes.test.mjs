@@ -13,12 +13,13 @@ import { expandMatrix, frameWidthUpdate } from '../home/tools/ui-coverage/lib/ce
 import { frameSizeProblems, readFramesFile } from '../home/tools/ui-coverage/lib/frames.mjs';
 import { initMatrix, rebaseStates } from '../home/tools/ui-coverage/lib/init.mjs';
 import { formatReport } from '../home/tools/ui-coverage/lib/report.mjs';
+import { cleanEnv } from './clean-env.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 
 const CLI = fileURLToPath(new URL('../home/tools/ui-coverage/ui-coverage.mjs', import.meta.url));
 // A scratch HOME so no run can reach the real ~/.claude.
 const scratchHome = makeTempDir('ui-frame-sizes-home-');
-const run = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', env: { ...process.env, HOME: scratchHome, USERPROFILE: scratchHome, TMPDIR: scratchHome } });
+const run = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', env: cleanEnv({ HOME: scratchHome, USERPROFILE: scratchHome, TMPDIR: scratchHome }) });
 
 const NOW = Date.parse('2026-11-30T12:00:00Z'); // the injected clock: no test reads the wall clock
 const HOUR_MS = 60 * 60 * 1000;
