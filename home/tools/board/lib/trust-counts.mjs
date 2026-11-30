@@ -19,11 +19,12 @@ import { FOUND, NO_DEFECT, PROOF_STRENGTHS, UNKNOWN_FOUND } from './trust-log.mj
 /**
  * Keeps the piece facts the trust view and tick need, in plan order.
  * @param {ReturnType<typeof readPlan>} plan the checked plan
- * @returns {{ id: string, hasProof: boolean, isGuardOnly: boolean, branch?: string }[]} the pieces, omitting the default branch
+ * @returns {{ id: string, feature: string, hasProof: boolean, isGuardOnly: boolean, branch?: string }[]} the pieces, omitting the default branch
  */
 export function jobPieces(plan) {
   return plan.pieces.map((piece) => ({
     id: piece.id,
+    feature: piece.feature,
     hasProof: (piece.proof?.length ?? 0) + (piece.guard?.length ?? 0) > 0,
     isGuardOnly: (piece.proof?.length ?? 0) === 0 && (piece.guard?.length ?? 0) > 0,
     ...(typeof piece.branch === 'string' && { branch: piece.branch }),

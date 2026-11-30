@@ -1,11 +1,12 @@
 // Purpose: Read the facts behind the `board ladder` view.
 // Exports: SETTLE_MS (re-exported from ladder-fixes.mjs), LAST, AREA_WINDOW, LAYER_NAMES, areaOf(path),
 //   attemptPieces(attempt, pieces), firstProofs(events), verdictOf(attempt, proofs, now), ladderFacts(repo, { now, env }).
-// Invariants: Reads only the trust log, land ledger, remembered plans and git diff-tree results.
+// Invariants: Reads only the trust log, land ledger, remembered plans, tess marks and git diff-tree results.
 //   Writes nothing and never prints.
 import { UsageError } from '../../git-tidy/lib/git.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
 import { SETTLE_MS, attributeFixes, newestFirst, pieceKey } from './ladder-fixes.mjs';
+import { applySpots, spotRate } from './ladder-spot.mjs';
 import { filesOfLand } from './peers.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { readJobs } from './tick-jobs.mjs';
@@ -116,8 +117,8 @@ export function firstProofs(events) {
 }
 
 function summarizePlanPiece(piece) {
-  const { job, id, proof } = piece;
-  return { job, id, branch: pieceBranch(piece), hasProof: (proof?.length ?? 0) > 0 };
+  const { job, id, feature, proof } = piece;
+  return { job, id, feature, branch: pieceBranch(piece), hasProof: (proof?.length ?? 0) > 0 };
 }
 
 function addProofPieces(pieces, planPieces, proofFixes) {
@@ -151,7 +152,9 @@ function piecesOf(run, planPieces, { jobs, proofFixes }) {
       for (const piece of recorded) {
         const { id } = piece;
         const hasProof = piece.hasProof === true && piece.isGuardOnly === false;
-        pieces.set(pieceKey(run, id), { job: run, id, branch: pieceBranch(piece), hasProof });
+        pieces.set(pieceKey(run, id), {
+          job: run, id, ...(isName(piece.feature) && { feature: piece.feature }), branch: pieceBranch(piece), hasProof,
+        });
       }
     } else {
       piecesUnknown = true;
@@ -255,7 +258,8 @@ function finishAttempt(attempt, { pieces, piecesUnknown, lands }, proofs, now) {
  * Reads the runs, lands, proofs and attributed defects for the ladder view.
  * @param {{ dir: string }} repo the open repository
  * @param {{ now: number, env: Record<string, string | undefined> }} options the clock in milliseconds and reader environment
- * @returns {{ attempts: object[], unreadable: number, skippedLedger: number, unattributed: number, reopenAt: string | null }}
+ * @returns {{ attempts: object[], unreadable: number, skippedLedger: number, unattributed: number, reopenAt: string | null,
+ *   spotRate: { rate: number, why: string | null, at: string | null } }}
  * @throws {Error} a trust or ledger read failure, or an unexpected plan reader failure
  */
 export function ladderFacts(repo, { now, env }) {
@@ -279,6 +283,7 @@ export function ladderFacts(repo, { now, env }) {
   const firstLayerAt = events.filter(({ kind }) => kind === 'layer')
     .reduce((first, { at }) => Math.min(first, Date.parse(at)), Infinity);
   const unattributed = attributeFixes(attempts, fixes, planPieces, firstLayerAt);
+  applySpots(attempts, events, repo, env);
   const reopenAt = events.filter(({ kind }) => kind === 'ladder-open').sort(newestFirst)[0]?.at ?? null;
-  return { attempts, unreadable, skippedLedger, unattributed, reopenAt };
+  return { attempts, unreadable, skippedLedger, unattributed, reopenAt, spotRate: spotRate(events) };
 }
