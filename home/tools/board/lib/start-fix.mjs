@@ -1,7 +1,7 @@
 // Purpose: the plan side of `board start --fix` (plan lean-pass lp-fx2): adds an off-plan fix to a plan as a piece, so the tick's
 //   queue, its tess marks and `board done` treat it as any plan piece and `start --piece` can claim it later.
 // Exports: FIX_PREFIX, FixRefusal, addFix({ repo, tick, id, files, spec, branch, job, feature, proofOf, env }) ->
-//   { job, planPath, feature, isNew, proven }. currentPlan(repo, tick, { planPath, writePath, isOwn, isAdded }, env) ->
+//   { job, planPath, feature, isNew, proven, droppedGuards }. currentPlan(repo, tick, { planPath, writePath, isOwn, isAdded }, env) ->
 //   { raw, checked, mode }, removeDeadTemps, replacePlan (the plan writing steps lib/set-proof.mjs shares).
 // Plans: without `job`, the repository's own fixes plan `<repoStateDir>/fixes.pieces.json` (job `fixes`, `rolling: true`, made on
 //   first use and remembered for the tick), with one feature and one piece per fix; with `job` and `feature`, that job gets a
@@ -9,8 +9,8 @@
 //   board's own `<repoStateDir>/added-<job>.pieces.json` (lib/added-pieces.mjs), merged into lex's plan on every read: lex's
 //   file is never written, a lex re-plan keeps the piece, and a piece id lex's plan has is lex's. With `job` of the fixes plan,
 //   the piece goes into the fixes plan, as without `job`. Every fix piece carries `acceptance: "Fix: <spec>"`, the dev brief's
-//   first line (start.mjs). With `proofOf`, a fix piece also gets the `proof` and `guard` of that piece of the same job's plan
-//   (each only when it has it), so the fix is proven by the same commands.
+//   first line (start.mjs). With `proofOf`, the fix's guard is that piece's proof and guard commands (duplicates dropped, the first
+//   MAX_GUARDS kept); the fix's own proof comes from dev's set-proof (lib/set-proof.mjs).
 // Invariants: `start --fix` and lib/set-proof.mjs re-read and edit the file they write under `<file>.lock` (tick-jobs.mjs
 //   withStateLock), write `<file>.<pid>.tmp` beside it, check that (readPlan, or for an added file the job's plan merged with it,
 //   added-pieces.mjs replaceAdded), rename it over the file. A crash leaves the old file and at most that temp file, which the
@@ -29,7 +29,7 @@ import { FILE_MODE, lstatOrNull, privateFolder } from '../../../hooks/lib/sessio
 import { FIXES_FILE, addedPath, isFixesPlan, readJobPlan, replaceAdded } from './added-pieces.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { rememberPlans, repoStateDir, withStateLock } from './tick-jobs.mjs';
-import { MAX_NAME_CHARS, isName, readPlan } from './tick-plan.mjs';
+import { MAX_GUARDS, MAX_NAME_CHARS, isName, readPlan } from './tick-plan.mjs';
 
 /** The start of a fix piece's `acceptance`, and so of its dev brief: dev.md's Fix mode is a brief that starts `Fix:`. */
 export const FIX_PREFIX = 'Fix: ';
@@ -109,12 +109,14 @@ export function currentPlan(repo, tick, { planPath, writePath, isOwn, isAdded },
 const isSameFix = (old, piece) => old.feature === piece.feature && old.branch === (piece.branch ?? null) && old.acceptance === piece.acceptance
   && old.files.length === piece.files.length && old.files.every((file, at) => file === piece.files[at]);
 
-/** The `proof` and `guard` of `proven` (readPlan's piece, or null), each only when it has it. */
-function proofFieldsOf(proven) {
-  return {
-    ...(proven?.proof !== undefined && { proof: proven.proof }),
-    ...(proven?.guard !== undefined && { guard: proven.guard }),
-  };
+/**
+ * The fix's guard from `proven` (readJobPlan's piece, or null): its proof commands then its guard commands, duplicates dropped,
+ * the first MAX_GUARDS kept. `guard` is undefined when empty; `dropped` is how many the cap cut.
+ */
+function guardOf(proven) {
+  const commands = [...new Set([...(proven?.proof ?? []), ...(proven?.guard ?? [])])];
+  const guard = commands.slice(0, MAX_GUARDS);
+  return { guard: guard.length === 0 ? undefined : guard, dropped: commands.length - guard.length };
 }
 
 /**
@@ -175,11 +177,12 @@ export function replacePlan(repo, planPath, { raw, mode }) {
  * @param {{ repo: object, tick: object, id: string, files: string[], spec: string, branch: string | null, job: string | null,
  *   feature: string | null, proofOf?: string | null, env?: object }} fix openRepo's result, the tick's facts (`board tick --json`),
  *   the fix's id, files, one-line spec and optional branch (`test/<topic>`), the job and feature it belongs to (both or neither),
- *   the id of the piece of that job's plan whose proof and guard the fix takes over (`--proof-of`), the environment (HOME)
- * @returns {{ job: string, planPath: string, feature: string, isNew: boolean, proven: object | null }} the job the piece is in and
- *   its remembered pieces.json (lex's for a lex job, whose added file holds the piece), the piece's feature, `isNew` false when
- *   the same fix was there already (nothing written), and `proven`: the piece named by `proofOf` in the job's plan with its added
- *   pieces (readJobPlan's), null without `proofOf` or when `isNew` is false
+ *   the id of the piece of that job's plan whose proof and guard commands become the fix's guard (`--proof-of`), the environment (HOME)
+ * @returns {{ job: string, planPath: string, feature: string, isNew: boolean, proven: object | null, droppedGuards: number }} the
+ *   job the piece is in and its remembered pieces.json (lex's for a lex job, whose added file holds the piece), the piece's
+ *   feature, `isNew` false when the same fix was there already (nothing written), `proven`: the piece named by `proofOf` in the
+ *   job's plan with its added pieces (readJobPlan's), null without `proofOf` or when `isNew` is false, and `droppedGuards`: how
+ *   many of those commands the cap of MAX_GUARDS cut (0 when `isNew` is false)
  * @throws {FixRefusal} a bad file or spec, an id or branch already taken, lex's own `fixes` job, a `proofOf` the plan has no piece for
  * @throws {UsageError} a bad id or branch name, an unknown job or feature, a plan or added file that does not read, the lock busy
  */
@@ -193,20 +196,21 @@ export function addFix({ repo, tick, id, files, spec, branch, job, feature, proo
   if ((target.isOwn || target.isAdded) && privateFolder(dirname(target.writePath)) === undefined) {
     throw new UsageError(`cannot write ${target.isOwn ? 'the fixes plan' : 'the added pieces'} ${target.writePath}: its folder is not a plain one of yours`);
   }
-  const { isNew, proven } = withStateLock(`${target.writePath}.lock`, `another board start --fix is writing ${target.writePath}; run it again`, () => {
+  const { isNew, proven, droppedGuards } = withStateLock(`${target.writePath}.lock`, `another board start --fix is writing ${target.writePath}; run it again`, () => {
     removeDeadTemps(target.writePath);
     const plan = currentPlan(repo, tick, target, env);
     const old = plan.checked.pieces.find((each) => each.id === id);
-    if (old !== undefined && isSameFix(old, piece)) return { isNew: false, proven: null };
+    if (old !== undefined && isSameFix(old, piece)) return { isNew: false, proven: null, droppedGuards: 0 };
     refuseTaken(repo, plan.checked, piece, env);
     const source = proofOf === null ? null : plan.checked.pieces.find((each) => each.id === proofOf);
     if (source === undefined) throw new FixRefusal(`--proof-of ${proofOf}: job ${plan.checked.job} has no piece ${proofOf}`);
     if (target.isOwn) plan.raw.features.push({ id, spec });
-    plan.raw.pieces.push({ ...piece, ...proofFieldsOf(source) });
+    const { guard, dropped } = guardOf(source);
+    plan.raw.pieces.push({ ...piece, ...(guard !== undefined && { guard }) });
     if (target.isAdded) replaceAdded(repo, target.planPath, target.writePath, plan.raw);
     else replacePlan(repo, target.writePath, plan);
-    return { isNew: true, proven: source };
+    return { isNew: true, proven: source, droppedGuards: dropped };
   });
   if (target.isOwn) rememberPlans(repo.dir, [target.planPath], env);
-  return { job: target.job, planPath: target.planPath, feature: piece.feature, isNew, proven };
+  return { job: target.job, planPath: target.planPath, feature: piece.feature, isNew, proven, droppedGuards };
 }

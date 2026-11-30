@@ -1,31 +1,29 @@
 // Purpose: `board start` (plan-core-best cb-start-1): claims the pool lane of a startable plan piece, or a snapshot for tess, and
-//   prints the brief to send whole, so the boss never writes a claim, a tess mark or a brief by hand. `--fix` first adds an
-//   off-plan fix to a plan as a piece (start-fix.mjs addFix; with --job, into the added file: a lex re-plan keeps it, and a piece id
-//   lex's plan has is lex's), then starts that piece; a fix piece's brief starts `Fix: <spec>`.
-//   A new fix piece also gets a `fix` event in the trust log (trust-log.mjs), with `--found` (required: owner, tess, spot,
-//   codex or other, or none for a fix that repairs no defect), and with `--proof-of <piece>` the piece it proves and that
-//   piece's landed sha: the new fix piece gets that piece's `proof` and `guard`. `--proof` claims a snapshot at the sha a
-//   piece landed at and gives tess's brief for its proof run. start-tess.mjs builds the brief for tess, start-proof.mjs the
-//   brief for a proof run, start-dev.mjs dev's brief.
+//   prints the brief to send whole, so the boss never writes a claim, a tess mark or a brief by hand. `--fix` first adds an off-plan
+//   fix to a plan as a piece (start-fix.mjs addFix; with --job, into the added file: a lex re-plan keeps it, and a piece id lex's plan
+//   has is lex's), then starts that piece; a fix piece's brief starts `Fix: <spec>`. A new fix piece also gets a `fix` event in the
+//   trust log (trust-log.mjs), with `--found` (required: owner, tess, spot, codex or other, or none for a fix that repairs no defect),
+//   and with `--proof-of <piece>` the piece it proves and that piece's landed sha: that piece's proof and guard commands become the
+//   fix's guard (at most 8; a cut prints a `guard:` line second); dev sets its own proof. `--proof` claims a snapshot at the sha a
+//   piece landed at for tess's proof run. Briefs: start-tess.mjs tess's, start-proof.mjs the proof run's, start-dev.mjs dev's.
 // Exports: START_USAGE, runStart(args, session) -> exit code, startPiece({ repo, tick, pieceId, job }), startTess({ repo, tick,
 //   featureId, job, qa }) and startProof({ repo, tick, pieceId, job }) -> { lines, exit }.
-// Facts: the tick's own: `board tick --json` runs as a child process, so the queue, the lanes and their agents are the
-//   ones the tick prints, from the one tick code; the pieces and features of the job's plan from added-pieces.mjs readJobPlan.
-//   The claim is git-tidy's (lane-cli.mjs claimPrepared: claimLane under the pool lock, then the deps prep), at the base's tip:
-//   the base is the branch checked out in the main checkout, so no `--base` is given.
-// Invariants: a piece is claimed only when the tick calls it startable (after, waits, overlap, clash), the base has no finding
-//   of its own and the ledger reads (an unread ledger hides every land); the pool lock lets two starts of one piece make one claim.
-//   A piece whose branch a pool lane holds gets no second claim: its brief prints again when no live agent is on it, its
-//   `BASE:` the commit the lane's branch is on (its fork point), not the base's tip now. `--tess` claims the
-//   snapshot first, then writes the mark, so a crash between leaves a spare snapshot (released by its printed command), never a
-//   mark with no folder. `--proof` likewise claims the snapshot first, then appends `proof-start` to the trust log (trust-log.mjs):
-//   a crash between leaves a spare snapshot, freed by its printed release command or the tick's release line; two `--proof` starts of
-//   one piece at once may both claim and both record (no lock; the newest verdict at that sha wins).
-//   Two `--tess` starts of one feature at once may both claim and mark (TODO(F3): the refusal check is not under the marks lock).
-//   While the tick reads the agents as unknown (`agentsProblem`), a claimed piece's brief again and `--tess` are
-//   refused (`start refused: agents unknown (<why>); run it again`). Every name and path printed goes through cleanText, and every path through
-//   shellWord. Exit 0 started or brief again, 1 refused (`start refused: <why>` on stderr; a fix start refused after its add says
-//   it is queued), 2 usage (a bad flag, an unknown or ambiguous id, no remembered plan, a tick that failed) and any unexpected failure.
+// Facts: the tick's own: `board tick --json` runs as a child process, so the queue, the lanes and their agents are the ones the tick
+//   prints, from the one tick code; the pieces and features of the job's plan from added-pieces.mjs readJobPlan. The claim is
+//   git-tidy's (lane-cli.mjs claimPrepared: claimLane under the pool lock, then the deps prep), at the base's tip: the base is the
+//   branch checked out in the main checkout, so no `--base` is given.
+// Invariants: a piece is claimed only when the tick calls it startable (after, waits, overlap, clash), the base has no finding of its
+//   own and the ledger reads (an unread ledger hides every land); the pool lock lets two starts of one piece make one claim. A piece
+//   whose branch a pool lane holds gets no second claim: its brief prints again when no live agent is on it, its `BASE:` the commit the
+//   lane's branch is on, not the base's tip now. `--tess` claims the snapshot first, then writes the mark, so a crash between leaves a
+//   spare snapshot (released by its printed command), never a mark with no folder. `--proof` likewise claims the snapshot first, then
+//   appends `proof-start` to the trust log (trust-log.mjs): a crash between leaves a spare snapshot, freed by its printed release
+//   command or the tick's release line; two `--proof` starts of one piece at once may both claim and both record (no lock; the newest
+//   verdict at that sha wins). Two `--tess` starts of one feature at once may both claim and mark (TODO(F3): the refusal check is not
+//   under the marks lock). While the tick reads the agents as unknown (`agentsProblem`), a claimed piece's brief again and `--tess` are
+//   refused (`start refused: agents unknown (<why>); run it again`). Every name and path printed goes through cleanText, and every path
+//   through shellWord. Exit 0 started or brief again, 1 refused (`start refused: <why>` on stderr; a fix start refused after its add
+//   says it is queued), 2 usage (a bad flag or id, no remembered plan, a failed tick) and any unexpected failure.
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { UsageError, gitText } from '../../git-tidy/lib/git.mjs';
@@ -40,7 +38,7 @@ import { QUICK, isFirstFull, notDueWhy, releaseCommand, tessBrief } from './star
 import { pieceBranch } from './tick-features.mjs';
 import { clean, short } from './tick-lines.mjs';
 import { writeMark } from './tick-marks.mjs';
-import { isName } from './tick-plan.mjs';
+import { MAX_GUARDS, isName } from './tick-plan.mjs';
 import { queueLine } from './tick-queue.mjs';
 import { FOUND, NO_DEFECT, appendTrust } from './trust-log.mjs';
 
@@ -251,10 +249,9 @@ export function startProof({ repo, tick, pieceId, job }) {
 const landedShaOf = (tick, jobName, piece) => tick.jobs.find((each) => each.job === jobName)?.lands.findLast((land) => land.branch === pieceBranch(piece))?.to ?? null;
 
 /**
- * `board start --fix`: adds the fix to its plan (start-fix.mjs addFix; a new fix piece is recorded in the trust log first,
- * trust-log.mjs, `found` from `--found`; with `--proof-of`, also the piece it proves and that piece's landed sha), reads the tick
- * again (the piece is in its queue now) and starts it as a piece; a start refused while the piece waits in the queue says so, with
- * the command that starts it later.
+ * `board start --fix`: adds the fix to its plan (start-fix.mjs addFix; a new fix piece is recorded in the trust log first, trust-log.mjs,
+ * `found` from `--found`; with `--proof-of`, also the piece it proves and its landed sha; that piece's commands become the fix's guard,
+ * a cut printing its line second), reads the tick again and starts the piece; a start refused while queued says so, with the later command.
  */
 function startFix(repo, session, { tick, options }) {
   const { fix: id, branch, job, feature, proofOf } = options;
@@ -265,11 +262,12 @@ function startFix(repo, session, { tick, options }) {
   }
   const after = readTick(repo.dir, session);
   const result = startPiece({ repo, tick: after, pieceId: id, job: added.job });
-  const isQueued = after.jobs.find((entry) => entry.job === added.job)?.queue.some((each) => each.id === id) === true;
-  if (result.exit !== EXIT.refused || !isQueued) return result;
+  const isQueued = result.exit === EXIT.refused && after.jobs.find((entry) => entry.job === added.job)?.queue.some((each) => each.id === id) === true;
   const later = `node ~/.claude/tools/board/board.mjs start --repo ${shellWord(clean(repo.dir))} --piece ${id} --job ${added.job}`;
   const [first, ...rest] = result.lines;
-  return { lines: [`${first}; the fix is queued as piece ${id} of job ${added.job}: start it with ${later} once the tick says startable`, ...rest], exit: result.exit };
+  const head = isQueued ? `${first}; the fix is queued as piece ${id} of job ${added.job}: start it with ${later} once the tick says startable` : first;
+  const cut = added.droppedGuards === 0 ? [] : [`guard: ${added.droppedGuards} of ${proofOf}'s commands dropped (at most ${MAX_GUARDS})`];
+  return { lines: [head, ...cut, ...rest], exit: result.exit };
 }
 
 /**

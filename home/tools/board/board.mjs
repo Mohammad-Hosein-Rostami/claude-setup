@@ -17,8 +17,8 @@
 // (lib/peers.mjs); it writes nothing of its own. `trust` prints the evidence view of the proofs and fixes of the remembered and
 // forgotten jobs, and with `--review` an evidence review brief (lib/trust-view.mjs).
 // `ladder` records a run's layer in the trust log (`--start`, `--move`; lib/ladder.mjs), prints the ladder view (with `--files`
-// or `--run`), with `--reopen` ends a layer-1 pause and with `--spot` or `--spot-rate` draws a run's spot check or sets its rate. `set-proof` records a layer-1 fix's
-// proof on its fix piece before the build (lib/set-proof.mjs).
+// or `--run`), with `--reopen` ends a layer-1 pause and with `--spot` or `--spot-rate` draws a run's spot check or sets its rate.
+// `set-proof` records a fix piece's own proof (and guard commands) before the build, at any layer (lib/set-proof.mjs).
 // Usage: node board.mjs refresh --session <id> [--force]
 //        node board.mjs show [--session <id>] [--refresh] [--json]   (session default CLAUDE_CODE_SESSION_ID)
 //        node board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json]
@@ -34,7 +34,7 @@
 //        node board.mjs ladder --repo <abs> [--files <path,...> | --run <id>]
 //        node board.mjs ladder --repo <abs> --reopen --why <text>
 //        node board.mjs ladder --repo <abs> --spot <run>   |   --spot-rate <0-10> --why <text>
-//        node board.mjs set-proof --repo <abs> --piece <id> [--job <slug>] --proof <command> [--guard <command>] [--replace]
+//        node board.mjs set-proof --repo <abs> --piece <id> [--job <slug>] --proof <command> [--proof <command>]... [--guard <command>]... [--replace]
 // Exit: refresh 0 after a refresh (written or not: a refresh never fails loudly); show 0 shown, 1 no board file for the session
 // (it prints the refresh command to run); tick 0 shown, 1 findings, 2 usage or a bad plan (lib/tick.mjs); done 0 recorded, 1 the
 // feature's mark is at another sha or `--at`, 2 usage (no mark and no remembered plan, a feature not in it, a sha not on the base)
@@ -64,7 +64,7 @@ const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.m
   + '       board.mjs ladder --repo <abs> [--files <path,...> | --run <id>]\n'
   + '       board.mjs ladder --repo <abs> --reopen --why <text>\n'
   + '       board.mjs ladder --repo <abs> --spot <run> | --spot-rate <0-10> --why <text>\n'
-  + '       board.mjs set-proof --repo <abs> --piece <id> [--job <slug>] --proof <command> [--guard <command>] [--replace]';
+  + '       board.mjs set-proof --repo <abs> --piece <id> [--job <slug>] --proof <command> [--proof <command>]... [--guard <command>]... [--replace]';
 const SCRIPT = fileURLToPath(import.meta.url);
 const SHORT_SHA = 8;
 const DONE_EXIT = Object.freeze({ recorded: 0, noMark: 1, usage: 2 });
