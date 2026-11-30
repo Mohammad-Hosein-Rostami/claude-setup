@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { appendLandEntry } from '../home/tools/land/ledger.mjs';
 import { appendTrust, readTrust } from '../home/tools/board/lib/trust-log.mjs';
+import { cleanEnv } from './clean-env.mjs';
 import { CLEAN_ENV, git, makeRepo } from './git-tidy-helpers.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 
@@ -39,7 +40,7 @@ const notPickedLine = (run) => `spot ${run}: not picked (1 in ${RATE})`;
 function scratch() {
   const repo = makeRepo();
   const home = makeTempDir('board-weakspot-home-');
-  const libEnv = { ...process.env, HOME: home, USERPROFILE: home };
+  const libEnv = cleanEnv({ HOME: home, USERPROFILE: home });
   return { repo, libEnv, childEnv: { ...CLEAN_ENV, HOME: home, USERPROFILE: home } };
 }
 

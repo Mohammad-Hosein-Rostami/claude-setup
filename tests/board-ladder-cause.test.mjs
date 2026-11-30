@@ -21,6 +21,7 @@ import { makeTempDir, removeTempDir } from './temp-dir-helpers.mjs';
 const BOARD = fileURLToPath(new URL('../home/tools/board/board.mjs', import.meta.url));
 const LIB = pathToFileURL(join(dirname(BOARD), 'lib')).href;
 const REPO_MODULE = pathToFileURL(join(dirname(BOARD), '..', 'git-tidy', 'lib', 'repo.mjs')).href;
+const CLEAN_ENV_MODULE = new URL('./clean-env.mjs', import.meta.url).href;
 const HOUR_MS = 60 * 60 * 1000;
 const NOW = Date.now();
 const hoursAgo = (hours) => new Date(NOW - hours * HOUR_MS).toISOString();
@@ -45,10 +46,12 @@ const BINARY_APPENDED = Buffer.from([0, 9, 9]);
 const BINARY_FIXED = Buffer.from([0, 7, 7, 7]);
 
 // ladderFacts as the board's `ladder` command calls it, printed as JSON: each attempt's verdict and fixes, and the unattributed count.
+// Its env is cleanEnv() so the child never reads a CLAUDE_* switch, whatever the spawn gave it.
 const FACTS_SCRIPT = `
+import { cleanEnv } from ${JSON.stringify(CLEAN_ENV_MODULE)};
 import { openRepo } from ${JSON.stringify(REPO_MODULE)};
 import { ladderFacts } from ${JSON.stringify(`${LIB}/ladder-facts.mjs`)};
-const facts = ladderFacts(openRepo(process.argv[1], null), { now: Date.now(), env: process.env });
+const facts = ladderFacts(openRepo(process.argv[1], null), { now: Date.now(), env: cleanEnv() });
 console.log(JSON.stringify({
   attempts: facts.attempts.map(({ run, verdict, owner, fixes }) => ({ run, verdict, owner, fixes })), unattributed: facts.unattributed,
 }));
