@@ -319,6 +319,14 @@ plan, the feature is in it and the sha is on the base; it prints
 `board start --tess` has no `done:` line: the boss runs `done` after its report, with the sha tess checked. Like any mark, it
 checks the feature only when that sha holds all its lands.
 
+With `--verdict must-fix`, once the verdict is in the mark, `done` also appends one `spot-found` event to the trust log (see
+[the trust log](#the-trust-log)) for each run of that feature whose spot draw was picked; a feature with no picked run, such as one
+with a must-fix before any draw, gets none. The runs are the ids of the remembered plan's pieces of that feature, or the feature
+id itself when the job is no remembered plan, because a fix's feature is named by its fix id. The line is permanent: a later `ok`
+never clears it. An `ok` verdict writes no `spot-found` line. When the trust log cannot be read or written, `done` exits 2 with
+`board done: the spot-found record of <feature> at <sha8> was not written (the trust log cannot be read or written)`; the mark is
+already written, and running the same `done` again is safe.
+
 Exit 0 recorded; 1 the feature's mark is not the one named, nothing written: `no tess mark for <feature> at <sha8>: its mark is at
 <mark sha8>`, or `no tess mark for <feature> at <sha8>: it was marked again at <mark at> (a later tess)` when `--at` differs; 2
 usage: a `--repo` that is not an absolute path or a git repository, a job or feature that is not a name, a sha that is not 40 hex
@@ -836,13 +844,15 @@ counts against an attempt when all of these hold:
 The attempt becomes `fail` (owner- or spot-found when `--found` was `owner` or `spot`) and is settled.
 
 A layer-1 attempt that has no move after it and would be `pass` or `unproved` also goes through its spot check, by the run's
-`spot` event and the tess mark of the run's feature (a mark started at or after the draw, with tess's `done` verdict):
+`spot` event, its `spot-found` lines and the tess mark of the run's feature (a mark started at or after the draw, with tess's `done` verdict):
 
 - no draw: `open (spot not drawn: run board ladder --spot <run>)`;
-- picked, and no such mark has a verdict: `open (spot check pending)`; a tess marks file that cannot be read counts as pending,
+- picked, with no `spot-found` line, and no such mark has a verdict: `open (spot check pending)`; a tess marks file that cannot be read counts as pending,
   never as clean;
-- picked, and tess's verdict is `must-fix`: `fail`, counted with the owner- or spot-found fails;
-- picked, and tess's verdict is `ok`: the verdict as before, and the attempt counts as checked;
+- picked, and the verdict is `must-fix`, from a `spot-found` line at or after the draw (written by `board done --verdict must-fix`) or from
+  the mark: `fail`, counted with the owner- or spot-found fails. A later `ok` mark never clears it: the attempt stays failed.
+  The fix that lands for it (`--found spot`) and a move up (`--found spot`) count against the same attempt;
+- picked, with no `spot-found` line, and tess's verdict is `ok`: the verdict as before, and the attempt counts as checked;
 - not picked: the verdict as before.
 
 The lines come in this order:
@@ -919,8 +929,8 @@ the fixes plan. It holds one JSON line per event (`lib/trust-log.mjs`):
 { "v": 1, "at": "<ISO time>", "kind": "<kind>" }
 ```
 
-`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are nine
-kinds today, `fix`, `proof`, `proof-start`, `job`, `review`, `layer`, `ladder-open`, `spot` and `spot-rate`. The `fix` event:
+`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are ten
+kinds today, `fix`, `proof`, `proof-start`, `job`, `review`, `layer`, `ladder-open`, `spot`, `spot-rate` and `spot-found`. The `fix` event:
 
 ```json
 { "v": 1, "at": "<ISO time>", "kind": "fix", "job": "<job>", "feature": "<feature>", "piece": "<id>", "found": "owner|tess|spot|codex|other|none|unknown" }
@@ -994,6 +1004,14 @@ in file order, so a second line from a draw made at the same time never counts.
 `board ladder --spot-rate` writes the `spot-rate` event, `{ "v": 1, "at": "<ISO time>", "kind": "spot-rate", "rate": 3, "why": "<text>" }`.
 The newest one whose `rate` is a whole number from 0 to 10 is the rate in force; with none it is 1 in 3. The view's spot line
 shows it.
+
+`board done --verdict must-fix` writes the `spot-found` event (`recordSpotFound` in `lib/ladder-spot.mjs`), one for each picked run of
+the feature. It says tess found a must-fix in the run's feature at `sha`. A picked run with a `spot-found` line at or after its draw
+scores `fail` whatever the tess mark says later, so a later `ok` never clears it.
+
+```json
+{ "v": 1, "at": "<ISO time>", "kind": "spot-found", "run": "<run>", "job": "<job>", "feature": "<feature>", "sha": "<40-hex>" }
+```
 
 `latestProof` (`lib/trust-log.mjs`) gives the newest `proof` or `proof-start` record of a job's piece at one sha. Each landed sha has its own
 records.

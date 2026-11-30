@@ -65,7 +65,7 @@ detail files: what landed stays, what was read is reused.
 - A layer-1 run is drawn for a tess review of its feature: 1 in 3 by default. The view's `spot checks:` line shows the rate.
 - After a layer-1 run's proof passes: `node ~/.claude/tools/board/board.mjs ladder --repo <repo> --spot <run>`. On picked,
   tess reviews the run's feature (`board start --tess <feature> --job <job> --qa review`); a must-fix moves the run up
-  (Move up row 3, `--found spot`).
+  (Move up row 3, `--found spot`) and stays on it: a later ok never clears it.
 - Change the rate only on the owner's word: `ladder --repo <repo> --spot-rate <0-10> --why <the owner's words>` (0 is off,
   1 every layer-1 run).
 
@@ -76,7 +76,7 @@ each proof passed first try at its landed sha and tess graded it strong, no move
 within 72 h), `unproved` (the same, but a piece had no proof, only a guard, or a vacuous one, or one tess graded weak (or not
 at all)), `fail` (moved up after a build, a failed proof, or a fix found by the owner, tess, Codex or another: under its job
 (`--job <run>`) at any time, or on a file it landed within 72 h; also a picked spot check whose tess review found a
-must-fix), `bounce` (moved up before any build: a detection miss, not a quality fail), `open` (not settled yet; at layer 1
+must-fix, which a later ok never clears), `bounce` (moved up before any build: a detection miss, not a quality fail), `open` (not settled yet; at layer 1
 also `spot not drawn` until you run `--spot <run>`, and `spot check pending` until tess's review of a picked run's feature
 has a verdict). Per layer it shows the last 10 settled attempts.
 - Narrowing is automatic: an area (a file's folder, at most 3 parts deep) closes for layer 1 when its newest 5 settled
