@@ -872,9 +872,11 @@ Each attempt gets one of five verdicts, checked in this order:
    move makes it owner- or spot-found.
 2. The last attempt (no move after it) is `fail` when the first proof of a piece failed at any land in it (a later re-land that
    passes does not clear it). The first proof is the first `proof` event of that piece at the sha of that land.
-3. Else the last attempt is `open` when a piece that landed in it has a proof and no proof result yet, or when a piece of the
-   run has not landed or the attempt has no land, or when the pieces are unknown. The run line shows the first of these that
-   holds, in this order: `proof not run yet`, `not all landed`, `pieces unknown`.
+3. Else the last attempt is `open` when a piece of the run has not landed or the attempt has no land, when the pieces are
+   unknown, or when a piece that landed in it has a proof and no proof result yet. The run line shows the first of these
+   that holds, in this order: `not all landed`, `pieces unknown`, `proof not run yet`. A missing land or unknown pieces
+   keep it `open` however long; once every piece has landed and the pieces are known, a proof still not run 72 hours
+   after the newest land in it makes it `unproved` (settled) instead.
 4. Else it is `unproved` when a piece that landed in it has no proof or only a guard, its first proof was `vacuous`, or its
    first proof was a `pass` whose grade counts `weak` or `old` or that was not graded (a proof recorded before plan
    final-round has no grade).
