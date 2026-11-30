@@ -1,5 +1,5 @@
 // Purpose: `batch` - many UI states (locale, direction, colour scheme, opened controls) in ONE run: compare for states with `figma`,
-// responsive for states with widths. Exports: options, guarded, runPart, scheduleParts, runState, executeBatch, run. Invariants: one browser for the whole run, a fresh context per page,
+// responsive for states with widths. Exports: options, guarded, runPart, scheduleParts, runState, stateDirName, executeBatch, run. Invariants: one browser for the whole run, a fresh context per page,
 // at most `--jobs N` page loads at once across the run (default 4; the widths of every state, those with a `figma` part included), then the compare captures of the states
 // with a `figma` part, after all other page work, `--compare-jobs N` at a time (default 1: pixel captures are load-sensitive), a failing state never stops the run, results.json
 // keeps the states-file order, one progress line per finished state on stderr; exit 0 all records pass / 1 any fails / 2 usage or setup error.
@@ -7,8 +7,8 @@
 // (change, no-gain, PLATEAU). executeBatch is the shared core `run` calls. A capture-only CSP bypass comes from states-file defaults.bypassCSP.
 // Writes <out>/results.json (records are read by `ui-coverage check --results`, see lib/batch-records.mjs) and <out>/summary.md; while it runs
 // <out>/results.partial.json holds the finished states, and `--resume` reuses them and the passing states of an earlier results.json.
-// Every rendered state gets <state dir>/inputs.json (its key, what its pages loaded, and `nondeterministic` when an earlier self-test found it unstable, lib/inputs.mjs)
-// unless a record has an error finding; states that read the clock or random values, run a worker or set a cookie always render. values.reuse
+// Every rendered state gets <state dir>/inputs.json (its key, what its pages loaded, `nondeterministic` when an earlier self-test found it unstable, `randomSame` after a `run --random-proof` proof, lib/inputs.mjs)
+// unless a record has an error finding; states that read the clock, or random values with no random proof, run a worker or set a cookie always render. values.reuse
 // (`run --reuse <earlier run>`, lib/reuse.mjs) copies the states whose inputs are unchanged from that run: their records carry `reused`, the ledger and result `reuse`.
 // `--settle full|ready` (default full) is set on every state like the rule and handed to each page open with the state's `ready` selector.
 // After the run, the rtl-mirror pass (lib/mirror.mjs) checks each rtl state's widths as the mirror of the first locale's render of the same surface, state and width.
@@ -53,7 +53,7 @@ function parseSettle(value = 'full') {
   return value;
 }
 
-const stateDirName = (state) => `${state.index}-${[state.surface, state.state, state.locale ?? 'default'].join('--').replace(/[^A-Za-z0-9_.-]/g, '-')}`;
+export const stateDirName = (state) => `${state.index}-${[state.surface, state.state, state.locale ?? 'default'].join('--').replace(/[^A-Za-z0-9_.-]/g, '-')}`;
 
 /** Viewport width compare uses for a state (the Figma frame width); null when the cache is unreadable, because compareState reports that same error right after. */
 function frameWidth(state) {
@@ -264,8 +264,8 @@ function inputsKeys(browser, todo, conditions, project) {
  * @param {Record<string, unknown>} values parsed flags (states, only, out, jobs, compare-jobs, settle, resume, project, prev); reuse = an earlier run
  *   folder (from `run --reuse`, which has checked it): the states to run whose inputs are unchanged since that run are copied, not rendered
  * @param {{step?: string|null, rule?: string, conditions?: object|null, head?: string|null, pick?: (states: object[]) => object[]}} [meta] facts the ledger stores (from `run`); pick narrows the selected states (run's self-test)
- * @returns {Promise<{code: number, records: object[], outDir: string, summary: string|null, ledger: object|null, rounds: object[]|null, reuse?: object|null}>}
- *   rounds is the `--prev` comparison (null without --prev); reuse is `{from, reused, rendered, whys: [{why, count}], indexes}`, null without values.reuse or nothing to run
+ * @returns {Promise<{code: number, records: object[], outDir: string, summary: string|null, ledger: object|null, rounds: object[]|null, reuse?: object|null, states?: object[]}>}
+ *   states is the states it ran (after `pick`; absent when there was nothing to run); rounds is the `--prev` comparison (null without --prev); reuse is `{from, reused, rendered, whys: [{why, count}], indexes}`, null without values.reuse or nothing to run
  * @throws {UsageError} on bad flags, an unreadable states file, an unreadable --prev ledger or an unreadable --reuse results.json
  */
 export async function executeBatch(values, meta = {}) {
@@ -300,7 +300,7 @@ export async function executeBatch(values, meta = {}) {
     const ledger = { ...buildLedger(records, { renderer: rendererOf(browser), ...meta, timing }), ...counts };
     const rounds = prev ? compareRounds(ledger, prev) : null;
     writeLedger(outDir, ledger);
-    return { code: exitCodeFor(records), records, outDir, summary, ledger, rounds, reuse: reuse?.summary ?? null };
+    return { code: exitCodeFor(records), records, outDir, summary, ledger, rounds, reuse: reuse?.summary ?? null, states };
   } finally {
     stopClock();
     await browser?.close();

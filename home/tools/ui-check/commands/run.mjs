@@ -1,6 +1,6 @@
 // Purpose: `run` - the one call of a UI round: `ui-coverage scaffold` (states file from the matrix) + `batch` + `ui-coverage check`,
 // then the numbers: per-state counts, failing rows with crop paths (native scale, at most 2,576 px on the long edge, lib/crops.mjs),
-// the round table against `--prev`, the "0 worse" table against `--no-worse <reference run>`, the `--self-test` determinism check, and the
+// the round table against `--prev`, the "0 worse" table against `--no-worse <reference run>`, the `--self-test` / `--random-proof` determinism check, and the
 // `same:` table against `--same <base run>` (lib/same-run.mjs: per responsive capture identical / equal / changed / new / missing / refused).
 // Exports: options, runRoot, reportLines, run. Exit 0 every record passes, the matrix check passes, nothing is worse and the self-test is clean / 1 otherwise /
 // 2 usage or setup error (an open states entry without a url, a bad flag, an unreadable ledger, a --same base in this run's own --out
@@ -9,7 +9,7 @@
 // <plan>.s<N>` and the commit sha of HEAD are stored in ledger.json, so a baseline run on the base tip is that step's start record.
 // The ledger also stores `root`, the git top-level of the folder the run started in, and with `--same` its `same` section; `--same` never
 // changes the exit code. The output has a `time:` line after the counts line (the batch's wall, per-phase sums, the self-test's wall; lib/timing.mjs).
-// `--reuse <previous run folder>` (build rounds only) copies the states whose inputs are byte-identical to that run's (never one that reads the clock, runs a
+// `--reuse <previous run folder>` (build rounds only) copies the states whose inputs are byte-identical to that run's (never one that reads the clock, or random values without a `--random-proof` proof, runs a
 // worker, sets a cookie or failed that run's self-test); a `reuse:` line follows the
 // time line, and the self-test neither captures nor compares a reused state (its capture is a copy of an earlier render).
 // `--settle full|ready` goes to batch, which sets it on every state and puts it into the reuse key.
@@ -28,10 +28,11 @@ import { selfTestStates } from '../lib/batch-schedule.mjs';
 import { writeCrops } from '../lib/crops.mjs';
 import { UsageError } from '../lib/errors.mjs';
 import { compareReference, formatReference, formatRounds, keyOf, readLedger, readLedgerFile, writeLedger } from '../lib/ledger.mjs';
+import { randomProofLine, wholeStates, writeRandomProof } from '../lib/random-proof.mjs';
 import { baseRefusal, compareSame, formatSame } from '../lib/same-run.mjs';
 import { formatTiming } from '../lib/timing.mjs';
 import { describeConditions, readConditions } from '../../ui-coverage/lib/conditions.mjs';
-import { executeBatch } from './batch.mjs';
+import { executeBatch, stateDirName } from './batch.mjs';
 
 const COVERAGE_CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui-coverage', 'ui-coverage.mjs');
 const CHILD_TIMEOUT_MS = 60_000; // scaffold and check read a few JSON files; a minute is far beyond normal
@@ -51,6 +52,7 @@ export const options = {
   same: { type: 'string' }, // a base run folder or its ledger.json: per responsive capture, is this run's render the same (lib/same-run.mjs)
   reuse: { type: 'string' }, // a previous round's run folder: states whose inputs are byte-identical are copied (build rounds only; the recorder refuses it)
   'self-test': { type: 'boolean', default: false },
+  'random-proof': { type: 'boolean', default: false }, // implies --self-test; the second batch also captures again, whole, each state that read only random values (lib/random-proof.mjs)
   strict: { type: 'boolean', default: false }, // the strict pass rule (P3f); a matrix with rule: strict makes the run strict without it
   step: { type: 'string' },
   only: { type: 'string' },
@@ -172,21 +174,24 @@ function failingLines(records) {
   });
 }
 
-/** The determinism self-test: a second capture of every compare state (its compare part only, lib/batch-schedule.mjs selfTestStates) must give the same sha256; with no compare capture nothing runs again. Reused states are neither captured again nor compared: their capture is a copy of an earlier render. Returns its own wall in `ms`. */
-async function selfTest(values, first) {
+/** The determinism self-test: a second capture of every compare state (its compare part only, lib/batch-schedule.mjs selfTestStates) must give the same sha256; with no compare capture nothing runs again. Reused states are neither captured again nor compared: their capture is a copy of an earlier render. Returns its own wall in `ms`. With `--random-proof` the second batch also captures again, whole, every rendered state whose inputs.json lists only random reads, and the proven ones get `randomSame: true` (lib/random-proof.mjs); the pass/fail rule still compares `states` rows only. */
+async function selfTest(values, first, { randomProof }) {
   const started = Date.now();
   const reusedIndexes = new Set(first.reuse?.indexes ?? []);
   const reusedKeys = new Set(first.records.filter((r) => r.reused).map(keyOf));
   const compared = (first.ledger?.states ?? []).filter((row) => !reusedKeys.has(row.key));
-  if (compared.length === 0) return { ok: true, lines: ['self-test: PASS - 0 captures identical twice'], ms: Date.now() - started };
+  const live = (first.states ?? []).filter((s) => !reusedIndexes.has(s.index));
+  const whole = randomProof ? wholeStates({ outDir: first.outDir, states: live, dirOf: stateDirName }) : new Set();
+  if (compared.length === 0 && whole.size === 0) return { ok: true, lines: ['self-test: PASS - 0 captures identical twice', ...(randomProof ? [randomProofLine({ proven: 0, of: 0 })] : [])], ms: Date.now() - started };
   const second = await executeBatch(
     { ...values, reuse: undefined, prev: undefined, out: path.join(first.outDir, 'self-test') },
-    { rule: first.ledger.rule, pick: (states) => selfTestStates(states.filter((s) => !reusedIndexes.has(s.index))) },
+    { rule: first.ledger.rule, pick: (states) => selfTestStates(states.filter((s) => !reusedIndexes.has(s.index)), whole) },
   );
   const shaOf = new Map(second.ledger?.states.map((row) => [row.key, row.sha256]) ?? []);
   const differ = compared.filter((row) => shaOf.get(row.key) !== row.sha256).map((row) => row.key);
   const lines = differ.length === 0 ? [`self-test: PASS - ${compared.length} captures identical twice`] : [`self-test: FAIL - ${differ.length} nondeterministic: ${differ.join('; ')}`];
-  return { ok: differ.length === 0, lines, ms: Date.now() - started };
+  const proof = randomProof ? writeRandomProof({ outDir: first.outDir, states: live, first: first.ledger, second: second.ledger, dirOf: stateDirName }) : null;
+  return { ok: differ.length === 0, lines: [...lines, ...(proof ? [randomProofLine(proof)] : [])], ms: Date.now() - started };
 }
 
 function countsLine(records) {
@@ -276,7 +281,7 @@ export async function run(argv) {
   const batch = facts.rule === 'strict' ? { ...measured, ...attributeStrict(measured, matrix) } : measured; // P3f class rule
   const noWorse = reference && batch.ledger ? compareReference(batch.ledger, reference) : null;
   const same = sameBase ? await sameLines(sameBase, batch) : null;
-  const determinism = values['self-test'] ? await selfTest(batchValues, batch) : null;
+  const determinism = values['self-test'] || values['random-proof'] ? await selfTest(batchValues, batch, { randomProof: values['random-proof'] }) : null;
   const check = coverage(['check', matrix, '--results', path.join(outDir, 'results.json')]);
   const ok = batch.code === 0 && check.code === 0 && (noWorse?.ok ?? true) && (determinism?.ok ?? true);
   console.log(reportLines({ facts, batch, noWorse, same, determinism, check, ok, outDir }).join('\n'));

@@ -1,6 +1,6 @@
 // Purpose: how `batch` schedules its work: --jobs and --compare-jobs parsing, the page-load limiter (at most --jobs pages at once across a run),
 // the split into states without and with a `figma` part (whose compare captures run after all other page work: pixel captures are load-sensitive),
-// which states the `run --self-test` second batch captures again, a small worker pool, the one-line progress text, and which states --resume skips.
+// which states the `run --self-test` second batch captures again (whole with `--random-proof`), a small worker pool, the one-line progress text, and which states --resume skips.
 // Exports: DEFAULT_JOBS, parseJobs, makeLimiter, settleAll, partitionStates, selfTestStates, runPool, progressLine, resumeFilter, stateKey. Invariants: pure (no browser, no disk);
 // a skipped state is reused only when every one of its previous records passed, covers all of its widths and (with a `figma` part) includes a compare record.
 import { UsageError } from './errors.mjs';
@@ -72,9 +72,20 @@ export function partitionStates(states) {
   return { parallel: states.filter((s) => !s.figma), serial: states.filter((s) => s.figma) };
 }
 
-/** The states `run --self-test` captures a second time: those with a `figma` part, each without its `widths` so only its compare part runs. File order is kept. */
-export function selfTestStates(states) {
-  return states.filter((s) => s.figma).map(({ widths, ...rest }) => rest);
+/**
+ * The states `run --self-test` captures a second time: a state whose `index` is in `whole` as it is (every width, and its compare part
+ * with a `figma`); of the others, those with a `figma` part, each without its `widths` so only its compare part runs. File order is kept.
+ * @param {object[]} states
+ * @param {Set<number>} [whole] indexes of the states to keep whole (`run --random-proof`)
+ * @returns {object[]}
+ */
+export function selfTestStates(states, whole = new Set()) {
+  return states.flatMap((s) => {
+    if (whole.has(s.index)) return [s];
+    if (!s.figma) return [];
+    const { widths, ...compareOnly } = s;
+    return [compareOnly];
+  });
 }
 
 /**
