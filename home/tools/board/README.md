@@ -249,7 +249,7 @@ files, folders with why and `lockedAtMs`, `agents` (the session board's agents),
 `lands` (the plan's lands in the land ledger, each its ledger line), `queue` (each piece with its `files`,
 `after`, `waits`, `overlaps`, `isClash` and `isStartable`), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
 tess's `verdict` on a mark holding all its lands, or null, `isChecked` and `tessOn`, the sha of that mark while tess has not
-returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, vacuous, failed, pending, unproved, fixes: { all, owner, tess, codex, other, unknown } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record) and `isProofOpen` (some proof has no result yet; false with `BOARD_PROOFS=off`); `clashes`,
+returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, vacuous, failed, pending, unproved, guardOnly, fixes: { all, owner, tess, codex, other, unknown } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record) and `isProofOpen` (some proof has no result yet; false with `BOARD_PROOFS=off`); `clashes`,
 `planProblems`, `listProblem`, `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`, and `isProofsOn`, `trustSkipped` (trust lines that did not parse) and `trustUnreadable`: null, or why the trust log cannot be read); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
 side ones, each `{ "kind", "subject" }`; `lanes[].claimedOn` is the base a lane was claimed on (null with no record); `tests` holds the
 test branches, each `{ "branch", "commits", "folder", "piece", "agent" }` (`folder`, `piece` and `agent` null when none).
@@ -411,20 +411,24 @@ at all (no event and no line that fails to parse) it prints `trust: no records y
 One line per job:
 
 ```text
-trust <job>: landed <n>/<m>; proofs first try <p>/<q> (vacuous <v>, failed <f>, pending <w>, unproved <u>); fixes after land <x> (owner <o>, tess <t>, codex <c>, other <r>, unknown <k>)
+trust <job>: landed <n>/<m>; proofs first try <p>/<q> (vacuous <v>, failed <f>, pending <w>, unproved <u>, guard only <g>); fixes after land <x> (owner <o>, tess <t>, codex <c>, other <r>, unknown <k>)
 ```
 
 - `m`: the pieces of the plan. `n`: the pieces with a land of their branch in the land ledger after the plan's `base` (the
   newest land of the branch counts).
-- `q`: the landed pieces that have a `proof` or `guard`. For each, the results are the `proof` events of the trust log for that
+- `q`: the landed pieces that have a `proof` (a piece with only a `guard` is in `g`; a job forgotten before `g` existed counts it
+  in `q`). For each, the results are the `proof` events of the trust log for that
   piece at the sha it landed as, in file order.
 - `p`: the pieces of `q` whose first result is `pass` or `vacuous`. `v`: those whose first result is `vacuous` (so `v` is part
   of `p`). `f`: the pieces with a `fail` among their results, first or later.
 - `w` and `u`: the pieces of `q` with no result yet. `w` (pending) while proofs are on, for a remembered job; `u` (unproved)
   with `BOARD_PROOFS=off` and for every forgotten job, as no proof will run for it.
+- `g` (guard only): the landed pieces with a `guard` and no `proof`: a guard shows the area still passes, not that the change
+  works, so they are not in `q`, the first-try share or the bar.
 - `x`: the `fix` events of the job in the trust log, and each ladder move that has a `found` (`board ladder --move ... --found
-  <who>`) and whose run is the job's slug or the id of a piece of the job; a move with no `found` is not counted. `o`, `t`, `c`
-  and `r` count them by `found` (`owner`, `tess`, `codex`, `other`); `k` counts the rest: `unknown`, no `found` on a fix, or a
+  <who>`) and whose run is the job's slug (it counts only in that job). Only when its run is the slug of no job known to the
+  command does it count in each job that has a piece with that id. A move with no `found` is not counted. `o`, `t`, `c` and `r`
+  count them by `found` (`owner`, `tess`, `codex`, `other`); `k` counts the rest: `unknown`, no `found` on a fix, or a
   value that is none of the four.
 
 Two other forms:
@@ -462,7 +466,8 @@ bar: unknown (the land ledger cannot be read: <why>)
 
 `not yet` while fewer than 10 jobs were forgotten. The bar is met when, summed over the 10: no fix was found by the owner
 (`o` is 0), no landed proof piece is unproved (`u` is 0), and at least 90% of the proofs passed on the first try (`p` is at
-least 90% of `q`, with `q` above 0). Otherwise `not met` lists each failing part, in this order, joined with `; `:
+least 90% of `q`, with `q` above 0); guard-only pieces (`g`) are not counted. Otherwise `not met` lists each failing part, in
+this order, joined with `; `:
 
 - `owner fixes <o>`
 - `unproved <u>`
@@ -874,11 +879,11 @@ no record either.
 
 `tick --forget-plan` writes the `job` event when it removes a plan: what the plan was when it left the list, so
 [the trust command](#the-trust-command) can count the job later. `pieces` has one entry for each piece of the plan, in order;
-`hasProof` is true when the piece has a `proof` or `guard`, and `branch` is there only when the piece names one (else it is
-`lane/<id>`).
+`hasProof` is true when the piece has a `proof` or `guard`, `isGuardOnly` is true when it has a `guard` and no `proof`, and
+`branch` is there only when the piece names one (else it is `lane/<id>`).
 
 ```json
-{ "v": 1, "at": "<ISO time>", "kind": "job", "job": "<job>", "path": "<abs pieces.json>", "base": "<40-hex>", "pieces": [{ "id": "<id>", "hasProof": true, "branch": "<branch>" }] }
+{ "v": 1, "at": "<ISO time>", "kind": "job", "job": "<job>", "path": "<abs pieces.json>", "base": "<40-hex>", "pieces": [{ "id": "<id>", "hasProof": true, "isGuardOnly": false, "branch": "<branch>" }] }
 ```
 
 When the plan could not be read at the forget, `job` and `pieces` are null (and there is no `base`).
