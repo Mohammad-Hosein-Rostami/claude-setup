@@ -56,7 +56,7 @@ source. `Baseline`: `widely <date>` = in Chrome, Edge, Firefox and Safari for 30
 | overscroll-behavior | 144 | 144 | 150 | - | - | limited | 65/79/59/16.0/16.0 |
 | backdrop-filter (unprefixed) | 76 | 79 | 103 | 18 | 18 | newly 2024-09-16 | 76/79/103/18.0/18.0 |
 | mask-image (unprefixed) | 120 | 120 | 53 | 15.4 | 15.4 | widely 2026-06-07 | 120/120/53/15.4/15.4 |
-| line-clamp (unprefixed) | - | - | - | - | - | limited | x14/17/x68/x5/x5.0-5.1 |
+| line-clamp (unprefixed) | - | - | - | - | - | limited | x14/x17/x68/x5/x5.0-5.1 |
 | user-select (unprefixed) | 54 | 79 | 69 | - | - | limited | 54/79/69/27.3/x3.2 |
 | text-wrap: balance | 114 | 114 | 121 | 17.5 | 17.5 | widely 2026-11-13 | 130/130/121/17.5/17.5 |
 | text-wrap: pretty | 117 | 117 | - | 26 | 26 | limited | no entry |
