@@ -1,5 +1,6 @@
 // Purpose: `responsive` - layout invariants at several widths; screenshots go to disk, never to the caller.
 // Exports: options, focusChecks, auditWidth, watchPageErrors, auditAll, run. Invariants: exit 0 pass / 1 fail; one fresh page per width;
+// with batch's limiter the widths of one state load side by side (results stay in widths order);
 // every width's uncaught page errors (Playwright `pageerror`) are kept with its capture `w<width>.png` and never change the verdict.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -104,21 +105,41 @@ export function watchPageErrors(browser, max) {
 }
 
 /**
+ * Audit each width on its own page, results in `widths` order. Without `limit`, one width after another; with it (batch), every width
+ * starts through `limit`, which caps the page loads of the whole run. All widths settle before a failure is thrown, so batch never closes
+ * the contexts of widths still running; the first rejection in `widths` order is thrown.
+ * @returns {Promise<{findings: object[], capture: {width: number, file: string, pageErrors: string[]}}[]>}
+ */
+async function auditWidths(browser, { widths, target, outDir, limit }) {
+  const auditOne = async (width) => {
+    const watched = watchPageErrors(browser, RESPONSIVE.maxFindingsPerCheck);
+    const findings = await auditWidth(watched.browser, target, width, outDir);
+    return { findings, capture: { width, file: path.join(outDir, `w${width}.png`), pageErrors: watched.errors } };
+  };
+  if (!limit) {
+    const audited = [];
+    for (const width of widths) audited.push(await auditOne(width));
+    return audited;
+  }
+  const settled = await Promise.allSettled(widths.map((width) => limit(() => auditOne(width))));
+  const failed = settled.find((result) => result.status === 'rejected');
+  if (failed) throw failed.reason;
+  return settled.map((result) => result.value);
+}
+
+/**
  * Audit every width on an already launched browser and write report.md/json.
  * @param {object} browser Playwright browser
- * @param {{widths: number[], target: object, outDir: string}} job target as accepted by auditWidth
+ * @param {{widths: number[], target: object, outDir: string, limit?: <T>(fn: () => Promise<T>) => Promise<T>}} job target as accepted by auditWidth;
+ *   limit = batch's run-wide page-load limiter (lib/batch-schedule.mjs makeLimiter); without it the widths run one after another
  * @returns {Promise<{pass: boolean, md: string, findings: object[], hints: object[], captures: {width: number, file: string, pageErrors: string[]}[]}>}
  *   hints = the heuristic findings, listed in their own section and never failing; captures = per width the screenshot path and its uncaught page errors
  */
-export async function auditAll(browser, { widths, target, outDir }) {
+export async function auditAll(browser, { widths, target, outDir, limit }) {
   fs.mkdirSync(outDir, { recursive: true });
-  const all = [];
-  const captures = [];
-  for (const width of widths) {
-    const watched = watchPageErrors(browser, RESPONSIVE.maxFindingsPerCheck);
-    all.push(...await auditWidth(watched.browser, target, width, outDir));
-    captures.push({ width, file: path.join(outDir, `w${width}.png`), pageErrors: watched.errors });
-  }
+  const audited = await auditWidths(browser, { widths, target, outDir, limit });
+  const all = audited.flatMap((a) => a.findings);
+  const captures = audited.map((a) => a.capture);
   const hints = all.filter((f) => f.hint).map(({ hint, ...rest }) => rest);
   const findings = all.filter((f) => !f.hint);
   const pass = findings.every(isHint); // `bidi-field?` is reported among the findings but never fails the run, and the hints are a section of their own
