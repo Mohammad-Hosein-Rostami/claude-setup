@@ -92,7 +92,9 @@ function makePersonal(ctx, dir) {
   act(ctx, `copy ${template} to ${dir} and make it a git repo`, () => {
     const staging = mkdtempSync(join(ctx.repo, STAGING_PREFIX));
     try {
-      cpSync(template, staging, { recursive: true, force: false, errorOnExist: true });
+      // staging is this run's own new, empty folder: nothing in it to keep.
+      // No errorOnExist: Node 24.22+ and 26.10+ refuse an existing folder with it (ERR_FS_CP_EEXIST).
+      cpSync(template, staging, { recursive: true });
       makeOwnRepo(staging);
       renameSync(staging, dir); // refused when another install published personal/ meanwhile: that one stays
     } catch (error) {
