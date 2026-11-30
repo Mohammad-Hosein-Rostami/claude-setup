@@ -1,16 +1,21 @@
 // Purpose: after a land, push the base branch to its remote and delete the landed `lane/*` branch's remote copy (land.mjs calls
-//   pushAfterLand), so the owner's remote follows every landing without a push by hand.
-// Exports: PUSH_TIMEOUT_MS, NO_PROMPT_ENV, redact(text) -> string, pushAfterLand(landing) -> Promise<void>.
+//   pushAfterLand); push-lane.mjs calls pushLane after each lane commit (the lane-push hook) so each `lane/*` branch has a remote copy.
+// Exports: PUSH_TIMEOUT_MS, NO_PROMPT_ENV, redact(text) -> string, pushAfterLand(landing) -> Promise<void>, pushLane(folder) -> void.
 // Invariants:
-// - Never `--force`: a base the remote has moved past is a rejected push, printed, and the next land pushes it.
+// - Never `-u`, never `--force`: a base the remote has moved past is a rejected push, printed, and the next land pushes it.
 // - Never throws and never changes the landing: every failure is one printed line (`not pushed: ...`, `remote copy ... kept: ...`).
 // - Every printed line passes `redact`, so a token inside a remote URL never reaches the output.
 // - The lane copy is deleted only under a lease (the sha the tracking ref holds) and the lane lock (`<git common dir>/cs-lane-push/
 //   <lane>.lock`, the lock the lane push of a commit takes too), and only after the base push worked.
-import { mkdirSync } from 'node:fs';
+// - A lane copy is pushed only with `--force-with-lease` at ls-remote's sha, never over a copy neither an ancestor of the tip nor in the reflog.
+// - One lane push at a time per lane (the lane lock): a busy lock leaves `<lock>.again` and the holder runs again, at most 3 rounds.
+// - pushLane never throws, prints nothing and logs to `<git common dir>/cs-lane-push/log` (256 KiB, then moved to `log.1`).
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { releaseLock, takeLock } from '../disk-free/lib/lock-file.mjs';
+import { appendPlainFile } from '../../hooks/lib/plain-file.mjs';
+import { readLaneBase } from '../git-tidy/lib/base-record.mjs';
 import { runGit } from '../git-tidy/lib/git.mjs';
 import { firstLine } from './refusal.mjs';
 
@@ -29,6 +34,10 @@ const LOCK_WAIT_MS = 20_000;
 const REJECTED = '[rejected]';
 const STALE_LEASE = '(stale info)';
 const GONE_ALREADY = 'non-existent ref';
+const LOG_NAME = 'log';
+const LOG_MAX_BYTES = 262_144; // a log past 256 KiB moves to `log.1`, so a busy repository's log stays small
+const MAX_LANE_ROUNDS = 3; // the lock holder pushes again while commits arrive; 3 rounds bound its work, the next commit pushes the rest
+const AGAIN_SUFFIX = '.again';
 
 /** `text` with the user info of each `scheme://user:token@host` URL replaced by `***`. */
 export function redact(text) {
@@ -50,6 +59,10 @@ function remoteOf(dir, base) {
   const configured = runGit(dir, ['config', '--get', `branch.${base}.remote`]);
   const name = configured.status === 0 ? configured.stdout.trim() : '';
   if (name !== '') return name === '.' ? null : name;
+  return originIfListed(dir);
+}
+
+function originIfListed(dir) {
   return runGit(dir, ['remote']).stdout.split(/\r?\n/).includes('origin') ? 'origin' : null;
 }
 
@@ -66,15 +79,16 @@ function remoteBranchOf(dir, base) {
   return upstream.startsWith(HEADS) ? upstream.slice(HEADS.length) : base;
 }
 
-// `git push --porcelain <args>` with no prompt and a deadline. null when git got no answer in time; any other failure to run git throws.
-function runPush(dir, args) {
+// A git command that talks to a remote, with no prompt and a deadline. null when git got no answer in time; any other failure throws.
+function runRemote(dir, args) {
   try {
-    return runGit(dir, ['push', '--porcelain', ...args], undefined, { timeoutMs: PUSH_TIMEOUT_MS, extraEnv: NO_PROMPT_ENV });
+    return runGit(dir, args, undefined, { timeoutMs: PUSH_TIMEOUT_MS, extraEnv: NO_PROMPT_ENV });
   } catch (error) {
     if (error.message.includes('ETIMEDOUT')) return null;
     throw error;
   }
 }
+const runPush = (dir, args) => runRemote(dir, ['push', '--porcelain', ...args]);
 
 /** Pushes `tip` to the remote's branch (never forced) and prints the one line saying how it went; true when it was pushed. */
 function pushBase(dir, { base, tip }, remote, remoteBranch) {
@@ -190,5 +204,97 @@ export async function pushAfterLand(landing) {
     await pushLanded(landing);
   } catch (error) {
     say(`not pushed: ${firstLine(String(error?.message ?? error))}`);
+  }
+}
+
+function laneToPush(folder) {
+  const head = runGit(folder, ['symbolic-ref', '-q', '--short', 'HEAD']);
+  const branch = head.stdout.trim();
+  if (head.status !== 0 || !branch.startsWith(LANE_PREFIX) || isAutoPushOff(folder)) return null;
+  const base = readLaneBase(folder, branch);
+  const remote = base === null ? originIfListed(folder) : remoteOf(folder, base);
+  return remote === null ? null : { branch, remote };
+}
+
+function logLine(logPath, line) {
+  const text = `${new Date().toISOString()} ${redact(line)}\n`;
+  try {
+    if (!appendPlainFile(logPath, text, { maxBytes: LOG_MAX_BYTES })) {
+      renameSync(logPath, `${logPath}.1`);
+      appendPlainFile(logPath, text, { maxBytes: LOG_MAX_BYTES });
+    }
+  } catch { /* a log is never worth a failed push (plan rg-p2) */ }
+}
+
+function isOwnCopy(dir, branch, remoteSha, tip) {
+  const isAncestor = runGit(dir, ['merge-base', '--is-ancestor', remoteSha, tip]).status === 0;
+  return isAncestor || runGit(dir, ['reflog', 'show', '--format=%H', `${HEADS}${branch}`]).stdout.split(/\r?\n/).includes(remoteSha);
+}
+
+const failureOf = (result, remote) =>
+  result === null ? `no answer from ${remote} within ${PUSH_TIMEOUT_SECONDS} s` : firstLine(result.stderr || result.stdout);
+
+// The sha the remote holds for the lane branch ('' when it has none). ls-remote patterns match ref tails, so the exact name is picked.
+function remoteShaOf(dir, { branch, remote }) {
+  const result = runRemote(dir, ['ls-remote', '--refs', remote, `${HEADS}${branch}`]);
+  if (result === null || result.status !== 0) throw new Error(failureOf(result, remote));
+  const line = result.stdout.split(/\r?\n/).find((text) => text.split('\t')[1] === `${HEADS}${branch}`);
+  return line?.split('\t')[0] ?? '';
+}
+
+// One look at the remote copy and, when it is the lane's own and behind, one lease push; true when another round may follow.
+function pushLaneRound(dir, lane, logPath) {
+  const { branch, remote } = lane;
+  const ref = `${HEADS}${branch}`;
+  const tip = runGit(dir, ['rev-parse', '-q', '--verify', ref]);
+  if (tip.status !== 0) return false;
+  const tipSha = tip.stdout.trim();
+  const remoteSha = remoteShaOf(dir, lane);
+  if (remoteSha === tipSha) return true;
+  if (remoteSha !== '' && !isOwnCopy(dir, branch, remoteSha, tipSha)) {
+    logLine(logPath, `remote copy ${remote}/${branch} holds ${remoteSha.slice(0, 7)}, which this lane never had; not overwritten`);
+    return false;
+  }
+  if (!branch.startsWith(LANE_PREFIX)) throw new Error(`refusing to push ${branch}: not a lane branch`);
+  const result = runPush(dir, [`--force-with-lease=${ref}:${remoteSha}`, remote, `${ref}:${ref}`]);
+  if (result === null || result.status !== 0) throw new Error(failureOf(result, remote));
+  logLine(logPath, `pushed ${branch} to ${remote} at ${tipSha.slice(0, 7)}`);
+  return true;
+}
+
+// Rounds under the lane lock. A busy lock leaves `.again`: the holder sees it after its round and pushes the newest tip.
+function runLaneRounds(dir, lane, lockPath, logPath) {
+  const againPath = `${lockPath}${AGAIN_SUFFIX}`;
+  if (!takeLock(lockPath, Date.now(), LOCK_STALE_MS)) {
+    writeFileSync(againPath, '');
+    return;
+  }
+  try {
+    for (let round = 0; round < MAX_LANE_ROUNDS; round += 1) {
+      rmSync(againPath, { force: true });
+      if (!pushLaneRound(dir, lane, logPath) || !existsSync(againPath)) break;
+    }
+  } finally {
+    releaseLock(lockPath);
+  }
+}
+
+/**
+ * Pushes the `lane/*` branch checked out in `folder` (a folder of the repository) to its base's remote under `--force-with-lease`,
+ * never over a copy this lane never had. Never throws and prints nothing: each outcome is a line in `<git common dir>/cs-lane-push/log`.
+ */
+export function pushLane(folder) {
+  let lane = null;
+  let logPath = null;
+  try {
+    lane = laneToPush(folder);
+    if (lane === null) return;
+    const lockPath = laneLockPath(folder, lane.branch);
+    mkdirSync(dirname(lockPath), { recursive: true });
+    logPath = join(dirname(lockPath), LOG_NAME);
+    runLaneRounds(folder, lane, lockPath, logPath);
+  } catch (error) {
+    // Before the repository's git folder is known there is no log to write to, and the detached run has no output anyone reads.
+    if (logPath !== null) logLine(logPath, `lane push of ${lane.branch} failed: ${firstLine(String(error?.message ?? error))}`);
   }
 }
