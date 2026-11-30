@@ -54,7 +54,7 @@ Keep working until the part is done; stop only for a line below, never to check 
 the steps that do not depend on it.
 
 1. A choice the brief leaves open: two credible ways, a name, a format, a default or a behaviour it does not state.
-2. An acceptance line you cannot meet or show.
+2. An acceptance line you cannot meet or show (never reshape code to fit a grep of the source: build the behaviour and stop here).
 3. A case of "Scope" above (`needs-file:`, `contract-dispute:`).
 4. A change the brief does not name to auth, secrets, permissions, stored data or its deletion, migrations, money, locks
    or parallel runs, or the setup's own hooks and checks.

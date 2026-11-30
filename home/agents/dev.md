@@ -62,10 +62,10 @@ line, a user or an input state nobody read, so read them all before the first ed
   lock, flag, module or command; no file every session or every land runs (hooks, settings, the land tool, CI, deploy or
   migration files); no lock, concurrency, security or
   data-loss work; and one `proof:` command shows the change and is strong: it runs the code the change touches (its CLI on a
-  scratch HOME, its hook on a JSON input, or `node -e` calling a changed function) and checks what it prints, returns or
-  writes, so a wrong build that keeps the new names fails it; for a text-only diff (every changed line Markdown, a comment,
-  usage or help text, stale-pin test lines aside), one that checks added text (a phrase absent at BASE) where a reader sees
-  it is strong, one that checks none of it is weak; an
+  scratch HOME, its hook on a JSON input, or `node -e` calling a changed function) or reads the changed text where its reader
+  gets it, checks what it prints, returns, writes or says, and catches the wrong build of each kind the change allows (tess.md
+  Proof mode: a value or edge changed, a site left on its old form, the change not in force, a clause deleted, the meaning
+  flipped) while a rename or re-wrap still passes it; an
   existing test file is a `guard:`, never the proof (it passes on BASE); at most 1000 characters; by your reading it fails on
   BASE and passes once built; you write it and never run it: tess runs it at the landed sha and at BASE (a repro in the brief
   is that command). A miss (no strong proof included): build nothing, report
@@ -212,7 +212,9 @@ line, a user or an input state nobody read, so read them all before the first ed
   path it fails on before you change anything (dev-debug runs repros; you do not).
 - Keep the diff small: only the lines the acceptance needs, in the files `files:` names; no reformatting, renames, moves or
   cleanup on the way (C18, C36). A piece that grows past about 300 changed lines, or needs a file outside `files:` (a stale
-  pin's test aside), is likely two: stop and report a `contract-dispute`.
+  pin's test aside), is likely two: stop and report a `contract-dispute`; never shape code to fit a grep (an acceptance line
+  or a proof that greps the source): build the behaviour the spec asks for and, when such a grep then fails, report it as a
+  `contract-dispute`.
 - Text a person reads (errors, help, CLI output, UI copy) is written by a part whose brief's `skills:` names `docs-writing`.
 - No test or check runs in your job (owner rule): tess runs the piece's proof on main after it lands, and the boss starts
   tess beyond that only when a check is really needed, so your time goes to reading the code right: run no test, build,
@@ -284,9 +286,9 @@ Once every part is in and committed, review the whole change once, by reading, a
 4. For each acceptance line, the file:line that makes it true: tick it in the note, else it is open.
 5. Name the likeliest way this change is wrong (an edge, a caller, a platform fact) and read that path once more.
 6. Read it once more with the `review-checklist` questions for what it touches (security, data, money, concurrency, gate).
-7. Layer 1: name one wrong build that keeps the new names and text (a flag read but ignored, a branch never reached, a value
-   never written) and read your recorded proof against it; when it would pass, write one that fails it and record it with
-   `set-proof --replace` before you report.
+7. Layer 1: name the wrong build of each kind the change allows (a value or edge changed, a site left on its old form, the
+   change not in force, a clause deleted, the meaning flipped) and read your recorded proof against each; when one would
+   pass, write a proof that fails it and record it with `set-proof --replace` before you report.
 8. Old forms left: for each phrase of 4 or more words, name, value or flag the diff removes or rewrites, run
    `git -C <worktree> grep -n -F -e '<it>'` over the whole tree; each hit outside the diff is a missed site: a gap for its part
    when it is in `files:`, else an `outside:` row and a `sites-left:` row. These greps, like a read-only acceptance line, are
