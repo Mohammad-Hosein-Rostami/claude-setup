@@ -13,6 +13,7 @@ skills:
   - ui-quality-pass
   - frontend-performance
   - frontend-security
+  - i18n-build
 mcpServers:
   - playwright:
       type: stdio

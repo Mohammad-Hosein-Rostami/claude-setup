@@ -38,7 +38,7 @@ const PLAN = {
   // owner, 2026-11-29: the UI builders run on Sonnet, never raised per call (ADR 0037; a dev-pixel plateau re-runs on Opus)
   'dev-ui': {
     model: SONNET, effort: 'high',
-    skills: ['responsive-ui', 'accessibility-build', 'forms-validation', 'async-ui-states', 'ui-quality-pass', 'frontend-performance', 'frontend-security'],
+    skills: ['responsive-ui', 'accessibility-build', 'forms-validation', 'async-ui-states', 'ui-quality-pass', 'frontend-performance', 'frontend-security', 'i18n-build'],
   },
   'dev-pixel': { model: SONNET, effort: 'high', skills: ['figma-pixel-perfect', 'responsive-ui', 'accessibility-build', 'ui-quality-pass', 'ui-coverage'] },
   'pixel-qa': { model: SONNET, effort: 'high', skills: ['figma-pixel-perfect'] },
