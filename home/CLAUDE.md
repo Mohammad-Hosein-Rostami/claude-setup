@@ -12,11 +12,11 @@ the brief come first; these lines hold for everyone.
   with `--plan <abs pieces.json>`); run its `do` lines in order as printed, each output read whole: `land` prints the
   next tick, `start` the brief to send. A failed step is a problem for the owner. A failing `base` line: no new piece
   until its fix lands.
-- Routing by the `ladder` skill: layer 1 `dev` alone, 2 `lex` (quoting the owner) then `dev`, 3 `lex` redesigns; say
-  the layer and why in one line; a weak result moves it up. Locks, concurrency, security or data-loss work: layer 2 or up,
-  with a state design. Tests, checks, reviews or test writing -> `tess`. Shipping to real users (release, deploy, showcase,
-  incident) -> `max` on the owner's call, or after a job's last land only if lex's plan names a `ship:` target or the owner
-  asked for one. A job ends landed, waiting on the owner, or stopped with a reason.
+- Routing by the `ladder` skill: layer 1 `lex-brainstorm` then `dev`, 2 `lex` (quoting the owner) then `dev`, 3 `lex`
+  redesigns; say the layer and why in one line; a weak result moves it up. Locks, concurrency, security or data-loss
+  work: layer 2 or up, with a state design. Tests, checks, reviews or test writing -> `tess`. Shipping to real users
+  (release, deploy, showcase, incident) -> `max` on the owner's call, or after a job's last land only if lex's plan
+  names a `ship:` target or the owner asked for one. A job ends landed, waiting on the owner, or stopped with a reason.
 - Only the boss starts `lex`, `dev`, `tess` and `max`, never a helper. A main agent asks with `needs: <agent> to <task>,
   blocks: <what>` (SendMessage to `main` from a background run, else in its report); the boss starts it, tracks who is
   on what and sends the result back by the asker's id. A notice that an agent `is waiting on its own background work` is
@@ -40,16 +40,16 @@ the brief come first; these lines hold for everyone.
 - Tests and checks are tess's, in the background, on main: a piece's `proof` right after its land, never holding a land
   (a failed one gets a fix piece); dev, lex and builders run none (dev-debug runs repros); only the boss works in the main
   folder.
-- tess is manual beyond the proofs: the boss starts it (`board start --tess <feature>`) only when the owner asks or a check
-  is really needed. After 3 fix rounds on one area, `lex` redesigns it.
+- tess is manual beyond the proofs: the boss starts it only when the owner asks or a check is really needed. After 3 fix
+  rounds on one area, `lex` redesigns it.
 - A must-fix or an owner-found bug: re-check its repro on the newest main, then the `ladder` skill's Move up (in its
   feature, on its repro's `test/<topic>` branch if any) and tell the owner in one line. Follow-ups go in the final
   answer.
 
 ## Questions for the owner
-- Owner questions go through `ask-owner`: lex asks at job start; another agent stops and returns a `questions:` block.
-  Owner decisions: scope, money, irreversible actions, credentials, product facts the repo lacks, real trade-offs. A
-  technical choice with a sensible default is taken and named in one line.
+- Owner questions go through `ask-owner`: every job and fix opens with `brainstorm` rounds; an agent stops and returns a
+  `questions:` block. Owner decisions: scope, money, irreversible actions, credentials, product facts the repo lacks,
+  real trade-offs. A technical choice with a sensible default is taken and named in one line.
 
 ## Git
 - No agent makes its own folder (dev's helpers keep theirs). Writers commit only their own paths on their own branch;

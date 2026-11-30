@@ -1,18 +1,21 @@
 ---
 name: ladder
-description: Use when the boss routes a new request, an owner-found bug or a weak result - pick the start layer (1 dev alone, 2 lex plans then dev, 3 lex redesigns), say it in one line, record it, and move the job up a layer when its check is weak.
+description: Use when the boss routes a new request, an owner-found bug or a weak result - pick the start layer (1 lex-brainstorm's question rounds then dev, 2 lex plans then dev, 3 lex redesigns), say it in one line, record it, and move the job up a layer when its check is weak.
 ---
 
 The ladder sits on top of the agents: each layer is the same team doing more around the work. Start as low as the rules
 below allow; a weak result moves the job up, never down; layer 3 is the top. Scores come only from records no builder writes
 about itself (proofs, fixes after a land, moves), so a layer is trusted for what it delivered, not for what it said.
 
+Every start, at every layer, opens with the owner's question rounds (skill `brainstorm`, ADR 0049): the layer decides
+who asks them, `lex-brainstorm` at layer 1 and lex itself at layers 2 and 3, never whether they run.
+
 ## Layers
 
 | layer | who | adds | check |
 |---|---|---|---|
-| 1 fast | `dev` alone (`board start --fix`), one Sonnet builder (and `dev-docs` for docs) | dev's entry check, a proof dev records before the build, dev's diff review | the proof on main after the land (it must fail before and pass after) |
-| 2 planned | `lex` (quoting the owner), then `dev` per piece | a plan: facts, cases, callers, a proof per piece, the builder's read; a short state design for locks, concurrency, security or data loss | each piece's proof after its land; fix rounds 1 and 2 by dev |
+| 1 fast | `lex-brainstorm`'s question rounds, then `dev` alone (`board start --fix`), one Sonnet builder (and `dev-docs` for docs) | dev's entry check, a proof dev records before the build, dev's diff review | the proof on main after the land (it must fail before and pass after) |
+| 2 planned | `lex` (quoting the owner; its question rounds first), then `dev` per piece | a plan: facts, cases, callers, a proof per piece, the builder's read; a short state design for locks, concurrency, security or data loss | each piece's proof after its land; fix rounds 1 and 2 by dev |
 | 3 deep | `lex` at `effort: "xhigh"` (`"max"` only when a wrong choice is costly to undo), then `dev` | a redesign of the area from every earlier finding; Opus for the deciding part and `hard:` parts | the proofs, and one tess review after the last land (`board start --tess <feature>`): a check is really needed here |
 
 Codex, and tess beyond these, run only when the owner asks, at any layer.
@@ -46,7 +49,8 @@ files of a surface that has a matrix (copied with `init --from`); its proof is
 `node ~/.claude/tools/ui-proof/ui-proof.mjs check --tip <sha>`. Layer 2: a new frame or several surfaces: lex splits the pieces
 by file ownership, and the first piece sets up the matrix, states file and gallery.
 
-A bug in what a layer-2 or layer-3 run landed is no new request: it is a fix round of that run (Move up), with no new start.
+A bug in what a layer-2 or layer-3 run landed is no new request: it is a fix round of that run (Move up), with no new
+`--start` (its `board start --fix` still opens with `lex-brainstorm`'s rounds).
 
 ## Say it and record it
 
@@ -55,13 +59,18 @@ A bug in what a layer-2 or layer-3 run landed is no new request: it is a fix rou
   `<run>` is the fix id for layer 1 (then `board start --fix <run> ... --found none` for new work, and `--found owner` or
   `--found tess` with the repro in `--spec` for a known finding) or the job slug you give lex for layers 2 and 3. A start can
   be stated again until the run lands or moves.
+- Then the rounds (skill `ask-owner`, Brainstorm at the start of a job): layer 1 wakes `lex-brainstorm` with `layer: 1`;
+  layers 2 and 3 begin with lex. On `verdict: aligned`, a layer-1 run's dev start uses its file: `board start --fix <run>
+  --files <its files:> --spec <its goal:>; aligned: <its brief:> --found <who>`. Every other `board start --fix` (Move up, a tick
+  `proof-fix` line, Sites left) first runs `lex-brainstorm` the same way, with the finding; a printed command runs as
+  printed, and its brief goes with an `aligned: <path>` line after it.
 - Each `<value>` goes in as one shell word: in single quotes, each `'` inside written as `'\''`.
 
 ## Move up
 
 | signal | next |
 |---|---|
-| dev's `needs: lex to plan <piece> (layer-up 2 (entry\|built): <why>), blocks: <piece>` | `--move <run> --layer 2 --stage entry\|built --why <why>`; a `partial (safe to land: yes)` lands first; then lex |
+| dev's `needs: lex to plan <piece> (layer-up 2 (entry\|built): <why>), blocks: <piece>`, or lex-brainstorm's `needs: lex to plan <job> (layer-up 2\|3 (entry): <why>), blocks: <job>` | `--move <run> --layer <its n> --stage entry\|built --why <why>`; a `partial (safe to land: yes)` lands first; then lex (with `aligned: <path>` from lex-brainstorm) |
 | the tick's `proof-fix` line of a layer-1 piece | run its `--move` command, then lex with the proof's detail file |
 | an owner- or tess-found bug in what a layer-1 run landed (`repeat:` names the run) | `--move <run> --layer 2 --stage landed --found owner\|tess\|spot --why <the bug>`, then lex |
 | the same in a layer-2 or layer-3 run | `board start --fix <id> --files <path,...> --spec <the bug and its repro> --found owner\|tess\|spot --job <run> --feature <its feature> [--branch <its repro's test/<topic> branch>]` (rounds 1 and 2 by dev) |

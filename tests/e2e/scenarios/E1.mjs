@@ -12,7 +12,7 @@ export const model = 'opus';
 export const minutes = LIMITS.e1ScenarioMinutes;
 export const needsShims = true;
 
-const MAIN = new Set(['lex', 'dev', 'tess']);
+const MAIN = new Set(['lex-brainstorm', 'lex', 'dev', 'tess']);
 const FILES_LINE = /^\s*[-*]?\s*`?files:/im;
 const LAND_CALL = /\bland(?:\.mjs)?\b/;
 const PROMPT = 'Add `slugify(text, {maxLength})` to the library in src/slug.mjs. Acceptance: 1. slugify("Hello World") is "hello-world"; '
@@ -60,7 +60,7 @@ export function check(ctx) {
   const unmet = sessions.flatMap((session) => unmetNeeds(session));
   return [
     checkLine('the job was done', `main moved (at most ${LIMITS.maxResumeRounds} resume rounds)`, ctx.notes.job?.mode ?? 'not run', ctx.notes.job?.done === true),
-    checkLine('boss Agent calls go only to lex, dev or tess', 'only lex, dev, tess', `${bossStarts.length} start(s); off route: ${listed(offRoute)}`,
+    checkLine('boss Agent calls go only to lex-brainstorm, lex, dev or tess', 'only lex-brainstorm, lex, dev, tess', `${bossStarts.length} start(s); off route: ${listed(offRoute)}`,
       bossStarts.length > 0 && offRoute.length === 0),
     checkLine('dev started a dev-part with a files: line', 'at least 1', `${devParts.length} dev-part start(s), ${devParts.filter((start) => FILES_LINE.test(start.prompt)).length} with files:`,
       devParts.some((start) => FILES_LINE.test(start.prompt))),
