@@ -8,7 +8,7 @@ land ledger (below), then clears the lane's folder away (a pool folder from `git
 other worktree is removed) and deletes its branch, then every other branch whose content is all on the base (one content
 proof, below), prints a `left:` list of the branches still there and why, moves the repository's free old-place lane folders
 out of the project and removes the free ones idle 24 hours, starts the machine sync in the background in the
-setup's own repository (below) and ends with the tick of the base checkout (below). It runs no review, and it never pushes.
+setup's own repository (below) and ends with the tick of the base checkout (below). It runs no review; after the land it pushes the base (see Push after the land).
 Node 22, git, no dependencies. It replaces `land-lane` (plan 2026-11-24).
 
 ```sh
@@ -274,4 +274,33 @@ worktree list and the clean checks are git-tidy's (`../git-tidy/lib/repo.mjs`), 
 `process-tree.mjs`, which codex and the e2e runner use too; the pool folder detach is git-tidy's (`../git-tidy/lib/lane-pool.mjs`). Files: `land.mjs`
 (the CLI and its steps up to the fast-forward), `after-landing.mjs` (the base mark, the ledger line, the lane's clean-up and step 7), `ledger.mjs` (the land ledger), `sweep.mjs` (step 6: the sweep and the `left:` block),
 `test-gate.mjs` (the test step), `run-test.mjs` (runs the command), `process-tree.mjs` (ends a command's process tree; `isPidAlive`), `refusal.mjs` (the refusal and the
-clean check), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-test-gate.test.mjs`, `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.
+clean check), `push.mjs` (the push after a landing), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-test-gate.test.mjs`, `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.
+
+## Push after the land
+
+Once `landed ...` is printed, land pushes the base to its remote (`push.mjs`). It does so also when land exits 1 after the
+fast-forward (a clean-up that stopped), before the machine sync and the tick, and `--no-sync` and `--no-tick` do not stop it.
+The remote is `branch.<base>.remote`, else `origin` when the repository has one; with no remote (or the remote `.`) nothing
+is pushed and nothing prints. The remote branch is `branch.<base>.merge` without `refs/heads/`, else the base's name. Land
+pushes the landed sha, never forced, with no prompt (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`) and a 20 s limit; a
+URL's user and password in git's text are shown as `***`. One line says what happened:
+
+- `pushed <base> to <remote>/<branch> at <sha7>` (`<sha7>` is the first 7 characters of the sha).
+- `not pushed: <remote>/<branch> has commits <base> lacks; fetch, rebase <base> onto it (git-linear-history step 7), and the next land pushes`.
+- `not pushed: no answer from <remote> within 20 s`.
+- `not pushed: <git's first error line>`.
+
+After a good base push, land also deletes the remote copy of the landed branch, only when the branch starts with `lane/`, land
+deleted its local branch, and `refs/remotes/<remote>/<lane>` exists. It deletes with `--force-with-lease` at the sha that
+tracking ref holds, under the lane's lock, `<git common dir>/cs-lane-push/<lane, / as %2F>.lock` (land waits up to 20 s for
+it). One line says what happened:
+
+- `removed the remote copy <remote>/<lane>`.
+- `remote copy <remote>/<lane> kept: <why>`, where `<why>` is `it changed on the remote`, `another push of it is running`,
+  `no answer from <remote> within 20 s` or git's first error line.
+- A copy already gone prints nothing, and land removes its tracking ref. When that removal fails, the line is
+  `remote copy <remote>/<lane> was gone already; its tracking ref stays: <why>`.
+
+A failed push never undoes the land and never changes land's exit code. `git config cs.autoPush false` (or
+`git config --global cs.autoPush false`) turns the push off and prints `not pushed: turned off (git config cs.autoPush false)`;
+any other value, or none, leaves it on.
