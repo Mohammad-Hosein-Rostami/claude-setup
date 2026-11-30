@@ -39,7 +39,7 @@ let dev take alone ends its heading with `fast-candidate`, so the evidence revie
   it must return, never a test run; a line about what a command prints names that command and the text to read, never a grep of
   the source that prints it; lex dry-runs them at the base, and the boss, the owner or a tess the boss starts reads them after
   the land. Each fails on the base or on a broken change.
-- Proof: at most 2 `proof:` and 2 `guard:` commands, run by tess on main after the land (never lex or dev; a failure becomes a fix piece):
+- Proof: at most 4 `proof:` and 8 `guard:` commands, run by tess on main after the land (never lex or dev; a failure becomes a fix piece):
   `proof:` exits 0 once landed, non-zero before, and is strong only when it catches every wrong build a breaker can show (tess.md
   Proof mode: a value or edge changed, a site left on its old form, the change not in force, a clause deleted, the meaning
   flipped) and passes a rename or re-wrap: run the changed code or read the text where its reader gets it, check every changed
@@ -71,7 +71,7 @@ exits 2 when the plan it is given with `--plan` has an empty `files`, an `after`
 `base`: the sha the plan was first written on (a re-plan keeps it). `branch`: only for a `Fix:` on an existing repro branch or
 a test branch the owner asked for. `waits`: another job's branches that must land first (at most 16); the tick checks each
 name and holds the piece until each has a land in the repo's land ledger (its `queue` line shows `waits <branch>` for the rest).
-`proof`, `guard`: its Proof commands (one line each, at most 2 in each). `repairs`: for a piece that repairs a defect an earlier
+`proof`, `guard`: its Proof commands (one line each, at most 4 proof and 8 guard). `repairs`: for a piece that repairs a defect an earlier
 landed piece shipped (from the records, a tess finding, an owner report): that job, that piece and who found it; board trust
 and board ladder count it against that job. No other field. Ids start with a short job prefix, and every other piece's branch,
 `lane/<id>`, is new: `git branch --list <branch>` and `grep -l '"branch":"<branch>"' ~/.claude/state/land/*.jsonl` print nothing.

@@ -56,7 +56,7 @@ tasks, `/compact` at a natural seam, hand specs over by file path.
 
 ## Proofs, splits and effort
 
-Each landed piece gets one short tess, in the background: its one or two proof commands (never the whole suite), run by the
+Each landed piece gets one short tess, in the background: its proof commands (at most 4; never the whole suite), run by the
 Haiku `tess-run` ([ADR 0039](adr/0039-proofs-after-the-land.md)), with one Sonnet `tess-edge` that tries wrong builds against
 them (two on 1 in 4 proofs, [ADR 0045](adr/0045-proofs-graded-by-wrong-builds.md)). Helpers start at once, mostly on Sonnet or
 Haiku, with an effort per call: `medium` for a lookup, a run, an exact edit list or a clear part under about 30 changed lines,

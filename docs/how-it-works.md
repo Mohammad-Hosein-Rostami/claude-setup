@@ -60,7 +60,7 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    blocks a call.
 7. Each piece's proof runs on main after its land ([ADR 0039](adr/0039-proofs-after-the-land.md)). After a piece with a
    `proof` or `guard` lands, the tick prints a `proof` line; the boss starts tess with it (`board start --proof <piece>`),
-   and tess runs those one or two commands (never the whole suite) on the landed commit in a snapshot, in the background,
+   and tess runs those proof commands (at most 4, and up to 8 guards; never the whole suite) on the landed commit in a snapshot, in the background,
    and records `pass`, `vacuous` (it passes before the land too; counted as passed, shown apart) or `fail`
    (`board done --proof`). A proof run is its own short tess, apart from the feature checks, and a proof never holds a land
    or the next start. A failed proof prints a `proof-fix` line. For a layer-1 piece its command is `board ladder --move <run>
