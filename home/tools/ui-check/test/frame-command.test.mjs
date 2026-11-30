@@ -105,6 +105,14 @@ test('style fields are key=value joined by "; " in the style object\'s own order
   assert.equal(lineOf({ style }), `7:1 | TEXT | Title | ${BOX_PART} | zIndex=3; color=rgb(0, 0, 0); gap=16; fontSize=20`);
 });
 
+test('a realistic text style keeps every field, fontFamily included, in order', () => {
+  const style = { fontFamily: 'Inter', fontSize: 16, fontWeight: 600, color: '#111', lineHeight: { unit: 'PIXELS', value: 24 } };
+  assert.equal(
+    lineOf({ style }),
+    `7:1 | TEXT | Title | ${BOX_PART} | fontFamily=Inter; fontSize=16; fontWeight=600; color=#111; lineHeight={"unit":"PIXELS","value":24}`,
+  );
+});
+
 test('style comes after the text part', () => {
   assert.equal(lineOf({ text: 'Hi', style: { gap: 4, color: 'red' } }), `7:1 | TEXT | Title | ${BOX_PART} | text "Hi" | gap=4; color=red`);
 });
