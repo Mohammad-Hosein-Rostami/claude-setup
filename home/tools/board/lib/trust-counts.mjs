@@ -1,9 +1,11 @@
 // Purpose: count lands, first-try proofs and fixes after land for the tick's report line and `board trust`.
-// Exports: jobPieces(plan), trustCounts(options).
+// Exports: jobPieces(plan), repairEvents(pieces, entries), trustCounts(options).
 // Invariants: pure functions of their arguments.
 //   A ladder move with `found` (a `layer` event, `board ladder --move --found`) counts as one fix after land of that finder,
 //   in the job whose slug is its run; only when its run is no known job's slug (the `jobs` option) does it count in a job that
 //   has a piece with that id.
+//   A landed piece's `repairs` entry (repairEvents) is one `fix` event of the named job, found by its `found`, at the repair's
+//   newest land; the callers add these events to the trust log's before counting.
 //   A fix or move whose `found` is NO_DEFECT (`start --fix --found none`: new work or a planned follow-up) counts only in
 //   `fixes.noDefect`, never in `fixes.all`.
 //   A landed piece with a guard and no proof (`isGuardOnly`) counts only in `guardOnly`, outside the first-try share. A piece with
@@ -19,7 +21,7 @@ import { FOUND, NO_DEFECT, PROOF_STRENGTHS, UNKNOWN_FOUND } from './trust-log.mj
 /**
  * Keeps the piece facts the trust view and tick need, in plan order.
  * @param {ReturnType<typeof readPlan>} plan the checked plan
- * @returns {{ id: string, feature: string, hasProof: boolean, isGuardOnly: boolean, branch?: string }[]} the pieces, omitting the default branch
+ * @returns {{ id: string, feature: string, hasProof: boolean, isGuardOnly: boolean, branch?: string, repairs?: { job: string, piece: string, found: string }[] }[]} the pieces, omitting the default branch
  */
 export function jobPieces(plan) {
   return plan.pieces.map((piece) => ({
@@ -28,7 +30,33 @@ export function jobPieces(plan) {
     hasProof: (piece.proof?.length ?? 0) + (piece.guard?.length ?? 0) > 0,
     isGuardOnly: (piece.proof?.length ?? 0) === 0 && (piece.guard?.length ?? 0) > 0,
     ...(typeof piece.branch === 'string' && { branch: piece.branch }),
+    ...(piece.repairs !== undefined && { repairs: piece.repairs }),
   }));
+}
+
+/**
+ * The fix events that landed repair pieces stand for: a piece whose plan names `repairs` repairs a defect an earlier job's
+ * piece shipped, so each entry counts as one fix after land of that job, found by its finder, at the repair's land.
+ * @param {{ id: string, branch?: string | null, repairs?: object[] }[]} pieces plan pieces or a job record's pieces; one repair
+ *   piece may come twice (its plan remembered and its job record forgotten)
+ * @param {{ branch: string, at: string }[]} entries land ledger entries in ledger order
+ * @returns {{ kind: 'fix', job: string, piece: string, found: string, at: string, repairedBy: string }[]} one per entry of each
+ *   piece whose branch has a land (the newest), deduplicated by repairedBy, job and piece
+ */
+export function repairEvents(pieces, entries) {
+  const events = new Map();
+  for (const piece of pieces) {
+    if (!Array.isArray(piece.repairs)) continue;
+    const land = entries.findLast((entry) => entry.branch === pieceBranch(piece));
+    if (land === undefined) continue;
+    // a job record is read back from the trust log, which a person may edit: an entry without names is skipped
+    const named = piece.repairs.filter((entry) => typeof entry?.job === 'string' && typeof entry?.piece === 'string');
+    for (const { job, piece: repaired, found } of named) {
+      const key = JSON.stringify([piece.id, job, repaired]);
+      if (!events.has(key)) events.set(key, { kind: 'fix', job, piece: repaired, found, at: land.at, repairedBy: piece.id });
+    }
+  }
+  return [...events.values()];
 }
 
 const isFix = (event) => event.kind === 'fix';

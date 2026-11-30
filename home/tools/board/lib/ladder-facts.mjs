@@ -3,6 +3,7 @@
 //   attemptPieces(attempt, pieces), firstProofs(events), verdictOf(attempt, proofs, now), ladderFacts(repo, { now, env }).
 // Invariants: Reads only the trust log, land ledger, remembered plans, tess marks and git diff-tree results.
 //   Writes nothing and never prints.
+//   A planned repair (trust-counts.mjs repairEvents) joins the fix events before attributeFixes.
 import { UsageError } from '../../git-tidy/lib/git.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
 import { SETTLE_MS, attributeFixes, newestFirst, pieceKey } from './ladder-fixes.mjs';
@@ -11,6 +12,7 @@ import { filesOfLand } from './peers.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { readJobs } from './tick-jobs.mjs';
 import { isName, readPlan } from './tick-plan.mjs';
+import { repairEvents } from './trust-counts.mjs';
 import { FOUND, PROOF_STRENGTHS, PROOF_VERDICTS, readTrust } from './trust-log.mjs';
 
 export { SETTLE_MS };
@@ -282,7 +284,9 @@ export function ladderFacts(repo, { now, env }) {
   // Fixes from before the ladder was used belong to no attempt.
   const firstLayerAt = events.filter(({ kind }) => kind === 'layer')
     .reduce((first, { at }) => Math.min(first, Date.parse(at)), Infinity);
-  const unattributed = attributeFixes(attempts, fixes, planPieces, firstLayerAt);
+  const recorded = [...jobs.values()].flatMap(({ pieces }) => (Array.isArray(pieces) ? pieces : []));
+  const repairs = repairEvents([...planPieces.values(), ...recorded], entries);
+  const unattributed = attributeFixes(attempts, [...fixes, ...repairs], planPieces, firstLayerAt);
   applySpots(attempts, events, repo, env);
   const reopenAt = events.filter(({ kind }) => kind === 'ladder-open').sort(newestFirst)[0]?.at ?? null;
   return { attempts, unreadable, skippedLedger, unattributed, reopenAt, spotRate: spotRate(events) };

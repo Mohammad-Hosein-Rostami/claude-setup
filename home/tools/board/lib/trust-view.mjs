@@ -10,7 +10,7 @@ import { dayText, systemTimeZone } from './local-clock.mjs';
 import { landsOfPlan, readJobs } from './tick-jobs.mjs';
 import { clean } from './tick-lines.mjs';
 import { FULL_SHA, isName, readPlan } from './tick-plan.mjs';
-import { jobPieces, trustCounts } from './trust-counts.mjs';
+import { jobPieces, repairEvents, trustCounts } from './trust-counts.mjs';
 import { readTrust } from './trust-log.mjs';
 import { cleanName, isFix, isFoundMove, printReview } from './trust-review.mjs';
 
@@ -173,6 +173,9 @@ function formatTrustLines(repo, view, job) {
   const { plans, forgotten, plansUnreadable, unreadable, ledgerProblem, isProofsOn } = view;
   const keys = [...forgotten.keys()];
   const jobs = [...new Set([...plans.map((plan) => plan.job), ...keys])]; // every slug known here, so a move counts in its own job only
+  // a planned repair counts against the job it repairs (plan final-round, fr-repairs); the review line keeps the log's events
+  const planned = [...plans.flatMap((plan) => jobPieces(plan)), ...[...forgotten.values()].flatMap(({ pieces }) => pieces ?? [])];
+  const counted = { ...view, events: [...view.events, ...repairEvents(planned, view.entries)] };
   const remembered = job === null ? plans : plans.filter((plan) => plan.job === job);
   const shown = job === null ? keys.slice(-LAST_JOBS).filter((key) => !plans.some((plan) => plan.job === key)) : [];
   if (job !== null && remembered.length === 0) {
@@ -184,12 +187,12 @@ function formatTrustLines(repo, view, job) {
     const event = forgotten.get(key);
     if (event.pieces === null) return null;
     // A row and the bar may need the same counts. Finding a plan's lands runs git.
-    if (!forgottenCounts.has(key)) forgottenCounts.set(key, countJob(repo, withPlanPieces(event, view), view, false, jobs));
+    if (!forgottenCounts.has(key)) forgottenCounts.set(key, countJob(repo, withPlanPieces(event, view), counted, false, jobs));
     return forgottenCounts.get(key);
   };
   const lines = shown.map((key) => formatJob(key, countForgotten(key), ledgerProblem));
   for (const plan of remembered) {
-    const counts = countJob(repo, { ...plan, pieces: jobPieces(plan) }, view, isProofsOn, jobs);
+    const counts = countJob(repo, { ...plan, pieces: jobPieces(plan) }, counted, isProofsOn, jobs);
     lines.push(formatJob(plan.job, counts, ledgerProblem));
   }
   if (plansUnreadable > 0) lines.push(`plans: ${plansUnreadable} unreadable`);
