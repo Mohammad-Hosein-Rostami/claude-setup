@@ -113,7 +113,7 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        boss go to it by SendMessage). A waiting notice whose result holds a finished report (a `verdict:`, `main:` or
        `done ... :` line) is that report, and the boss takes it like any other.
      - `release`: a tess snapshot still locked after an hour with no tess on it.
-     - `land <test branch>`: a passing `test/<topic>` branch from tess's `land: test/<topic>` line, landed like a dev report.
+     - `land <test branch>`: a passing `test/<topic>` branch from tess's `land: test/<topic>` line, landed with `--test` and the whole test command.
      - `sync`: the machine sync; `land` starts it by itself after each land in this repository, so the do line comes only
        when it did not start or failed; `sync failed` is told to you once and becomes a fix (`lex-brainstorm`'s rounds,
        then `board start --fix`).

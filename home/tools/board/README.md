@@ -107,7 +107,7 @@ do <n>: proof unknown: the trust log cannot be read (<why>), so no proof line pr
 do <n>: draw the spot check of layer-1 run <run> (job <slug>): node ~/.claude/tools/board/board.mjs ladder --repo <repo> --spot <run>
 do <n>: the spot check picked run <run>: start tess for a review of feature <feature>, then send it the brief start prints: node ~/.claude/tools/board/board.mjs start --repo <repo> --tess <feature> --job <slug> --qa review
 do <n>: start dev on <piece> (job <slug>[, branch <branch>]): node ~/.claude/tools/board/board.mjs start --repo <repo> --piece <piece>[ --job <slug>]
-do <n>: land <test branch> if tess passed it (a failing repro gets lex-brainstorm's rounds, then a Fix: piece on its branch): node ~/.claude/tools/land/land.mjs <test branch> --repo <repo>
+do <n>: land <test branch> with the repository's whole test command for <suite> if tess passed it (a failing repro gets lex-brainstorm's rounds, then a Fix: piece on its branch): node ~/.claude/tools/land/land.mjs <test branch> --repo <repo> --test '<suite>'
 do <n>: sync in the background (base <sha>, synced <sha>|never|unknown[; <machine> behind, ...]): node <repo>/scripts/sync-machines.mjs --repo <repo>
 do <n>: sync failed <n> times since <HH:MM> (<first problem>): tell the owner once, then lex-brainstorm's rounds and a Fix piece; retry: node <repo>/scripts/sync-machines.mjs --repo <repo>
 do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> first try (strong <s>, guard only <g>), fixes after land <x> (owner <o>, spot <sp>), <n>/<n> features checked by tess, base <name> with no finding[, <sync line>]; add from the reports the open questions, follow-ups and what was not run; then forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>
@@ -236,7 +236,8 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   startable pieces of every job in plan order (none share a file, none is in a clash) while fewer than 3 dev lanes are
   in flight; `--job` when the tick reads two or more jobs. **test branches**: a ready pool
   lane on `test/*` (it never gets a plain land line), then each `test/*` branch with commits and no plan piece or live agent,
-  at most 3. **sync**: in the setup's own repository, when its path is one sync takes, no sync runs and not every machine is
+  at most 3; every test branch lands with `--test` and the repository's whole test command (`'<suite>'`, as for an overlap).
+  **sync**: in the setup's own repository, when its path is one sync takes, no sync runs and not every machine is
   at the base's tip; `sync failed` instead while the last runs failed. No sync `do` line while the last run was at the base's tip
   and every machine it left behind was out of ssh's reach (its problem starts with `unreachable:`): the `sync` status line
   says `unreachable` and to wake it, since a sync again would only fail on it again. While the base has a finding of its own the header says

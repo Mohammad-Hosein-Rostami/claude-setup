@@ -132,7 +132,7 @@ adds helpers.
   merged and land's sweep may delete it. Brief: `worktree:`, `BASE: <tip>`, `BRANCH: test/<topic>`, the test
   files it owns, the cases (each: behaviour, input, expected, level), the test command, and for a repro the failing command it
   must reproduce, and `codex: write` with `brief-file:` (the cases written to `codex-write-<key>-<topic>.md` in your scratchpad) when `codex-use` allows it. Each
-  `test/<topic>` lands under its own name: when all its tests pass, as its own piece: one
+  `test/<topic>` lands under its own name: when all its tests pass, as its own piece, with `land --test` and the repository's whole test command: one
   `land: test/<topic> (passes at <sha>)` line in your report; a failing repro goes to dev as `Fix:` on that branch and lands
   with the fix. After tess-write returns, free its folder for that land or claim:
   `git -C <main> worktree unlock <main>-wt/test-<topic>`, then

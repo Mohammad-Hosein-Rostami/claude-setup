@@ -55,8 +55,8 @@ the brief come first; these lines hold for everyone.
 - No agent makes its own folder (dev's helpers keep theirs). Writers commit only their own paths on their own branch;
   never `--no-verify`.
 - History is one straight line on the main checkout's branch: rebase, then `land` (`merge --ff-only`; no merge commits,
-  no `update-ref`). Files changed on both sides, or a tick `overlap` or `stray`: land it last with `land --test`
-  (`git-linear-history`).
+  no `update-ref`). Files changed on both sides, a tick `overlap` or `stray`, or a `test/*` branch: land it last with
+  `land --test` (`git-linear-history`).
 - Never push unless the owner asks. AI work notes (HANDOFF.md) are never committed.
 
 ## Owner standards
