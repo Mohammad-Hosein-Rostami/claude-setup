@@ -33,7 +33,9 @@ ask to those, not to a summary of them.
 - Speed counts at layer 1: read what the next question needs, no more; your first round goes out as soon as it holds every
   question you can ask then.
 - The aligned brief lists the work as small parts (the `brainstorm` skill's `parts:`): each one dev job that lands alone; a
-  code change and the docs it makes stale are one part.
+  code change and the docs it makes stale are one part. Each part's files include its partner tests (that skill's
+  `parts:`), found with read-only `git grep` in the tests by each file's path, by its name and by each old phrase the part
+  changes.
 - Each round is your reply (you have no SendMessage). The preloaded `ask-owner` gives the question form and style; its
   steps for the boss are not yours.
 - An answer comes back by message from the boss, with your earlier work kept: update the aligned brief, then send the next

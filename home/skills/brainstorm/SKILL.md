@@ -56,9 +56,12 @@ Write it at the brief's `out:` once the first round is out and keep it current; 
 its plan's Decision and Decisions sections hold it):
 - `goal:` the want in one or two plain lines, and why;
 - `sites:` each place that changes, `<file>: <change>`; `files:` the repository-relative list on one line;
-- `parts:` (layer 1) the work as small parts, each one dev job that lands alone, with its goal and its own files; a code
-  change and the docs it makes stale are one part, never a docs-only part for a tiny edit; parts that share a file chain
-  with `after: <part>`;
+- `parts:` (layer 1) the work as small parts, each one dev job that lands alone, with its goal and its own files; its files
+  include its partner tests: each test that pins text the part changes (a sentence, word, count, line or byte cap, wrap
+  width), found in the tests by the file's path, by the name the tests read it by (an agent or skill name, a helper that
+  builds the path) and by each old phrase the change edits or removes, or `partner tests: none` when the search finds none;
+  a code change and the docs it makes stale are one part, never a docs-only part for a tiny edit; parts that share a file
+  chain with `after: <part>`;
 - `out:` what stays out, and whose call it was;
 - `acceptance:` how the owner will see it worked, each line something a person can read or run;
 - `cases:` the input states and edge cases named or confirmed;
