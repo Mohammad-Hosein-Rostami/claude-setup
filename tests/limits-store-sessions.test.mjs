@@ -21,8 +21,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const APPENDS_PER_SESSION = 200;
 const MAX_TRIES_PER_SAMPLE = 100000; // a child that cannot store one sample in this many tries is stuck: it exits 2
 const WRITERS = 8;
-const WRITE_MS = 1000; // how long the 8 writers store at once; without the lock they stepped back 2166 times in 3 s
-const START_DELAY_MS = 500; // room for 8 node starts, so the writers overlap
+const WRITES_PER_WRITER = 200; // the 8 writers store this often at once; without the lock they stepped back 2166 times in 3 s
 const STALE_AGE_MS = 1000; // past session-lock's 0.5 s after which a lock of a gone pid is taken over
 const LIVE_OLD_AGE_MS = 2000; // past those 0.5 s, below its 5 s for any lock: a lock its live holder must keep
 const LOCK_TEXT = 'b'.repeat(32);
@@ -214,18 +213,42 @@ test('a lock whose holder still runs is never taken, also past the 0.5 s of a ki
   assert.equal(readLimits(ACCOUNT, { dir }), null);
 });
 
+/**
+ * Starts a child node on an ES module text; `ready` settles when it prints its ready line (rejects with its stderr if it exits
+ * first), `exited` when it exits 0 (rejects on any other exit).
+ */
+function startModule(code, args) {
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  const exited = new Promise((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', (status) => (status === 0 ? resolve() : reject(new Error(`child exit ${status}: ${stderr}`))));
+  });
+  const ready = Promise.race([new Promise((resolve) => child.stdout.once('data', resolve)), exited]);
+  return { ready, exited };
+}
+
 test('8 sessions storing at once: under the lock the log never steps back and the file holds its last 12 lines', async () => {
   const dir = makeTempDir('limits-lock-');
   // Every writer's sample is news against what it read first (a later reset each time), so only the lock orders them.
-  const code = `import { recordSample } from ${JSON.stringify(STORE_URL)};
-    const [dir, id, start] = process.argv.slice(1);
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, Number(start) - Date.now()));
-    for (const end = Number(start) + ${WRITE_MS}; Date.now() < end;) {
+  const code = `import { existsSync } from 'node:fs';
+    import { recordSample } from ${JSON.stringify(STORE_URL)};
+    const [dir, id, goFile] = process.argv.slice(1);
+    process.stdout.write('ready\\n');
+    while (!existsSync(goFile)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+    for (let write = 0; write < ${WRITES_PER_WRITER}; write += 1) {
       const t = Date.now();
       recordSample('${ACCOUNT}', { five_hour: { used_percentage: 1, resets_at: t * 1000 + Number(id) } }, { dir, now: t, session: 'w' + id });
     }`;
-  const start = String(Date.now() + START_DELAY_MS);
-  await Promise.all(Array.from({ length: WRITERS }, (_, id) => runModule(code, [dir, String(id), start])));
+  const goFile = join(dir, 'go');
+  const writers = Array.from({ length: WRITERS }, (_, id) => startModule(code, [dir, String(id), goFile]));
+  try {
+    await Promise.all(writers.map((writer) => writer.ready));
+  } finally {
+    writeFileSync(goFile, ''); // also frees the writers that are ready when another one died
+  }
+  await Promise.all(writers.map((writer) => writer.exited));
   const lines = logLines(dir).map((line) => JSON.parse(line));
   const resets = lines.map((s) => s.five_hour.resets_at);
   assert.ok(lines.length > 12, `${lines.length} lines`);
