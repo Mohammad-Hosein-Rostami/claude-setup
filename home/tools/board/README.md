@@ -2,9 +2,10 @@
 
 The status line's engine: a detached refresh writes each session's board file, `show` prints it as plain lines, `tick` is
 the boss's sync of the base (the branch checked out in the main checkout), its lanes and the plan, `done` is tess's record
-that it returned or of a proof run's verdict, `peers` is a short read-only status of the other lanes, lands and proofs, and `start` claims a piece's lane or a tess snapshot (for a feature's check or a landed piece's proof run; or first adds an off-plan fix as a piece) and prints
-the brief to send. `trust` shows each job's lands, first-try proofs and fixes after land and when an evidence review is due,
-`ladder` records and shows each run's layer and draws the spot check of a layer-1 run, and `set-proof` gives a fix piece its own proof.
+that it returned or lex's verdict of a check (`done --check`), `peers` is a short read-only status of the other lanes and
+lands, and `start` claims a piece's lane or a tess snapshot (for a feature's check; or first adds an off-plan fix as a
+piece) and prints the brief to send, or with `--check` prints lex's check brief for a layer-1 part or a layer-2 job's first
+check. `ladder` records and shows each job's layer (`layers.jsonl`).
 
 The engine behind the status line: which agents run and the git state of the session's worktrees, in one small file the
 status line reads (`~/.claude/state/board/<session>.json`, at most 48 KB). Node 22, no dependencies.
@@ -34,7 +35,7 @@ malformed session id, an unknown command).
 ## The tick command
 
 The boss runs `tick` after every agent report and after every land; nothing runs it by itself. It reads only, apart from one
-forced refresh of the session's board (for the agents: it reads every agent transcript to its end), the list of remembered plans, `--mark-tess` and the `job` event that a `--forget-plan` adds to [the trust log](#the-trust-log):
+forced refresh of the session's board (for the agents: it reads every agent transcript to its end), the list of remembered plans and `--mark-tess`:
 
 ```sh
 node ~/.claude/tools/board/board.mjs tick --repo <abs main checkout> [--plan <abs pieces.json>]... [--session <id>] [--json]
@@ -48,12 +49,10 @@ remembered) and then added to the list in `~/.claude/state/board/repos/<repo-key
 `<repo-key>` is the land ledger's, so every worktree of a repository shares one list and another repository never sees it). A
 change of the list runs under a lock file beside it and writes a temp file and a rename, so two ticks that add plans at once
 keep both. The tick never forgets a job, not even a done one: a job leaves the list only by `--forget-plan <abs>` (`forgot
-<path>`, or `<path> was not remembered`; it goes with `--repo` alone). A forget that removes a plan also appends a `job` event to
-[the trust log](#the-trust-log); the tick reads the plan before it leaves the list. When the event cannot be written, stderr says
-`board tick: trust record not written for the forget of <path>; the forget stands` and the exit stays 0. When every piece of a
+<path>`, or `<path> was not remembered`; it goes with `--repo` alone). When every piece of a
 job has landed, the tick prints a `report` do line with that command.
 
-**A job's plan** (`lib/added-pieces.mjs`): every board command (`tick`, `start`, `done`, `peers`, `trust`, `ladder`, `set-proof`)
+**A job's plan** (`lib/added-pieces.mjs`): every board command (`tick`, `start`, `done`, `peers`, `ladder`)
 reads a job's plan as lex's pieces plus the added pieces of `~/.claude/state/board/repos/<repo-key>/added-<job>.pieces.json`,
 the file `start --fix --job` writes. An added piece counts when lex's plan has no piece of its id (a piece id lex's plan has is
 lex's, and the added one is ignored); a feature lex lacks is added by its id. A lex re-plan keeps the added pieces. The file
@@ -63,7 +62,7 @@ breaks a plan rule (two pieces on one branch, a cycle, an id twice). The tick th
 with `--plan`, exit 2), never as empty. The file of a forgotten job stays, unused.
 
 The lines (`lib/tick.mjs`), every branch name, path and agent name cleaned of control characters; `queue` prints
-for each job the tick reads (none before the first `--plan`), `tests not landed` only when a test branch is left, `ledger` only
+for each job the tick reads (none before the first `--plan`), `ledger` only
 when the land ledger has lines it cannot parse or cannot be read at all, `sync` only in the
 setup's own repository, `tree` only when the last agent-tree sync failed or its record cannot be read; `agents` always, and
 one `job` line per job (`lib/tick-pace.mjs`). With two or more jobs, each job's `queue` line starts with `<job>: ` (a `job`
@@ -74,13 +73,12 @@ base <name> <sha> <clean|dirty>, <one line|not one line> (git-tidy check 0|1: <c
 tidy <n> <kind> (<subject>[, +<n> more]), ... -> node ~/.claude/tools/git-tidy/git-tidy.mjs prune <repo>
 folders <n> <state>, ...[ (oldest <n> h)]
 lane <branch> <type> <agent id> <running|running, waiting on <n> background task(s)|done|stopped (<how>)|quiet N min>|no agent +<n> commits <clean|~<n> changed|changes ?> [claimed on <base>: lands only there|ready to land|ready to land (behind <name>; land rebases it)|behind <name>] [folder <state>]
-tests not landed: <branch> +<n>[ (piece <piece>)][ (<type> <running|running, waiting on <n> background task(s)|done|stopped (<how>)|quiet N min>)], <branch> no commit (in <folder>), ..., +<n> more
 overlap <lane or piece> x <lane or piece>: <file>, <file>, <file>, +<n> more
 stray <lane>: <files> (not in its files)
 clash <branch>: piece <a> of <job1>, piece <b> of <job2>
 plan <path>: <problem> (forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>)
 plans list: <file> <problem>; delete it to start the list again
-[<job>: ]queue <piece> startable | <piece> clash; after <piece>, ...; waits <branch>, ...; overlaps <lane or piece>, ... | ... | <piece> moved up (lex plans it)
+[<job>: ]queue <piece> startable | <piece> clash; after <piece>, ...; waits <branch>, ...; overlaps <lane or piece>, ... | ...
 ledger <n> bad lines skipped
 ledger unreadable (<why>): no piece counts as landed
 agents <n> running: <type> <n> (<name>[ <n> min]|<name> quiet N min, ...), ...[; +<n> more]|agents none running|agents unknown (<why>)
@@ -93,25 +91,18 @@ next: fix <name> first (node ~/.claude/tools/git-tidy/git-tidy.mjs check <repo>)
 next: the land ledger cannot be read, so every land is hidden: land nothing and start no new piece until it reads; dev <n>/3, tess <n>/3[; <n> steps, ...]
 next: <any variant above>; agents unknown: land nothing until a tick reads them
 do <n>: land <lane> (<type> <id> done|no agent, +<n> commits) if its report says done, or partial with safe to land: yes (re-queue its open lines as a piece); a partial with safe to land: no, or a blocked one once answered, goes back to it (SendMessage: its open lines as its whole remaining task): node ~/.claude/tools/land/land.mjs <lane> --repo <repo>
-do <n>: land <lane> last (...; in an overlap or a stray: put the repository's whole test command for <suite>) if its report says done, ...: node ~/.claude/tools/land/land.mjs <lane> --repo <repo> --test '<suite>'
+do <n>: land <lane> last (<type> <id> done|no agent, +<n> commits) if its report says done, ...: node ~/.claude/tools/land/land.mjs <lane> --repo <repo>
+do <n>: start lex check on <lane> (<type> <id> done|no agent, +<n> commits): send lex the printed brief: node ~/.claude/tools/board/board.mjs start --repo <repo> --check <lane>
+do <n>: hold <lane>: layer 2, start lex on <job>: <lex's why>
 do <n>: resume <type> <id> (done; <lane> ~<n> changed|+0 commits): SendMessage it to finish and report
 do <n>: resume <type> <id> (stopped: <how>; <lane>): SendMessage it to finish and report
 do <n>: release lane-<n> (snapshot <sha>, <n> h, no tess on it): node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder> --expect <lock reason>
-do <n>: start tess proof on <piece> (landed <sha8>[, again]): node ~/.claude/tools/board/board.mjs start --repo <repo> --proof <piece>[ --job <slug>]
-do <n>: start tess re-grade on <piece> (tests <branches> landed at <S8>): node ~/.claude/tools/board/board.mjs start --repo <repo> --proof <piece> --regrade[ --job <slug>]
-do <n>: proof failed on <piece> at <sha8> (round <n>): wake lex-brainstorm first (found: tess, with tess's detail), then on its aligned brief run this as printed and send its brief with an aligned: <its brief> line after it: node ~/.claude/tools/board/board.mjs start --repo <repo> --fix <root>-f<n> --files <the piece's files, comma-joined> --spec <tess's detail path when it is at most 500 characters, else a one-line note> --found tess --proof-of <piece> --job <slug> --feature <feature>
-do <n>: proof failed on <piece> at <sha8> (layer 1): move it up to layer 2, then start lex with Job: <run> and <detail>: node ~/.claude/tools/board/board.mjs ladder --repo <repo> --move <run> --layer 2 --stage landed --found tess --why 'proof failed on <piece> at <sha8>'
-do <n>: proof of <root> failed <n> times: start lex to redesign it: node ~/.claude/tools/board/board.mjs ladder --repo <repo> --move <run> --layer 3 --stage landed --found tess --why 'proof of <root> failed <n> times'
-do <n>: proof of <root> failed <n> times at layer 3, the top: stop and ask the owner
-do <n>: proof of <root> failed <n> times: start lex to redesign it
-do <n>: proof unknown: the trust log cannot be read (<why>), so no proof line prints and no job with a proof is done; tell the owner
-do <n>: draw the spot check of layer-1 run <run> (job <slug>): node ~/.claude/tools/board/board.mjs ladder --repo <repo> --spot <run>
-do <n>: the spot check picked run <run>: start tess for a review of feature <feature>, then send it the brief start prints: node ~/.claude/tools/board/board.mjs start --repo <repo> --tess <feature> --job <slug> --qa review
+do <n>: start tess on <feature> (skip if the owner said tess is not needed): node ~/.claude/tools/board/board.mjs start --repo <repo> --tess <feature> --job <slug>
 do <n>: start dev on <piece> (job <slug>[, branch <branch>]): node ~/.claude/tools/board/board.mjs start --repo <repo> --piece <piece>[ --job <slug>]
-do <n>: land <test branch> with the repository's whole test command for <suite> if tess passed it (a failing repro gets lex-brainstorm's rounds, then a Fix: piece on its branch): node ~/.claude/tools/land/land.mjs <test branch> --repo <repo> --test '<suite>'
 do <n>: sync in the background (base <sha>, synced <sha>|never|unknown[; <machine> behind, ...]): node <repo>/scripts/sync-machines.mjs --repo <repo>
 do <n>: sync failed <n> times since <HH:MM> (<first problem>): tell the owner once, then lex-brainstorm's rounds and a Fix piece; retry: node <repo>/scripts/sync-machines.mjs --repo <repo>
-do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> first try (strong <s>, guard only <g>), fixes after land <x> (owner <o>, spot <sp>), <n>/<n> features checked by tess, base <name> with no finding[, <sync line>]; add from the reports the open questions, follow-ups and what was not run; then forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>
+do <n>: start lex layer-3 first check on <job>: node ~/.claude/tools/board/board.mjs start --repo <repo> --check <job>
+do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features checked by tess, base <name> with no finding[, <sync line>]; add from the reports the open questions, follow-ups and what was not run; then forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>
 ```
 
 - **base**: the branch checked out in the main checkout of `--repo`, by its own name (`git-tidy`'s base, never assumed to be
@@ -137,15 +128,10 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   `behind <name>`: the base moved and the lane is not ready yet. `claimed on <base>: lands only there`: `lane claim` recorded
   another base for it (`branch.<lane>.cs-lane-base`) than the one checked out now; it is never ready here (land refuses it),
   so `next:` never lands it. A lane with no record counts as on the base. A lane outside the pool is not shown.
-- **tests not landed**: every `test/*` branch (tess-write's) not landed on the base, at most 5, then `+<n> more`: its commits
-  beyond the base, the plan piece whose `branch` it is and the board agent on it; one with no commit of its own shows the folder
-  that holds it (a tess-write folder outside the pool). Left out: a branch a pool lane holds (it is on its `lane` line), a
-  `tidy` subject, and one with no commit that no folder holds (merged: `prune` removes it). Only shown: the tick never lands
-  or deletes one, and it is no finding (exit unchanged).
 - **overlap**: two lanes share a file, a piece whose `after` pieces and `waits` branches have all landed declares a file of a
   lane (that piece is not startable), or two pieces that could both start now share a file (across every job, in plan order,
-  then piece order: only the first starts, the other shows `overlaps <piece>`). A fix piece moved up (see **queue**) is in no overlap. **stray**: a lane on a piece's branch changed a file its piece does not declare. Either is exit 1; such a lane
-  lands after the other one, with `land --test`.
+  then piece order: only the first starts, the other shows `overlaps <piece>`). **stray**: a lane on a piece's branch changed a file its piece does not declare. Either is exit 1; such a lane
+  lands last, with the plain land line.
 - **clash**: two plans name one branch (two jobs reuse a piece id, or give the same `branch`): neither piece is startable
   (`clash` in its queue) until one plan changes. Exit 1.
 - **plan**, **plans list**: a remembered plan that cannot be read (gone, not JSON, not the format, torn added pieces) is skipped, with the command
@@ -156,9 +142,6 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   `base`: a land whose commit the base already holds belongs to an older job that used the same branch name. A piece is
   `startable` when nothing holds it back; else it shows each thing that does, joined by `; `: `clash`, `after <piece>` (not
   landed yet), `waits <branch>` (no land of that branch in the ledger yet), `overlaps <lane or piece>`.
-  `moved up (lex plans it)`: a fix piece whose ladder run moved up (`board ladder --move`) before it landed; it is never
-  startable and holds back no piece that shares its files (a piece `after` it still waits); it is listed last and counts in no
-  piece count.
 - **agents**: the main agents that run
   (types `lex`, `lex-brainstorm`, `dev`, `tess` and `max` that the main session started, meta `spawnDepth` 1;
   helpers and Codex agents never count; quiet ones included, done ones are not counted), by type in the board's order,
@@ -169,7 +152,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   (`task-stop`) once the main session or another agent stopped it with TaskStop at or after its last line (a line after the
   stop, a revival, undoes it), and (`run-ended`) when Claude Code marked its run finished (its meta's `finished`) while a call
   was still open. One that ended its turn while a background task it started still runs (a keep-alive, a helper) counts as
-  running, never quiet or done, and its `lane` and `tests not landed` text is `running, waiting on <n> background task(s)`,
+  running, never quiet or done, and its `lane` text is `running, waiting on <n> background task(s)`,
   until each task's notice says it completed, failed or was killed (an interim "waiting on its own background work" notice is
   not an end), a stop of it succeeds or answers that the task is gone, a helper it waits on is stopped or has been done and
   silent for 2 min, or its transcript has been silent 2 h. A main agent whose last answer holds a finished report (a line
@@ -183,10 +166,10 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   the `next` and `do` lines hold back every step that depends on which agents run (below). A long transcript, or a cursor cached
   by older code (read again from byte 0 once), may make one or two ticks print `<n> transcripts not read to their end`; later
   ticks read only new bytes. With no session id the tick has no board: lanes are judged by git, `no agent`, `agents none running`.
-- **job**: each job the tick reads, with its plan file: its pieces landed, in a lane and waiting (in the queue; a moved-up fix is not counted), its features
+- **job**: each job the tick reads, with its plan file: its pieces landed, in a lane and waiting (in the queue), its features
   checked by tess (a feature is checked when its tess mark's sha holds every land of its pieces and tess recorded `done` with
   verdict `ok` on that mark ([The done command](#the-done-command))), and its measured pace: the median gap between the job's consecutive lands in the land ledger (the newest 6
-  gaps, `last <n>` says how many) times the pieces not landed yet (those in lanes included, moved-up fixes left out), in minutes, from an hour on in
+  gaps, `last <n>` says how many) times the pieces not landed yet (those in lanes included), in minutes, from an hour on in
   hours (`under 1 min` below a minute; `none left` once every piece landed). Under 2 lands it says
   `pace unknown (fewer than 2 lands)`; it never guesses. No finding (the exit is unchanged).
 - **sync**: only in the setup's own repository (the one holding the running board code; a path lookup that fails counts as
@@ -202,48 +185,27 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   file cannot be read (a link, another owner, over 4 KiB) or is not such a record, never taken as ok. No line when the record
   says ok or there is none yet. No finding (the exit is unchanged).
 - **next** and **do**: only suggestions: the boss runs each `do` line in order, as printed, and keeps every judgement; the
-  lines of a new tick replace every earlier one (a land prints the next tick). The order is land, resume, release, proof, spot, start dev,
-  test branches, sync, report. `dev <n>/3` counts the lanes not on `test/*`. **land**: each ready lane not on `test/*`,
-  one in an overlap or a stray last, with the repository's suite as `--test` (copied as printed,
-  `'<suite>'` fails and nothing lands). **resume**: a lane whose agent stopped (whatever its commits: it lands only after a report), or is done but left changes or no commit. **release**: a
+  lines of a new tick replace every earlier one (a land prints the next tick). The order is land (with check and hold),
+  resume, release, tess, start dev, sync, first check, report. **land**: each ready lane, one in an overlap or a stray last,
+  with the plain land line. **check** and **hold**: a ready lane whose last `start` line in `layers.jsonl` says layer 1 lands
+  only on lex's verdict for its tip. With no verdict yet, the line is `start lex check on <lane>`, with `board start
+  --check <lane>`, which prints the brief to send lex; lex answers with `board done --check` ([The done
+  command](#the-done-command)). A `land` verdict gives the land line; a `layer2` verdict gives `hold <lane>: layer 2, start
+  lex on <job>: <lex's why>`, with no command: the lane does not land and the job is at layer 2. A verdict counts only for
+  the tip it names, so a new commit on the lane needs a new check. A lane with no layer-1 `start` line (claimed before the
+  layer record, or at layer 2 or 3) gets the land line at once. **resume**: a lane whose agent stopped (whatever its
+  commits: it lands only after a report), or is done but left changes or no commit. **release**: a
   snapshot whose lock is at least 1 h old, while every live main tess of this session names its own folder (`lane-<n>`, as
   `board start --tess` names it) and none names this one: a live tess whose name names no folder holds every release back. The
-  release passes the lock reason as `--expect`, so a folder claimed again since the tick is never freed. **proof**: a proof line for each landed piece (its newest land since its plan's base) that has a `proof` or
-  `guard` and no trust record at its landed sha; `, again` when its `proof-start` is 20 min old or more with no verdict (that
-  tess died) or its record has no known verdict. A `proof-start` under 20 min old prints no line: that proof runs. At most
-  `3 - <tess running>` proof lines print; the rest wait for a free slot. A proof line runs the proof at the land of the piece's
-  linked test branches when one landed after the piece (`board start --proof`, below).
-  After the proof lines, in the tess slots they leave, a **re-grade** line prints for a piece whose first proof was a `pass` or
-  `vacuous` that does not count as strong and whose linked test branch landed after that proof started:
-  `start tess re-grade on <piece> (tests <branches> landed at <S8>)`, with `board start --proof <piece> --regrade`. It prints
-  once no `regrade-start` of that piece at that land is under 20 min old, and never while a `regrade` is recorded there. `--job` when the tick reads two or more jobs. The
-  boss runs it: tess proves the landed sha in the background, and `board done --proof` records `pass`, `vacuous` or `fail`. A
-  `fail` with no fix started for that piece at that sha gets the fix line; so does a failed re-grade with no fix after it, with the
-  re-grade's detail as the spec. `<root>` is the first piece of the fix chain (`P`
-  for `P`, `P-f1`, `P-f2`) and the round is 1 plus the fixes started with `--proof-of` a piece of that chain, so the ids go
-  `P-f1`, `P-f2`; from round 3 the line says to start lex to redesign it, with no command. A root too long for a 64-character
-  id is cut, with 6 hex of its sha-256 before `-f<n>`. The line stops once the fix piece is in the job's plan, even when its
-  trust record was not written. That is the form for a piece with no run (no ladder record). Otherwise the line follows the
-  layer of the piece's run ([The ladder commands](#the-ladder-commands)):
-  the run is the job when the trust log has a `layer` record for it, else the piece, else the piece the fix is a proof of. At
-  layer 1, at any round, the line says to move the run up to layer 2 and then start lex, with the `ladder --move` command and
-  the fail record's detail path. At layer 2, from round 3, the redesign line has the `ladder --move` command to layer 3; at layer
-  3, from round 3, it says to stop and ask the owner, with no command. At layers 2 and 3 in rounds 1 and 2, the fix line prints
-  as above. Once the run has moved up after a fail, that fail prints no line. While the trust log cannot be read,
-  one `proof unknown` line prints instead of every proof line. These lines print only on the normal path (not while the base
-  has a finding, the land ledger cannot be read or the agents are unknown) and never hold a land or a start.
-  `BOARD_PROOFS=off` in the boss's environment stops the proof and fix lines and the **report** hold below.
-  **spot**: for each landed layer-1 piece whose proof says `pass` or `vacuous` while its run has no draw, a line to draw the
-  spot check (`ladder --spot <run>`); once the draw is `picked` and pending, a line to start tess for a review of the run's
-  feature (`start --tess <feature> --job <slug> --qa review`), unless a feature tess is on that feature now (its mark has no
-  verdict and a feature tess runs; a tess that died no longer counts, so the line prints again). Two proofs that need the same
-  command print one line. These lines print only on the normal path and never hold a land or a start. `BOARD_PROOFS=off` in the
-  boss's environment stops them.
+  release passes the lock reason as `--expect`, so a folder claimed again since the tick is never freed. **tess**: a line for
+  each feature whose pieces have all landed and that has no tess verdict, at most as many as there are free tess slots (3 in
+  all): `start tess on <feature> (skip if the owner said tess is not needed)`, with `board start --tess <feature> --job
+  <slug>` ([The start command](#the-start-command)). A checked feature, or one with a `must-fix` (the boss decides on that),
+  gets none. While a tess runs, a feature whose mark has no verdict yet gets none; with no tess running, that tess died and the
+  line prints again. tess is outside the layers: a `must-fix` holds no land and no report.
   **start dev**: the
   startable pieces of every job in plan order (none share a file, none is in a clash) while fewer than 3 dev lanes are
-  in flight; `--job` when the tick reads two or more jobs. **test branches**: a ready pool
-  lane on `test/*` (it never gets a plain land line), then each `test/*` branch with commits and no plan piece or live agent,
-  at most 3; every test branch lands with `--test` and the repository's whole test command (`'<suite>'`, as for an overlap).
+  in flight; `--job` when the tick reads two or more jobs.
   **sync**: in the setup's own repository, when its path is one sync takes, no sync runs and not every machine is
   at the base's tip; `sync failed` instead while the last runs failed. No sync `do` line while the last run was at the base's tip
   and every machine it left behind was out of ssh's reach (its problem starts with `unreachable:`): the `sync` status line
@@ -251,23 +213,19 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, proofs <p>/<q> fi
   `fix <name> first`, and while the land ledger cannot be read (it hides every land) it says to land nothing
   and start no new piece: then only resume, release and sync lines print. While the agents are unknown (see **agents**) only the
   sync lines print, and the header ends `; agents unknown: land nothing until a tick reads them`. A `tidy` finding never holds a step back.
+  **first check**: for a job at layer 2 whose pieces have all landed and that has no `go` or `stop` check yet:
+  `start lex layer-3 first check on <job>`, with `board start --check <job>`; lex answers with `board done --check <job>
+  --verdict go|stop`. A `go` moves the job to layer 3, a `stop` ends it at layer 2. Until lex answers, the job's report line
+  does not print.
   **report**: last, on every tick, one for each job whose pieces have all landed (a `rolling` job too, whenever they all have),
-  while no feature tess runs on a feature whose mark has no `done` (a proof tess, `tess <slot> proof <piece>`, does not count; with none running, such a mark means that tess died, so it holds
-  nothing back), no feature has a `must-fix` waiting for its fix, and every landed piece with a proof has a result: `pass`,
-  `vacuous`, or `fail` with its fix started or its run moved up a layer after it. A re-grade that is due or running holds the job
-  too, and so does a failed re-grade with no fix started or run moved up after it. A landed piece of a layer-1 run whose proof passed or was vacuous also holds the job until
-  its spot check is drawn and, when it is picked, tess's review of its feature has a verdict (`found` ends the hold: the
-  feature's `must-fix` then holds the job until its fix lands). A trust log that cannot be read holds every job with a landed proof piece. It names the pieces landed, the job's proofs that
-  passed first try (how many of them were strong, and how many landed pieces were guard only) and its fixes after land (what they count: [The trust command](#the-trust-command)), the features checked by tess
-  and the base, with the `sync` status line when there is one. While the trust log cannot be read, the proof and fix part of the
-  line reads `, proofs and fixes unknown (the trust log cannot be read)`. The boss reports the job to the owner, adds the open questions,
+  while no feature tess runs on a feature whose mark has no `done` (with none running, such a mark means that tess died, so it holds
+  nothing back) and no layer-3 first check waits for the job. It names the pieces landed, the features checked by tess and the
+  base, with the `sync` status line when there is one. The boss reports the job to the owner, adds the open questions,
   follow-ups and what was not run from the agents' reports, and then runs its command, which forgets the job (`--forget-plan`):
   the tick never forgets one itself. It prints for no job while the base has a finding, the land ledger cannot be read or the
-  agents are unknown. A `must-fix` waits until its fix lands: a piece of its feature after the mark, or any commit on the base
+  agents are unknown. A feature with a `must-fix` stays unchecked until its fix lands: a piece of its feature after the mark, or any commit on the base
   since the mark's sha that touches the feature's files (its landed pieces' declared files and every file its lands changed), so
-  a fix made on a branch that is no plan piece counts too; a land whose files git cannot list is exit 2. No `do` line starts
-  a feature's tess, except the `spot` line of a picked spot check: the boss starts it with `board start --tess` ([The start command](#the-start-command)); only the proof line
-  starts a proof run's tess.
+  a fix made on a branch that is no plan piece counts too; a land whose files git cannot list is exit 2.
 
 `--mark-tess <feature> --sha <40-hex>` (with exactly one `--plan`, which it does not add to the list) records that tess was
 started on that feature at that sha (it must be on the base), and prints `marked <feature> for tess at <sha>`. The marks are per
@@ -280,12 +238,12 @@ under a lock file; delete the file to forget them. An older
 marks into the new file. `--json` prints every fact as one JSON object (lanes with their
 files, folders with why and `lockedAtMs`, `agents` (the session board's agents), `agentsProblem` (null, or why the agents are unknown), `jobs`: each with `job`, `path`,
 `lands` (the plan's lands in the land ledger, each its ledger line), `queue` (each piece with its `files`,
-`after`, `waits`, `overlaps`, `isClash`, `isStartable` and `isMoved` (true for a fix whose run moved up, see the queue bullet)), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
+`after`, `waits`, `overlaps`, `isClash`, `isStartable` and `isMoved`, which is always false), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
 tess's `verdict` on a mark holding all its lands, or null, `isChecked` and `tessOn`, the sha of that mark while tess has not
-returned on it), `isDone` (the rule of the **report** line), `counts` (`{ total, landed, proved, firstTry, strong, weak, old, ungraded, vacuous, failed, pending, unproved, guardOnly, fixes: { all, owner, tess, spot, codex, other, unknown, noDefect } }`, counted as in [The trust command](#the-trust-command)), `proofs` (each landed piece with a proof: `{ piece, feature, files, sha, base, record, fix, root, round, run, layer, movedAfter, spot, tests, runAt, regrade, regradeStartAt, regradeDue }`, `sha` and `base` the ledger `to` and `from` of its newest land, `record` the newest `proof` or `proof-start` event at that sha or null, `fix` the fix event started for it at that sha or null, `run` the ladder run of the piece (a string) or null, `layer` that run's current layer (a number) or null, `movedAfter` true when the run moved up a layer after the piece's fail record, `spot` the spot check state of a layer-1 run (`undrawn`, `not picked`, `pending`, `clean` or `found`; ladder-spot.mjs) or null, `tests` the lands of the piece's ready-linked test branches after its land (each `{ branch, from, to, at }`, in ledger order), `runAt` the `to` of the last of them, else `sha`, `regrade` the newest `regrade` event at that sha or null, `regradeStartAt` the `at` of the newest `regrade-start` at that sha and `runAt` or null, and `regradeDue` true when a re-grade is due (see **proof** above)) and `isProofOpen` (some proof has no result yet, or a layer-1 `pass` or `vacuous` result is waiting on its spot check, or a re-grade is due or running, or a failed re-grade has no fix and no move up after it; false with `BOARD_PROOFS=off`); `clashes`,
-`planProblems`, `listProblem`, `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`, and `isProofsOn`, `trustSkipped` (trust lines that did not parse) and `trustUnreadable`: null, or why the trust log cannot be read); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
-side ones, each `{ "kind", "subject" }`; `lanes[].claimedOn` is the base a lane was claimed on (null with no record); `tests` holds the
-test branches, each `{ "branch", "commits", "folder", "piece", "agent" }` (`folder`, `piece` and `agent` null when none).
+returned on it) and `isDone` (the rule of the **report** line, apart from the first check); `checks`: `lanes` (each lane started at layer 1, by branch, with its `job`, its `tip`,
+lex's `verdict` for that tip or null, and `why`) and `firstChecks` (the jobs that wait for a layer-3 first check); `clashes`,
+`planProblems`, `listProblem` and `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
+side ones, each `{ "kind", "subject" }`; `lanes[].claimedOn` is the base a lane was claimed on (null with no record).
 
 Exit 0 shown; 1 findings (an overlap, a stray, a clash, a `git-tidy check` finding on the base or on the `tidy` line, a remembered
 plan or the list that cannot be read); 2 usage: a bad flag, a `--repo` that is not a git
@@ -295,43 +253,23 @@ repository, a missing or bad `--plan` or marks file (the message names what is w
 
 lex writes it next to the plan; the tick reads it with `--plan` and remembers it. Ids (`job`, features, pieces) are letters,
 digits, `-` and `_` (at most 64, starting with a letter or digit); `base` is the full sha of the base when the plan was written (a
-commit of the repository); `files` is a non-empty list of repository-relative paths; `after`, `branch`, `waits` and `repairs` are optional,
-and so are the texts a brief takes: a feature's `spec`, `qa` and `acceptance`, a piece's `acceptance` (strings) and `proof` and `guard` (lists of commands), and the plan's
+commit of the repository); `files` is a non-empty list of repository-relative paths; `after`, `branch` and `waits` are optional,
+and so are the texts a brief takes: a feature's `spec`, `qa` and `acceptance`, a piece's `acceptance` (strings), and the plan's
 `rolling` (`true` or `false`, anything else is a bad plan; false when absent). `rolling` is written only by `board start --fix`: its
 pieces are added over time:
 
 ```json
 { "job": "<slug>", "repo": "<abs>", "base": "<40-hex>",
   "features": [{ "id": "login", "spec": "<plan path>#<section>", "qa": "quick look", "acceptance": "<text>" }],
-  "pieces": [{ "id": "login-1", "feature": "login", "files": ["<repo-relative path>"], "after": ["<piece id>"], "branch": "test/<topic>",
-    "waits": ["<branch of another job>"], "repairs": [{ "job": "<slug>", "piece": "<id>", "found": "tess" }],
-    "acceptance": "<text>", "proof": ["<command>"], "guard": ["<command>"] }] }
+  "pieces": [{ "id": "login-1", "feature": "login", "files": ["<repo-relative path>"], "after": ["<piece id>"], "branch": "<branch>",
+    "waits": ["<branch of another job>"], "acceptance": "<text>" }] }
 ```
 
 The tick knows these fields: `job`, `repo`, `base`, `rolling`; a feature's `id`, `qa`, `spec` and `acceptance`; a piece's `id`,
-`feature`, `files`, `after`, `branch`, `waits`, `repairs`, `acceptance`, `proof` and `guard`. It ignores any other field (`test` included), so a plan may
-carry notes for lex or dev. An old plan's feature `risk` is read and ignored.
+`feature`, `files`, `after`, `branch`, `waits` and `acceptance`. It ignores any other field, so a plan may carry notes for lex or
+dev. An old plan's feature `risk` and piece `proof`, `guard` and `repairs` are read and ignored.
 
-A piece's `proof` lists commands that fail at the base and pass once the piece is built: they show it works. Its `guard`
-lists commands that must keep passing (the existing tests). After the piece lands the tick prints a proof line, and tess runs them in the background on main,
-on the landed commit, or at the land of its linked tests (`board start --proof` claims the snapshot and prints tess's brief), and `board done --proof` records its verdict. A failed proof becomes a fix piece; a proof never holds a
-land. Each entry is one line of 1 to 1000 printable characters (no line break, NUL or other control character, no invisible bidi or zero-width character, not blank), and
-`proof` holds at most 4 commands and `guard` at most 8. An empty list or no field is no proof. Anything else makes the tick
-exit 2 and name the piece: `piece <id> needs "proof" and "guard" as lists of one-line commands (each 1 to 1000 printable
-characters, at most 4 in proof and 8 in guard)`, inside the usual `plan <path>: it is not a valid pieces.json: ...; see ...` message. The tick
-keeps both fields in the plan it reads, only when given. An older board ignores them, so a plan with proofs still reads
-there.
-
-A piece's `repairs` names the earlier work it repairs: 1 to 4 entries of `{ "job", "piece", "found" }`. `job` and `piece` are names
-(letters, digits, `-` and `_`); `found` is who found the defect: `owner`, `tess`, `spot`, `codex` or `other` (`none` is not a
-finder here). Anything else makes the tick exit 2 and name the piece: `piece <id> needs "repairs" as a list of at most 4 { job,
-piece, found } entries (found: owner, tess, spot, codex or other)`, inside the usual `plan <path>: it is not a valid pieces.json:
-...; see ...` message. The tick keeps the field in the plan it reads, only when given. Once the piece lands, `board trust` and
-`board ladder` count each entry as a fix after land of the named job, even when that job is another plan ([The trust
-command](#the-trust-command)).
-
-A piece's branch is its `branch`, else `lane/<piece id>`. A `Fix:` piece names tess-write's repro branch (`test/<topic>`), so
-it lands under that name and the tick counts it. A `branch` must be a name `lane claim --branch` takes and no base branch, and
+A piece's branch is its `branch`, else `lane/<piece id>`. A `branch` must be a name `lane claim --branch` takes and no base branch, and
 no two pieces may share a branch: else the tick exits 2 and names the piece. It does the same for an empty `files`, an `after`
 cycle of any length (`a` after `b` after `a`: neither could ever start) and a bad `waits`. A piece's `waits` lists the branches
 of another job that must land before it (at most 16, each a name `lane claim --branch` takes); the piece is not startable
@@ -343,7 +281,7 @@ that can run at the same time share a file; the tick shows it when they do.
 tess runs `done` when it returns, before it releases its folder, so the board knows it returned and with which verdict:
 
 ```sh
-node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix [--tests <test/a,test/b>]
+node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix
 ```
 
 It writes `done: { verdict, at }` into the job's tess mark of that feature, under the same lock as `--mark-tess`, and prints
@@ -360,109 +298,46 @@ plan, the feature is in it and the sha is on the base; it prints
 `board start --tess` has no `done:` line: the boss runs `done` after its report, with the sha tess checked. Like any mark, it
 checks the feature only when that sha holds all its lands.
 
-With `--verdict must-fix`, once the verdict is in the mark, `done` also appends one `spot-found` event to the trust log (see
-[the trust log](#the-trust-log)) for each run of that feature whose spot draw was picked; a feature with no picked run, such as one
-with a must-fix before any draw, gets none. The runs are the ids of the remembered plan's pieces of that feature, or the feature
-id itself when the job is no remembered plan, because a fix's feature is named by its fix id. The line is permanent: a later `ok`
-never clears it. An `ok` verdict writes no `spot-found` line. When the trust log cannot be read or written, `done` exits 2 with
-`board done: the spot-found record of <feature> at <sha8> was not written (the trust log cannot be read or written)`; the mark is
-already written, and running the same `done` again is safe.
-
-With `--tests <test/a,test/b>`, once the mark is written (any verdict), `done` also appends one `tests` event to the trust log
-for each branch: `{ job, piece: null, feature, branch, verdict: "ready" }`. The list is 1 to 8 comma-joined test branches, each
-checked as in the third form below before the mark is written. A bad list exits 2 and writes nothing:
-`--tests takes 1 to 8 test branches, comma-joined (test/<topic>,test/<topic>)` or `--tests: "<branch>" is no test branch: ...`.
-A refused `done` (exit 1, no mark) writes no `tests` event. When the events cannot be written, `done` exits 2 with
-`board done: the test links of <feature> at <sha8> were not written (the trust log cannot be written)`; the mark is already
-written, and running the same `done` again is safe (the newest link counts).
-
 Exit 0 recorded; 1 the feature's mark is not the one named, nothing written: `no tess mark for <feature> at <sha8>: its mark is at
 <mark sha8>`, or `no tess mark for <feature> at <sha8>: it was marked again at <mark at> (a later tess)` when `--at` differs; 2
 usage: a `--repo` that is not an absolute path or a git repository, a job or feature that is not a name, a sha that is not 40 hex
-characters, an `--at` that is no time, a `--tests` list that is not 1 to 8 test branches, another verdict, no mark and a job
+characters, an `--at` that is no time, another verdict, no mark and a job
 that is no remembered plan (`job <slug> is no
 remembered plan: tick once with --plan <its pieces.json>`), a feature not in it or a sha not on the base, marks that cannot be
-read or written, the test links not written, or the lock busy.
+read or written, or the lock busy.
 
-A second form records a proof run's verdict. tess runs it after a proof run of a landed piece; `<sha>` is the landed commit the proof ran on:
-
-```sh
-node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --proof <piece> --sha <40-hex> [--regrade <40-hex>] --verdict pass|fail|vacuous --strength strong|weak [--caught <caught>/<shown>] [--second <caught>/<shown>] [--detail <abs path>]
-```
-
-It appends a `proof` event to the trust log (see below) and prints `done proof <piece> at <sha8>: <verdict>`. It needs no
-remembered plan and writes no tess mark. The verdicts: `pass` (every command passed at the landed commit, or at its brief's `run at:` commit, and the proof failed
-at the base, main before the land), `vacuous` (the proof passed at the base too, so it shows nothing) and `fail` (a command
-failed or timed out there). `--strength` is tess's grade of how much the proof shows: `strong` or `weak`
-(from the wrong builds its breakers showed: home/agents/tess.md, Proof mode). `--caught` and `--second`: the wrong builds
-tess's breaker and, on 1 in 4 shas, the second breaker showed, and how many a command caught (home/agents/tess.md Proof mode);
-recorded as `wrong`/`caught` and `wrong2`/`caught2`. `--detail` is the path of a file with the run's output.
-
-Exit 1 refused, nothing written: no `proof-start` of that job, piece and sha (only `board start --proof` writes one), a sha no
-land ledger entry names, or a `strong` grade with another verdict, without `--caught <caught>/<shown>` of at least 3 shown and
-all caught, or on a drawn sha without `--second` of the same bar:
-
-- `done --proof refused: no proof run of <piece> at <sha8> was started in job <job> (board start --proof writes its proof-start)`
-- `done --proof refused: <sha8> is no landed commit in the land ledger`
-- `done --proof refused: a strong grade needs --verdict pass`
-- `done --proof refused: a strong grade needs --caught <caught>/<shown> with at least 3 shown, every one caught (home/agents/tess.md Proof mode)`
-- `done --proof refused: a strong grade at <sha8> needs --second <caught>/<shown> from the second breaker, at least 3 shown, every one caught`
-
-A drawn sha is 1 in 4, by its last byte (the brief's `second grader: yes`).
-
-Exit 0 recorded; 2 usage, nothing written: a `--repo` that is not an absolute path or a git repository, `--tess` or `--at`
-given with `--proof`, a job or piece that is not a name, a sha that is not 40 lowercase hex characters, another verdict,
-a `--strength` other than `strong` or `weak`
-(`--strength takes strong or weak (how much the proof shows: home/agents/tess.md Proof mode)`),
-a `--caught` or `--second` that is not `<caught>/<shown>`
-(`--caught and --second take <caught>/<shown>: two numbers of 0 to 99, caught at most shown`),
-a `--detail` that is not one absolute line of at most 1024 characters, a trust log or land ledger that cannot be read. It is
-also 2 when the record cannot be written:
-`board done: the proof record of <piece> at <sha8> was not written (the trust log cannot be made or written)`.
-
-With `--regrade <S>`, the same form records a re-grade run: `<S>` is the full 40-hex sha the run was at (its brief's `run at:`
-line), and the verdict is `pass` or `fail`. It needs the `regrade-start` that `board start --proof --regrade` wrote for that job,
-piece, `<sha>` and `<S>`, appends a `regrade` event to the trust log (see below), and prints
-`done re-grade <piece> at <sha8> (run at <S8>): <verdict>`. The strength rules are the proof form's, with the second-grade draw on
-`<sha>`. Exit 1 refused, nothing written:
-`done --proof refused: no re-grade run of <piece> at <sha8> with tests at <S8> was started in job <job> (board start --proof --regrade writes its regrade-start)`;
-the ledger and strong-grade refusals above also hold. Exit 2 usage, nothing written, also for:
-`--regrade needs the full 40-hex sha the re-grade ran at (its run at: line)`, and, with `--regrade`, a verdict other than pass or
-fail (`--verdict takes pass or fail with --regrade`).
-
-A third form records tess's tests-first result for a piece:
+A second form records lex's verdict of a check. It needs no remembered plan and writes no tess mark. `board start --check`
+prints the brief for it ([The start command](#the-start-command)):
 
 ```sh
-node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --job <slug> --tests <piece> --branch test/<topic> --verdict ready|none [--why <text>]
+node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --check <branch> --sha <40-hex> --verdict land|layer2 --why '<one line>'
+node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --check <job> --verdict go|stop --why '<one line>'
 ```
 
-`board done --repo <abs> --job <slug> --tests <piece> --branch test/<topic> --verdict ready|none [--why <text>]` records tess's
-tests-first result for a piece: `ready` with its branch, or `none` with why. `ready` needs `--branch`; `none` needs `--why`, and
-a `--branch` given with `none` is checked and recorded. It appends one `tests` event to the trust log (see below),
-`{ job, piece, feature: null, branch, verdict, why? }` (`branch` is null when not given), and prints
-`done: tests of <piece>: ready on <branch>` or `done: tests of <piece>: none (<why>)`. It takes only a piece of a remembered plan
-of the job, and writes no tess mark.
+With a branch (a layer-1 part), `--sha` is the full 40-hex tip lex checked, and the verdict is `land` or `layer2`. The branch
+needs a `start` line in `layers.jsonl` (`start --piece` and `start --fix` write one at a new claim; so does `ladder --start`). `done`
+appends a `check` line for that line's job and piece. With `layer2` it also appends a `move` line to layer 2, unless the job is
+already at layer 2 or above. It prints `check: <branch> at <sha8>: <verdict>`, and after `layer2` also `; <job> moves to
+layer 2`.
 
-A branch must match `test/<topic>`, each part of letters, digits, `.`, `_` and `-` (more parts are split by `/`), and pass
-`git check-ref-format --branch`.
+With a job (the first check of a layer-2 job whose pieces have all landed), the verdict is `go` or `stop` and the job must be at
+layer 2. `done` appends a `check` line, and after `go` also a `move` line to layer 3. It prints `first check: <job>: <verdict>;
+moves to layer 3` after `go`, and `first check: <job>: stop; the job ends at layer 2` after `stop`.
 
-Exit 1 refused, nothing written:
+`--why` is lex's reason, one printable line of at most 300 characters; it goes into each line written. The lines go to
+`~/.claude/state/board/repos/<repo-key>/layers.jsonl`, one JSON object each, with `kind` (`check` or `move`), `job`, `piece`,
+`branch`, `sha`, `layer`, `verdict`, `why` and `at`; a field the line does not give is null.
 
-- `done refused: job <job> is no remembered plan: tick once with --plan <its pieces.json>`
-- `done refused: piece <piece> is not in the plan of job <job>`
-- `done refused: --branch "<branch>" is no test branch: test/<topic>, each part of letters, digits, ., _ and -`
-- `done refused: --branch "<branch>" is no test branch: git check-ref-format --branch refuses it`
-- `done refused: the test link of <piece> was not written (the trust log cannot be made or written)`
-
-Exit 0 recorded; 2 usage, nothing written (`board done: <problem>. <usage>`): a `--repo` that is not an absolute path or a git
-repository, a job or piece that is not a name (`--job and --tests need names of letters, digits, - and _`), another verdict
-(`--verdict takes ready or none`), `--verdict ready` without a branch (`--verdict ready needs --branch test/<topic>`),
-`--verdict none` without a reason (`--verdict none needs --why <text>`), a `--why` that is not one printable line of at most 300
-characters (`--why needs one printable line of at most 300 characters`), or a list of remembered plans that cannot be read.
+Exit 0 recorded; 1 refused (`done refused: <why>`, on stderr): `<branch> has no layer start line`, `<job> is not at layer 2`, or
+`the record was not written: <path of layers.jsonl>` (when only the `move` line fails, the `check` line is already written); 2
+usage, nothing written (`board done: <problem>`): a `--repo` that is not an absolute path or a git repository, a missing
+`--check` target (`--check needs a branch or a job`), another verdict (`--verdict is land or layer2 for a branch, go or stop
+for a job`), a `--why` that is not one printable line of at most 300 characters (`--why needs one printable line of at most 300
+characters`), or `land` or `layer2` without a 40-hex `--sha` (`--sha needs the full 40-hex tip of the branch`).
 
 ## The peers command
 
-`peers` prints a short status of the other work around you: main, the lanes in flight, the newest lands, the proofs still open
+`peers` prints a short status of the other work around you: main, the lanes in flight, the newest lands
 and, for one piece, what touches its files. lex, dev and tess run it at their start; dev also at each check point and before its
 review, and dev's writing helpers once before their report. It replaces a progress message to another agent.
 
@@ -470,12 +345,11 @@ review, and dev's writing helpers once before their report. It replaces a progre
 node ~/.claude/tools/board/board.mjs peers --repo <abs main checkout> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]
 ```
 
-`--piece` names the piece you work on, and `--job` narrows it to one job when two remembered plans share the piece id; `--job`
-also narrows the proofs line to that job.
+`--piece` names the piece you work on, and `--job` narrows it to one job when two remembered plans share the piece id.
 `--since` sets the point the lands are counted from, with or without `--piece` (tess passes its `main:`). `--session` defaults
 to `CLAUDE_CODE_SESSION_ID`; a subagent inherits the boss's, so it reads the boss's board file.
 
-It prints at most 11 lines, in this order:
+It prints at most 10 lines, in this order:
 
 1. `peers: main <branch> at <sha8>; <n> lanes; tess <n> running; jobs <job> <job>`: the tess agents of the board that run
    (`tess ?` with no board; a tess snapshot holds no branch, so it is no lane), then the jobs of the remembered plans, at most
@@ -489,28 +363,23 @@ It prints at most 11 lines, in this order:
    (`files ?` when git cannot read a commit; ` (order ?)` at the end when git cannot say whether the land is after the
    `since` point, such as a gone commit). With a `since` point, only the lands after it: `--since`, else with `--piece` the
    merge base of main and the piece's branch, else the plan's base. With none, the last 3 of the land ledger.
-4. Only while some proof is open or the trust log has lines it cannot read:
-   `proofs: pending <n>, running <n>, stale <n>, failed <piece>@<sha8>, ...` (`failed none` when none failed), then
-   ` (<n> trust lines unreadable)` when there are such lines, as a torn line may hide a result. It counts the plan pieces that
-   have a `proof` or `guard` and a land. A `proof-start` with no verdict after 20 minutes is stale. A `pass` and a `vacuous`
-   verdict are not shown.
-5. With `--piece`, at most 2 lines: 2 hits, or 1 and `touches yours: +<k> more`. A hit reads
+4. With `--piece`, at most 2 lines: 2 hits, or 1 and `touches yours: +<k> more`. A hit reads
    `touches yours: <file> <- <branch> (lane)` for a file another lane changes, or
    `touches yours: <file> <- <branch> (landed <from8>..<to8>)` for a land since the `since` point.
 
 A list shows its first 3 items joined with `, `, then ` +<k>`. Each `+<k> more` line counts inside the cap of its block.
 
-Each source it cannot read adds one more line, outside the 11, and the rest still prints: `plans list: unreadable`,
-`plans: <n> unreadable`, `ledger: unreadable`, `ledger: <n> lines unreadable`, `trust log: unreadable`.
+Each source it cannot read adds one more line, outside the 10, and the rest still prints: `plans list: unreadable`,
+`plans: <n> unreadable`, `ledger: unreadable`, `ledger: <n> lines unreadable`.
 
 Exit 0 shown; 2 usage, on stderr: a `--repo` that is missing, not an absolute path or not a git repository, a `--job` or
 `--piece` that is not a name, a `--job` no remembered plan has, a `--piece` that is in no remembered plan, or in two without
 `--job` (the message names the jobs), a `--since` that is not a full 40-hex sha.
 
-It writes nothing of its own: no board refresh, no remembered plan, no ledger, trust or mark line. The one write is the base
+It writes nothing of its own: no board refresh, no remembered plan, no ledger or mark line. The one write is the base
 housekeeping in git config (`markBase`: it marks the checked-out base once and clears stale base marks of work branches)
-that `openRepo` makes for `tick`, `start` and `done` too. It reads the lane pool, the land ledger, the remembered plans, the
-trust log and the session's board file. From a lane or a snapshot folder it sees the main checkout's records, because they
+that `openRepo` makes for `tick`, `start` and `done` too. It reads the lane pool, the land ledger, the remembered plans and the
+session's board file. From a lane or a snapshot folder it sees the main checkout's records, because they
 are keyed by the git common dir.
 
 ## The trust command
