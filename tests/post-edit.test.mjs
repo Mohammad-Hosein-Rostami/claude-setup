@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { diagnostics, isBroadScript, isCodeFile, isSamePath, plannedChecks, shellCommand, skipFilter } from '../home/hooks/post-edit.mjs';
+import { diagnostics, isCodeFile, isSamePath, plannedChecks, shellCommand, skipFilter } from '../home/hooks/post-edit.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 import { cleanEnv } from './clean-env.mjs';
 
@@ -84,11 +84,9 @@ test('shellCommand quotes on Windows when cmd metacharacters are present', () =>
   assert.equal(shellCommand('pnpm', 'win32'), 'pnpm');
 });
 
-test('isCodeFile and isBroadScript', () => {
+test('isCodeFile', () => {
   assert.ok(['a.ts', 'a.tsx', 'a.mjs', 'x/y.cjs'].every(isCodeFile));
   assert.ok(!isCodeFile('a.md') && !isCodeFile('a.json'));
-  assert.ok(['prettier --write .', 'eslint src/**', 'nx run-many -t lint', 'turbo lint'].every(isBroadScript));
-  assert.ok(!isBroadScript('eslint') && !isBroadScript('tsc --noEmit'));
 });
 
 test('skipFilter honours "all" and named checks', () => {
@@ -106,10 +104,11 @@ test('plannedChecks plans the format script only: trusted, through the package m
   assert.deepEqual(plannedChecks({ lint: 'eslint', typecheck: 'tsc --noEmit' }, 'src/a.ts'), []);
 });
 
-test('plannedChecks swaps a broad format script for the tool binary, or skips it', () => {
+test('plannedChecks runs a known formatter call on the edited file only, never the script\'s own `.` or glob; any other script untrusted plans nothing', () => {
   const scripts = { format: 'prettier --write .' };
   assert.deepEqual(plannedChecks(scripts, 'src/a.ts', (tool) => `/bin/${tool}`), [{ name: 'format', cmd: '/bin/prettier', args: ['--write', 'src/a.ts'] }]);
-  assert.deepEqual(plannedChecks(scripts, 'src/a.ts', () => null), []);
+  assert.deepEqual(plannedChecks(scripts, 'src/a.ts', () => null), [{ name: 'format', cmd: 'prettier', args: ['--write', 'src/a.ts'] }]);
+  for (const script of ['eslint src/**', 'nx run-many -t lint', 'turbo lint']) assert.deepEqual(plannedChecks({ format: script }, 'src/a.ts'), [], script);
   assert.deepEqual(plannedChecks(undefined, 'src/a.ts'), []);
 });
 

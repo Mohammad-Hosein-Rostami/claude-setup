@@ -40,13 +40,15 @@ const REFUSED = [
   'blackish',
   'node evil.js',
 ];
-// Plain calls of a known formatter: the words the binary runs with.
+// Plain calls of a known formatter: the script's words, and the arguments the binary runs with before the edited file (the script's
+// own `src` is not among them: only the edited file is formatted).
 const ACCEPTED = [
-  ['eslint --fix', ['eslint', '--fix']],
-  ['eslint src --fix', ['eslint', 'src', '--fix']],
-  ['ruff format', ['ruff', 'format']],
-  ['black', ['black']],
-  ['prettier --write', ['prettier', '--write']],
+  ['eslint --fix', ['eslint', '--fix'], ['--fix']],
+  ['eslint src --fix', ['eslint', 'src', '--fix'], ['--fix']],
+  ['ruff format', ['ruff', 'format'], ['format']],
+  ['black', ['black'], []],
+  ['prettier --write', ['prettier', '--write'], ['--write']],
+  ['prettier --write .', ['prettier', '--write', '.'], ['--write']],
 ];
 
 test('formatterCall refuses chains, pipes, substitutions, quotes and calls that are no known formatter', () => {
@@ -59,7 +61,7 @@ test('formatterCall accepts one plain call of a known formatter and returns its 
 
 test('plannedChecks untrusted plans nothing for a refused script, and the tool binary with the file for an accepted one', () => {
   for (const script of REFUSED) assert.deepEqual(plannedChecks({ format: script }, EDITED, binOf), [], JSON.stringify(script));
-  for (const [script, [tool, ...args]] of ACCEPTED) {
+  for (const [script, [tool], args] of ACCEPTED) {
     assert.deepEqual(plannedChecks({ format: script }, EDITED, binOf), [{ name: 'format', cmd: binOf(tool), args: [...args, EDITED] }], script);
   }
 });

@@ -72,13 +72,14 @@ test('runStages stops at a failing format without running later checks', posix, 
   assert.deepEqual([...new Set((await events(log)).map((e) => e.name))], ['format']);
 });
 
-test('runStages: a timeout or exhausted budget is no failure, even with a failing sibling', posix, async () => {
+test('runStages: a timeout or exhausted budget prints the timed-out line, never a pass, even with a failing sibling', posix, async () => {
   const { pm, dir } = await fakeProject({ FAKE_SLEEP_MS: '5000', FAKE_FAIL: 'lint' });
+  const timedOut = [`src/a.ts:1 HOOK ${pm} format timed out: the format did not finish`];
   const fastest = await fastestOfAttempts(async () => {
-    assert.deepEqual(await runStages(ALL_CHECKS, { pm, cwd: dir, rel: 'src/a.ts', deadline: Date.now() + 300 }), []);
+    assert.deepEqual(await runStages(ALL_CHECKS, { pm, cwd: dir, rel: 'src/a.ts', deadline: Date.now() + 300 }), timedOut);
   }, 3000);
   assert.ok(fastest < 3000, `killed at the deadline, not after the 5 s sleep (fastest of up to 3: ${fastest.toFixed(0)} ms)`);
-  assert.deepEqual(await runStages(ALL_CHECKS, { pm, cwd: dir, rel: 'src/a.ts', deadline: Date.now() - 1 }), []);
+  assert.deepEqual(await runStages(ALL_CHECKS, { pm, cwd: dir, rel: 'src/a.ts', deadline: Date.now() - 1 }), timedOut);
 });
 
 test('runStages reports a missing package manager as a HOOK failure', async () => {

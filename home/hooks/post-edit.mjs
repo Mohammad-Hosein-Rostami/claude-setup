@@ -4,12 +4,12 @@
 // Trust (audit H8, lib/format-trust.mjs): a cloned repo's `format` script runs through the package manager only in a project the owner
 // trusts (CLAUDE_POST_EDIT_TRUST_FORMAT=1); elsewhere only one plain call of a known formatter runs, as that tool's binary, and any
 // other script is not run and warned about once per session.
-// A format script that targets the whole repo (`prettier --write .`, `nx run-many`) is replaced by the tool's binary on the
-// edited file, or skipped; CLAUDE_POST_EDIT_SKIP opts out ("all" or "format"), but not when only a project's committed
-// .claude/settings.json sets it (lib/team-switch.mjs): then the format runs and the owner gets one warning per session (a
-// `systemMessage`, or a line after the failures). A format run that outlives the deadline is
-// killed with its whole process tree. Silent on success; on failure prints at most 15 `file:line RULE-ID message` lines and
-// exits 2. Never evaluates hook input; on Windows (shell on) the relative path must look safe.
+// A script that is one plain call of a known formatter, trusted or not, runs as that tool's own call on the edited file only: the
+// script's own words (`.`, a folder, a glob) are never passed. CLAUDE_POST_EDIT_SKIP opts out ("all" or "format"), but not when
+// only a project's committed .claude/settings.json sets it (lib/team-switch.mjs): then the format runs and the owner gets one warning
+// per session (a `systemMessage`, or a line after the failures). A format run that outlives the deadline is killed with its whole
+// process tree and prints one `HOOK ... timed out` line. Silent on success; on failure prints at most 15 `file:line RULE-ID message`
+// lines and exits 2. Never evaluates hook input; on Windows (shell on) the relative path must look safe.
 import { spawn } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative } from 'node:path';
@@ -23,8 +23,8 @@ const SAFE_PATH = /^[\w@+=:,./-]+$/; // no `%`: cmd.exe expands %VAR%
 const BUDGET_MS = 18_000; // hook timeout is 20 s
 const PACKAGE_JSON_MAX_BYTES = 4 * 1024 * 1024; // far above any real package.json; a bigger one is reported unreadable
 const FORMAT_SCRIPT = 'format'; // takes the edited file after `--`
-const FORMAT_TOOL = ['prettier', '--write']; // per-file fallback for a broad format script
-const BROAD_SCRIPT = /(^|\s)\.\/?(\s|$)|\*|\brun-many\b|\bnx\b|\bturbo\b|\blerna\b/;
+// How each known formatter (lib/format-trust.mjs KNOWN_FORMATTERS) rewrites one file in place; the file goes last.
+const FILE_FORMAT_ARGS = { prettier: ['--write'], biome: ['format', '--write'], eslint: ['--fix'], dprint: ['fmt'], oxfmt: [], ruff: ['format'], black: [], gofmt: ['-w'] };
 /** Env var that opts the format run out: "all" or "format". */
 const SKIP_ENV = 'CLAUDE_POST_EDIT_SKIP'; // the shell or a project's .claude/settings.local.json env; a team file's value is ignored
 
@@ -50,9 +50,6 @@ function packageManager(dir) {
   }
 }
 
-/** True when a script already targets the whole repo (`prettier --write .`, `nx run-many`, ...). */
-export const isBroadScript = (script) => BROAD_SCRIPT.test(script);
-
 /** `skip` env value ("all" or "format") -> predicate on check names. Pure. */
 export const skipFilter = (skip = '') => {
   const names = new Set(skip.split(',').map((s) => s.trim()).filter(Boolean));
@@ -61,10 +58,10 @@ export const skipFilter = (skip = '') => {
 
 const formatScriptOf = (scripts) => (typeof scripts?.[FORMAT_SCRIPT] === 'string' ? scripts[FORMAT_SCRIPT] : null);
 
-/** True when the project's `format` script would run only with trust: it exists, is not broad and is no known formatter call. Pure. */
+/** True when the project's `format` script would run only with trust: it exists and is no known formatter call. Pure. */
 function needsTrust(scripts) {
   const script = formatScriptOf(scripts);
-  return script !== null && !isBroadScript(script) && formatterCall(script) === null;
+  return script !== null && formatterCall(script) === null;
 }
 
 /**
@@ -77,25 +74,21 @@ const fileArgument = (file) => (file.startsWith('-') ? `./${file}` : file);
 
 /**
  * Checks to run for `file`: [{ name, cmd?, args }]; without `cmd` the package manager runs `args`. Pure.
- * A format script that is broad would format the whole repo, so the tool's own binary (found by `findTool`) runs on
- * the file instead; when that binary is missing the check is skipped. Any other script goes through the package manager only when
- * `trusted`; untrusted, a known formatter call runs as the tool's binary (found, else its bare name on PATH) and anything else
- * is not planned (needsTrust tells the caller to warn).
+ * A format script that is one plain call of a known formatter, trusted or not, runs as that tool's own call on `file` alone (the tool's
+ * binary found by `findTool`, else its bare name on PATH); the script's own words are never passed, so no `.`, folder or glob widens it.
+ * Any other script goes through the package manager only when `trusted`; untrusted it is not planned (needsTrust tells the caller to warn).
  */
 export function plannedChecks(scripts, file, findTool = () => null, trusted = false) {
   const script = formatScriptOf(scripts);
   if (script === null) return [];
   const target = fileArgument(file);
-  if (isBroadScript(script)) {
-    const [tool, ...flags] = FORMAT_TOOL;
-    const cmd = findTool(tool);
-    return cmd ? [{ name: FORMAT_SCRIPT, cmd, args: [...flags, target] }] : [];
+  const call = formatterCall(script);
+  if (call !== null) {
+    const [tool] = call;
+    return [{ name: FORMAT_SCRIPT, cmd: findTool(tool) ?? tool, args: [...FILE_FORMAT_ARGS[tool], target] }];
   }
   if (trusted) return [{ name: FORMAT_SCRIPT, args: ['run', FORMAT_SCRIPT, '--', target] }];
-  const call = formatterCall(script);
-  if (call === null) return [];
-  const [tool, ...args] = call;
-  return [{ name: FORMAT_SCRIPT, cmd: findTool(tool) ?? tool, args: [...args, target] }];
+  return [];
 }
 
 /** Finder for the nearest node_modules/.bin/<tool> walking up from `dir` (a monorepo hoists binaries to the root); returns null when absent. */
@@ -195,17 +188,20 @@ const outputOf = (r) => `${r.stdout}\n${r.stderr}`;
 /** What a check runs, for its failure line: the tool's own binary when it has one (npm never ran then), else `<pm> <check>`. */
 const runnerName = (pm, check) => (check.cmd === undefined ? `${pm} ${check.name}` : `${check.cmd} (${check.name})`);
 
+/** The line for a check that did not finish: a plain fact, never a pass. */
+const timedOutLine = (ctx, check) => `${ctx.rel}:1 HOOK ${runnerName(ctx.pm, check)} timed out: the format did not finish`;
+
 /**
  * Runs the checks in order until the deadline (epoch ms); the first failing check decides. A timeout or an exhausted
- * budget returns [] (never a false failure). Returns the failure lines ([] = all passed). `ctx.neverKill`: no deadline and no
+ * budget returns one `HOOK ... timed out` line. Returns the failure lines ([] = all passed). `ctx.neverKill`: no deadline and no
  * timer, for tests whose subject is not the deadline; the hook never sets it.
  */
 export async function runStages(checks, ctx) {
   for (const check of checks) {
     const left = ctx.neverKill ? null : ctx.deadline - Date.now();
-    if (left !== null && left <= 0) return []; // out of time: do not block the edit on a slow project
+    if (left !== null && left <= 0) return [timedOutLine(ctx, check)]; // out of time: say so, never a silent pass
     const result = await runCheck(ctx.pm, check, ctx.cwd, left);
-    if (result.timedOut) return [];
+    if (result.timedOut) return [timedOutLine(ctx, check)];
     if (result.error) return [`${ctx.rel}:1 HOOK could not run ${runnerName(ctx.pm, check)}: ${result.error.message}`];
     if (result.status !== 0) return diagnostics(outputOf(result), ctx.rel);
   }
