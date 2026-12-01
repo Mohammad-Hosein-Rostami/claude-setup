@@ -1,7 +1,7 @@
 // Tests of the tess marks of `board.mjs tick` (home/tools/board/lib/tick-features.mjs, tick-plan.mjs, tick.mjs): a mark is judged by
 // ancestry of the landed commits and checks a feature only once `board.mjs done --verdict ok` is recorded on it (an old marks
 // file has no `done`), parallel `--mark-tess` calls keep every mark (a lock file beside the marks), the --json lands of a
-// feature, no `do` line that starts tess, and where the marks live (per repository and job; an old jobs/<job>.json is read, never
+// feature, the `do` line that starts tess on a landed feature, and where the marks live (per repository and job; an old jobs/<job>.json is read, never
 // written). Each test runs the CLI as a child process on a throw-away repository in the OS temp
 // folder (git-tidy-helpers.mjs); every child has its own temp HOME, so the ledger and the marks go to <HOME>/.claude/state/ there and
 // never to the real ~/.claude. The lands are ledger lines written by the test, each between real commits on main.
@@ -143,7 +143,7 @@ test('an unchecked feature gets no features or commits line, and --json gives it
   assert.deepEqual(feature.lands, [{ piece: 'p1', from: base, to }]);
 });
 
-test('a landed feature gets no do line that starts tess, and a mark at main\'s exact sha checks it once done ok', () => {
+test('a landed feature gets a do line that starts tess, and a mark at main\'s exact sha checks it once done ok', () => {
   const repo = makeRepo();
   const home = makeHome();
   const base = headOf(repo);
@@ -155,7 +155,9 @@ test('a landed feature gets no do line that starts tess, and a mark at main\'s e
   const result = tick(home, ['--repo', repo, '--plan', plan]);
   assert.equal(result.status, EXIT_SHOWN, result.stderr);
   assert.notEqual(mainSha, landedTo);
-  assert.ok(!lines(result).some((line) => line.startsWith('do ') && line.includes('start tess')), result.stdout);
+  const tessLine = lines(result).find((line) => line.startsWith('do ') && line.includes('start tess on f (skip if the owner said tess is not needed)'));
+  assert.ok(tessLine !== undefined, result.stdout);
+  assert.ok(tessLine.includes(`--tess f --job ${JOB}`), tessLine);
 
   const sha = mainSha; // board start --tess marks at the tick's sha, main's tip (start.mjs)
   const marked = tick(home, markArgs(repo, plan, 'f', sha));
