@@ -61,14 +61,34 @@ test('a lock that is a FIFO is not waited on: young means held, old is replaced'
   assert.equal(lstatSync(lock).isFile(), true);
 });
 
-/** Starts RACERS processes that all call takeLock at one instant on a stale lock; returns how many got the lock. */
+/** Starts a racer: `ready` settles when it prints its ready line (rejects with its stderr if it exits first); `closed` when it exits. */
+function startRacer(script) {
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  const closed = new Promise((resolve) => child.on('close', resolve));
+  const ready = new Promise((resolve, reject) => {
+    child.stdout.once('data', resolve);
+    closed.then(() => reject(new Error(`a racer exited before it was ready: ${stderr}`)));
+  });
+  return { ready, closed };
+}
+
+/** Starts RACERS processes that all call takeLock on a stale lock once every one is ready and the go file exists; returns how many got the lock. */
 async function racedTakes(lock) {
-  const barrier = Date.now() + 700;
-  const script = `import { appendFileSync } from 'node:fs';
+  const goFile = `${lock}.go`;
+  const script = `import { appendFileSync, existsSync } from 'node:fs';
 import { takeLock } from ${JSON.stringify(LIB)};
-while (Date.now() < ${barrier}) {}
+process.stdout.write('ready\\n');
+while (!existsSync(${JSON.stringify(goFile)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
 if (takeLock(${JSON.stringify(lock)}, Date.now(), ${STALE_MS})) appendFileSync(${JSON.stringify(`${lock}.winners`)}, 'x');`;
-  await Promise.all(Array.from({ length: RACERS }, () => new Promise((resolve) => spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: 'ignore' }).on('close', resolve))));
+  const racers = Array.from({ length: RACERS }, () => startRacer(script));
+  try {
+    await Promise.all(racers.map((racer) => racer.ready));
+  } finally {
+    writeFileSync(goFile, ''); // also frees the racers that are ready when another one died
+  }
+  await Promise.all(racers.map((racer) => racer.closed));
   return existsSync(`${lock}.winners`) ? readFileSync(`${lock}.winners`, 'utf8').length : 0;
 }
 
