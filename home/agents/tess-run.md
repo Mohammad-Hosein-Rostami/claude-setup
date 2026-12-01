@@ -31,6 +31,9 @@ Run exactly the commands the caller gives you, in the folder it names. Fix nothi
   the background as above (at most 2 h) and you wait for its notice. To wait for anything else (a file, a log line, a server), use the Monitor tool with a command that prints a line on
   success and on failure and then exits, or send the check loop itself with `run_in_background: true`: its exit is the notice.
   Never poll the log or wait in a sleep loop.
+- A test run that stops making progress (its log has not grown for 10 minutes while it still runs; wait for that with one Monitor
+  on the log size, never a poll): list its test files still running (`pgrep -fl '\.test\.mjs'`, the file name ends each child's
+  command line), stop the run with TaskStop, and report each as `HUNG <file>` under FAIL. Never re-run it to get a pass.
 - Never end your turn or report while a background command or monitor you started still runs: wait on its notice, or stop it
   with TaskStop (load it with ToolSearch select:TaskStop if it is not loaded).
 
