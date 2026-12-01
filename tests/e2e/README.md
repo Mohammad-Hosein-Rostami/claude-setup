@@ -57,7 +57,7 @@ A job that is still not done fails its own line, `each claude job ended`, which 
 
 Options:
 
-- `--only E0,E7` or `--all`: which scenarios, in run order.
+- `--only E0,E1` or `--all`: which scenarios, in run order.
 - `--out <dir>`: where `results.json` and the redacted logs and transcripts go (default: a new folder in the temp folder).
 - `--setup-from <checkout>`: the checkout under test (default: the one the runner is in).
 - `--no-stored-login`: without `CLAUDE_CODE_OAUTH_TOKEN`, do not read the saved account.

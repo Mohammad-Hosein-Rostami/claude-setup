@@ -7,8 +7,8 @@ in `home/` or `scripts/`; the other `.mjs` files are shared helpers and are not 
 
     node --test tests/*.test.mjs
 
-Never run a bare `node --test`. Nothing runs the whole suite for you: a commit runs no test, and landing (`home/tools/land`) runs one only
-with `--test`. One area: `node --test tests/git-tidy*.test.mjs`.
+Never run a bare `node --test`. Nothing runs the whole suite for you: a commit runs no test, and landing (`home/tools/land`) runs none.
+One area: `node --test tests/git-tidy*.test.mjs`.
 One file: `node --test tests/land.test.mjs`. The `ui-check` tool has its own tests: `pnpm --dir home/tools/ui-check test`.
 
 ## Areas (by file name prefix)

@@ -10,7 +10,7 @@ live in every running session at once. A broken hook or tool there breaks every 
   (`git merge --ff-only`), through the `land` script (`home/tools/land`). Parallel agents each use their own
   worktree; never edit the main checkout while others work.
 - Tests: `node --test tests/*.test.mjs` (never bare `node --test`); ui-check's own tests: `npm run test:ui-check`
-  (`npm run test:all` runs both). No test runs by itself; `land` runs one only with `--test`. Run the whole suite by hand
+  (`npm run test:all` runs both). No test runs by itself, and `land` runs none. Run the whole suite by hand
   (or ask `tess`): `node --test tests/*.test.mjs`.
 - Before each commit, stage first, then check by hand what is staged: `git add -- <paths>` (only your own paths;
   `git diff --cached --name-only` lists them), `gitleaks git --staged --redact --verbose` and

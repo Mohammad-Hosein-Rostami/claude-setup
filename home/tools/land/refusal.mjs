@@ -1,4 +1,4 @@
-// Purpose: the refusal `land` prints, and the checks both land.mjs and test-gate.mjs make before anything moves.
+// Purpose: the refusal `land` prints, and the checks land.mjs makes before anything moves.
 // Exports: LandRefusal, firstLine, refuseUnclean.
 // Invariants: a check that cannot read a fact refuses; it never takes an unreadable status as clean.
 import { HIDDEN_FILES_WHY, changedFileCount, hiddenFileCount, inProgressOperation } from '../git-tidy/lib/repo.mjs';
