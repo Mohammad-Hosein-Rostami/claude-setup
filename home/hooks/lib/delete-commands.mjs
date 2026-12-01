@@ -3,13 +3,15 @@
 // protected place (delete-targets.cjs, plus the home rules for a session HOME that is not the real home), a name that neither this
 // command nor the environment sets (an export from an earlier Bash call is gone), or a recursive target the guard cannot place.
 // Exports: judgeCommand(command, { cwd, env, depth }) -> { reason } | null; mayDelete(text) -> boolean (the hook's prefilter).
-// Words are resolved by delete-values.mjs and each resolved target judged by delete-places.mjs; this file walks the commands.
+// Words are resolved by delete-values.mjs, rm, unlink and mv words read by delete-ops.mjs and each resolved target judged by
+// delete-places.mjs; this file walks the commands.
 // cwd follows cd, pushd and popd; a cd inside ( ) or { } leaves it unknown. A cwd reached through `~` or a `$` keeps that origin
 // (cwdThrough) until a cd to an absolute written-out path.
 // Invariants: the command is model text: lexed by shell-lexer.mjs, never evaluated or run. No error is caught to hide it: it
 //   reaches the hook, which allows the call (ADR 0054 item 4). A text nested deeper than MAX_DEPTH is not parsed, so the walk
 //   stays bounded: when it may delete it counts as one recursive delete of an unknown target, else it is free.
 import { isAbsolute, resolve } from 'node:path';
+import { judgeDelete } from './delete-ops.mjs';
 import { firstFound, sessionHomesOf, targetReason } from './delete-places.mjs';
 import { EMPTY, FRESH, MAX_VALUES, UNKNOWN, UNKNOWN_VALUE, joinValues, matchingEnd, prepare, resolveWord, tildeValues,
   wordValues } from './delete-values.mjs';
@@ -47,39 +49,6 @@ const commandName = (raw) => basenameOf(unquote(raw ?? ''));
  */
 export function mayDelete(text) {
   return MAY_DELETE.test(text) || MAY_DELETE.test(text.replace(QUOTING, ''));
-}
-
-/** rm and unlink: targets are the words that are not flags, and every word after `--`; recursive with -r, -R or --recursive. */
-function removeTargets(args) {
-  const dashes = args.findIndex((word) => unquote(word) === '--');
-  const options = dashes === -1 ? args : args.slice(0, dashes);
-  const isFlag = (word) => /^-./.test(unquote(word));
-  const flags = options.filter(isFlag).map(unquote);
-  const recursive = flags.some((flag) => flag === '--recursive' || (!flag.startsWith('--') && /[rR]/.test(flag)));
-  return { targets: [...options.filter((word) => !isFlag(word)), ...(dashes === -1 ? [] : args.slice(dashes + 1))], recursive };
-}
-
-/** mv: each source is judged as a recursive delete; the destination (the last word, or the `-t` folder) is not. */
-function moveSources(args) {
-  const words = [];
-  let hasTargetFolder = false;
-  for (let i = 0; i < args.length; i++) {
-    const word = unquote(args[i]);
-    if (word === '--') {
-      words.push(...args.slice(i + 1));
-      break;
-    }
-    if (!word.startsWith('-') || word === '-') words.push(args[i]);
-    hasTargetFolder ||= /^-[^-]*t|^--target-directory/.test(word);
-    if (/^-[^-]*[tS]$|^--(target-directory|suffix)$/.test(word)) i++; // the flag's value is the next word
-  }
-  return { targets: hasTargetFolder ? words : words.slice(0, -1), recursive: true };
-}
-
-function judgeDelete(op, args, ctx) {
-  const { targets, recursive } = op === 'mv' ? moveSources(args) : removeTargets(args);
-  const judgeWord = (word) => firstFound(wordValues(word, ctx), (value) => targetReason({ op, word, value, recursive }, ctx));
-  return firstFound(targets, judgeWord);
 }
 
 /** `NAME=value` -> [name, values]; an assignment never globs, and `+=` is unknown. */
