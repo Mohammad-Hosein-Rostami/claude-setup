@@ -17,7 +17,7 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   - `lex` (Opus, high; the boss raises it to `effort: "xhigh"` for a hard design or an unclear need, and to `effort: "max"`
     only when a wrong choice is costly to undo) clarifies, researches, compares, designs and plans, writes the acceptance
     lines and splits the plan into small pieces (`<plan>.pieces.json`: each piece's feature, files and order). It works
-    only for the boss and, before it plans, asks you its question rounds (skill `brainstorm`). Work on locks,
+    only for the boss and, before it plans, asks you its question rounds (skill `brainstorm`). It also checks each built layer-1 part (the path, below). Work on locks,
     concurrency, security or data loss gets a short state design from it first, even when the build looks clear. It
     splits its research into helpers started at once, each with its own effort
     ([ADR 0040](adr/0040-split-wide-sonnet-first.md)): `lex-scout` (lookups on Haiku; reading, maps, impact lists and
@@ -27,8 +27,7 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     ask for, it reads what its questions need, asks you in rounds until nothing is unclear (a job you started ends with a
     short summary and "is this right?"), and writes the aligned brief the work starts from. It never plans or builds and is
     not counted in the cap of 3.
-  - `dev` takes one small piece in the lane the boss claimed for it and runs no tests (its piece's proof runs on main after
-    the land): before it edits, it reads every
+  - `dev` takes one small piece in the lane the boss claimed for it and runs no tests: before it edits, it reads every
     acceptance line and each input's states, and has a `lex-scout` list every user of what it changes; before it reports, it
     reviews its own diff against each acceptance line. It manages and builds nothing itself but a final polish: helpers
     write every part and read the code they change, each on its Sonnet pin with an effort dev names per call (`medium` for
@@ -38,15 +37,15 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     file:line, about 10 changed lines in all, with no new file, function or branch. The other raise: a `dev-pixel`
     `plateau:` return re-runs it on Opus. Line C7 of `node scripts/agent-usage.mjs --repo <abs>` shows the must-fix rate
     per builder. Its helpers: `dev-part` (one part; parts that share a file run one after another), `dev-ui` (screens,
-    components, forms), `dev-pixel` (Figma to code; every pixel check and its final gate `pixel-qa` are unchanged),
+    components, forms), `dev-pixel` (Figma to code; it checks only its own screen section, see the pixel loop below),
     `dev-debug` (hard bugs, root cause), `dev-docs` (the docs and user-facing text, written while the code is built),
     `dev-run` (installs, long logs, returned as a short summary) and `lex-scout`; on a job you asked Codex for,
     `dev-review` (Opus) reads each part Codex built before dev takes it, and when no part went to Codex,
     `second-opinion` (Opus) reads dev's finished diff.
-  - `tess` runs the quality checks in the background, only on main and one feature at a time, and only when the boss starts
-    it: for each landed piece's proof (the tick's `proof` line, below; a proof run is its own short tess, apart from the
-    feature checks), when you ask in chat, or when a check is really needed (`home/CLAUDE.md`, "Quality checks", and the
-    `qa-plan` skill, "When tess runs"). Beyond the proofs, no tick, land or job end starts it. By default tess does only a quick look: the tests
+  - `tess` runs the quality checks in the background, outside the layers, and only when the boss starts it: on every fully
+    finished feature (the tick's `start tess on <feature>` line, below) unless you say tess is not needed, or when you ask in
+    chat (`home/CLAUDE.md`, "Quality checks", and the `qa-plan` skill, "When tess runs"). It makes its own worktree at main's
+    tip, tests the feature there and reports to the boss, who decides; a must-fix holds nothing. By default tess does only a quick look: the tests
     the change touched, a type or syntax check, and one read of the diff against the brief and its acceptance lines; docs and
     text only get none. The heavy checks (`full`: the whole suite, edge cases, a deep review, new tests, long checks) run only when you
     ask for them in chat, and anything you ask for runs at once. When a feature that uses Claude first works, dev names a
@@ -67,7 +66,7 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   Opus only for the parts their files name ([ADR 0040](adr/0040-split-wide-sonnet-first.md)); why they do not read code to
   find it is in [ADR 0052](adr/0052-main-agents-read-to-decide.md). They read `board peers`
   (`node ~/.claude/tools/board/board.mjs peers --repo <repo> ...`) instead of progress messages: lex and tess once at
-  their start, dev at its start, at each check point and before its review, to see the lanes, lands and proofs around
+  their start, dev at its start, at each check point and before its review, to see the lanes and lands around
   their work.
 - Only the boss starts `lex`, `dev`, `tess` and `max`. An agent that needs one asks the boss with a `needs:` line (by message
   while it runs in the background, else in its report); the boss starts it, keeps track of who is on what and sends the result
@@ -82,64 +81,40 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   2. It runs each `do` line in order, as printed, and reads each output whole (never cut with `head`, `tail` or `grep`):
      - `land`: only when dev's report says `done`, or `partial` with `safe to land: yes` (its open lines go back in the queue
        as a new piece); never a `blocked` one. The `land` script lands one branch at a time and then prints the next tick:
-       the boss goes on with that tick's `do` lines.
+       the boss goes on with that tick's `do` lines. A lane in an `overlap` or a `stray` gets `land <branch> last`, the same
+       command.
      - `start dev`: `board start` claims the pool lane and prints the description and the brief; the boss starts the agent
-       with both, whole. No agent makes its own folder. `board start --tess` (a snapshot of the base, and its mark) runs only
-       when the boss decides to start tess (`board start --proof` claims the snapshot of a proof run, the `proof` line below).
-     - `proof`: after a piece with a `proof` or `guard` lands ([ADR 0039](adr/0039-proofs-after-the-land.md)),
-       `board start --proof <piece>` claims a snapshot at the landed commit, or at the land of its linked test branches with their test files, and prints tess's brief; the boss starts tess
-       with it, in the background. tess runs the commands and records `pass`, `vacuous` (the proof passes before the land
-       too; it counts as passed and is shown apart) or `fail` (`board done --proof`). A proof never holds a land or the next
-       start; at most 3 minus the running tess print at once. When a test branch linked to a piece whose first proof passed below
-       strong or was vacuous lands after that proof, a `re-grade` line (`board start --proof <piece> --regrade`) runs the proof again with the new tests;
-       a failed re-grade gets a fix line like a failed proof.
-     - `proof-fix`: a failed proof. For a layer-1 piece its command is `board ladder --move <run> --layer 2 --stage landed
-       --found tess`: the boss moves the run up a layer, then starts lex with the job and the proof's detail file. For any other
-       piece the boss first wakes `lex-brainstorm` (found: tess, with the proof's detail file), then runs the printed
-       command `board start --fix <root>-f<n> ... --found tess --proof-of <piece>` (`<root>` the first piece of its fix
-       chain) with an `aligned:` line after the brief it prints; it adds a fix piece that carries that piece's proof and guard
-       as its guard, dev records the fix's own proof with `board set-proof`, and it lands like any piece. From the third round
-       the line says to start lex to redesign the piece: a layer-2 piece gets a `board ladder --move <run> --layer 3` command
-       first, a layer-3 piece stops and asks you instead, and any other piece gets no command. To switch proofs off, set
-       `BOARD_PROOFS=off`
-       where the boss runs: export it in the shell you start Claude from, or put it under `env` in `settings/local.json` and re-run `scripts/install.sh`. A
-       running session keeps the environment it started with. While it is off, a land of a piece with a proof counts as
-       `unproved`.
-     - `spot`: the spot check of fast-path (layer-1) work. After a layer-1 piece's proof passes (or is vacuous), the tick
-       prints a `spot` line that draws it (`board ladder --spot <run>`); 1 in 3 are picked at random, and every one with a weak
-       proof (tess graded it weak or vacuous, or did not grade it). A picked one gets a second
-       `spot` line that starts tess for a review of its feature (`board start --tess <feature> --qa review`). A must-fix from
-       that review counts as a fail of the run, and a later ok never clears it; the job is not done until its spot check is. To
-       have every one checked or none, tell the boss: it sets the rate with `board ladder --spot-rate <n> --why <your words>`
-       (`1` checks every one, `0` switches spot checks off, and any `n` up to 10 checks 1 in `n`).
+       with both, whole. No agent makes its own folder.
+     - `start lex check on <branch>`: a ready layer-1 lane with no check on its tip. `board start --check <branch>` prints
+       lex's brief; the boss starts lex with it, whole. lex has one `lex-scout` (Sonnet) read only the lane's diff and the
+       aligned brief, then records `board done --check <branch> --sha <tip> --verdict land|layer2 --why <one line>`. On `land`
+       the next tick prints the `land` line; on `layer2` the job moves to layer 2.
+     - `hold <branch>: layer 2, start lex on <job>`: the check sent the lane to layer 2. The lane lands nothing; the boss starts
+       lex on the job, which plans layer 2 on that lane or in its place.
+     - `start lex layer-3 first check on <job>`: every piece of a layer-2 job has landed. `board start --check <job>` prints the
+       brief; lex records `board done --check <job> --verdict go|stop --why <one line>`. `go` moves the job to layer 3; `stop`
+       ends it at layer 2.
+     - `start tess on <feature>`: the feature's last piece has landed. The boss starts tess with the brief that
+       `board start --tess <feature>` prints (a snapshot of main's tip, and its mark), unless you said tess is not needed.
      - `resume`: an agent that ended with work left; the boss sends it what it needs by SendMessage. A notice that an agent
        only waits on its own background work is no report: no tick and no words (helper results for it that reached the
        boss go to it by SendMessage). A waiting notice whose result holds a finished report (a `verdict:`, `main:` or
        `done ... :` line) is that report, and the boss takes it like any other.
      - `release`: a tess snapshot still locked after an hour with no tess on it.
-     - `land <test branch>`: a passing `test/<topic>` branch from tess's `land: test/<topic>` line, landed with `--test` and the whole test command.
      - `sync`: the machine sync; `land` starts it by itself after each land in this repository, so the do line comes only
        when it did not start or failed; `sync failed` is told to you once and becomes a fix (`lex-brainstorm`'s rounds,
        then `board start --fix`).
-  3. Beyond the proofs, tess runs only when the boss starts it (`board start --tess <feature>`): when you ask, or when a
-     check is really needed.
+  3. tess runs only when the boss starts it (`board start --tess <feature>`): on a finished feature, or when you ask.
      It tests its feature in its snapshot, never in the main folder, which keeps moving as pieces land. When you asked for
      `full`, only one of them runs the full suite (`suite: yes`); the others reuse its result. tess answers `main: ok` or
-     `main: must-fix <n>`, records it with the brief's `done:` command and frees its snapshot with `release:`. The boss
-     re-checks a must-fix on the newest main, then wakes `lex-brainstorm` and, on its aligned brief, starts its fix with
-     `board start --fix --found tess` (`--found owner` for a bug you found; in its feature, on its repro's
-     `test/<topic>` branch when it has one); when the bug is in what a layer-1 run landed, the boss moves that run to
-     layer 2 instead and starts lex (the `ladder` skill's Move up). A finding that comes back after its fix landed gets
-     a second fix with dev at effort `xhigh` and `repeat: <the first fix's sha>`
-     in its brief, so dev has `dev-debug` find the root cause first; after 3 rounds on one area, lex redesigns it.
-     Once every piece of a job has landed and each landed piece's proof has a result (pass, vacuous, or fail with its fix in
-     the plan), the tick prints a `report` do line: the boss reports the job to you, adds the open questions, follow-ups and
-     what was not run (the line counts the proofs passed on the first try and the fixes after the land), and runs that
-     line's command (`board tick --repo <repo> --forget-plan <path>`) to forget the job. The tick never forgets a job itself.
-     `node ~/.claude/tools/board/board.mjs trust --repo <main checkout>` shows those counts per job and whether the last 10
-     finished jobs meet the bar (0 fixes you or the spot check found, 0 unproved lands, a strong first try for at least 90% of
-     proofs: a pass on the first run that tess graded `strong`); `--review` prints the brief for the evidence review the boss
-     gives lex (due after 5 finished jobs or any fix or move up that you or a spot check found).
+     `main: must-fix <n>`, records it with the brief's `done:` command and frees its snapshot with `release:`. A must-fix
+     holds nothing: the boss re-checks it on the newest main and decides. A fix is a new small layer-1 job: the boss wakes
+     `lex-brainstorm` and, on its aligned brief, starts the fix with `board start --fix` (a test branch tess wrote, if any,
+     lands as a plain lane). A finding that comes back after its fix landed gets a second fix with dev at effort `xhigh` and
+     `repeat: <the first fix's sha>` in its brief, so dev has `dev-debug` find the root cause first.
+     Once every piece of a job has landed and no tess is still working on it, the tick prints a `report` do line: the boss
+     reports the job to you, adds the open questions, follow-ups and what was not run, and runs that line's command
+     (`board tick --repo <repo> --forget-plan <path>`) to forget the job. The tick never forgets a job itself.
   4. A report's `questions:` go to you (skill `ask-owner`); a `needs:` line starts that agent with the description
      `<type> for <asker id7>: <task>`, so the board keeps who asked after a compaction. A failed step (a land or a claim
      refused, a sync that failed) is told to you once and becomes a fix (`lex-brainstorm`'s rounds, then
@@ -147,9 +122,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
 
   A small fix with no plan: after its question rounds, write the fix's description, ending `; aligned: <the aligned
   brief's path>`, to a file first. `node ~/.claude/tools/board/board.mjs start --repo <abs> --fix <id> --files
-  <path,...> --spec "$(cat <file>)" --found owner|tess|spot|codex|other|none` claims the lane and prints dev's brief;
-  `"$(cat <file>)"` passes the text whole, quotes and all. The fix joins the repository's `fixes` job. `--found` is
-  required: who found the defect, or `none` for new work or a planned follow-up (no defect). Each other `<value>` is
+  <path,...> --spec "$(cat <file>)"` claims the lane and prints dev's brief;
+  `"$(cat <file>)"` passes the text whole, quotes and all. The fix joins the repository's `fixes` job. Each `<value>` is
   one shell word: single quotes, each `'` inside written as `'\''`.
 
   The tick's `agents` and `job` lines answer "where are we" and "how long": the agents running and for how long, each job's
@@ -165,29 +139,32 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     (the latest verdict and its sha), `worktree:`, `BASE:`, `BRANCH: ship/<topic>`, `codex: yes` only when you asked for
     Codex, and `owner-command:` only from your own words in chat. Its folder is a pool claim of `ship/<topic>`
     (`node ~/.claude/tools/git-tidy/git-tidy.mjs lane claim --repo <main checkout> --branch ship/<topic>`).
-- The boss picks each job's layer with the `ladder` skill and tells you in one line: 1 (fast) is `lex-brainstorm`'s
-  question rounds, then `dev` alone with one builder and no plan, 2 (planned) is lex then dev, 3 (deep) is lex's
-  redesign at `xhigh`. dev checks a layer-1 job again once it has read the code, and bounces it to lex before building
-  when it is bigger (`lex-brainstorm` does the same when your answers show it); a weak result (a failed proof, a bug
-  you find) moves the job up a layer. The boss picks the layer; naming one ("fast", "full path") still wins.
-  `board ladder` shows each layer's last 10 results ([ADR 0041](adr/0041-the-ladder.md)).
-- After 3 rounds of fix and review on one area, the boss stops patching and sends the area to `lex` for a redesign.
+- The path (the `ladder` skill): only lex and dev are in the layers, in small parts, and the boss tells you each job's layer in
+  one line. Every job starts at layer 1: `lex-brainstorm`'s question rounds, then `dev` builds each part fast, one part
+  after another. dev never sends a part back up for its size: a part bigger than its brief is split further. lex checks each
+  built part (`start lex check`, above): `land`, and the part lands and goes no higher; `layer2`, and lex plans, then `dev`
+  polishes, fixes or improves, lands and reports. Layer 3 (lex's redesign at `xhigh`) comes only after layer 2 is fully used
+  and finished the job, if its first check says `go`; nothing goes above 3. A layer you name ("fast", "layer 2", "full
+  path") wins. A bug found after a job is done is the boss's call, and its fix is a new small layer-1 job. `board ladder`
+  shows each open job's layer ([ADR 0041](adr/0041-the-ladder.md), [ADR 0053](adr/0053-simple-ladder.md)).
 - Helpers are not counted. Two lanes or helpers never change the same file at once. Technical choices are made and stated in one line; your decisions are asked.
 - Landing is one script call, not an agent: the `land` script (`home/tools/land`) rebases the branch, fast-forwards it with
-  `git merge --ff-only`, deletes the landed branch and keeps its pool folder for the next lane. `--test "<command>"` runs a
-  test on the rebased tip first.
-  Run the full suite that way when the base and the lane changed the same files; without `--test`, `land` lands after the
-  rebase. A piece's proof runs after its land, on main, never before it. A rebase conflict is reported first. A machine
-  sync, where your setup has one, brings your other machines along (`docs/setup.md`, "Sync the machines").
+  `git merge --ff-only`, pushes the base, deletes the landed branch and keeps its pool folder for the next lane. There is no
+  land test: `land` lands after the rebase, also when the base and the lane changed the same files. A rebase conflict is
+  reported first. A machine sync, where your setup has one, brings your other machines along (`docs/setup.md`, "Sync the
+  machines").
 - UI work is checked as closely as the change needs, by the check plan (`node ~/.claude/tools/ui-proof/ui-proof.mjs plan`, rules
   in `home/standards/ui-checks.md`): nobody labels the work; the request, the diff and the screens it reaches decide. A docs page,
   tests or config need no UI proof (none); a dependency bump or a "no visual change" request needs identical renders before and
   after (same); logic, text or look on a screen with no design needs before and after renders with no new problem (render); a new
-  screen or state takes the `dev-pixel` compare loop and the `pixel-qa` final gate (visual). A design word in the request, or a
-  look change on a screen with a Figma frame, takes the full pixel-perfect path, unchanged: `figma-pixel-perfect`, `ui-check run`
-  rounds until every state passes, then the `pixel-qa` final gate on the tree that lands (pixel).
-  Pixel work picks its layer like any other job; its checks are the same at every layer (`dev-pixel`'s loop, `pixel-qa`'s gate).
-  `ui-quality-pass` runs before done at every depth but none (under same as a review that lists `follow-up:` lines).
+  screen or state takes the `dev-pixel` compare loop and `pixel-qa` once per finished screen (visual). A design word in the
+  request, or a look change on a screen with a Figma frame, takes the full pixel-perfect path: `figma-pixel-perfect` (pixel).
+  The pixel loop: `dev-pixel` builds one screen section and checks only that section while it builds: its Figma frame with
+  `ui-check compare` after each fix, and every width for the section, in a real browser. When the whole screen is finished
+  the boss starts `pixel-qa` once: the full `ui-check run` over every state, width and locale, `ui-coverage check`, the
+  whole-screen passes and the review page. `pixel-qa` never holds a land; the boss decides what its failing states get.
+  `ui-quality-pass` runs before done at every depth but none, on a builder's own section and, at the final gate, on the whole
+  screen (under same as a review that lists `follow-up:` lines).
 - Agents have full access: commands run with no permission prompt, and the rules stay as instructions. The `git-tidy` check
   at session start names the lanes that are not landed yet.
 - While agents run you can keep talking to the boss: it answers and asks without stopping the agents. A command that may run
@@ -221,9 +198,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   session is connected to Remote Control (those questions wait for an answer). The recommended option is chosen to be safe
   with nobody there. For a big or deleting change the recommended option is "wait for the owner", so a timeout pauses only
   that part (skill `ask-owner`).
-- `tess` runs only when the boss starts it (each landed piece's proof, else when you ask or a check is really needed),
-  always in the background, on main, and reports to the boss. Nothing waits for it
-  to land. When it finds a real bug, the boss starts the fix at once and tells you in one line.
+- `tess` runs only when the boss starts it (on each finished feature, or when you ask), always in the background, in its
+  own worktree at main's tip, and reports to the boss. Nothing waits for it
+  to land. When it finds a real bug, the boss decides; a fix is a new small layer-1 job, and you hear it in one line.
 - A long job with nobody watching runs as a normal boss session: the boss plans with lex, runs the round loop and manages
   the agents until the job is landed, waits on you or stops with a reason. The old runner tool was removed on 2026-11-29
   (ADR 0033).
@@ -249,8 +226,7 @@ Keep extra usage off in claude.ai so nothing can bill credits.
 Say what to remove or merge ("remove Nx", "merge the apps into one project") and the `repo-restructure` skill loads.
 - lex writes lists of what to delete, keep and propose (it asks before deleting anything you did not name); dev only
   builds, and tess records a baseline at the base (install, typecheck, lint, build; the tests in the last check) and
-  re-runs the checks on main after a land when the plan's `qa:` asks for it or the boss starts one; each batch's proof runs
-  on main after its land.
+  re-runs the checks on main after a land when the plan's `qa:` asks for it or the boss starts one.
 - Each step is a small commit you can revert alone; files git does not track are never touched without your yes.
 - Env files are compared by variable name only, and a final sweep greps hidden folders for leftovers of the old layout.
 - You can run the two checks yourself: `node ~/.claude/tools/refs/refs.mjs check .` (paths that point nowhere) and
