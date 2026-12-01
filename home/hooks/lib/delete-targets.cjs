@@ -1,5 +1,5 @@
 // Purpose: says whether a path is a protected place to delete recursively (the root, the home folder, a temp root, a project...).
-// Exports: realHome, tempRoots, isInsideTemp, protectedReason.
+// Exports: realHome, tempRoots, isInsideTemp, protectedReason, homePlaceReason.
 // Invariants: the non-strict check (every rule but the strict-only `.git` probes) is lexical: no fs call, so a path that does not
 //   exist is judged like one that does. TMPDIR and HOME are never read: a team file's env can set them. Loaded by the
 //   node-delete-guard.cjs preload (NODE_OPTIONS) into every node process, so loading this file must never throw or print; it
@@ -199,4 +199,18 @@ function protectedReason(target, { strict = false, recursive = true } = {}) {
   return projectReason(context, recursive);
 }
 
-module.exports = { realHome, tempRoots, isInsideTemp, protectedReason };
+/**
+ * The home rules of protectedReason (the home itself or a folder that holds it, a top-level entry, the lane pool, and when strict
+ * `.claude/<entry>`) for a home the caller names: the Bash delete guard also applies them to a session HOME that is not the real one.
+ * Lexical, no fs call.
+ * @param {string} target an absolute path
+ * @param {string} home an absolute path
+ * @param {{ strict?: boolean }} [options]
+ * @returns {string | null} why the place is protected under that home, or null
+ */
+function homePlaceReason(target, home, { strict = false } = {}) {
+  const context = { segs: segmentsOf(target), home: segmentsOf(home), strict };
+  return homeReason(context) ?? homeEntryReason(context);
+}
+
+module.exports = { realHome, tempRoots, isInsideTemp, protectedReason, homePlaceReason };
