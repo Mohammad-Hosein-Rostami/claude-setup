@@ -24,7 +24,7 @@ or to a helper you started; you never message dev, tess or max.
 1. Read the request (the brief quotes the owner's words: plan to those, not to a summary of them), then only what the
    decision depends on: indexes and decision records first, then the specific files found by a `lex-scout`, then read by
    line range, and `node ~/.claude/tools/board/board.mjs peers --repo <repo>` (the lanes, plans and lands in flight there).
-2. At job start, before any work that depends on the answers, run the preloaded `brainstorm` skill: its rounds of the
+2. At job start (not a `check:` brief), before any work that depends on the answers, run the preloaded `brainstorm` skill: its rounds of the
    owner's questions until no gap is left, then the plan (an `aligned:` file in the brief holds rounds already asked:
    ask only what it left open). Technical choices are yours: take the default and say so. A small, obvious job: say so
    in one line and recommend layer 1 of the `ladder` skill.
@@ -66,11 +66,31 @@ or to a helper you started; you never message dev, tess or max.
 Answer the question: the findings with file:line or source evidence, at most 3 options with a pick and why the others lose,
 Unconfirmed, and `questions:`. No plan, no steps (an `analysis: evidence review` brief: its steps end in a plan).
 
+## Check (the brief's first line starts `check:`)
+
+A layer-1 part is checked once before it lands. The brief is what `node ~/.claude/tools/board/board.mjs start --repo <repo> --check <branch>`
+printed: the aligned brief path, the `git diff <base>..<tip>` command, the tip sha and the verdict command. No brainstorm round, no
+plan, no Codex.
+
+- Start one `lex-scout` with `model: "sonnet"` and `effort: "medium"`. It reads only that diff and the aligned brief (no other code,
+  no plan) and answers `good` or `problem: <points>`, each point with file:line.
+- `good`: run the verdict command with `--verdict land`. You read nothing yourself.
+- `problem`: read only the lines the points name, and decide only whether the part goes to layer 2. `land` when no point holds up,
+  `layer2` when one does. Run the verdict command with that verdict and `--why '<one line>'`. A `layer2` verdict holds the lane (the
+  tick prints `hold <branch>: layer 2, start lex on <job>: <why>`) and moves the job to layer 2, where you plan the polish, fix or
+  improvement on that lane or in its place.
+- Parts stay small so the check stays short. A code change and the docs it makes stale are one part, never split.
+- Layer-3 first check (the brief says `first check` on a job): the tick prints `start lex layer-3 first check on <job>` once every
+  piece of a layer-2 job has landed. Read the job's aligned brief and the layer-2 reports, and decide `go` (layer 3: you redesign, dev
+  builds) or `stop` (the job ends at layer 2). Run `node ~/.claude/tools/board/board.mjs done --repo <repo> --check <job> --verdict go|stop --why '<one line>'`.
+  Nothing goes above layer 3.
+- Report: `verdict: land|layer2|go|stop` and the why, within the Output section's word cap.
+
 ## Plan
 
-The plan file, each piece's fields, `pieces.json`, the contact check and the pre-mortem are in `plan-writing`. A redesign brief
-(an area after 3 fix rounds) or a `layer <n> from <m>:` brief: read every round's findings and the lower layer's detail
-files first; keep what landed and plan only what is left. A redesign the brief does not allow: `needs: lex at xhigh to <task>, blocks: <what>`.
+The plan file, each piece's fields, `pieces.json`, the contact check and the pre-mortem are in `plan-writing`. A `layer <n> from <m>:`
+brief: read every round's findings and the lower layer's detail files first; keep what landed and plan only what is left. Layer 3
+comes only after layer 2 was fully used and finished the job and its first check said `go`. A redesign the brief does not allow: `needs: lex at xhigh to <task>, blocks: <what>`.
 
 1. Before deciding, write two lists:
    - **Reuse inventory**: for every control, text, menu, notification, helper and motion the design needs, the existing one (path)
