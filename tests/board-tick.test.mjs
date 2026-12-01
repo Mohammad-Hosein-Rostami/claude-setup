@@ -239,7 +239,7 @@ test('--mark-tess with a sha that is not 40 hex characters is refused by the tic
 
 const PRUNE = 'node ~/.claude/tools/git-tidy/git-tidy.mjs prune';
 
-test('a branch that reaches a merge commit main lacks is a tidy line, not a main finding: the tick still prints the lane's land step, exit 1', () => {
+test('a branch that reaches a merge commit main lacks is a tidy line, not a main finding: the tick still prints the land step of the lane, exit 1', () => {
   const setup = poolRepo();
   const { repo } = setup;
   git(repo, 'checkout', '-q', '-b', 'side');
