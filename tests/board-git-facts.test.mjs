@@ -426,7 +426,7 @@ test('P3: with no refs from git and none cached, the git rows say the refs are `
   git(dir, 'worktree', 'add', '-q', '-b', 'ready-lane', lane, 'main');
   put(join(lane, 'l.txt'), 'l\n');
   git(lane, 'add', 'l.txt');
-  git(lane, 'commit', '-qm', 'lane'); // clean and one commit ahead of main: ready to land, which only the refs can tell
+  git(lane, 'commit', '-qm', 'lane'); // clean and one commit ahead of main, which only the refs can tell
   const look = lookOf({ NO_COLOR: '1' }, 'darwin', ROWS_COLUMNS);
   // hang: the one real 1500 ms limit of a git call; fail: exit STANDIN_EXIT
   for (const [act, why] of [['hang', 'git for-each-ref timed out after 1500 ms'], ['fail', 'git for-each-ref failed with exit 3']]) {
