@@ -214,14 +214,16 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
   const pieceOn = (branch) => pieces.find((piece) => pieceBranch(piece) === branch) ?? null;
   const lanes = slots.filter((slot) => slot.branch !== null).map((slot) => withDeclaredFiles(laneOf(repo, main.sha, slot, agents, pieceOn(slot.branch)), pieces));
   const tests = testBranches(repo, main.sha, { lanes, tidy, plan: plans.length === 0 ? null : { pieces } }).map((test) => ({ ...test, agent: agentOn(agents, test.branch) }));
-  const ledger = landLedger(repo.dir); const liveTess = liveTessOf(agents);
+  const ledger = landLedger(repo.dir);
+  const liveTess = liveTessOf(agents);
   const tessRunning = liveTess.length;
   const works = plans.map(({ path, plan }) => {
     const entries = landsOfPlan(repo, plan, ledger.entries);
     const marks = readMarks(repo, plan.job);
     return { path, plan, entries, work: planState(repo, plan, { lanes, entries, marks }) };
   });
-  const clashes = clashesOf(plans.map(({ plan }) => plan)); const clashed = new Set(clashes.map(({ branch }) => branch));
+  const clashes = clashesOf(plans.map(({ plan }) => plan));
+  const clashed = new Set(clashes.map(({ branch }) => branch));
   const { queues, overlaps } = queuesOf({ works, lanes, entries: ledger.entries, clashed });
   // a lane is never ready while the agents are unknown: its agent may still run
   const readyLanes = lanes.map((lane) => (problem === null ? lane : { ...lane, isReady: false }));

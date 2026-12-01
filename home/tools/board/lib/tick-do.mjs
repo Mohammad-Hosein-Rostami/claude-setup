@@ -1,5 +1,5 @@
 // Purpose: the steps `board tick` ends with (plan-core-best cb-do-1): a `next:` header and numbered `do` lines, each one exact step
-//   in the order to run it (land, check, hold, resume, release, tess, start dev, test branches, sync, report), worked out from the tick's facts
+//   in the order to run it (land, check, hold, resume, release, tess, start dev, sync, report), worked out from the tick's facts
 //   (tick.mjs tickFacts), so the boss runs printed steps and writes no claim, release or sync command by hand. The sync steps and
 //   the `sync` status line are tick-sync.mjs's. A lane started at layer 1 lands only on lex's `land` verdict for its tip: until
 //   then it gets a check line, and a `layer2` verdict a hold line.
@@ -11,7 +11,7 @@
 //   whose pieces have all landed (tick.mjs jobOf isDone), last, every tick, with the command that forgets the job; never while the
 //   base has a finding or the ledger cannot be read; a job that waits for its layer-3 first check prints that check line instead,
 //   and its report line only after the check's go or stop. While the tick could not read the session's agents (`agentsProblem`) only
-//   sync lines print (no land, resume, release, start or test-branch line: each depends on which agents run) and the `next:`
+//   sync lines print (no land, resume, release or start line: each depends on which agents run) and the `next:`
 //   header ends `; agents unknown: land nothing until a tick reads them`. A snapshot is offered
 //   for release only when its lock is at least an hour old, every live tess names its own folder (`lane-<n>`) and none names
 //   this one (plan section 5.7), and the release carries `--expect` with its lock reason, so a folder claimed again since is
@@ -26,11 +26,10 @@ const MAX_DEV = 3;
 const MAX_TESS = 3;
 const AGENTS_UNKNOWN_TAIL = '; agents unknown: land nothing until a tick reads them';
 const AGENT_ID_CHARS = 7;
-const NAMED_TESTS = 3; // test branches offered per tick: each land prints the next tick, which offers the next ones
 const MS_PER_HOUR = 60 * 60 * 1000;
 // plan section 5.7: a younger snapshot may be one whose tess the boss is starting now, or another session's tess (not on this board)
 const MIN_RELEASE_AGE_MS = MS_PER_HOUR;
-const TEST_PREFIX = 'test/'; // tess-write's branches (home/agents/tess.md): they land as test branches, never as a dev lane
+const TEST_PREFIX = 'test/'; // a test branch is no dev lane: the tick names no line for it
 const DONE = 'done'; // a board agent's state when its turn ended
 const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn; any other end (interrupt, api-error, refusal) is a stop
 const VERDICT_LAYER2 = 'layer2'; // lex's check verdict (tick.checks.lanes) that the lane is a layer-2 job's work
@@ -44,8 +43,6 @@ const CHECK = 'node ~/.claude/tools/git-tidy/git-tidy.mjs check';
 // home/CLAUDE.md and plan section 18 N7: what the boss lands; the line names it, so the rule is in front of the boss at the land
 const LAND_IF = 'if its report says done, or partial with safe to land: yes (re-queue its open lines as a piece); a partial with safe to land: no, '
   + 'or a blocked one once answered, goes back to it (SendMessage: its open lines as its whole remaining task)';
-// the tick does not know a repository's test command: copied as printed, land runs `<suite>`, which fails, so it lands nothing
-const SUITE_PLACEHOLDER = "'<suite>'";
 // cleanText reads only `ascii` from a look: these lines keep non-ASCII names as they are and carry no colour
 const PLAIN_LOOK = { ascii: false };
 
@@ -66,8 +63,7 @@ export const isSnapshot = (slot) => slot.state === BUSY && slot.why.startsWith(S
 /**
  * The step for one ready dev lane. A lane started at layer 1 (tick.checks.lanes) is checked by lex before it lands: no verdict on
  * its tip yet is a check line, a `layer2` verdict a hold line, a `land` verdict its land line. A lane with no start line gets its
- * land line: one on the base's tip, or one land rebases, or in an overlap or a stray one that lands with the repository's whole
- * suite as `--test` (home/CLAUDE.md).
+ * land line: one on the base's tip, or one land rebases, or in an overlap or a stray one that is landed last.
  */
 function laneStep(tick, lane, facts, isFlagged) {
   const check = tick.checks.lanes[lane.branch];
@@ -76,8 +72,7 @@ function laneStep(tick, lane, facts, isFlagged) {
   }
   if (check?.verdict === VERDICT_LAYER2) return step('hold', `hold ${clean(lane.branch)}: layer 2, start lex on ${clean(check.job)}: ${clean(check.why)}`);
   if (!isFlagged) return step('land', `land ${clean(lane.branch)} (${facts}) ${LAND_IF}`, landCommand(tick, lane.branch));
-  const text = `land ${clean(lane.branch)} last (${facts}; in an overlap or a stray: put the repository's whole test command for <suite>) ${LAND_IF}`;
-  return step('land', text, `${landCommand(tick, lane.branch)} --test ${SUITE_PLACEHOLDER}`);
+  return step('land', `land ${clean(lane.branch)} last (${facts}) ${LAND_IF}`, landCommand(tick, lane.branch));
 }
 
 /** One step per ready dev lane (laneStep): on the base's tip first, then behind it, and last the lanes in an overlap or a stray. */
@@ -147,21 +142,6 @@ function startDevSteps(tick) {
 }
 
 /**
- * One land line per test branch tess left: a ready pool lane on `test/*`, then a `test/*` branch with commits and no plan piece
- * or live agent on it (a plan piece's branch lands as that piece); at most NAMED_TESTS. Each lands with `--test '<suite>'`,
- * the repository's whole test command.
- */
-function testSteps(tick) {
-  const lanes = tick.lanes.filter((lane) => isTestBranch(lane.branch) && lane.isReady).map((lane) => lane.branch);
-  const left = tick.tests.filter((test) => test.commits > 0 && test.piece === null && (test.agent === null || test.agent.state === DONE)).map((test) => test.branch);
-  return [...lanes, ...left].slice(0, NAMED_TESTS).map((branch) => step(
-    'test-branch',
-    `land ${clean(branch)} with the repository's whole test command for <suite> if tess passed it (a failing repro gets lex-brainstorm's rounds, then a Fix: piece on its branch)`,
-    `${landCommand(tick, branch)} --test ${SUITE_PLACEHOLDER}`,
-  ));
-}
-
-/**
  * One report line per done job (tick.mjs jobOf isDone), every tick until the boss runs its forget command: the boxes checked before
  * the owner report, and what the boss adds from the agents' reports. A job awaiting its layer-3 first check waits for its go or stop.
  */
@@ -190,7 +170,7 @@ function headerOf(tick, count) {
 /**
  * The steps to run now, in the order to run them.
  * @param {object} tick tick.mjs tickFacts's result
- * @returns {{ header: string, steps: { kind: 'land'|'check'|'hold'|'resume'|'release'|'tess'|'start-dev'|'test-branch'|'sync'
+ * @returns {{ header: string, steps: { kind: 'land'|'check'|'hold'|'resume'|'release'|'tess'|'start-dev'|'sync'
  *   |'sync-failed'|'report', text: string, command: string|null }[] }} the `next:` line and each step: what it is and why, and the command
  *   to run as printed (null for a step with no command: resume, hold)
  */
@@ -201,6 +181,6 @@ export function doSteps(tick) {
   const steps = isAgentsUnknown ? syncSteps(tick) : isStopped
     ? [...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...syncSteps(tick)]
     : [...landSteps(tick), ...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...tessSteps(tick),
-      ...startDevSteps(tick), ...testSteps(tick), ...syncSteps(tick), ...firstCheckSteps(tick), ...reportSteps(tick)];
+      ...startDevSteps(tick), ...syncSteps(tick), ...firstCheckSteps(tick), ...reportSteps(tick)];
   return { header: headerOf(tick, steps.length) + (isAgentsUnknown ? AGENTS_UNKNOWN_TAIL : ''), steps };
 }
