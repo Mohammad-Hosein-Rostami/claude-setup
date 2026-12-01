@@ -48,9 +48,10 @@
 5. What the hook reads now: `rm`, `unlink`, `mv`; the wrappers `sudo`, `env`, `command`, `builtin`, `exec`, `nohup`, `time`,
    `nice`, `timeout` and `/bin/rm`; nested `sh`, `bash`, `zsh` and `dash` with `-c`; `eval` of literal words. It also reads
    find -delete and -exec rm, rsync --delete, git clean -ff, xargs rm, trap, ssh, shell scripts run by name and heredocs fed to
-   a shell. For the targets it follows values set earlier in the same command, `$(mktemp ...)` (free, unless the path climbs out of it with `..`) and `cd`. A
-   prefilter looks for a delete word (`rm`, `unlink`, `mv` and the like) before any parsing; it reads the command twice, the
-   second time with quotes and backslashes stripped, so `"r"m` and `r\m` are judged too. How the added forms are judged:
+   a shell. For the targets it follows values set earlier in the same command, `$(mktemp ...)` (free, unless the path climbs out
+   of it with `..`) and `cd`. A prefilter looks for a delete word (`rm`, `unlink`, `mv` and the like) before any parsing; it
+   reads the command twice, the second time with quotes and backslashes stripped, so `"r"m` and `r\m` are judged too. How the
+   added forms are judged:
    - `find` with no name or path test, with `-L` or `-follow`, or with a name or path test that can match `.git` or everything,
      judges each start folder as a recursive delete. Any other name or path test is free.
    - `rsync --delete` judges the destination's contents; `--remove-source-files` judges the source's contents.
