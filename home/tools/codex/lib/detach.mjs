@@ -84,7 +84,7 @@ async function startChild(folder, env) {
   }
 }
 
-/** Removes a folder this call made; a failure is one stderr line (the 14-day prune removes it later). */
+/** Removes a folder this call made; a failure is one stderr line (it stays until the owner removes it). */
 function removeMadeFolder(folder) {
   try {
     if (lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) rmSync(folder, { recursive: true, force: true });

@@ -6,6 +6,8 @@
   tests); keeps the `home/CLAUDE.md` rule "Only when the owner asks in chat: ... or Codex".
 - Superseded in part by [0037](0037-workflow-v2.md) (2026-11-29): decisions 5 and 10: important work is a Fix: brief,
   steering text or max's work; no risk, no after-redesign.
+- Superseded in part by the owner's no-auto-cleanup rule (2026-12-01): Codex opinion folders are never deleted by age;
+  they stay until the owner removes them, so M5 counts them as left unclaimed.
 
 ## Context
 
@@ -114,7 +116,7 @@ compares Codex jobs with the rest of the same weeks.
   plan: the owner decides whether tess goes back to its own review on Codex jobs.
 - M4: Claude tokens per land on Codex jobs against the rest, and Codex's weekly percent and runs per mode and outcome (the
   runs log). Target: fewer Claude tokens per land at the same M2.
-- M5: opinions never weighed (pruned unclaimed, or lost) per week. Above 1 in 5: add option F's time-box to tess.
+- M5: opinions never weighed (left unclaimed, or lost) per week. Above 1 in 5: add option F's time-box to tess.
 - Reverse the first choice if OpenAI ships an official non-interactive usage command with a credits switch, or the
   app-server read disappears (then weigh A with log parsing against B again).
 
