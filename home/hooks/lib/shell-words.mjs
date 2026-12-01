@@ -122,7 +122,6 @@ const PWD_SUBSTITUTION = /\$\(\s*pwd\s*\)|`\s*pwd\s*`/g;
 export const MKTEMP_WORD = '$__MKTEMP__';
 const MKTEMP_START = /\$\(\s*mktemp\b|`\s*mktemp\b/g;
 const MKTEMP_LEAVES_TEMP = /[/~]|(?:^|\s)-p|--tmpdir=/; // an explicit directory or template can point anywhere
-
 /**
  * Each `$(mktemp ..)` and `` `mktemp ..` `` in the command as MKTEMP_WORD, unless its body leaves the temp dir. A substitution
  * ends at the first `)` or backtick after `mktemp`, as `/\$\(\s*mktemp\b([^)]*)\)|`\s*mktemp\b([^`]*)`/g` matched it, but in one
@@ -153,8 +152,7 @@ const prepare = (command) =>
   replaceMktemp(command.replace(GIT_TOPLEVEL, () => GIT_TOPLEVEL_WORD).replace(PWD_SUBSTITUTION, '$PWD'));
 
 // `NAME=` glued to an unquoted backtick (maybe after some text): both parsers end the word at the backtick, so the value is lost
-// The backtick is optional so a word without one is matched whole and skipped (a required backtick made every later `NAME=` in that
-// word rescan it: quadratic); only matches that end in a backtick count.
+// The backtick is optional: a word without one is matched whole and skipped, not rescanned from every `NAME=` in it (quadratic).
 const BACKTICK_ASSIGNMENT = /(?<![\w$]|\$\{)([A-Za-z_]\w*)\+?=[^\s;&|<>()`]*(`?)/g;
 
 /**
@@ -163,9 +161,7 @@ const BACKTICK_ASSIGNMENT = /(?<![\w$]|\$\{)([A-Za-z_]\w*)\+?=[^\s;&|<>()`]*(`?)
  */
 export const backtickAssignedNames = (command) =>
   command.includes('`') // most text has none
-    ? new Set(
-        [...prepare(command).matchAll(BACKTICK_ASSIGNMENT)].filter(([, , backtick]) => backtick).map(([, name]) => name),
-      )
+    ? new Set([...prepare(command).matchAll(BACKTICK_ASSIGNMENT)].filter(([, , backtick]) => backtick).map(([, name]) => name))
     : new Set();
 
 /** Drops heredoc bodies (data, not commands) so prose lines are not read as `rm` or `git`; quotes, comments and `$((1<<X))` are respected. */
