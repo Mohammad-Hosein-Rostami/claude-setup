@@ -1,0 +1,57 @@
+# 0054: delete guard
+
+- Status: accepted. Date: 2026-12-01 (the owner).
+- Supersedes in part: [0008](0008-full-access-no-checks.md) (no hook blocks a call).
+
+## Context
+
+- On 2026-11-30 an agent exported `HOME` and `TMPDIR` to scratch folders in one Bash call, then ran `rm -rf "$HOME" "$TMPDIR"` in
+  a later call. Each Bash call starts a new shell, so the exports were gone and the command aimed at the real home and temp
+  folder. Full access (bypass mode) and the `rm` waiver meant nothing asked.
+- The owner's words: "dont strict them its ok but only fix it so that somthing like this wont happen again but dont strict it
+  make it smarter instead". For Claude Code's own `rm` prompt: "Keep it off".
+
+## Decision
+
+1. A PreToolUse hook, `delete-guard.mjs` (Bash and Monitor), refuses only the dangerous class. It resolves the real target of each
+   delete instead of matching command shapes. The class:
+   - your home folder, a top-level entry of it, or a folder that holds it. A target equal to the HOME the session runs with
+     (`~` or `$HOME` when the same command does not set it) counts as your home even when that HOME is not the real one;
+   - a temp root, Claude's scratch root (`<temp root>/claude-<digits>`) and its project folders (names that start with `-`).
+     Other folders inside the scratch root are free;
+   - `~/.claude` and its entries;
+   - the lane pool of a repository;
+   - a whole project, or its `.git`;
+   - a variable an earlier Bash call set. It refuses a delete of a variable an earlier Bash call set, since each call starts a new
+     shell.
+2. A refusal is a deny with a `delete guard:` reason that says the safe way to write the delete. The hook never asks: an ask on a
+   removal would turn the `rm` waiver off.
+3. A node `--require` preload, `node-delete-guard.cjs`, loaded through `env.NODE_OPTIONS`, refuses the same class for recursive
+   `fs.rm`, `fs.rmSync` and `rmdir` in the node processes Claude starts. It does not protect `~/.claude/<entry>`: uninstall and
+   `links.mjs` delete there. The hook does.
+4. The hook fails closed: an error, the 4 s deadline or input over 1 MiB denies the call, but only when the command holds a
+   delete word (`rm`, `unlink`, `mv`, `find`, `rsync`, `xargs`, `git clean`). Any other command is allowed.
+5. What the hook reads now: `rm`, `unlink`, `mv`; the wrappers `sudo`, `env`, `command`, `builtin`, `exec`, `nohup`, `time`,
+   `nice`, `timeout` and `/bin/rm`; nested `sh`, `bash`, `zsh` and `dash` with `-c`; `eval` of literal words. For the targets it
+   follows values set earlier in the same command, `$(mktemp ...)` (always free) and `cd`.
+
+## Options rejected
+
+- A fixed blocklist of command shapes: it misses `sh -c`, scripts and variables, and it blocks normal deletes.
+- A sandbox or a prompt: the owner keeps full access and the waiver off.
+
+## Consequences
+
+- Good: the incident cannot repeat, and ordinary deletes and an agent's own scratch folders run with no prompt as before.
+- Bad: the guard adds one node start, about 40 ms, to each Bash call. A prefilter skips the parsing of most commands.
+- Bad: a command that sets its own `NODE_OPTIONS` (a project script, `cross-env`) replaces the preload, so that node process
+  runs unguarded.
+- Bad: Python, Ruby and other runtimes are not guarded, and neither is the PowerShell tool. Heredoc data is not judged unless it
+  is fed to a shell.
+- Bad: an uninstall of a top-level `~/.claude-backup-*` started from an agent's Bash is refused (a top-level home entry). The
+  owner runs it.
+- Later: `find`, `rsync`, `git clean`, `xargs` and scripts come in a later piece (rg-d4). Until then the hook only denies them
+  when it cannot read the command.
+
+Where it is described: `home/hooks/README.md`, `home/hooks/lib/README.md` and `settings/README.md` (the `hooks` and
+`env.NODE_OPTIONS` rows).

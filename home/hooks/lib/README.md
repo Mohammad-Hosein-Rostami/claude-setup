@@ -37,6 +37,8 @@ Other hooks:
 
 Delete guard:
 - `delete-targets.cjs`: `protectedReason(path)` says why a path is a protected place (the root folder, your home folder or a folder that holds it, a top-level entry of your home folder, a repository's lane pool folder, a temp root, Claude's scratch root (`<temp root>/claude-<uid>`) or one of its project folders (a name that starts with `-`), a `.git` folder), or `null`. Its strict mode adds more places for the Bash delete-guard hook.
+- `delete-commands.mjs`: judges the deletes of one Bash command for `delete-guard.mjs`: `rm`, `unlink`, `mv`, wrappers such as `sudo`, `env` and `timeout`, `sh -c` and `eval`. It resolves each target's real path and asks `delete-targets.cjs` whether that place is protected.
+- `shell-lexer.mjs`, `shell-words.mjs`, `segment-marks.mjs`, `ansi-c.mjs`, `braces.mjs`: a pure shell lexer for `delete-commands.mjs`: it splits a command into segments of raw words, decodes `$'..'` and expands braces. It never evaluates text. Restored from the old command guard.
 - `node-delete-guard.cjs`: the preload that `env.NODE_OPTIONS` in `settings/base.json` loads into every node process Claude starts. A recursive delete of a protected place throws `EPERM` (`delete guard: refused a recursive delete of <path>: <reason>.`); other deletes run as before. It never throws or prints while loading.
 
 ## Test

@@ -11,7 +11,7 @@ are on in every session. No reason beyond that is recorded.
 `codex@openai-codex` (OpenAI's Codex plugin, from `openai/codex-plugin-cc`) is on in every session: its `/codex:*` commands
 ask Codex for a second review or hand it a task. It needs the `codex` CLI, logged in, on each machine; how to use it is in
 [docs/daily-use.md](../docs/daily-use.md), "Codex". Its review gate (a Stop hook that blocks Claude from stopping until a
-Codex review passes) stays off, because this setup has no hook that blocks Claude
+Codex review passes) stays off, because this setup's only blocking hook is the delete guard, which refuses dangerous deletes and never blocks a stop
 ([docs/adr/0008-full-access-no-checks.md](../docs/adr/0008-full-access-no-checks.md)). The plugin keeps the gate off unless
 `/codex:setup --enable-review-gate` is run in a repository, and nothing in this setup runs that. The plugin has no setting
 for it in `settings.json`: the choice is stored per repository in the plugin's own data folder, and

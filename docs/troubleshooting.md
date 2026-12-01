@@ -25,3 +25,4 @@
 | `line-height: normal` row | Set an explicit line-height equal to the Figma value. |
 | `responsive` reports a tap target you cannot change | Inline links in text are exempt (the tool skips `display: inline`); otherwise grow the hit area with padding. |
 | A prompt from Claude Code although agents have full access | This setup adds no prompt to a command. Claude Code's own checks still ask in every mode for a few actions, for example `rm` or `rmdir` on a critical path; answer it in the terminal. |
+| A command is refused with `delete guard: ...` | The delete aimed at a protected place (your home, a top-level home folder, a temp root, `~/.claude`, the lane pool, a whole project or `.git`) or at a variable an earlier Bash call set. Write the full path of what you mean; a folder from `mktemp -d` in the same command is always free (ADR 0054). |

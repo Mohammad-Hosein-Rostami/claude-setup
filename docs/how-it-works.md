@@ -47,9 +47,9 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    The `agents` and `job` lines say what runs and how far each job is, with its measured pace. Each land frees a slot,
    which the boss fills at once. `board peers` is the agents' own read-only view of the lanes, lands and proofs around
    their piece.
-5. Agents have full access: commands run with no permission prompt, and no hook checks a command first. A dangerous `rm` runs
+5. Agents have full access: commands run with no permission prompt. One hook, the delete guard, refuses a delete of your home, a top-level home folder, a temp root, `~/.claude`, the lane pool, a whole project or `.git`, or of a variable an earlier Bash call set, and says the safe way to write it (ADR 0054). Any other `rm` runs
    without a prompt too, because the installer sets `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1` in the shell start-up
-   files (restart Claude Code from a new terminal to pick it up). Nothing stops a delete, so agents follow the rule "Look
+   files (restart Claude Code from a new terminal to pick it up). Agents still follow the rule "Look
    before deleting or overwriting" in `home/CLAUDE.md`. A question for you is Claude Code's own terminal question;
    left unanswered it auto-continues after 5 minutes with no keypress and Claude takes the recommended option. The timer
    does not count down while that terminal window is focused, so to let it run, switch to another window or app.
