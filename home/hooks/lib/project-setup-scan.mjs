@@ -157,18 +157,19 @@ function personalSkillNames(dir) {
  * @param {string} top - the project root (project-note-key.mjs repoIdentity).
  * @param {string} cwd - the session folder; folders between it and `top` are read too.
  * @param {{ personalSkillsDir: string, budgetMs?: number, ours?: { model: string, subagentModel: string, effortLevel: string,
- *   envKeys: Set<string>, memoryPaths: string[], agentsMdSetting: boolean } }} options - our skills folder, the time this scan may
- *   take, and our own settings (what "weaker" and "replaces ours" compare with; project-merge.mjs reads them).
+ *   envKeys: Set<string>, memoryPaths: string[], agentsMdSetting: boolean }, now?: () => number }} options - our skills folder,
+ *   the time this scan may take, and our own settings read by project-merge.mjs (what "weaker" and "replaces ours" compare with).
+ *   Tests freeze `now`, the clock in ms.
  * @returns {ProjectSetup}
  */
-export function scanProjectSetup(top, cwd, { personalSkillsDir, budgetMs = DEFAULT_BUDGET_MS, ours = NO_OURS }) {
+export function scanProjectSetup(top, cwd, { personalSkillsDir, budgetMs = DEFAULT_BUDGET_MS, ours = NO_OURS, now = () => performance.now() }) {
   const setup = { instructions: [], agentsMdLoads: 'none', rules: 0, skills: [], hiddenSkills: [], agents: [], hooks: [], overrides: [],
     mcp: [], localNoteImports: [], skillLinks: [], notChecked: [] };
-  const deadline = performance.now() + budgetMs;
+  const deadline = now() + budgetMs;
   const context = { ours, state: { entries: MAX_ENTRIES, cut: false, linked: [] }, personalSkills: personalSkillNames(personalSkillsDir) };
   const folders = projectFolders(top, cwd, setup);
   for (const [name, scan] of PARTS) {
-    if (performance.now() > deadline) setup.notChecked.push(`${name} (time budget used up)`);
+    if (now() > deadline) setup.notChecked.push(`${name} (time budget used up)`);
     else {
       try {
         scan(folders, setup, context);

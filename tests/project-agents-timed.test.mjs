@@ -27,6 +27,8 @@ const HOOKS = [
 const MS_PER_S = 1000;
 const CHILD_SHARE_OF_THE_TIMEOUT = 0.5; // the child alone stays under half of the hook's timeout
 const TINY_TIMEOUT_MS = MIN_CHILD_MS; // for a child that never ends: the shortest time a child is started with; the result does not depend on how long the kill takes
+const NO_KILL_MS = 2 ** 31 - 1; // spawnSync rejects Infinity. About 24 days lets the test child finish.
+const CHILD_TO_END = { timeoutMs: NO_KILL_MS, budgetLeftMs: NO_KILL_MS };
 const CHILD_OUTPUT_LIMIT_BYTES = 16 * 1024; // CHILD_OUTPUT_MAX_BYTES, written out a second time on purpose: far below node's own 1 MiB default
 const STDERR_BYTES = CHILD_OUTPUT_LIMIT_BYTES + 4 * 1024; // more than the output limit, on the stream that is not read
 const LATE_END_MS = 1500; // when a child that survived its kill signal would end by itself
@@ -215,24 +217,19 @@ async function mergeSandbox() {
 }
 
 /**
- * The project-merge lead note for a SessionStart in the sandbox's project, with git run to its end (its 1 s limit is not what
- * these tests check). The clock reads 0 on its first call, which sets the scan's budget, and `nowMs` on every later call, which
- * sets the agents child's: a test that leaves the child a few ms does not also squeeze the scan into those ms of real time.
+ * The project-merge lead note for a SessionStart in the sandbox's project. Git runs to completion so its 1 s limit cannot
+ * affect the result. The clock reads `nowMs` throughout to set the agents child's budget. The scan uses the same frozen
+ * clock and stays within its deadline.
  */
 async function mergeStart({ home, projectDir }, nowMs, agentNoteOptions) {
   const input = { hook_event_name: 'SessionStart', session_id: 'timed-1', source: 'startup', cwd: projectDir };
-  let isFirstCall = true;
-  const now = () => {
-    if (!isFirstCall) return nowMs;
-    isFirstCall = false;
-    return 0;
-  };
+  const now = () => nowMs;
   return (await hookOutput(input, { home, git: (cwd, args) => runGit(cwd, args), now, agentNoteOptions }))?.hookSpecificOutput.additionalContext ?? '';
 }
 
 test('a child that never ends costs the project-merge lead note only the agents line: the other lines stay', async () => {
   const made = await mergeSandbox();
-  const usual = await mergeStart(made, 0);
+  const usual = await mergeStart(made, 0, CHILD_TO_END);
   const stalled = await mergeStart(made, 0, { script: childScript(NEVER_ENDS), timeoutMs: TINY_TIMEOUT_MS });
   assert.match(usual, /AGENTS\.md/);
   assert.equal(usual.includes(NOTE_START), false, 'a clean project has no agents line');
@@ -247,7 +244,7 @@ test('a start that leaves 50 ms starts no child: the agents line is the fixed te
   const text = await mergeStart(made, MERGE_BUDGET_MS - LEFT_MS, agentNoteOptions);
   assert.ok(text.includes('AGENTS.md') && text.endsWith(`\n${NOT_CHECKED_NOTE}`), text);
   assert.equal(existsSync(started), false, 'the child was not started');
-  const control = await mergeStart(made, 0, agentNoteOptions);
+  const control = await mergeStart(made, 0, { ...agentNoteOptions, ...CHILD_TO_END });
   assert.equal(control.includes(NOT_CHECKED_NOTE), false);
   assert.equal(existsSync(started), true, 'control: with the whole budget left the child runs');
 });

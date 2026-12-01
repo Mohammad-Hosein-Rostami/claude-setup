@@ -121,8 +121,9 @@ function notesFor(identity, setup, { home, coreHome }) {
 /**
  * What the hook prints for one event.
  * @param {unknown} input - the parsed hook input (`hook_event_name`, `cwd`, `agent_id`).
- * @param {{ home?: string, coreHome?: string, git?: Function, now?: () => number, agentNoteOptions?: object }} [deps] - for
- *   tests: the home folder, the setup's home/ folder, the git runner, the clock (ms since the hook started), the agents child's options.
+ * @param {{ home?: string, coreHome?: string, git?: Function, now?: () => number, agentNoteOptions?: object }} [deps] - the home
+ *   folder, the setup's home/ folder, the git runner, the clock shared by the hook and scan (ms since the hook started), and
+ *   the agents child's options. Tests can set `agentNoteOptions.budgetLeftMs` to override the computed budget.
  * @returns {Promise<{ hookSpecificOutput: { hookEventName: string, additionalContext: string } } | null>} null for nothing to say,
  *   another event, or a SessionStart inside a subagent.
  */
@@ -133,11 +134,11 @@ export async function hookOutput(input, { home = homedir(), coreHome = CORE_HOME
   const identity = repoIdentity(input.cwd, { git, home });
   const ours = ourSetup(home, coreHome);
   const setup = identity.top === null ? null : scanProjectSetup(identity.top, input.cwd,
-    { personalSkillsDir: join(home, '.claude', 'skills'), budgetMs: Math.max(0, Math.min(SCAN_BUDGET_MS, timeLeft())), ours });
+    { personalSkillsDir: join(home, '.claude', 'skills'), budgetMs: Math.max(0, Math.min(SCAN_BUDGET_MS, timeLeft())), ours, now });
   const notes = notesFor(identity, setup, { home, coreHome });
   // From the session folder whatever git said: the child finds the agent folders by its own filesystem walk, so a missing or
   // failing git (identity.top null) never hides the line (review R1 of agents-note).
-  const agentNote = timedProjectAgentNote(input.cwd, join(home, '.claude', 'agents'), { ...agentNoteOptions, budgetLeftMs: timeLeft() - NOTES_RESERVE_MS });
+  const agentNote = timedProjectAgentNote(input.cwd, join(home, '.claude', 'agents'), { budgetLeftMs: timeLeft() - NOTES_RESERVE_MS, ...agentNoteOptions });
   const text = leadNote(setup, notes, agentNote, identity);
   return text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : null;
 }

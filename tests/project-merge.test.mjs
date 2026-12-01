@@ -60,12 +60,16 @@ const TEAM_PROJECT = {
 };
 const start = (cwd, extra = {}) => ({ hook_event_name: 'SessionStart', source: 'startup', session_id: 't', cwd, ...extra });
 const subagent = (cwd) => ({ hook_event_name: 'SubagentStart', session_id: 't', agent_id: 'a1', agent_type: 'cs-implementer', cwd });
-// The hook's own limits (1 s per git call, the 4 s budget) are product behaviour, pinned with fake runners and clocks
-// (the hanging and failing git below; tests/project-agents-timed.test.mjs). Here the text is under test, so real git runs
-// to its end and the clock stays at the hook's start: a busy machine cannot turn a slow git into a "not checked" note.
+// The hook's limits (1 s per git call, 4 s total, 1 s for the scan, 2 s for the agents child) are product behaviour,
+// pinned with fake runners and clocks (the hanging and failing git below and tests/project-agents-timed.test.mjs).
+// These tests check the text, so real git and the agents child run to completion. The hook and scan use a clock frozen
+// at the hook's start.
 const gitToEnd = (cwd, args) => runGit(cwd, args);
 const atStart = () => 0;
-const hookDeps = (box) => ({ home: box.home, coreHome: box.coreHome, git: gitToEnd, now: atStart });
+// spawnSync rejects Infinity with ERR_OUT_OF_RANGE. About 24 days lets the test child finish.
+const NO_KILL_MS = 2 ** 31 - 1;
+const childToEnd = { timeoutMs: NO_KILL_MS, budgetLeftMs: NO_KILL_MS };
+const hookDeps = (box) => ({ home: box.home, coreHome: box.coreHome, git: gitToEnd, now: atStart, agentNoteOptions: childToEnd });
 const textOf = async (input, box, deps = {}) => (await hookOutput(input, { ...hookDeps(box), ...deps }))?.hookSpecificOutput.additionalContext ?? '';
 
 test('a team project:the lead note names AGENTS.md, the hidden handoff skill with its path and the Stop hook', async () => {
