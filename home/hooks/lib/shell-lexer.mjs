@@ -17,11 +17,11 @@
 // those keep the flat split and the words stay their own commands.
 // Invariants: linear in the text length apart from a bounded arithmetic look-ahead; an unclosed quote runs to the end of the text.
 
+import { heredocDelimiter, skipHeredocBodies } from './delete-heredocs.mjs';
 import { markArrayList, markGlued, markJoin, markPiped, opensArrayList } from './segment-marks.mjs';
 
 const MAX_NESTING = 64; // `"$("$("...` deeper than this is read as plain text, so a hostile command cannot overflow the stack
 const MAX_ARITHMETIC = 4096; // look-ahead for the `))` that closes `((`; a longer one is treated as nested parentheses
-const HEREDOC_START = /<<-?[ \t]*/y;
 const COMMENT_PREFIX = /[\s;&|(]/;
 const CHAIN_OPERATOR_END = /(?:&&|\|&?)\n*$/; // the operators since the last word end in `&&`, `||`, `|` or `|&`: the next command follows the comment
 const NON_SIMPLE_BODY = /\bcase\b|\$\{|`|\$'|<<|#|<\(|>\(/; // a case pattern `)`, `${x#)}`, a comment, a heredoc: where a `)` may not end the substitution
@@ -55,24 +55,6 @@ export function isSimpleSubstitutionBody(body) {
   return depth === 0;
 }
 
-/** The delimiter word after the `<<` at `at`, with quotes and backslashes removed from the WHOLE word (`"E"OF`, `E\\OF`, `'E'OF` all mean EOF), or undefined. */
-function heredocDelimiter(text, at) {
-  HEREDOC_START.lastIndex = at;
-  if (!HEREDOC_START.test(text)) return undefined;
-  let delimiter = '';
-  for (let i = HEREDOC_START.lastIndex; i < text.length; i++) {
-    const c = text[i];
-    if (c === "'" || c === '"') {
-      const close = text.indexOf(c, i + 1);
-      delimiter += text.slice(i + 1, close === -1 ? text.length : close);
-      i = close === -1 ? text.length : close;
-    } else if (c === '\\') delimiter += text[++i] ?? '';
-    else if (/[\s;|&()<>]/.test(c)) break;
-    else delimiter += c;
-  }
-  return delimiter === '' ? undefined : delimiter;
-}
-
 /** Index after the `))` closing an arithmetic expression whose `((` ended before `from`, or -1 (it is `( (subshell) )` instead). */
 function arithmeticEnd(text, from) {
   let depth = 0;
@@ -94,32 +76,6 @@ function ansiCEnd(text, from) {
     else if (text[i] === "'") return i + 1;
   }
   return text.length;
-}
-
-/** Index after the line that holds only `delimiter` (surrounding blanks allowed), searching from `from`; -1 when there is none. */
-function terminatorEnd(state, delimiter, from) {
-  if (state.missing.has(delimiter)) return -1;
-  const { text } = state;
-  for (let at = from; at < text.length; ) {
-    const newline = text.indexOf('\n', at);
-    const end = newline === -1 ? text.length : newline;
-    if (text.slice(at, end).trim() === delimiter) return newline === -1 ? text.length : newline + 1;
-    at = end + 1;
-  }
-  state.missing.add(delimiter); // a later search starts further on, so it cannot succeed either
-  return -1;
-}
-
-/** Called with the index after a newline: drops the bodies of the heredocs opened on that line and returns where scanning goes on. */
-function skipHeredocBodies(state, from) {
-  if (state.pending.length === 0) return from;
-  let position = from;
-  for (const delimiter of state.pending.splice(0)) {
-    position = terminatorEnd(state, delimiter, position);
-    if (position === -1) return from; // no terminator: the text is not a heredoc body, check it as commands
-  }
-  state.removed.push([from, position]);
-  return position;
 }
 
 /** Index after the double-quoted text starting at `from` (just past the opening quote); collects `$(...)`/backtick bodies in `nested`. */
