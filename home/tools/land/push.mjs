@@ -6,10 +6,10 @@
 // - Never `-u`, never `--force`: a base the remote has moved past is a rejected push, printed, and the next land pushes it.
 // - Never throws and never changes the landing: every failure is one printed line (`not pushed: ...`, `remote copy ... kept: ...`).
 // - Every printed line passes `redact`, so a secret inside a remote URL never reaches the output: the user info (up to the last
-//   `@`), every query value and the fragment are shown as `***`.
+//   `@` before whitespace or `/`, quotes included), every query value and the fragment are shown as `***`.
 // - The lane copy is deleted only under a lease (the sha the tracking ref holds) and the lane lock (`<git common dir>/cs-lane-push/
 //   <lane>.lock`, the lock the lane push of a commit takes too), and only after the base push worked.
-// - A delete the lease rejects (`stale info`) is decided by one ls-remote: no branch there is silent and drops the tracking ref.
+// - A delete the lease rejects (`stale info`) is decided by one ls-remote for all stale copies: no branch there is silent and drops the tracking ref.
 // - The other `lane/*` copies are deleted in one push, each under its own lane lock (a busy lock skips it) and with a lease at
 //   the sha read. Only a copy this clone knows (no fetch), with no local branch, whose sha git-tidy proves on the pushed tip.
 // - A lane copy is pushed only with `--force-with-lease` at ls-remote's sha, never over a copy neither an ancestor of the tip nor in the reflog.
@@ -43,7 +43,7 @@ const STALE_LEASE = '(stale info)';
 const GONE_ALREADY = 'non-existent ref';
 const HIDDEN = '***';
 const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s'"<>]+/gi;
-const USERINFO_PATTERN = /^([^:]+:\/\/)[^/]*@/;
+const USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/]*@/gi;
 const ANCESTOR = 'ancestor';
 const LOG_NAME = 'log';
 const LOG_MAX_BYTES = 262_144; // a log past 256 KiB moves to `log.1`, so a busy repository's log stays small
@@ -62,9 +62,9 @@ function hideQueryPart(part) {
   return value === null ? HIDDEN : `${name}=${HIDDEN}`;
 }
 
-// The user info up to the last `@` before the first `/` goes first, so a `#` or `?` inside a password is hidden with it.
+// The query values and the fragment of one URL (`redact` has hidden its user info already).
 function redactUrl(url) {
-  const [beforeFragment, fragment] = splitAt(url.replace(USERINFO_PATTERN, `$1${HIDDEN}@`), '#');
+  const [beforeFragment, fragment] = splitAt(url, '#');
   const [beforeQuery, query] = splitAt(beforeFragment, '?');
   const hiddenQuery = query === null ? '' : `?${query.split('&').map(hideQueryPart).join('&')}`;
   const hiddenFragment = fragment === null ? '' : `#${fragment === '' ? '' : HIDDEN}`;
@@ -72,11 +72,12 @@ function redactUrl(url) {
 }
 
 /**
- * `text` with each URL's secrets replaced by `***`: the user info (up to the last `@` before the first `/`), every query value
- * (a query part with no `=` whole) and a fragment. A URL with none of them is unchanged.
+ * `text` with each URL's secrets replaced by `***`: the user info (up to the last `@` before whitespace or `/`, quotes, `#` and `?`
+ * included, so a password holding them is hidden whole), every query value (a query part with no `=` whole) and a fragment.
+ * A URL with none of them is unchanged.
  */
 export function redact(text) {
-  return text.replace(URL_PATTERN, redactUrl);
+  return text.replace(USERINFO_PATTERN, `$1${HIDDEN}@`).replace(URL_PATTERN, redactUrl);
 }
 
 // The only way this file prints: a remote's error text may hold a URL with a token.
@@ -177,10 +178,20 @@ function forgetTrackingRef(dir, { branch, remote }) {
 const sayKept = ({ remote, branch }, why) => say(`remote copy ${remote}/${branch} kept: ${why}`);
 const sayNoAnswer = (copy) => sayKept(copy, `no answer from ${copy.remote} within ${PUSH_TIMEOUT_SECONDS} s`);
 
-// The lease rejected the delete, so the remote decides (one ls-remote): no branch there, nothing to delete; a branch there changed.
-function reportStale(dir, copy) {
-  if (remoteShaOf(dir, copy) === '') forgetTrackingRef(dir, copy);
-  else sayKept(copy, 'it changed on the remote');
+// The lease rejected the delete of each of `copies` (all of `remote`), so the remote decides, in one ls-remote: no branch there,
+// nothing to delete; a branch there changed. Never throws: a failed ls-remote is one `kept:` line per copy.
+function reportStale(dir, remote, copies) {
+  let shas;
+  try {
+    shas = remoteShasOf(dir, remote, copies.map(({ branch }) => branch));
+  } catch (error) {
+    for (const copy of copies) sayKept(copy, firstLine(error.message));
+    return;
+  }
+  for (const copy of copies) {
+    if (shas.has(copy.branch)) sayKept(copy, 'it changed on the remote');
+    else forgetTrackingRef(dir, copy);
+  }
 }
 
 // Prints the line for the finished delete push (`result` null: no answer in time).
@@ -192,7 +203,7 @@ function reportDelete(dir, result, copy) {
   } else if (result.status === 0) {
     say(`removed the remote copy ${copy.remote}/${copy.branch}`);
   } else if (outputOf(result).includes(STALE_LEASE)) {
-    reportStale(dir, copy);
+    reportStale(dir, copy.remote, [copy]);
   } else {
     sayKept(copy, firstLine(result.stderr || result.stdout));
   }
@@ -279,14 +290,24 @@ function deleteUnderLocks(dir, remote, merged) {
 }
 
 // The line for one copy of the batch push, from its own porcelain line (`<flag>\t<from>:<to>\t<summary>`; flag `-` is a delete).
-function reportMergedDelete(dir, result, copy) {
-  if (result === null) return sayNoAnswer(copy);
+// True, with no line, when the lease rejected the copy: the caller has the remote decide for all such copies at once.
+function reportMergedDelete(result, copy) {
+  if (result === null) {
+    sayNoAnswer(copy);
+    return false;
+  }
   const targets = [`:${HEADS}${copy.branch}`, `:${copy.branch}`];
   const line = result.stdout.split(/\r?\n/).find((text) => targets.includes(text.split('\t')[1]));
-  if (line === undefined) return sayKept(copy, firstLine(result.stderr || result.stdout));
-  if (line.startsWith('-')) return say(`removed the remote copy ${copy.remote}/${copy.branch}`);
-  if (line.includes(STALE_LEASE)) return reportStale(dir, copy);
-  return sayKept(copy, line.split('\t')[2]);
+  if (line === undefined) {
+    sayKept(copy, firstLine(result.stderr || result.stdout));
+  } else if (line.startsWith('-')) {
+    say(`removed the remote copy ${copy.remote}/${copy.branch}`);
+  } else if (line.includes(STALE_LEASE)) {
+    return true;
+  } else {
+    sayKept(copy, line.split('\t')[2]);
+  }
+  return false;
 }
 
 // Deletes every other remote `lane/*` copy whose work is on `tip`, the base just pushed. Only called after the base push worked,
@@ -295,7 +316,11 @@ function dropMergedLaneCopies(dir, { remote, landed, tip }) {
   try {
     const merged = mergedCopies(dir, knownLaneCopies(dir, remote, landed), tip);
     const { copies, result } = deleteUnderLocks(dir, remote, merged);
-    for (const copy of copies) reportMergedDelete(dir, result, copy);
+    const staleCopies = [];
+    for (const copy of copies) {
+      if (reportMergedDelete(result, copy)) staleCopies.push(copy);
+    }
+    if (staleCopies.length > 0) reportStale(dir, remote, staleCopies);
   } catch (error) {
     say(`remote copies ${remote}/${LANE_PREFIX}* kept: ${firstLine(String(error?.message ?? error))}`);
   }
@@ -363,12 +388,18 @@ function isOwnCopy(dir, branch, remoteSha, tip) {
 const failureOf = (result, remote) =>
   result === null ? `no answer from ${remote} within ${PUSH_TIMEOUT_SECONDS} s` : firstLine(result.stderr || result.stdout);
 
-// The sha the remote holds for the lane branch ('' when it has none). ls-remote patterns match ref tails, so the exact name is picked.
-function remoteShaOf(dir, { branch, remote }) {
-  const result = runRemote(dir, ['ls-remote', '--refs', remote, `${HEADS}${branch}`]);
+// The sha the remote holds for each of `branches`, from one ls-remote; a branch the remote has not is absent from the map.
+// ls-remote patterns match ref tails, so only the lines of the exact names are kept.
+function remoteShasOf(dir, remote, branches) {
+  const result = runRemote(dir, ['ls-remote', '--refs', remote, ...branches.map((branch) => `${HEADS}${branch}`)]);
   if (result === null || result.status !== 0) throw new Error(failureOf(result, remote));
-  const line = result.stdout.split(/\r?\n/).find((text) => text.split('\t')[1] === `${HEADS}${branch}`);
-  return line?.split('\t')[0] ?? '';
+  const branchOfRef = new Map(branches.map((branch) => [`${HEADS}${branch}`, branch]));
+  const shas = new Map();
+  for (const text of result.stdout.split(/\r?\n/)) {
+    const [sha, ref] = text.split('\t');
+    if (branchOfRef.has(ref)) shas.set(branchOfRef.get(ref), sha);
+  }
+  return shas;
 }
 
 // One look at the remote copy and, when it is the lane's own and behind, one lease push; true when another round may follow.
@@ -378,7 +409,7 @@ function pushLaneRound(dir, lane, logPath) {
   const tip = runGit(dir, ['rev-parse', '-q', '--verify', ref]);
   if (tip.status !== 0) return false;
   const tipSha = tip.stdout.trim();
-  const remoteSha = remoteShaOf(dir, lane);
+  const remoteSha = remoteShasOf(dir, remote, [branch]).get(branch) ?? '';
   if (remoteSha === tipSha) return true;
   if (remoteSha !== '' && !isOwnCopy(dir, branch, remoteSha, tipSha)) {
     logLine(logPath, `remote copy ${remote}/${branch} holds ${remoteSha.slice(0, 7)}, which this lane never had; not overwritten`);
