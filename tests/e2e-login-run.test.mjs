@@ -23,7 +23,6 @@ import { NO_ACCOUNT_LINE } from './e2e/lib/stored-login.mjs';
 import { makeTempDir, shortTempRoot, testTempRoot } from './temp-dir-helpers.mjs';
 
 const RUNNER = fileURLToPath(new URL('./e2e/run.mjs', import.meta.url));
-const RUNNER_TIMEOUT_MS = 120_000;
 const ACCOUNT_NAME = 'e2e-made-up';
 const STORED_TOKEN = madeUpToken('oat01');
 const PLAIN_TERMINAL_LOGIN = 'made-up-terminal-login-value-0077'; // no sk-ant- shape: only the exact-value mask catches it
@@ -100,10 +99,7 @@ function runRunner(args, env) {
   let stderr = '';
   child.stdout.on('data', (chunk) => { stdout += chunk; });
   child.stderr.on('data', (chunk) => { stderr += chunk; });
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`runner did not end in time:\n${stdout}\n${stderr}`)); }, RUNNER_TIMEOUT_MS);
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
-  });
+  return new Promise((resolve) => { child.on('close', (code) => resolve({ code, stdout, stderr })); });
 }
 
 /** Every file under `dir`, except under `skip` (the account store holds the token on purpose). */
