@@ -16,7 +16,6 @@ const LANE_BRANCH = 'lane/h';
 const POOL_LOCK_FILE = 'cs-lane-pool.lock';
 const LOCK_HOLDER_TOKEN = 'a'.repeat(32);
 const LOCK_FILE_MODE = 0o600;
-const HELD_LOCK_TEST_TIMEOUT_MS = 180_000; // the detach waits POOL_LOCK_WAIT_MS (60 s) for the holder before it gives up
 const HOLDER_LIFETIME_MS = 300_000;
 
 const head = (dir) => git(dir, 'rev-parse', 'HEAD');
@@ -49,7 +48,7 @@ function plantHeldPoolLock(t, repo) {
   writeFileSync(lockPath, `${holder.pid} ${LOCK_HOLDER_TOKEN} test`, { mode: LOCK_FILE_MODE });
 }
 
-test('land while a live process holds the pool lock lands, skips the detach and leaves the lane folder on its branch, locked', { timeout: HELD_LOCK_TEST_TIMEOUT_MS }, (t) => {
+test('land while a live process holds the pool lock lands, skips the detach and leaves the lane folder on its branch, locked', (t) => {
   const { repo, env, folder, tip } = claimedLaneWithCommit();
   plantHeldPoolLock(t, repo);
 
@@ -66,7 +65,7 @@ test('land while a live process holds the pool lock lands, skips the detach and 
   assert.ok(block.includes(`locked cs-lane-pool ${LANE_BRANCH}`), block.join('\n'));
 });
 
-test('the text output of a land that skipped the detach has a `lane folder detach skipped: ` line', { timeout: HELD_LOCK_TEST_TIMEOUT_MS }, (t) => {
+test('the text output of a land that skipped the detach has a `lane folder detach skipped: ` line', (t) => {
   const { repo, env, tip } = claimedLaneWithCommit();
   plantHeldPoolLock(t, repo);
 

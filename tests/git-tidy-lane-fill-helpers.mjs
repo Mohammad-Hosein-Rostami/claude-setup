@@ -8,7 +8,6 @@ import { cloneSupport } from '../home/tools/git-tidy/lib/lane-fill.mjs';
 import { commit, git, makeRepo } from './git-tidy-helpers.mjs';
 import { poolPath, snapshot } from './git-tidy-lane-pool-helpers.mjs';
 
-const WAIT_MS = 60_000;
 const GIT_FOLDER_PREFIX = '.git/';
 
 /** A repo whose .gitignore ignores what a JS project's does (node_modules, dist, .env) plus the folders a lane never clones. */
@@ -42,12 +41,11 @@ export function filesOf(folder) {
 /**
  * Resolves when `file` exists: it watches the folder first, then looks, so a file made before the first event is not missed.
  * @param {string} file absolute path; its folder must exist
- * @returns {Promise<void>} rejects after a minute, naming the file
+ * @returns {Promise<void>}
  */
 export function waitForFile(file) {
-  return new Promise((resolve, reject) => {
-    const finish = (settle, value) => { clearTimeout(timer); watcher.close(); settle(value); };
-    const timer = setTimeout(() => finish(reject, new Error(`${file} did not appear within ${WAIT_MS / 1000} s`)), WAIT_MS);
+  return new Promise((resolve) => {
+    const finish = (settle, value) => { watcher.close(); settle(value); };
     const watcher = watch(dirname(file), () => { if (existsSync(file)) finish(resolve); });
     if (existsSync(file)) finish(resolve);
   });

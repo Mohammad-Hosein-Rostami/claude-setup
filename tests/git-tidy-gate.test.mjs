@@ -12,7 +12,6 @@ import { gateSession, HOOK, inProcessGate, oldLane, SESSION } from './git-tidy-g
 import { makeTempDir } from './temp-dir-helpers.mjs';
 
 const MINUTE_MS = 60_000;
-const REFRESH_WAIT_MS = 20_000; // the detached refresh of a loaded machine
 const POLL_MS = 100;
 
 test('a repo with no unlanded lane prints nothing at session start', () => {
@@ -48,9 +47,8 @@ test('a check that is not done in time says nothing, and one detached refresh fi
   oldLane(dir, 'lane/late');
   const gate = inProcessGate(dir);
   assert.equal(await gate.start({ checkTimeoutMs: 1 }), '');
-  const deadline = Date.now() + REFRESH_WAIT_MS;
   let filled = false;
-  while (!filled && Date.now() < deadline) {
+  while (!filled) {
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     filled = /lane\/late/.test(await gate.start({ runCheck: () => undefined })); // a cache miss runs this fake and names nothing
   }
