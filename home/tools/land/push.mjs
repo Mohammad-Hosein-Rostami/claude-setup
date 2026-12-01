@@ -42,7 +42,8 @@ const REJECTED = '[rejected]';
 const STALE_LEASE = '(stale info)';
 const GONE_ALREADY = 'non-existent ref';
 const HIDDEN = '***';
-const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s'"<>]+/gi;
+// A URL runs to whitespace: a quote may sit raw in a query value, so a quote git wraps the URL in may be hidden with it.
+const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
 const USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/]*@/gi;
 const ANCESTOR = 'ancestor';
 const LOG_NAME = 'log';
