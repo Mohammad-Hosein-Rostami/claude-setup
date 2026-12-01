@@ -378,15 +378,20 @@ const STALE_LOCK_AGE_MS = 600; // above the 0.5 s a dead holder's lock needs to 
 const WAITERS = 8;
 const STALE_ROUNDS = 40; // each round is its own folder with its own stale lock; the old code overlapped in about 1 round in 8
 const ROUND_MS = 120; // all waiters start a round together: the whole race happens in the first few ms
-const FIRST_ROUND_DELAY_MS = 600; // node start-up of the waiter processes, before round 0
 const TURN_MS = 3; // a turn long enough that an overlapping caller finds the other still inside
 const SESSION_LOCK_URL = new URL('../home/hooks/lib/session-lock.mjs', import.meta.url).href;
+const READY_LINE = 'ready\n';
+// A racing child's half of the start barrier: it says it is ready, then waits for the go file the parent writes once every child is ready.
+const WAIT_FOR_GO = `process.stdout.write(${JSON.stringify(READY_LINE)});
+while (!existsSync(goFile)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);`;
 const WAITER_SCRIPT = `
-import { closeSync, openSync, unlinkSync } from 'node:fs';
+import { closeSync, existsSync, openSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { withSessionLock } from ${JSON.stringify(SESSION_LOCK_URL)};
-const [root, startAt, rounds, roundMs, turnMs] = process.argv.slice(1);
+const [root, goFile, rounds, roundMs, turnMs] = process.argv.slice(1);
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+${WAIT_FOR_GO}
+const startAt = statSync(goFile).mtimeMs; // every waiter paces its rounds from the one instant the go file was written
 const tally = { ran: 0, overlapped: 0 };
 for (let round = 0; round < Number(rounds); round++) {
   pause(Math.max(0, Number(startAt) + round * Number(roundMs) - Date.now()));
@@ -407,16 +412,38 @@ for (let round = 0; round < Number(rounds); round++) {
 console.log(JSON.stringify(tally));
 `;
 
-function runWaiters(root) {
-  const startAt = Date.now() + FIRST_ROUND_DELAY_MS;
-  const args = ['--input-type=module', '-e', WAITER_SCRIPT, root, String(startAt), String(STALE_ROUNDS), String(ROUND_MS), String(TURN_MS)];
-  return Promise.all(Array.from({ length: WAITERS }, () => new Promise((done, fail) => {
-    const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'inherit'] });
-    let out = '';
-    child.stdout.on('data', (chunk) => { out += chunk; });
-    child.on('error', fail);
-    child.on('close', (code) => (code === 0 ? done(JSON.parse(out)) : fail(new Error(`waiter exited ${code}`))));
-  })));
+/** Starts a child; `ready` settles at its ready line (rejects with its stderr if it exits first), `output` is what it printed after that line, once it exited 0. */
+function startChild(args, env) {
+  const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env });
+  let out = '';
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  const sawReady = new Promise((resolve) => child.stdout.on('data', (chunk) => {
+    out += chunk;
+    if (out.startsWith(READY_LINE)) resolve();
+  }));
+  const output = new Promise((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve(out.slice(READY_LINE.length)) : reject(new Error(`child exited ${code}: ${stderr}`))));
+  });
+  return { ready: Promise.race([sawReady, output]), output };
+}
+
+/** Starts `count` children of one script, writes the go file once every one is ready, and resolves with what each printed. */
+async function runTogether(count, args, goFile, env) {
+  const children = Array.from({ length: count }, () => startChild(args, env));
+  try {
+    await Promise.all(children.map((child) => child.ready));
+  } finally {
+    writeFileSync(goFile, ''); // also frees the children that are ready when another one died
+  }
+  return Promise.all(children.map((child) => child.output));
+}
+
+async function runWaiters(root) {
+  const goFile = join(root, 'go');
+  const args = ['--input-type=module', '-e', WAITER_SCRIPT, root, goFile, String(STALE_ROUNDS), String(ROUND_MS), String(TURN_MS)];
+  return (await runTogether(WAITERS, args, goFile)).map((output) => JSON.parse(output));
 }
 
 test('several waiters on one stale lock never run two turns at once', posix, async () => {
@@ -467,13 +494,13 @@ test('a link planted at the .break name is never followed: the store is unusable
 // the lock. Without the lock two writers read the same number and one of the two changes is lost.
 const COUNTER_WRITERS = 4;
 const COUNTER_ROUNDS = 25;
-const COUNTER_START_DELAY_MS = 400; // node start-up of the writer processes: all of them begin their rounds together
 const SESSION_STORE_URL = new URL('../home/hooks/lib/session-store.mjs', import.meta.url).href;
 const COUNTER_SCRIPT = `
+import { existsSync } from 'node:fs';
 import { readSessionFile, writeSessionFile } from ${JSON.stringify(SESSION_STORE_URL)};
 import { withSessionLock } from ${JSON.stringify(SESSION_LOCK_URL)};
-const [dir, startAt, rounds] = process.argv.slice(1);
-Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, Number(startAt) - Date.now()));
+const [dir, goFile, rounds] = process.argv.slice(1);
+${WAIT_FOR_GO}
 let added = 0;
 for (let round = 0; round < Number(rounds); round++) {
   added += withSessionLock(dir, 'sess-1', () => {
@@ -486,15 +513,9 @@ console.log(added);
 
 test('writers that each add one to a session file at the same moment never lose a change', posix, async () => {
   const dir = join(tempDir('lock-counter-'), 'store');
-  const startAt = Date.now() + COUNTER_START_DELAY_MS;
-  const args = ['--input-type=module', '-e', COUNTER_SCRIPT, dir, String(startAt), String(COUNTER_ROUNDS)];
-  const added = await Promise.all(Array.from({ length: COUNTER_WRITERS }, () => new Promise((done, fail) => {
-    const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'inherit'], env: cleanEnv({}) });
-    let out = '';
-    child.stdout.on('data', (chunk) => { out += chunk; });
-    child.on('error', fail);
-    child.on('close', (code) => (code === 0 ? done(Number(out)) : fail(new Error(`writer exited ${code}`))));
-  })));
+  const goFile = join(dirname(dir), 'go');
+  const args = ['--input-type=module', '-e', COUNTER_SCRIPT, dir, goFile, String(COUNTER_ROUNDS)];
+  const added = (await runTogether(COUNTER_WRITERS, args, goFile, cleanEnv({}))).map(Number);
   const total = added.reduce((sum, count) => sum + count, 0);
   assert.equal(readSessionFile(dir, 'sess-1', 100), String(total), 'the file holds exactly the changes that were stored');
   assert.ok(total >= (COUNTER_WRITERS * COUNTER_ROUNDS) / 2, `most turns got the lock (${total} of ${COUNTER_WRITERS * COUNTER_ROUNDS})`);
