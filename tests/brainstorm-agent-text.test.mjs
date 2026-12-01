@@ -21,7 +21,7 @@ const DEV_BULLET_START = '- Aligned brief:';
 const DEV_NEXT_BULLET = '- Hand-over note (';
 
 const LEX_STEP_2 =
-  '2. At job start, before any work that depends on the answers, run the preloaded brainstorm skill: its rounds of the ' +
+  '2. At job start (not a check: brief), before any work that depends on the answers, run the preloaded brainstorm skill: its rounds of the ' +
   "owner's questions until no gap is left, then the plan (an aligned: file in the brief holds rounds already asked: ask " +
   'only what it left open). Technical choices are yours: take the default and say so. A small, obvious job: say so in one ' +
   'line and recommend layer 1 of the ladder skill.';
@@ -127,7 +127,7 @@ test('lex asks every round the skill needs, once an aligned file is read only wh
     step.includes('(an aligned: file in the brief holds rounds already asked: ask only what it left open)'),
     'an aligned file means only the open gaps are asked',
   );
-  assert.ok(step.startsWith('2. At job start, before any work that depends on the answers, run'), 'the rounds come first');
+  assert.ok(step.startsWith('2. At job start (not a check: brief), before any work that depends on the answers, run'), 'the rounds come first');
 });
 
 test('lex takes technical choices itself and says so', () => {

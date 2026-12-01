@@ -1,5 +1,5 @@
 // bs-3 (brainstorm-start, ADR 0049): the boss opens every job and fix with the owner's question rounds. The skills the boss
-// reads say so in ask-owner (the new section, the timeout paragraph) and ladder (intro, layer rows, Move up row 1, the
+// reads say so in ask-owner (the new section, the timeout paragraph) and ladder (intro, The path rows, the
 // Then-the-rounds bullet). Each promise is pinned as a whole sentence, paragraph, bullet or table row, so a flipped or dropped
 // clause fails; the text is read with backticks dropped and white space collapsed, so a re-wrapped line passes. Because
 // that read cannot see a code fence, the fence lines are pinned apart: a fence around a pinned text turns it into code.
@@ -37,7 +37,7 @@ const START_HEADING = '## Brainstorm at the start of a job';
 const OLD_START_HEADING = '## Ask at the start of a job';
 const TIMEOUT_HEADING = '## If the box times out';
 const RECORD_HEADING = '## Say it and record it';
-const PICK_HEADING = '## Pick the start layer (first match wins)';
+const PICK_HEADING = '## Pick the start layer';
 const QUESTIONS_HEADING = '## Questions from agents';
 const FENCE_LINE = /^\s*(```|~~~)/;
 const ASK_OWNER_FENCE_LINES = 2; // the one questions: example block under "Questions from agents"
@@ -50,19 +50,20 @@ const OPENING_PARAGRAPH = [
 ].join(' ');
 const STALE_LAYER_1_PHRASE = /layer 1 is dev alone/i;
 const NO_ROUNDS_PHRASE = /no question rounds/i;
-const DEV_ALONE_IN_LADDER = 1; // layer 1 table row: "question rounds, then dev alone"
+const DEV_ALONE_IN_LADDER = 0; // the ladder no longer says "dev alone" anywhere
 
 const START_INTRO = [
   'Every job the owner starts (a build, change, fix, research, check or ship; not a status question, a land, a sync or a push',
-  "the owner commands) and every board start --fix (a fix round, a tick proof-fix line's fix, a follow-up of sites left, a",
-  'fix our checks found) opens with question rounds (skill brainstorm), after the ladder pick and its --start:',
+  'the owner commands) and every new fix job (a bug the owner or tess found, a follow-up of sites left) opens with',
+  'question rounds (skill brainstorm), after its ladder --start; the parts of one aligned brief start from it with no new',
+  'rounds:',
 ].join(' ');
 
 const START_BULLETS = [
   '- Layers 2 and 3, and research: lex runs the rounds itself, before its plan.',
   [
-    '- Layer 1, a fix start, or a check or ship the owner asks for: start lex-brainstorm in the background with',
-    "brainstorm: <job>, for: dev|tess|max, layer: (for dev), repo:, out: (the aligned brief's path, in the folder",
+    '- Layer 1 (every new job and every fix), or a check or ship the owner asks for: start lex-brainstorm in the background',
+    "with brainstorm: <job>, for: dev|tess|max, layer: 1 (for dev), repo:, out: (the aligned brief's path, in the folder",
     'plans go to), for a fix found: and finding: (the finding, its repro, its detail file), decisions: (the answers so',
     "far), then the owner's words quoted whole.",
   ].join(' '),
@@ -73,10 +74,9 @@ const START_BULLETS = [
     'jobs go on meanwhile.',
   ].join(' '),
   [
-    '- verdict: aligned: start the work from its file. dev: board start --fix <run> --files <its files:> --spec <its goal:>;',
-    'aligned: <its brief:> --found <who>; for a fix whose command the tick printed, run it as printed and send its brief with',
-    "an aligned: <its brief:> line after it. A tess or max brief carries the Decisions block, and max's spec: names the file.",
-    "Its needs: lex to plan <job> (layer-up ...): the ladder skill's Move up, then lex with aligned: <path>.",
+    "- verdict: aligned: start the work from its file. dev: each part in the brief's parts: starts its own dev, in order",
+    "(parts that share no file may run at once): board start --fix <part> --files <the part's files> --spec '<the part's",
+    "goal>; aligned: <its brief:>'. A tess or max brief carries the Decisions block, and max's spec: names the file.",
     'verdict: waiting: hold that job and ask its questions again in your next message to the owner.',
   ].join(' '),
   [
@@ -105,46 +105,38 @@ const UNCONFIRMED_ASKED_AGAIN_SENTENCE = [
 ].join(' ');
 
 const LADDER_DESCRIPTION = [
-  'description: Use when the boss routes a new request, an owner-found bug or a weak result - pick the start layer',
-  "(1 lex-brainstorm's question rounds then dev, 2 lex plans then dev, 3 lex redesigns), say it in one line, record it, and",
-  'move the job up a layer when its check is weak.',
+  'description: Use when the boss routes a new request, an owner-found bug or a lex review verdict - every job starts at',
+  'layer 1 (lex-brainstorm asks the owner, dev builds fast in small parts) unless the owner names a layer; lex\'s review of',
+  'each layer-1 part lands it or sends it to layer 2; layer 3 only after layer 2 is fully used and its first check says go;',
+  'nothing above 3.',
 ].join(' ');
 const LADDER_FIRST_PARAGRAPH = [
-  'The ladder sits on top of the agents: each layer is the same team doing more around the work. Start as low as the rules',
-  'below allow; a weak result moves the job up, never down; layer 3 is the top. Scores come only from records no builder writes',
-  'about itself (proofs, fixes after a land, moves), so a layer is trusted for what it delivered, not for what it said.',
+  'The ladder is one straight path. Only lex and dev are in the layers, and work moves in small parts, part by part. Main',
+  'agents read only to decide; helpers read and build. No checks, grading or land test sit anywhere on the path: a land is a',
+  'rebase, a fast-forward and a push.',
 ].join(' ');
 const EVERY_START_PARAGRAPH = [
   "Every start, at every layer, opens with the owner's question rounds (skill brainstorm, ADR 0049): the layer decides",
   'who asks them, lex-brainstorm at layer 1 and lex itself at layers 2 and 3, never whether they run.',
 ].join(' ');
-const LAYER_1_ROW = [
-  "| 1 fast | lex-brainstorm's question rounds, then dev alone (board start --fix), one Sonnet builder (and dev-docs for docs) |",
-  "dev's entry check, a proof dev records before the build, dev's diff review |",
-  'the proof on main after the land (it must fail before and pass after) |',
+const LAYER_1_ASK_ROW =
+  '| layer 1 ask | lex-brainstorm | asks the owner in rounds; the aligned brief lists small parts | build |';
+const LAYER_1_BUILD_ROW = [
+  '| layer 1 build | dev | builds each part fast on its own lane, one part after another',
+  '(parts that share no file may run at once) | review |',
 ].join(' ');
-const LAYER_2_ROW = [
-  '| 2 planned | lex (quoting the owner; its question rounds first), then dev per piece |',
-  'a plan: facts, cases, callers, a proof per piece, the builder\'s read; a short state design for locks, concurrency, security or data loss |',
-  'each piece\'s proof after its land; fix rounds 1 and 2 by dev |',
-].join(' ');
-const FIX_ROUND_PARAGRAPH = [
-  'A bug in what a layer-2 or layer-3 run landed is no new request: it is a fix round of that run (Move up), with no new',
-  "--start (its board start --fix still opens with lex-brainstorm's rounds).",
-].join(' ');
+const FOUND_BUG_PARAGRAPH =
+  'A bug the owner or tess finds after a job is done: the boss decides, and a fix is a new small layer-1 job.';
 const BEFORE_START_BULLET_START = '- Before the start:';
 const THEN_THE_ROUNDS_BULLET = [
   '- Then the rounds (skill ask-owner, Brainstorm at the start of a job): layer 1 wakes lex-brainstorm with layer: 1;',
-  'layers 2 and 3 begin with lex. On verdict: aligned, a layer-1 run\'s dev start uses its file: board start --fix',
-  '<run> --files <its files:> --spec <its goal:>; aligned: <its brief:> --found <who>. Every other board start --fix',
-  '(Move up, a tick proof-fix line, Sites left) first runs lex-brainstorm the same way, with the finding; a printed',
-  'command runs as printed, and its brief goes with an aligned: <path> line after it.',
+  "layers 2 and 3 begin with lex. On verdict: aligned, each part in the brief's parts: starts its own dev, in order:",
+  "board start --fix <part> --files <the part's files> --spec '<the part's goal>; aligned: <brief path>'. A sites-left",
+  "follow-up or a finding's fix first runs lex-brainstorm the same way, with the finding.",
 ].join(' ');
-const MOVE_UP_ROW_1 = [
-  "| dev's needs: lex to plan <piece> (layer-up 2 (entry\\|built): <why>), blocks: <piece>, or lex-brainstorm's needs: lex to plan",
-  '<job> (layer-up 2\\|3 (entry): <why>), blocks: <job> |',
-  '--move <run> --layer <its n> --stage entry\\|built --why <why>; a partial (safe to land: yes) lands first; then lex',
-  '(with aligned: <path> from lex-brainstorm) |',
+const REVIEW_ROW = [
+  "| review | lex | a Sonnet reader reads only the part's diff and the aligned brief; lex weighs only a point it flags |",
+  'land: the part lands and goes no higher; layer2: layer 2 |',
 ].join(' ');
 
 test('ask-owner has the Brainstorm heading exactly once and the old Ask heading no more', () => {
@@ -198,7 +190,7 @@ test('ask-owner timeout section: an answer taken by default or timeout stays UNC
   assert.ok(body.includes(UNCONFIRMED_ASKED_AGAIN_SENTENCE));
 });
 
-test('ladder: the description names lex-brainstorm\'s question rounds as layer 1', () => {
+test('ladder: the description starts every job at layer 1 with lex-brainstorm asking the owner', () => {
   const description = lines(read(LADDER_PATH)).find((line) => line.startsWith('description:'));
   assert.equal(normalise(description), LADDER_DESCRIPTION);
 });
@@ -206,21 +198,21 @@ test('ladder: the description names lex-brainstorm\'s question rounds as layer 1
 test('ladder: the opening paragraphs say every start opens with the rounds and the layer decides only who asks', () => {
   const text = read(LADDER_PATH);
   const [, , ...afterFrontmatter] = text.split(/^---$/m);
-  const beforeLayers = afterFrontmatter.join('---').split(/^## Layers$/m)[0];
-  assert.deepEqual(paragraphs(beforeLayers), [LADDER_FIRST_PARAGRAPH, EVERY_START_PARAGRAPH]);
+  const beforePath = afterFrontmatter.join('---').split(/^## The path$/m)[0];
+  assert.deepEqual(paragraphs(beforePath), [LADDER_FIRST_PARAGRAPH, EVERY_START_PARAGRAPH]);
 });
 
-test('ladder: table row 1 starts with lex-brainstorm\'s question rounds, then dev alone', () => {
-  assert.equal(tableRow(read(LADDER_PATH), '| 1 fast |'), LAYER_1_ROW);
+test('ladder: the layer 1 ask row has lex-brainstorm ask the owner in rounds', () => {
+  assert.equal(tableRow(read(LADDER_PATH), '| layer 1 ask |'), LAYER_1_ASK_ROW);
 });
 
-test('ladder: table row 2 has lex run its question rounds first', () => {
-  assert.equal(tableRow(read(LADDER_PATH), '| 2 planned |'), LAYER_2_ROW);
+test('ladder: the layer 1 build row has dev build each part fast, then review', () => {
+  assert.equal(tableRow(read(LADDER_PATH), '| layer 1 build |'), LAYER_1_BUILD_ROW);
 });
 
-test('ladder: a bug in a landed layer-2 or layer-3 run is a fix round whose start still opens with the rounds', () => {
+test('ladder: a bug found after a job is done is a new small layer-1 job the boss decides', () => {
   const parts = paragraphs(sectionBody(read(LADDER_PATH), PICK_HEADING));
-  assert.equal(parts.filter((part) => part === FIX_ROUND_PARAGRAPH).length, 1);
+  assert.equal(parts.filter((part) => part === FOUND_BUG_PARAGRAPH).length, 1);
 });
 
 test('ladder: the Then-the-rounds bullet follows the Before-the-start bullet and is whole', () => {
@@ -230,8 +222,8 @@ test('ladder: the Then-the-rounds bullet follows the Before-the-start bullet and
   assert.equal(list[before + 1], THEN_THE_ROUNDS_BULLET);
 });
 
-test('ladder: Move up row 1 takes lex-brainstorm\'s layer-up needs and hands lex the aligned path', () => {
-  assert.equal(tableRow(read(LADDER_PATH), "| dev's needs: lex to plan"), MOVE_UP_ROW_1);
+test('ladder: the review row lands a part or sends it to layer 2', () => {
+  assert.equal(tableRow(read(LADDER_PATH), '| review |'), REVIEW_ROW);
 });
 
 const fenceLineNumbers = (text) => lines(text).flatMap((line, index) => (FENCE_LINE.test(line) ? [index] : []));
@@ -263,6 +255,6 @@ test('ladder and ask-owner: no stale line says layer 1 is dev alone or runs with
     assert.doesNotMatch(text, STALE_LAYER_1_PHRASE, `${name} has no "Layer 1 is dev alone" line`);
     assert.doesNotMatch(text, NO_ROUNDS_PHRASE, `${name} has no "no question rounds" line`);
   }
-  assert.equal(ladder.split('dev alone').length - 1, DEV_ALONE_IN_LADDER, 'ladder says dev alone only in the layer 1 row');
+  assert.equal(ladder.split('dev alone').length - 1, DEV_ALONE_IN_LADDER, 'ladder never says dev alone');
   assert.equal(askOwner.includes('dev alone'), false);
 });
