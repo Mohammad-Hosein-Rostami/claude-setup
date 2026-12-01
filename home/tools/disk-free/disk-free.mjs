@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // CLI of `disk-free`: one early signal before the disk fills up (every agent fails with ENOSPC otherwise).
 // Usage: disk-free.mjs check [--path <dir>]     (default path: $HOME)
-// Output: ONE line, `ok|WARN|FAIL  disk free <n> GB ...`; on WARN and FAIL the line also names the biggest rebuildable caches.
+// Output: ONE line, `ok|WARN|FAIL  disk free <n> GB ...`; on WARN and FAIL the line also names the biggest rebuildable caches for the owner to clear by hand.
 // Exit codes: 0 ok or WARN, 1 FAIL (free space below the fail threshold), 2 usage error or a threshold that is not a number.
 // Env: DISK_FAIL_FREE_GB (default 5) and DISK_WARN_FREE_GB (default 15) move the thresholds; the warn value must be above the fail value.
 //   Test hooks: DISK_FREE_DF_OUTPUT replaces the `df -Pk` text, DISK_FREE_CLAUDE_TMP replaces the claude session-folder root,
@@ -55,7 +55,7 @@ export function judgeFreeSpace(freeGb, env) {
  */
 export const claudeSessionRoot = (env) => env.DISK_FREE_CLAUDE_TMP ?? `${process.platform === 'darwin' ? '/private/tmp' : '/tmp'}/claude-${process.getuid?.() ?? 0}`;
 
-/** Rebuildable caches that exist here, each { name, shown, path, how }. Docker has no folder to measure, so it has no path. */
+/** Rebuildable caches that exist here, named for the owner to clear by hand; each { name, shown, path, how }. Docker has no folder to measure, so it has no path. */
 function cacheCandidates(home, env) {
   const inHome = (relative) => join(home, relative);
   return [
@@ -88,7 +88,7 @@ function cacheAdvice(home, env) {
     .map((cache) => `${cache.name} ${cache.gb.toFixed(1)} GB (${cache.shown}: ${cache.how})`);
   for (const cache of measured.filter((entry) => entry.gb === null)) named.push(`${cache.name} (size not measured in time; ${cache.shown}: ${cache.how})`);
   named.push('docker builder cache (docker builder prune)');
-  return `Rebuildable caches to clear, biggest first: ${named.join('; ')}.`;
+  return `Rebuildable caches, biggest first (the owner clears them by hand): ${named.join('; ')}.`;
 }
 
 function check(argv, env) {

@@ -27,7 +27,7 @@ links `~/.claude/project-notes` to `personal/project-notes`, writes `~/.claude/C
 `@<repo>/home/CLAUDE.md` and `@<repo>/personal/CLAUDE.md`, writes `docs/catalog.md` (git-ignored; a problem in it is only a warning, and `node scripts/catalog.mjs write` rebuilds it), unsets `core.hooksPath` when an earlier install set it to `.githooks`, installs plugins, then builds `~/.claude/settings.json` (after the plugins, so the repo's settings win) and installs the dependencies of the tools in `TOOLS_WITH_DEPS` (`scripts/install.mjs`: ui-check, env-names; lockfile if present,
 otherwise a plain install). Anything replaced is moved
 to `~/.claude-backup-<stamp>/`, never deleted. One install runs at a time: a second one started meanwhile stops with a message. To check the result, ask `tess` for a setup check.
-To check free disk space, run `node ~/.claude/tools/disk-free/disk-free.mjs check` (FAIL below 5 GB, WARN below 15 GB; `DISK_FAIL_FREE_GB` and `DISK_WARN_FREE_GB` move the limits); it names the caches to clear.
+To check free disk space, run `node ~/.claude/tools/disk-free/disk-free.mjs check` (FAIL below 5 GB, WARN below 15 GB; `DISK_FAIL_FREE_GB` and `DISK_WARN_FREE_GB` move the limits); it names the caches for you to clear by hand.
 
 After the first install, fill your deny list: `personal/share-deny.txt` (git-ignored, in your own `personal/`) starts as an empty
 template. Put one private word or phrase per line in it (your name, your employer, clients, project and machine names). Before each
