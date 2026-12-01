@@ -82,7 +82,7 @@ test('a shared sticky root (like /tmp) counts only when root owns it: then cs-ru
   assert.deepEqual([existsSync(go), existsSync(keep), summary.refused.length], [false, true, 0]);
 });
 
-test('the session folders and throwaway projects rules refuse a shared sticky root: their roots must be the user\'s own', posix, async () => {
+test('the session folders rule refuses a shared sticky root: its root must be the user\'s own', posix, async () => {
   const w = world();
   transcript(w, '-proj', NEWEST, 0);
   transcript(w, '-proj', OLD, 10);
@@ -169,14 +169,13 @@ test('every rule yields the real path of its root, also when the configured root
   transcript(w, '-proj', OLD, 10);
   sessionFolder(w, OLD, 10);
   folder(join(w.tmp, 'cs-run-Viaaaa'), { days: 3 });
-  folder(join(w.projects, '-tmp-via'), { days: 10 });
   mkdirSync(join(w.tmp, 'claude-post-edit', 'k'), { recursive: true });
   writeFileSync(join(w.tmp, 'claude-post-edit', 'k', 'f'), '.');
   age(join(w.tmp, 'claude-post-edit', 'k', 'f'), 10);
   const context = { ...w.options, claudeTmp: via('claude-501'), projects: via('projects'), tmp: via('tmp'), refused: [], timeUp: () => false };
   const roots = {};
   for (const rule of rulesFor()) for await (const item of rule.find(context)) roots[rule.name] = item.root;
-  assert.deepEqual(Object.keys(roots).sort(), ['hook-state', 'session-folders', 'temp-projects', 'test-temp']);
+  assert.deepEqual(Object.keys(roots).sort(), ['hook-state', 'session-folders', 'test-temp']);
   for (const root of Object.values(roots)) assert.equal(root, realpathSync(root));
 });
 
@@ -208,13 +207,13 @@ test('removeInside refuses a link as the item, a root that another user owns, an
   assert.equal(existsSync(join(real, 'f.txt')), true);
 });
 
-test('a rule does not even find a folder that another user owns: not the project folder, the session folder, the throwaway project or the test temp folder', posix, async () => {
+test('a rule does not even find a folder that another user owns: not the project folder, the session folder or the test temp folder', posix, async () => {
   const w = world();
   transcript(w, '-proj', NEWEST, 0);
   transcript(w, '-proj', OLD, 10);
-  const found = { session: sessionFolder(w, OLD, 10), project: folder(join(w.projects, '-tmp-x'), { days: 10 }), testTemp: folder(join(w.tmp, 'cs-run-AbCdEf'), { days: 3 }) };
+  const found = { session: sessionFolder(w, OLD, 10), testTemp: folder(join(w.tmp, 'cs-run-AbCdEf'), { days: 3 }) };
   const itemsWith = async (path) => (await withFakeStat(path, { uid: OTHER_UID }, () => runClean({ ...w.options, apply: false }))).items;
   const normal = (await runClean({ ...w.options, apply: false })).items;
-  assert.equal(normal, 3);
-  assert.deepEqual([await itemsWith(join(w.claudeTmp, '-proj')), await itemsWith(found.session), await itemsWith(found.project), await itemsWith(found.testTemp)], [2, 2, 2, 2]);
+  assert.equal(normal, 2);
+  assert.deepEqual([await itemsWith(join(w.claudeTmp, '-proj')), await itemsWith(found.session), await itemsWith(found.testTemp)], [1, 1, 1]);
 });

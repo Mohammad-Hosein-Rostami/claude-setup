@@ -77,16 +77,15 @@ test('test temp: old cs-test-, cs-run- and old-prefix folders go; fresh ones, wr
   assert.equal(readFileSync(join(victim, 'keep.txt'), 'utf8'), 'precious');
 });
 
-test('temp projects: throwaway-path slugs idle for 3 days go; a fresh one, a real project and the current session\'s folder stay', async () => {
+test('throwaway-project folders in the projects folder are no longer removed (owner, 2026-12-01: no rule deletes under the home folder): none is reported and all stay after --apply', async () => {
   const w = world();
-  const slugs = { oldVar: '-private-var-folders-ab-T-x', oldTmp: '-tmp-thing', oldPrivateTmp: '-private-tmp-claude-501-y', fresh: '-private-var-folders-fresh', real: '-Users-me-project', current: '-tmp-current' };
-  for (const [key, slug] of Object.entries(slugs)) folder(join(w.projects, slug), { days: key === 'fresh' ? 0 : 10, files: { 'a.jsonl': '{}' } });
-  age(join(w.projects, slugs.fresh, 'a.jsonl'), 0);
-  folder(join(w.projects, slugs.current, CURRENT), { days: 10 });
-  age(join(w.projects, slugs.current), 10);
-  await runClean({ ...w.options, session: CURRENT });
-  const survivors = Object.fromEntries(Object.entries(slugs).map(([key, slug]) => [key, existsSync(join(w.projects, slug))]));
-  assert.deepEqual(survivors, { oldVar: false, oldTmp: false, oldPrivateTmp: false, fresh: true, real: true, current: true });
+  const slugs = ['-private-var-folders-ab-T-x', '-tmp-thing', '-private-tmp-claude-501-y', '-Users-me-private-tmp-x', '-Users-me-project', '-tmp-current'];
+  for (const slug of slugs) folder(join(w.projects, slug), { days: 10, files: { 'a.jsonl': '{}' } });
+  folder(join(w.projects, '-tmp-current', CURRENT), { days: 10 });
+  age(join(w.projects, '-tmp-current'), 10);
+  const summary = await runClean({ ...w.options, session: CURRENT });
+  assert.deepEqual([summary.items, summary.removed, summary.rules.map((rule) => rule.name).includes('temp-projects')], [0, 0, false]);
+  assert.deepEqual(slugs.map((slug) => existsSync(join(w.projects, slug))), slugs.map(() => true));
 });
 
 test('hook state: old counters and markers of the hooks go, fresh ones and anything outside the two folders stay', async () => {

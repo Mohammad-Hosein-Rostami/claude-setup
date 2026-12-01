@@ -79,13 +79,13 @@ test('a run does not find the folders it renamed aside itself (.removing-<own pi
   const w = world();
   for (const id of [OLD, OTHER]) transcript(w, '-proj', id, 10);
   transcript(w, '-proj', NEWEST, 0);
-  // one aside folder per folder rule: a session folder, a test temp folder, a throwaway project
-  const asides = (pid, id, tempName, slug) => [folder(join(w.claudeTmp, '-proj', `.removing-${pid}-${id}`), { days: 10 }), folder(join(w.tmp, `.removing-${pid}-${tempName}`), { days: 3 }), folder(join(w.projects, `.removing-${pid}-${slug}`), { days: 10 })];
-  const [own, killed] = [asides(process.pid, OLD, 'cs-run-OwnOwn', '-tmp-own'), asides(4242, OTHER, 'cs-run-Killed', '-tmp-killed')];
+  // one aside folder per folder rule: a session folder, a test temp folder
+  const asides = (pid, id, tempName) => [folder(join(w.claudeTmp, '-proj', `.removing-${pid}-${id}`), { days: 10 }), folder(join(w.tmp, `.removing-${pid}-${tempName}`), { days: 3 })];
+  const [own, killed] = [asides(process.pid, OLD, 'cs-run-OwnOwn'), asides(4242, OTHER, 'cs-run-Killed')];
   const summary = await runClean({ ...w.options, apply: false });
-  assert.equal(summary.items, 3, 'only the three of the killed run');
+  assert.equal(summary.items, 2, 'only the two of the killed run');
   await runClean(w.options);
-  assert.deepEqual([own.map(existsSync), killed.map(existsSync)], [[true, true, true], [false, false, false]]);
+  assert.deepEqual([own.map(existsSync), killed.map(existsSync)], [[true, true], [false, false]]);
 });
 
 test('a run handles each original path once: a leftover of a killed run and a new folder of the same name do not both go in one run', posix, async () => {
@@ -106,12 +106,9 @@ test('a folder left aside by a killed run is removed by the next run only when t
   const live = leftover(OTHER);
   sessionFile(w, process.pid, OTHER);
   const tempAside = folder(join(w.tmp, '.removing-4242-cs-run-AbCdEf'), { days: 3 });
-  const longSlug = `-tmp-${'x'.repeat(225)}`; // renamed aside again it would not fit in a file name: a leftover is removed where it is
-  const projectAside = folder(join(w.projects, `.removing-4242-${longSlug}`), { days: 10 });
   const youngAside = folder(join(w.tmp, '.removing-4242-cs-run-ZzZzZz'), { days: 0 });
   const summary = await runClean(w.options);
-  assert.deepEqual([existsSync(idle), existsSync(live), existsSync(tempAside), existsSync(youngAside), summary.removed], [false, true, false, true, 3]);
-  assert.equal(existsSync(projectAside), false);
+  assert.deepEqual([existsSync(idle), existsSync(live), existsSync(tempAside), existsSync(youngAside), summary.removed], [false, true, false, true, 2]);
 });
 
 

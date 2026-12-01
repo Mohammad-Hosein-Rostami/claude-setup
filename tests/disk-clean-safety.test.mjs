@@ -53,15 +53,6 @@ test('a session whose process is alive keeps its folder; one whose process is go
   assert.deepEqual([existsSync(alive), existsSync(gone)], [true, false]);
 });
 
-test('a running session keeps its throwaway-project folder, also when it has no folder of that id there', async () => {
-  const w = world();
-  folder(join(w.projects, '-tmp-live'), { days: 10, files: { [`${OLD}.jsonl`]: '{}' } });
-  folder(join(w.projects, '-tmp-gone'), { days: 10, files: { [`${OTHER}.jsonl`]: '{}' } });
-  sessionFile(w, process.pid, OLD);
-  await runClean(w.options);
-  assert.deepEqual([existsSync(join(w.projects, '-tmp-live')), existsSync(join(w.projects, '-tmp-gone'))], [true, false]);
-});
-
 test('a session folder with a recent file deep inside is kept; the same folder idle goes (touchedSince looks at every entry and every level)', async () => {
   const w = world();
   transcript(w, '-proj', NEWEST, 0);
@@ -100,25 +91,17 @@ test('walkTree stops at its depth cap and says so; treeBytes does not follow lin
   assert.ok(complete && bytes < 100_000, `bytes ${bytes}`);
 });
 
-test('age boundaries: 2.5 days is kept and 3.5 days goes for sessions, throwaway projects and hook counters; 0.5 and 1.5 days for test temp', async () => {
+test('age boundaries: 2.5 days is kept and 3.5 days goes for sessions and hook counters; 0.5 and 1.5 days for test temp', async () => {
   const w = world();
   transcript(w, '-proj', NEWEST, 0);
   transcript(w, '-proj', OLD, 3.5);
   transcript(w, '-proj', OTHER, 2.5);
   const sessions = [sessionFolder(w, OLD, 3.5), sessionFolder(w, OTHER, 2.5)];
-  const projects = [folder(join(w.projects, '-tmp-old'), { days: 3.5 }), folder(join(w.projects, '-tmp-young'), { days: 2.5 })];
   const file = (name, days) => { mkdirSync(join(w.tmp, 'claude-post-edit', 'budget'), { recursive: true }); writeFileSync(join(w.tmp, 'claude-post-edit', 'budget', name), '.'); age(join(w.tmp, 'claude-post-edit', 'budget', name), days); return join(w.tmp, 'claude-post-edit', 'budget', name); };
   const hooks = [file('old', 3.5), file('young', 2.5)];
   const tests = [folder(join(w.tmp, 'cs-run-OldOld'), { days: 1.5 }), folder(join(w.tmp, 'cs-run-Young1'), { days: 0.5 })];
   await runClean(w.options);
-  for (const [oldOne, youngOne] of [sessions, projects, hooks, tests]) assert.deepEqual([existsSync(oldOne), existsSync(youngOne)], [false, true], oldOne);
-});
-
-test('slug anchor: only a slug that STARTS with a temp path is a throwaway project', async () => {
-  const w = world();
-  const inside = ['-Users-me-private-tmp-x', '-Users-me-tmp-thing', '-home-me-private-var-folders-a'].map((slug) => folder(join(w.projects, slug), { days: 10 }));
-  await runClean(w.options);
-  assert.deepEqual(inside.map(existsSync), [true, true, true]);
+  for (const [oldOne, youngOne] of [sessions, hooks, tests]) assert.deepEqual([existsSync(oldOne), existsSync(youngOne)], [false, true], oldOne);
 });
 
 test('test temp names: prefix plus exactly 6 characters; a longer or shorter name, a generic old prefix and a bare cs- name stay', async () => {
@@ -236,7 +219,7 @@ test('an empty or relative home folder makes every rule refuse its root: nothing
     const session = sessionFolder(w, OLD, 10);
     const testTemp = folder(join(w.tmp, 'cs-run-AbCdEf'), { days: 3 });
     const summary = await runClean({ ...w.options, home });
-    assert.deepEqual([existsSync(session), existsSync(testTemp), summary.removed, summary.refused.length], [true, true, 0, 4], JSON.stringify(home));
+    assert.deepEqual([existsSync(session), existsSync(testTemp), summary.removed, summary.refused.length], [true, true, 0, 3], JSON.stringify(home));
   }
 });
 
