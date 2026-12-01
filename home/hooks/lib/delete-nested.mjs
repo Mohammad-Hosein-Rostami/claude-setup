@@ -237,7 +237,8 @@ function inputOf(word, next, ctx, { textsOf }) {
  * file; the last one, as in a shell; each `<<` takes one from ctx.heredocs), the raw words of the files its `>` and `>>` write and
  * whether each appends, and `feeds` (set by judgeNestedForm for a `cat`, `echo` or `printf` whose output goes to a pipe).
  * @param {string[]} words the segment's raw words, redirects included
- * @param {{ heredocs: object[] }} ctx the context of the text being judged; walkers: delete-commands.mjs's (textsOf expands a here-string)
+ * @param {{ heredocs: object[] }} ctx the context of the text being judged
+ * @param {{ textsOf: Function }} walkers delete-commands.mjs's walkers (textsOf expands a here-string's word)
  * @returns {{ heredoc: { quoted: boolean, body?: string, file?: string } | null, outputs: object[], feeds: object | null }}
  */
 export function redirectsOf(words, ctx, walkers) {

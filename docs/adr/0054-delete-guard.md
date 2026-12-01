@@ -100,7 +100,7 @@
   - a script with no shebang line run by path, a script named by a glob or a loop, or one over 256 KiB;
   - a `find` start point that is a symbolic link;
   - the text `env -S '..'` splits into a command;
-  - a `printf` format filled from its arguments (`printf 'rm -rf %s' ~ | sh`);
+  - a `printf` format filled from its arguments (`printf 'rm -rf %s\n' ~ | sh`);
   - a file piped to a shell through `cat` (`cat x.sh | bash`), or text that passes more than one `|` before the shell;
   - Python, Ruby, other runtimes and the PowerShell tool (the bullet above).
 
