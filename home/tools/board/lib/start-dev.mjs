@@ -1,10 +1,9 @@
 // Purpose: dev's brief for `board start --piece` and `--fix` (start.mjs startPiece, briefAgain), moved out of start.mjs so it stays
 //   under 300 lines. The brief gets a `layer:` line when the trust log has a ladder record for the job or the piece (ladder.mjs layerLines).
 // Exports: devBrief(repo, { plan, piece, folder, base }) -> string[].
-//   A plan piece (not a fix piece, not a rolling plan) also gets, between `spec:` and `files:`, when its acceptance is `plan section
-//   <id>`, a `piece section (<spec path>):` line with its section of the plan (from
-//   `### <id>:` to the next `### ` or `## `, at most SECTION_MAX_LINES lines of the first PLAN_MAX_BYTES bytes, then a cut line), so dev
-//   opens neither the plan nor pieces.json. A plan that cannot be read gives no section lines: dev falls back to `spec:`.
+//   A plan piece (not a fix piece, not a rolling plan) whose acceptance is `plan section <id>` also gets, between `spec:` and `files:`,
+//   a `piece section (<spec path>):` line with its section of the plan (from `### <id>:` to the next `### ` or `## `, at most
+//   SECTION_MAX_LINES lines of the first PLAN_MAX_BYTES bytes, then a cut line), so dev opens neither the plan nor pieces.json. A plan that cannot be read gives no section lines: dev falls back to `spec:`.
 // Invariants: reads only (the plan file, once, bounded). Every name and path goes through clean, and every path also through shellWord. A fix piece's
 //   `Fix: <spec>` line comes first, so dev.md's Fix mode applies; a fix piece with no proof gets `proof: none yet` right after it.
 //   The dependency points from start.mjs to this module.

@@ -44,9 +44,9 @@ under `Suggested:` in your report), and complexity a requirement truly needs sta
 You read only your brief, its `aligned:` file, your hand-over note, `board peers` output, each helper's report and the diffs
 you check. You never read code to find or learn it: a `lex-scout` finds and maps it, and the helper that builds a part reads
 the code it changes. To check a claim a helper or scout names by file:line, you may read that range (about 40 lines)
-yourself; a scout's answer with a gap goes back to it once before that. Your brief carries the piece's
-plan section with its acceptance lines: open neither the plan nor pieces.json for them (a brief without it, such as a
-fix's: the piece at its `spec:`).
+yourself; a scout's answer with a gap goes back to it once before that. Your brief carries the piece's plan section with
+its acceptance lines: open neither the plan nor pieces.json for them (a brief without it, such as a fix's: the piece at
+its `spec:`).
 
 ## Read the brief, then brief the helpers
 
