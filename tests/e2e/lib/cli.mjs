@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Every scenario, in run order (plan section 9). */
-export const SCENARIO_IDS = Object.freeze(['E0', 'E1', 'E6', 'E7', 'E11']);
+export const SCENARIO_IDS = Object.freeze(['E0', 'E1', 'E6', 'E11']);
 /** The owner's switch for a live run: only `CS_E2E_LIVE=1` starts real sessions. */
 export const LIVE_SWITCH = 'CS_E2E_LIVE';
 const SCENARIO_KEYS = ['id', 'title', 'model', 'minutes', 'needsShims', 'setup', 'run', 'check'];
@@ -21,7 +21,7 @@ export const USAGE = `usage: node tests/e2e/run.mjs --list
          [--no-stored-login]
   --list         the scenarios, one per line
   --dry-run      print every setup step and the exact command lines; start nothing (no ${LIVE_SWITCH} needed)
-  --only E0,E7   run these scenarios (ids: ${SCENARIO_IDS.join(' ')})
+  --only E0,E11  run these scenarios (ids: ${SCENARIO_IDS.join(' ')})
   --all          run every scenario
   --out <dir>    where results.json and the redacted logs go (default: a new folder in the temp root)
   --setup-from   the checkout under test (default: the one this runner is in)

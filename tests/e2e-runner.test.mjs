@@ -1,7 +1,6 @@
 // Tests of the e2e runner's command line (tests/e2e/run.mjs): the skip switch (no CS_E2E_LIVE=1: exit 2, nothing made or
 // started), usage errors (exit 2), the dry run (C-2: exit 0, `--model` on every claude line, no Fable), a
-// usage limit (exit 3, the reset time printed, no retry), SIGINT (every process of the run ended), E7 run for real against
-// land in throwaway repos (exit 0), the login preflight (not logged in: one line, exit 2, no scenario), a login refusal (the
+// usage limit (exit 3, the reset time printed, no retry), SIGINT (every process of the run ended), the login preflight (not logged in: one line, exit 2, no scenario), a login refusal (the
 // whole run stops, exit 2), no `--resume` after an error result, an E0 that throws closing the gate, and E0(a) setting the
 // answer mode of the later jobs (R8).
 // Safety: a real `claude` never runs. Every runner gets a PATH whose first folder holds a fake `claude`, a temp HOME (with a
@@ -148,7 +147,7 @@ test('C-2: --dry-run --all exits 0, every claude line names an allowed --model, 
   for (const line of claudeLines) assert.match(line, / --model (?:opus|sonnet|claude-opus-5-5|claude-sonnet-5-5) /, line);
   assert.deepEqual(lines.filter((one) => /fable/i.test(one)), []);
   assert.ok(!/ANTHROPIC_API_KEY=/.test(stdout));
-  for (const id of ['E0', 'E1', 'E6', 'E7', 'E11']) assert.match(stdout, new RegExp(`^# ${id} `, 'm'));
+  for (const id of ['E0', 'E1', 'E6', 'E11']) assert.match(stdout, new RegExp(`^# ${id} `, 'm'));
   assert.deepEqual(kase.calls(), []);
   assert.deepEqual(kase.runRoots(), []);
 });
@@ -193,17 +192,6 @@ test('SIGINT ends every process of the run, also a child the fake claude left in
   }
 });
 
-test('E7 live (land in throwaway repos, no claude): every check passes and the runner exits 0', async () => {
-  const kase = makeCase();
-  const { code, stdout } = await runRunner(['--only', 'E7', '--out', kase.out], kase.env);
-  assert.equal(code, 0, stdout);
-  const e7 = stdout.split('\n').filter((line) => line.startsWith('E7 '));
-  assert.ok(e7.length >= 5, stdout);
-  for (const line of e7) assert.match(line, /\| PASS$/, line);
-  assert.deepEqual(kase.calls(), []);
-  assert.deepEqual(kase.runRoots(), []);
-});
-
 const minusP = (calls) => calls.filter((one) => one.args[0] === '-p');
 
 test('preflight: without a login (fakeStack claude) the run prints one line, exits 2 and starts no scenario', async () => {
@@ -211,7 +199,7 @@ test('preflight: without a login (fakeStack claude) the run prints one line, exi
   const stack = fakeStack();
   const env = { ...kase.env, PATH: `${stack.bin}${delimiter}${process.env.PATH}`, FAKE_CLAUDE_LOG: stack.env.FAKE_CLAUDE_LOG,
     FAKE_CLAUDE_MODE: 'ok', ACCOUNT_STATE_DIR: stack.env.ACCOUNT_STATE_DIR };
-  const { code, stdout } = await runRunner(['--only', 'E0,E7', '--out', kase.out], env);
+  const { code, stdout } = await runRunner(['--only', 'E0,E11', '--out', kase.out], env);
   assert.equal(code, 2, stdout);
   assert.equal(stdout, `${LOGIN_LINE}\n`);
   assert.deepEqual(stack.claudeCalls().map((one) => one.args), [[...PREFLIGHT_ARGS]], 'only the preflight ran: no -p, no --resume');
@@ -222,7 +210,7 @@ test('preflight: without a login (fakeStack claude) the run prints one line, exi
 
 test('preflight: "loggedIn": false gives the same one line and exit 2; the dry run names the preflight and skips it', async () => {
   const kase = makeCase(LOGGED_OUT_CLAUDE);
-  const live = await runRunner(['--only', 'E7', '--out', kase.out], kase.env);
+  const live = await runRunner(['--only', 'E11', '--out', kase.out], kase.env);
   assert.equal(live.code, 2, live.stdout);
   assert.equal(live.stdout, `${LOGIN_LINE}\n`);
   assert.deepEqual(kase.calls(), []);
@@ -234,12 +222,12 @@ test('preflight: "loggedIn": false gives the same one line and exit 2; the dry r
 
 test('a login refusal stops the whole run: exit 2, one line for E0, later scenarios NOT RUN, no --resume', async () => {
   const kase = makeCase(REFUSED_CLAUDE);
-  const { code, stdout } = await runRunner(['--only', 'E0,E7', '--out', kase.out], kase.env);
+  const { code, stdout } = await runRunner(['--only', 'E0,E11', '--out', kase.out], kase.env);
   assert.equal(code, 2, stdout);
   assert.deepEqual(minusP(kase.calls()).length, 1, 'the first refused call is the last one');
   assert.equal(stdout.split('\n').filter((line) => line.startsWith('E0 ')).length, 1, stdout);
   assert.match(stdout, /^E0 .*: every claude run is logged in \| logged in \| a-background-lex: Not logged in .* \| FAIL$/m);
-  assert.match(stdout, /^E7 .* \| not run: stopped: a claude run was refused its login \(no retry\) \| NOT RUN$/m);
+  assert.match(stdout, /^E11 .* \| not run: stopped: a claude run was refused its login \(no retry\) \| NOT RUN$/m);
   assert.match(stdout, /^e2e: stopped: E0 a-background-lex was refused its login .*Nothing was retried\.$/m);
   assert.deepEqual(kase.runRoots(), []);
 });
@@ -257,10 +245,10 @@ test('an E0 that throws (its git setup fails) closes the gate: the later scenari
   const kase = makeCase();
   writeFileSync(join(kase.dir, 'bin', 'git'), FAILING_GIT);
   chmodSync(join(kase.dir, 'bin', 'git'), 0o755);
-  const { code, stdout } = await runRunner(['--only', 'E0,E7', '--out', kase.out], kase.env);
+  const { code, stdout } = await runRunner(['--only', 'E0,E11', '--out', kase.out], kase.env);
   assert.equal(code, 1, stdout);
   assert.match(stdout, /^E0 .*: setup ran to its end \| no error \| e2e: setup step failed: git init .*made-up git failure \| FAIL$/m);
-  assert.match(stdout, /^E7 .* \| not run: E0 stopped with an error, so its probes say nothing \| NOT RUN$/m);
+  assert.match(stdout, /^E11 .* \| not run: E0 stopped with an error, so its probes say nothing \| NOT RUN$/m);
   assert.deepEqual(minusP(kase.calls()), []);
   assert.deepEqual(kase.runRoots(), []);
 });

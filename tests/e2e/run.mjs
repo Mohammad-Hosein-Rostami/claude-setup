@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The real-Claude end-to-end runner (plan Lane C and section 9): scenarios E0, E1, E6, E7 and E11 drive real `claude -p` sessions of the setup
+// The real-Claude end-to-end runner (plan Lane C and section 9): scenarios E0, E1, E6 and E11 drive real `claude -p` sessions of the setup
 // under test in throwaway repos and a temp HOME, then check their transcripts, logs and git state. One line per check:
 // `<scenario> <check> | <expected> | <observed> | PASS|FAIL|NOT RUN`, and `<out>/results.json`. Usage: `--help` (lib/cli.mjs).
 // Exit: 0 every check passed, 1 a check failed or did not run, 2 usage error, no CS_E2E_LIVE=1 or not logged in, 3 stopped at
