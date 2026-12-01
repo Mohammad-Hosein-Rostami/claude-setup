@@ -1,8 +1,8 @@
-// Starts the disk clean-up in the background at most once every 24 hours, without delaying the session start.
-// SessionStart(startup): starts `disk-clean --apply --all-lines` in the background at most once every 24 hours, so old scratchpads, test leftovers
-// and hook counters never pile up. --all-lines: the log is the one place that keeps every NOT removed and SKIPPED line of the run. The stamp file `~/.claude/state/disk-clean.stamp` records the last start (its mtime).
+// Starts the disk clean-up's dry run in the background at most once every 24 hours, without delaying the session start.
+// SessionStart(startup): starts `disk-clean --all-lines` (no `--apply`) in the background at most once every 24 hours. It removes nothing (owner, 2026-12-01: no automatic clean-up; the owner decides every removal).
+// The log `~/.claude/logs/disk-clean.log` lists what is old for the owner, and the run keeps the first-seen records (lib/first-seen.mjs) dated. --all-lines: the log keeps every SKIPPED line of the run. The stamp file `~/.claude/state/disk-clean.stamp` records the last start (its mtime).
 // Exports: startIfDue(input, deps) -> 'started' | 'not-due' | 'skipped'; openLogFile, cleanEnv (tests).
-// Invariants: never waits for the clean-up (detached child, stdio to a log file, unref); never fails the session start (an error goes to stderr,
+// Invariants: never waits for the run (detached child, stdio to a log file, unref); never fails the session start (an error goes to stderr,
 //   the exit code stays 0; input that is not JSON, or over 1 MiB, is skipped with no line at all); skips subagents and any source other than startup. Two sessions that start together run one clean-up: the check
 //   and the stamp write happen while holding a lock file made with O_EXCL (lib/lock-file.mjs: a lock older than a minute is a crashed hook's
 //   and is replaced by one breaker only). An empty or relative HOME skips the run.
@@ -112,7 +112,7 @@ export function startIfDue(input, { stampPath, logPath, tool, nowMs, start = spa
   if (input === null || typeof input !== 'object' || input.agent_id || input.source !== 'startup') return 'skipped';
   if (stampAgeMs(stampPath, nowMs) < MIN_INTERVAL_MS || !claimStamp(stampPath, nowMs)) return 'not-due';
   const session = SESSION_ID.test(String(input.session_id ?? '')) ? ['--session', input.session_id] : [];
-  start([tool, '--apply', '--all-lines', ...session], logPath);
+  start([tool, '--all-lines', ...session], logPath);
   return 'started';
 }
 

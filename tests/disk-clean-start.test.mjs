@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv, openLogFile, startIfDue } from '../home/hooks/disk-clean-start.mjs';
@@ -20,7 +20,7 @@ const RACE_ROUNDS = Number(process.env.DISK_CLEAN_RACE_ROUNDS ?? 10);
 const SESSION = '11111111-2222-4333-8444-555555555555';
 const OTHER_CONFIG_SESSION = '22222222-3333-4444-8555-666666666666';
 const DAY_MS = 24 * HOUR_MS;
-const SUMMARY_LINE = /^disk-clean: \d+ items/m; // the first line of the report, printed when the run has ended
+const SUMMARY_LINE = /^disk-clean \(dry run\): \d+ items/m; // the first line of the report, printed when the run has ended
 
 function setup() {
   const nowMs = Date.now(); // the test's one clock, taken before any file is written: a stamp or lock the product writes later is never older than its margin
@@ -31,10 +31,10 @@ function setup() {
 }
 const startup = { hook_event_name: 'SessionStart', source: 'startup', session_id: SESSION };
 
-test('with no stamp it starts disk-clean --apply --all-lines for this session and writes the stamp first', () => {
+test('with no stamp it starts the dry run disk-clean --all-lines for this session and writes the stamp first', () => {
   const { started, deps } = setup();
   assert.equal(startIfDue(startup, { ...deps, start: (args) => { assert.ok(existsSync(deps.stampPath), 'the stamp exists before the start'); started.push(args); } }), 'started');
-  assert.deepEqual(started, [['/the/tool.mjs', '--apply', '--all-lines', '--session', SESSION]]);
+  assert.deepEqual(started, [['/the/tool.mjs', '--all-lines', '--session', SESSION]]);
 });
 
 test('a stamp younger than 24 h means not due; one older than 24 h starts it again', () => {
@@ -66,22 +66,22 @@ test('resume, compact, a subagent and garbage input start nothing', () => {
 test('an unsafe session id is not passed on', () => {
   const { started, deps } = setup();
   startIfDue({ ...startup, session_id: '../../etc; rm' }, deps);
-  assert.deepEqual(started, [['/the/tool.mjs', '--apply', '--all-lines']]);
+  assert.deepEqual(started, [['/the/tool.mjs', '--all-lines']]);
 });
 
-test('the real clean-up, started by the hook, writes every NOT removed line to the log: the hook passes --all-lines', posix, async () => {
-  const T = Date.now();
+test('the real run, started by the hook, is a dry run: the log lists the old folders and every one is still there', posix, async () => {
   const home = makeTempDir('dcs-lines-');
-  const FAILING = 12; // more than the 10 lines a run by hand prints
-  for (let i = 0; i < FAILING; i += 1) {
-    const item = join(fixtureFolders(home).tmp, `cs-run-Fr${String(i).padStart(4, '0')}`);
-    mkdirSync(join(item, 'open'), { recursive: true });
-    chmodSync(join(item, 'open'), 0o777); // writable by others: the removal refuses the item
-    const old = new Date(T - 3 * DAY_MS);
-    for (const path of [join(item, 'open'), item]) utimesSync(path, old, old);
+  const items = Array.from({ length: 12 }, (_, i) => join(fixtureFolders(home).tmp, `cs-run-Fr${String(i).padStart(4, '0')}`));
+  const old = new Date(Date.now() - 3 * DAY_MS);
+  for (const item of items) {
+    mkdirSync(item, { recursive: true });
+    utimesSync(item, old, old);
   }
   assert.equal((await runHook(home)).code, 0);
-  assert.equal((await finishedLog(home)).match(/^ {2}NOT removed: /gm)?.length, FAILING);
+  const log = await finishedLog(home);
+  assert.match(log, new RegExp(`^disk-clean \\(dry run\\): ${items.length} items`, 'm'));
+  assert.doesNotMatch(log, /NOT removed/);
+  for (const item of items) assert.equal(existsSync(item), true, item);
 });
 
 /** A fake clean-up tool: records its own start, waits for a `release` file, then records that it finished and what it was given. */
@@ -129,7 +129,7 @@ test('the hook exits while the clean-up it started is still running (it waits fo
   assert.equal(existsSync(join(home, 'cleaned')), false, 'the clean-up is still waiting when the hook has exited');
   writeFileSync(join(home, 'release'), '');
   assert.equal(await waitFor(join(home, 'cleaned')), true);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'started'), 'utf8')).args, ['--apply', '--all-lines', '--session', SESSION]);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'started'), 'utf8')).args, ['--all-lines', '--session', SESSION]);
 });
 
 test('the clean-up runs in its own process group (detached) and gets no tokens or keys, only what it needs to find its folders', posix, async () => {
@@ -180,12 +180,12 @@ async function finishedLog(home) {
   return '';
 }
 
-test('the real clean-up, started by the hook in a session of another config dir, gets CLAUDE_CONFIG_DIR and skips the session rules: the scratchpad stays', async () => {
+test('the real run, started by the hook in a session of another config dir, gets CLAUDE_CONFIG_DIR and skips the session rules: the scratchpad stays', async () => {
   const { home, configDir, work } = otherConfigDirWorld(Date.now());
   assert.equal((await runHook(home, { CLAUDE_CONFIG_DIR: configDir })).code, 0);
   const log = await finishedLog(home);
-  assert.equal(log.match(/^ {2}SKIPPED: /gm)?.length, 2, log);
-  assert.match(log, /found, 0 removed/);
+  assert.equal(log.match(/^ {2}SKIPPED: /gm)?.length, 1, log);
+  assert.match(log, /\(dry run\): 0 items/);
   assert.equal(existsSync(work), true);
 });
 
@@ -193,7 +193,7 @@ test('the real clean-up, started by the hook in a default session, keeps the scr
   const { home, work } = otherConfigDirWorld(Date.now());
   assert.equal((await runHook(home)).code, 0);
   const log = await finishedLog(home);
-  assert.match(log, /found, 0 removed/);
+  assert.match(log, /\(dry run\): 0 items/);
   assert.match(log, /1 session folder\(s\) kept: no transcript in /);
   assert.equal(existsSync(work), true);
 });
