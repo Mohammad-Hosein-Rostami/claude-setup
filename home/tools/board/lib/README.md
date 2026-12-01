@@ -26,22 +26,25 @@ The boss's sync (`tick`, run by hand after every agent report and every land):
   landed and no tess running on a feature; it forgets a job only on `--forget-plan`).
 - `tick-lanes.mjs`: the lane side of those facts: the pool's folders with their locks, each lane's commits and files against
   the base, the declared files of its piece, the board agent on a branch and the live tess agents.
-- `tick-lines.mjs`: the tick's plain lines from those facts (the base line has no tess part), ending with the `next:` header and
-  its `do` lines; it passes the `agents` line only the main agents
+- `tick-lines.mjs`: the tick's plain lines from those facts (the base line has no tess part), ending with the `steps:` header and
+  its `step:` lines; it passes the `agents` line only the main agents
   (`lex`, `lex-brainstorm`, `dev`, `tess` and `max` that the main session started).
 - `tick-pace.mjs`: the `agents` line (the agents it is given that run, by type, with names and ages) and each job's `job` line
   (pieces landed, in lanes and waiting, features checked, and the pace measured from the job's lands in the land ledger).
-- `tick-do.mjs`: the steps to run next, in order (land, check, hold, resume, release, tess, start dev, sync, report), each with
-  the exact command. A lane started at layer 1 lands only on lex's `land` verdict for its tip: until then it gets a check
-  line, and a `layer2` verdict a hold line. The `report` step of a job whose pieces have all landed carries the command that
-  forgets the job; a job at layer 2 whose pieces have all landed gets lex's first check line first.
-- `tick-sync.mjs`: the tick's sync `do` steps and the `sync` status line.
+- `tick-do.mjs`: every step that could run now, in no order (land, check, hold, resume, release, tess, start dev, sync, report),
+  each with the exact command and its facts; the boss picks which run. Exports `tickSteps(tick)`, `isSnapshot(slot)`,
+  `agentText(agent)`, `devLanes(tick)`, `MAX_DEV` and `MAX_TESS`. A lane started at layer 1 lands only on lex's `land` verdict
+  for its tip: until then it gets a check step, and a `layer2` verdict a hold step. The `report` step of a job whose pieces
+  have all landed carries the command that forgets the job; a job at layer 2 whose pieces have all landed gets lex's first
+  check step instead, until lex answers.
+- `tick-sync.mjs`: the tick's sync steps and the `sync` status line.
 - `sync-record.mjs`: the sync record `scripts/sync-machines.mjs` writes after each run and the tick reads, sync's repo-path
   check and its run lock.
 - `tick-features.mjs`: the plan's side of the tick: waiting pieces, each feature's lands, and which features tess has checked (a
   mark whose sha holds every land, with tess's `done` verdict `ok` on it). It prints no line.
 - `tick-queue.mjs`: which waiting pieces of every job can start now and what holds each other one back (after, waits, clash,
-  overlaps; startable pieces never share a file), the overlaps among lanes and pieces, the strays, and the `queue` line.
+  overlaps), the overlaps among lanes and pieces, the strays, and the `queue` line. `markShared` gives each startable piece the
+  ids of the other startable pieces it shares a file with (`shares`); none is demoted.
 - `tick-jobs.mjs`: the plans the repository's ticks remember (added by `--plan`, removed only by `--forget-plan`; one writer at
   a time, by a lock file), the ledger lands that belong to a plan (after its base), and the branches two plans both name.
 - `tick-plan.mjs`: reads and checks a plan's pieces.json.

@@ -1,4 +1,4 @@
-// Tests of the `do` line that opens a fix with lex-brainstorm's rounds (bs-f2; home/tools/board/lib/tick-sync.mjs syncSteps) and of
+// Tests of the `step:` line that opens a fix with lex-brainstorm's rounds (bs-f2; home/tools/board/lib/tick-sync.mjs syncSteps) and of
 // the README line that mirrors it (home/tools/board/README.md). The sync-failed line is syncSteps on a failed sync record, since
 // the tick builds a sync step only in the setup's own repository.
 import assert from 'node:assert/strict';
@@ -36,15 +36,15 @@ test('a failing sync prints the lex-brainstorm text with its count, time and fir
   assert.equal(step.command, `node ${SYNC_SCRIPT} --repo ${SYNC_REPO}`);
 });
 
-/** The README line that starts `do <n>: <opening>`, without that `do <n>: ` start. */
+/** The README line that starts `step: <opening>`, without that `step: ` start. */
 function readmeLineOf(opening) {
-  const found = readFileSync(README, 'utf8').split('\n').filter((line) => line.startsWith(`do <n>: ${opening}`));
-  assert.equal(found.length, 1, `exactly one README line starts "do <n>: ${opening}": ${found.length}`);
-  return found[0].slice('do <n>: '.length).trimEnd(); // trailing blanks are no change of the line
+  const found = readFileSync(README, 'utf8').split('\n').filter((line) => line.startsWith(`step: ${opening}`));
+  assert.equal(found.length, 1, `exactly one README line starts "step: ${opening}": ${found.length}`);
+  return found[0].slice('step: '.length).trimEnd(); // trailing blanks are no change of the line
 }
 
 /**
- * A printed `do N: ...` line, command included, with each value put back to the README's placeholder. A value the line does not
+ * A printed `step: ...` line, command included, with each value put back to the README's placeholder. A value the line does not
  * hold fails, so a wrong value never passes; each pair is replaced once, in order, so a later pair never matches inside an earlier one.
  */
 function templateOf(line, pairs) {
@@ -56,7 +56,7 @@ function templateOf(line, pairs) {
 
 test('the README sync-failed line, command included, is what the tick prints for a failing sync', () => {
   const step = failedSyncStep();
-  const printed = templateOf(`do 1: ${step.text}: ${step.command}`, [
+  const printed = templateOf(`step: ${step.text}: ${step.command}`, [
     [`sync failed ${SYNC_FAILURES} times since 09:05 (${SYNC_PROBLEM})`, 'sync failed <n> times since <HH:MM> (<first problem>)'],
     [`node ${SYNC_REPO}/scripts`, 'node <repo>/scripts'],
     [`--repo ${SYNC_REPO}`, '--repo <repo>'],

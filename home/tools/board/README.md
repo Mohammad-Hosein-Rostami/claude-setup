@@ -50,7 +50,7 @@ remembered) and then added to the list in `~/.claude/state/board/repos/<repo-key
 change of the list runs under a lock file beside it and writes a temp file and a rename, so two ticks that add plans at once
 keep both. The tick never forgets a job, not even a done one: a job leaves the list only by `--forget-plan <abs>` (`forgot
 <path>`, or `<path> was not remembered`; it goes with `--repo` alone). When every piece of a
-job has landed, the tick prints a `report` do line with that command.
+job has landed, the tick prints a `report` step with that command.
 
 **A job's plan** (`lib/added-pieces.mjs`): every board command (`tick`, `start`, `done`, `peers`, `ladder`)
 reads a job's plan as lex's pieces plus the added pieces of `~/.claude/state/board/repos/<repo-key>/added-<job>.pieces.json`,
@@ -66,43 +66,43 @@ for each job the tick reads (none before the first `--plan`), `ledger` only
 when the land ledger has lines it cannot parse or cannot be read at all, `sync` only in the
 setup's own repository, `tree` only when the last agent-tree sync failed or its record cannot be read; `agents` always, and
 one `job` line per job (`lib/tick-pace.mjs`). With two or more jobs, each job's `queue` line starts with `<job>: ` (a `job`
-line names its job itself). The tick ends with the `next:` header and its numbered `do` lines (`lib/tick-do.mjs`):
+line names its job itself). The tick ends with the `steps:` header and its `step:` lines (`lib/tick-do.mjs`): each step that could run now, with its
+command and the facts behind it, in no order. The boss picks which run and when (ADR 0056, `docs/adr/0056-board-prints-facts.md`):
 
 ```text
 base <name> <sha> <clean|dirty>, <one line|not one line> (git-tidy check 0|1: <count> <kind>, ...)
 tidy <n> <kind> (<subject>[, +<n> more]), ... -> node ~/.claude/tools/git-tidy/git-tidy.mjs prune <repo>
 folders <n> <state>, ...[ (oldest <n> h)]
-lane <branch> <type> <agent id> <running|running, waiting on <n> background task(s)|done|stopped (<how>)|quiet N min>|no agent +<n> commits <clean|~<n> changed|changes ?> [claimed on <base>: lands only there|ready to land|ready to land (behind <name>; land rebases it)|behind <name>] [folder <state>]
+lane <branch> <type> <agent id> <running|running, waiting on <n> background task(s)|done|stopped (<how>)|quiet N min>|no agent +<n> commits <clean|~<n> changed|changes ?> [claimed on <base>: lands only there|behind <name> (land rebases it)] [folder <state>]
 overlap <lane or piece> x <lane or piece>: <file>, <file>, <file>, +<n> more
 stray <lane>: <files> (not in its files)
 clash <branch>: piece <a> of <job1>, piece <b> of <job2>
 plan <path>: <problem> (forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>)
 plans list: <file> <problem>; delete it to start the list again
-[<job>: ]queue <piece> startable | <piece> clash; after <piece>, ...; waits <branch>, ...; overlaps <lane or piece>, ... | ...
+[<job>: ]queue <piece> startable | <piece> startable, shares files with <piece>, ... | <piece> clash; after <piece>, ...; waits <branch>, ...; overlaps <lane or piece>, ... | ...
 ledger <n> bad lines skipped
 ledger unreadable (<why>): no piece counts as landed
 agents <n> running: <type> <n> (<name>[ <n> min]|<name> quiet N min, ...), ...[; +<n> more]|agents none running|agents unknown (<why>)
 job <slug> (<abs pieces.json>): <n>/<n> landed, <n> in lanes, <n> waiting; <n>/<n> features checked; about <n> min per land (last <n>) -> about <n> h for <n> left|pace unknown (fewer than 2 lands)
 sync running|never|ok at <sha>|failed[ at <sha>]: <first problem> (<n> times since <HH:MM>)|incomplete at <sha>: <machine> behind, ...|incomplete at <sha>: <machine> unreachable, ... (wake it and turn on Remote Login, then sync)|record unreadable (<why>)|state unknown (<why>)
 tree: last sync failed at <HH:MM> (<problem>)|sync record unreadable
-next: <n> steps (dev <n>/3, tess <n>/3; these replace every earlier do line)
-next: nothing to do now; <n> agents running (dev <n>/3, tess <n>/3)
-next: fix <name> first (node ~/.claude/tools/git-tidy/git-tidy.mjs check <repo>), start no new piece; dev <n>/3, tess <n>/3[; <n> steps, these replace every earlier do line]
-next: the land ledger cannot be read, so every land is hidden: land nothing and start no new piece until it reads; dev <n>/3, tess <n>/3[; <n> steps, ...]
-next: <any variant above>; agents unknown: land nothing until a tick reads them
-do <n>: land <lane> (<type> <id> done|no agent, +<n> commits) if its report says done, or partial with safe to land: yes (re-queue its open lines as a piece); a partial with safe to land: no, or a blocked one once answered, goes back to it (SendMessage: its open lines as its whole remaining task): node ~/.claude/tools/land/land.mjs <lane> --repo <repo>
-do <n>: land <lane> last (<type> <id> done|no agent, +<n> commits) if its report says done, ...: node ~/.claude/tools/land/land.mjs <lane> --repo <repo>
-do <n>: start lex check on <lane> (<type> <id> done|no agent, +<n> commits): send lex the printed brief: node ~/.claude/tools/board/board.mjs start --repo <repo> --check <lane>
-do <n>: hold <lane>: layer 2, start lex on <job>: <lex's why>
-do <n>: resume <type> <id> (done; <lane> ~<n> changed|+0 commits): SendMessage it to finish and report
-do <n>: resume <type> <id> (stopped: <how>; <lane>): SendMessage it to finish and report
-do <n>: release lane-<n> (snapshot <sha>, <n> h, no tess on it): node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder> --expect <lock reason>
-do <n>: start tess on <feature> (skip if the owner said tess is not needed): node ~/.claude/tools/board/board.mjs start --repo <repo> --tess <feature> --job <slug>
-do <n>: start dev on <piece> (job <slug>[, branch <branch>]): node ~/.claude/tools/board/board.mjs start --repo <repo> --piece <piece>[ --job <slug>]
-do <n>: sync in the background (base <sha>, synced <sha>|never|unknown[; <machine> behind, ...]): node <repo>/scripts/sync-machines.mjs --repo <repo>
-do <n>: sync failed <n> times since <HH:MM> (<first problem>): tell the owner once, then lex-brainstorm's rounds and a Fix piece; retry: node <repo>/scripts/sync-machines.mjs --repo <repo>
-do <n>: start lex layer-3 first check on <job>: node ~/.claude/tools/board/board.mjs start --repo <repo> --check <job>
-do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features checked by tess, base <name> with no finding[, <sync line>]; add from the reports the open questions, follow-ups and what was not run; then forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>
+steps: <n> steps in no order, the boss picks which run and when (dev <n>/3, tess <n>/3; these replace every earlier step)
+steps: none now; <n> agents running (dev <n>/3, tess <n>/3)
+steps: blocked: fix <name> first (node ~/.claude/tools/git-tidy/git-tidy.mjs check <repo>), start no new piece; dev <n>/3, tess <n>/3[; <n> steps, these replace every earlier step]
+steps: blocked: the land ledger cannot be read, so every land is hidden: land nothing and start no new piece until it reads; dev <n>/3, tess <n>/3[; <n> steps, these replace every earlier step]
+steps: <any variant above>; agents unknown: land nothing until a tick reads them
+step: land <lane> (<facts>) if its report says done, or partial with safe to land: yes (re-queue its open lines as a piece); a partial with safe to land: no, or a blocked one once answered, goes back to it (SendMessage: its open lines as its whole remaining task): node ~/.claude/tools/land/land.mjs <lane> --repo <repo>
+step: start lex check on <lane> (<facts>): send lex the printed brief: node ~/.claude/tools/board/board.mjs start --repo <repo> --check <lane>
+step: hold <lane> (<facts>): lex's check said layer 2 for job <job>: <lex's why>
+step: resume <type> <id> (done; <lane> ~<n> changed|+0 commits): SendMessage it to finish and report
+step: resume <type> <id> (stopped: <how>; <lane>): SendMessage it to finish and report
+step: release lane-<n> (snapshot <sha>, <n> h, no tess on it): node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder> --expect <lock reason>
+step: start tess on <feature> (skip if the owner said tess is not needed): node ~/.claude/tools/board/board.mjs start --repo <repo> --tess <feature> --job <slug>
+step: start dev on <piece> (job <slug>[, branch <branch>][, shares files with <piece>[, <piece>]]): node ~/.claude/tools/board/board.mjs start --repo <repo> --piece <piece>[ --job <slug>]
+step: sync in the background (base <sha>, synced <sha>|never|unknown[; <machine> behind, ...]): node <repo>/scripts/sync-machines.mjs --repo <repo>
+step: sync failed <n> times since <HH:MM> (<first problem>): tell the owner once, then lex-brainstorm's rounds and a Fix piece; retry: node <repo>/scripts/sync-machines.mjs --repo <repo>
+step: start lex layer-3 first check on <job>: node ~/.claude/tools/board/board.mjs start --repo <repo> --check <job>
+step: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features checked by tess, base <name> with no finding[, <sync line>]; add from the reports the open questions, follow-ups and what was not run; then forget it: node ~/.claude/tools/board/board.mjs tick --repo <repo> --forget-plan <path>
 ```
 
 - **base**: the branch checked out in the main checkout of `--repo`, by its own name (`git-tidy`'s base, never assumed to be
@@ -111,7 +111,7 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
 - **tidy**: only when `git-tidy check` finds leftovers beside the base: `tangled-ref`, `merged-branch`, `merged-tag`,
   `merged-worktree`, `stale-worktree`, `superseded-copy`, `agent-leftover`, each kind with its count and first subject. The
   command prints what `prune` would remove and changes nothing (`--apply` removes); it takes the same base as the tick. These
-  findings are exit 1 but never block `next:`.
+  findings are exit 1 but never hold a step back.
 - **folders**: the pool's folders by state, as `git-tidy lane list` gives it, with a snapshot claim counted as `snapshot` and
   the age of the oldest snapshot lock in whole hours (left out when git cannot say); `folders none` with no pool folder.
 - **lane**: each lane pool folder that holds a branch. Its files are `git diff --name-only <base>...<branch>` (as
@@ -123,15 +123,14 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   not its agent. A label of 60 characters or more is matched by branch only (the board cuts
   labels there). A live one comes first. `done` is an agent whose turn ended; `stopped (<how>)` one that ended by an
   interrupt (`interrupt`), an API error (`api-error`), a refusal (`refusal`), a stop by another agent (`task-stop`) or a run
-  that ended mid-call (`run-ended`), with no report. `ready to land`: the agent is
-  done (or none is on the board), the lane has commits and its folder is clean; `(behind <name>; land rebases it)` when the base has moved since it started.
-  `behind <name>`: the base moved and the lane is not ready yet. `claimed on <base>: lands only there`: `lane claim` recorded
-  another base for it (`branch.<lane>.cs-lane-base`) than the one checked out now; it is never ready here (land refuses it),
-  so `next:` never lands it. A lane with no record counts as on the base. A lane outside the pool is not shown.
+  that ended mid-call (`run-ended`), with no report. `behind <name> (land rebases it)`: the base moved since the lane started;
+  a lane on the base's tip prints nothing there. The lane line judges nothing: it does not say whether the agent has finished.
+  `claimed on <base>: lands only there`: `lane claim` recorded another base for it (`branch.<lane>.cs-lane-base`) than the one
+  checked out now; land refuses it here, so the tick prints no land step for it. A lane with no record counts as on the base. A
+  lane outside the pool is not shown.
 - **overlap**: two lanes share a file, a piece whose `after` pieces and `waits` branches have all landed declares a file of a
   lane (that piece is not startable), or two pieces that could both start now share a file (across every job, in plan order,
-  then piece order: only the first starts, the other shows `overlaps <piece>`). **stray**: a lane on a piece's branch changed a file its piece does not declare. Either is exit 1; such a lane
-  lands last, with the plain land line.
+  then piece order: both stay `startable`, each with `shares files with <piece>`; once the boss starts one, `board start` refuses the other, as a piece that overlaps a lane). **stray**: a lane on a piece's branch changed a file its piece does not declare. Either is exit 1; the lane's land step names the overlap and the stray files in its facts.
 - **clash**: two plans name one branch (two jobs reuse a piece id, or give the same `branch`): neither piece is startable
   (`clash` in its queue) until one plan changes. Exit 1.
 - **plan**, **plans list**: a remembered plan that cannot be read (gone, not JSON, not the format, torn added pieces) is skipped, with the command
@@ -140,8 +139,9 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
 - **queue**: the job's pieces not landed and not in a lane. A piece is landed when the land ledger
   (`~/.claude/tools/land/ledger.mjs`) holds a land of its branch (its `branch`, else `lane/<piece id>`) made after the plan's
   `base`: a land whose commit the base already holds belongs to an older job that used the same branch name. A piece is
-  `startable` when nothing holds it back; else it shows each thing that does, joined by `; `: `clash`, `after <piece>` (not
-  landed yet), `waits <branch>` (no land of that branch in the ledger yet), `overlaps <lane or piece>`.
+  `startable` when `board start` accepts it now (nothing holds it back); else it shows each thing that does, joined by `; `:
+  `clash`, `after <piece>` (not landed yet), `waits <branch>` (no land of that branch in the ledger yet), `overlaps <lane or
+  piece>`. A startable piece that shares a file with another startable one shows `startable, shares files with <piece>, ...`.
 - **agents**: the main agents that run
   (types `lex`, `lex-brainstorm`, `dev`, `tess` and `max` that the main session started, meta `spawnDepth` 1;
   helpers and Codex agents never count; quiet ones included, done ones are not counted), by type in the board's order,
@@ -162,8 +162,8 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   read even over the status line's budget. When the status line's refresh holds the lock, the tick tries again every 200 ms for
   up to 5 s. If it still could not read them the line is `agents unknown (<why>)`, `<why>` one of `the board refresh did not run
   within 5 s`, `no board file was written`, `the agent transcripts could not be read` or `<n> transcripts not read to their end`.
-  Then no lane is ready (`--json`: every lane's `isReady` is false, and `agentsProblem` holds the why; it is null otherwise), and
-  the `next` and `do` lines hold back every step that depends on which agents run (below). A long transcript, or a cursor cached
+  Then the tick prints only sync steps and lands nothing (`--json`: `agentsProblem` holds the why; it is null otherwise), since
+  every other step depends on which agents run (below). A long transcript, or a cursor cached
   by older code (read again from byte 0 once), may make one or two ticks print `<n> transcripts not read to their end`; later
   ticks read only new bytes. With no session id the tick has no board: lanes are judged by git, `no agent`, `agents none running`.
 - **job**: each job the tick reads, with its plan file: its pieces landed, in a lane and waiting (in the queue), its features
@@ -178,48 +178,57 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   synced only at the base's tip by a base run, never by a `--tag` run. `incomplete` names each machine `unreachable`, with
   what to do, when every machine left behind was one ssh did not reach; else each one `behind`. No finding (the exit is
   unchanged). `land` starts the sync itself after each landing in this repository (`../land/README.md`, "The machine sync
-  after a landing"), so its tick shows `sync running`; the `do` line is for a sync that did not start or failed.
+  after a landing"), so its tick shows `sync running`; the sync step is for a sync that did not start or failed.
 - **tree**: the record of the last agent-tree history sync (`<HOME>/.claude/state/agent-tree/v1/last-sync.json`, written by
   `agent-tree.mjs sync`; `../agent-tree/README.md`), read only: the tick starts no sync (the history hook does). `last sync
   failed at <HH:MM>` is the local clock time of the failed run, with its problem; `sync record unreadable` when the store or the
   file cannot be read (a link, another owner, over 4 KiB) or is not such a record, never taken as ok. No line when the record
   says ok or there is none yet. No finding (the exit is unchanged).
-- **next** and **do**: only suggestions: the boss runs each `do` line in order, as printed, and keeps every judgement; the
-  lines of a new tick replace every earlier one (a land prints the next tick). The order is land (with check and hold),
-  resume, release, tess, start dev, sync, first check, report. A lane on a `test/*` branch is no dev lane: it is not counted
-  in `dev <n>/3` and gets no land, check, hold or resume line (the boss lands it by hand with `land`, as a plain lane). **land**:
-  each ready lane, one in an overlap or a stray last,
-  with the plain land line. **check** and **hold**: a ready lane whose last `start` line in `layers.jsonl` says layer 1 lands
-  only on lex's verdict for its tip. With no verdict yet, the line is `start lex check on <lane>`, with `board start
+- **steps**: the facts and the possible steps, never a decision: the tick prints each step that could run now with its exact
+  command and the facts behind it, and the boss chooses which run and in what order, keeping every judgement (ADR 0056,
+  `docs/adr/0056-board-prints-facts.md`). `<n> steps` reads `1 step` for one. The steps of a new tick replace every earlier
+  one (a land prints the next tick). These limits stay blocks, not choices: **dev 3/3** and **tess 3/3** (at the
+  cap no `start dev`, resp. `start tess`, step prints, and the header always shows `dev <n>/3, tess <n>/3`; `board start` refuses
+  the same, see [The start command](#the-start-command)); the base's own finding or an unreadable land ledger (only resume, release
+  and sync steps print); unknown agents (only sync steps print); a lane **claimed on another base** (no land step); the snapshot
+  release rule below; and the refusals of `land` and `board start`. A lane on a `test/*` branch is no dev lane: it is not counted
+  in `dev <n>/3` and gets no land, check, hold or resume step (the boss lands it by hand with `land`, as a plain lane). **land**:
+  every dev lane with at least one commit that is not claimed on another base, whatever its agent's state. `<facts>` names the
+  agent and its state, so the boss judges whether the agent has finished and lands only on its report:
+  `<agent>, +<n> commits, <changes>, <base fact>[, overlap with <lane>[, <lane>]][, stray: <n> files outside its piece]`. `<agent>`
+  is `no agent` or `<type> <id> <state>`, the state as the lane line prints it; `<changes>` is `clean`, `~<n> changed` or `changes ?`
+  (folder missing); `<base fact>` is `on <base>` or `behind <base> (land rebases it)`. Lands print in the tick's lane order.
+  **check** and **hold**: a lane whose last `start` line in `layers.jsonl` says layer 1 lands
+  only on lex's verdict for its tip. With no verdict yet, the step is `start lex check on <lane>`, with `board start
   --check <lane>`, which prints the brief to send lex; lex answers with `board done --check` ([The done
-  command](#the-done-command)). A `land` verdict gives the land line; a `layer2` verdict gives `hold <lane>: layer 2, start
-  lex on <job>: <lex's why>`, with no command: the lane does not land and the job is at layer 2. A verdict counts only for
-  the tip it names, so a new commit on the lane needs a new check. A lane with no layer-1 `start` line (claimed before the
-  layer record, or at layer 2 or 3) gets the land line at once. **resume**: a lane whose agent stopped (whatever its
-  commits: it lands only after a report), or is done but left changes or no commit. **release**: a
+  command](#the-done-command)). A `land` verdict gives the land step; a `layer2` verdict gives `hold <lane> (<facts>): lex's
+  check said layer 2 for job <job>: <lex's why>`, with no command: the lane does not land and the job is at layer 2. A verdict
+  counts only for the tip it names, so a new commit on the lane needs a new check. A lane with no layer-1 `start` line (claimed
+  before the layer record, or at layer 2 or 3) gets the land step at once. **resume**: a lane whose agent stopped, or is done
+  but left changes or no commit. **release**: a
   snapshot whose lock is at least 1 h old, while every live main tess of this session names its own folder (`lane-<n>`, as
   `board start --tess` names it) and none names this one: a live tess whose name names no folder holds every release back. The
-  release passes the lock reason as `--expect`, so a folder claimed again since the tick is never freed. **tess**: a line for
-  each feature whose pieces have all landed and that has no tess verdict, at most as many as there are free tess slots (3 in
-  all): `start tess on <feature> (skip if the owner said tess is not needed)`, with `board start --tess <feature> --job
+  release passes the lock reason as `--expect`, so a folder claimed again since the tick is never freed. **tess**: a step for
+  each feature whose pieces have all landed and that has no tess verdict, while fewer than 3 tess run:
+  `start tess on <feature> (skip if the owner said tess is not needed)`, with `board start --tess <feature> --job
   <slug>` ([The start command](#the-start-command)). A checked feature, or one with a `must-fix` (the boss decides on that),
   gets none. While a tess runs, a feature whose mark has no verdict yet gets none; with no tess running, that tess died and the
-  line prints again. tess is outside the layers: a `must-fix` holds no land and no report.
-  **start dev**: the
-  startable pieces of every job in plan order (none share a file, none is in a clash) while fewer than 3 dev lanes are
-  in flight; `--job` when the tick reads two or more jobs.
-  **sync**: in the setup's own repository, when its path is one sync takes, no sync runs and not every machine is
-  at the base's tip; `sync failed` instead while the last runs failed. No sync `do` line while the last run was at the base's tip
+  step prints again. tess is outside the layers: a `must-fix` holds no land and no report.
+  **start dev**: every
+  startable piece of every job, while fewer than 3 dev lanes are in flight; `--job` when the tick reads two or more jobs. Pieces
+  that share a file all print, each with `shares files with <piece>` (the `overlap` line names the files). **sync**: in the
+  setup's own repository, when its path is one sync takes, no sync runs and not every machine is
+  at the base's tip; `sync failed` instead while the last runs failed. No sync step while the last run was at the base's tip
   and every machine it left behind was out of ssh's reach (its problem starts with `unreachable:`): the `sync` status line
   says `unreachable` and to wake it, since a sync again would only fail on it again. While the base has a finding of its own the header says
-  `fix <name> first`, and while the land ledger cannot be read (it hides every land) it says to land nothing
-  and start no new piece: then only resume, release and sync lines print. While the agents are unknown (see **agents**) only the
-  sync lines print, and the header ends `; agents unknown: land nothing until a tick reads them`. A `tidy` finding never holds a step back.
+  `blocked: fix <name> first`, and while the land ledger cannot be read (it hides every land) it says to land nothing
+  and start no new piece: then only resume, release and sync steps print. While the agents are unknown (see **agents**) only the
+  sync steps print, and the header ends `; agents unknown: land nothing until a tick reads them`. A `tidy` finding never holds a step back.
   **first check**: for a job at layer 2 whose pieces have all landed and that has no `go` or `stop` check yet:
   `start lex layer-3 first check on <job>`, with `board start --check <job>`; lex answers with `board done --check <job>
-  --verdict go|stop`. A `go` moves the job to layer 3, a `stop` ends it at layer 2. Until lex answers, the job's report line
+  --verdict go|stop`. A `go` moves the job to layer 3, a `stop` ends it at layer 2. Until lex answers, the job's report step
   does not print.
-  **report**: last, on every tick, one for each job whose pieces have all landed (a `rolling` job too, whenever they all have),
+  **report**: on every tick, one for each job whose pieces have all landed (a `rolling` job too, whenever they all have),
   while no feature tess runs on a feature whose mark has no `done` (with none running, such a mark means that tess died, so it holds
   nothing back) and no layer-3 first check waits for the job. It names the pieces landed, the features checked by tess and the
   base, with the `sync` status line when there is one. The boss reports the job to the owner, adds the open questions,
@@ -240,7 +249,7 @@ under a lock file; delete the file to forget them. An older
 marks into the new file. `--json` prints every fact as one JSON object (lanes with their
 files, folders with why and `lockedAtMs`, `agents` (the session board's agents), `agentsProblem` (null, or why the agents are unknown), `jobs`: each with `job`, `path`,
 `lands` (the plan's lands in the land ledger, each its ledger line), `queue` (each piece with its `files`,
-`after`, `waits`, `overlaps`, `isClash`, `isStartable` and `isMoved`, which is always false), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
+`after`, `waits`, `overlaps`, `shares` (the ids of the other startable pieces it shares a file with, `[]` for none), `isClash`, `isStartable` and `isMoved`, which is always false), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
 tess's `verdict` on a mark holding all its lands, or null, `isChecked` and `tessOn`, the sha of that mark while tess has not
 returned on it) and `isDone` (the rule of the **report** line, apart from the first check); `checks`: `lanes` (each lane started at layer 1, by branch, with its `job`, its `tip`,
 lex's `verdict` for that tip or null, and `why`) and `firstChecks` (the jobs that wait for a layer-3 first check); `clashes`,
@@ -275,8 +284,9 @@ A piece's branch is its `branch`, else `lane/<piece id>`. A `branch` must be a n
 no two pieces may share a branch: else the tick exits 2 and names the piece. It does the same for an empty `files`, an `after`
 cycle of any length (`a` after `b` after `a`: neither could ever start) and a bad `waits`. A piece's `waits` lists the branches
 of another job that must land before it (at most 16, each a name `lane claim --branch` takes); the piece is not startable
-until each has a land in the ledger (`waits <branch>` in its queue). Two plans may reuse a piece id, but not a branch (the tick shows a `clash`). No two pieces
-that can run at the same time share a file; the tick shows it when they do.
+until each has a land in the ledger (`waits <branch>` in its queue). Two plans may reuse a piece id, but not a branch (the tick shows a `clash`). Two pieces
+that can run at the same time should share no file; when they do, the tick shows both `startable, shares files with <piece>`, and
+`board start` refuses the second once the first holds a lane.
 
 ## The done command
 
@@ -422,8 +432,9 @@ fix piece (one whose `acceptance` starts `Fix: `, as `--fix` writes it) gets tha
 works in its Fix mode. It refuses (exit 1, `start refused: <why>`) a
 piece that has landed, any piece while the base has a finding of its own or the land ledger cannot be read, and a piece the
 queue does not call `startable`, with its queue state as the reason (`<id> after <piece>`, `overlaps
-<lane>`, `clash`, `waits <branch>`). A piece whose branch a pool lane already holds gets no
-second claim: with no live agent on it it prints `already claimed in lane-<n>; brief again:` and the
+<lane>`, `clash`, `waits <branch>`), and a piece that needs a new lane while 3 dev lanes (lanes not on a `test/` branch) are
+already in flight (`start refused: dev 3/3: start no new piece until a dev lane lands`). A piece whose branch a pool lane already holds gets no
+second claim, so the dev cap does not apply to it: with no live agent on it it prints `already claimed in lane-<n>; brief again:` and the
 brief (exit 0, `BASE:` the commit the lane's branch is on: its fork point from the base, the claim's sha until dev rebases,
 never the base's tip now); a live agent is `<type> <id7> is on it (lane-<n>)`
 (exit 1). While the tick prints `agents unknown (<why>)` (see "The tick command", **agents**), the brief-again case and `--tess`
@@ -438,7 +449,7 @@ A new claim, by `--piece` or by `--fix`, appends a `start` line to the layer rec
 the claim is based on, and the job's layer and why. A brief again appends nothing. When the line cannot be written, stderr
 says `board start: the layer record was not written: <path of layers.jsonl>` and the start goes on.
 
-`--tess` claims a snapshot at the tick's base sha, then marks the feature for tess at that sha (the `qa` level is kept in the
+`--tess` is refused while 3 tess run (`start refused: tess 3/3: start no new tess until one returns`); else it claims a snapshot at the tick's base sha, then marks the feature for tess at that sha (the `qa` level is kept in the
 mark), and prints tess's brief:
 
 ```text
