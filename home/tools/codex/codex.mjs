@@ -11,10 +11,10 @@
 //          With --detach (a read-only mode only) it prints `opinion: <folder>` within seconds while Codex runs on in a
 //          detached child (lib/detach.mjs), or `codex: not run (<why>)`.
 //        node ~/.claude/tools/codex/codex.mjs opinions --repo <abs> [--claim <folder>]
-//          lists the repository's unclaimed detached opinions, one `opinion: <state> <landed|not landed> <branch|no branch>
-//          <folder>` line each, oldest first, or `opinions: none`; --claim prints `claimed <folder>/answer.md` (or `claimed
-//          <folder> (<state>: no answer)`), `already claimed`, `not finished` or `not an opinion of this repo`
-//          (lib/opinions.mjs).
+//          lists the repository's unclaimed detached opinions, one `opinion: <state> age <n>m|h|d <landed|not landed>
+//          <branch|no branch> <folder>` line each, oldest first, or `opinions: none`; --claim prints `claimed
+//          <folder>/answer.md` (or `claimed <folder> (<state>: no answer)`), `already claimed`, `not finished` or `not an
+//          opinion of this repo` (lib/opinions.mjs).
 //        `run --in-folder <folder>` is internal: the detached child of --detach (lib/run.mjs runInFolder).
 // Exports: none (a CLI). Exit codes: check 0 Codex can run now, 1 not now (or the check failed); run 0 done, built or
 //   started (--detach), 1 any other result; opinions 0 listed or claimed, 1 not claimed (or a tool error); 2 usage error.
@@ -36,6 +36,9 @@ const USAGE = 'usage: node ~/.claude/tools/codex/codex.mjs check | run --mode <n
 const EXIT_OK = 0;
 const EXIT_NOT_OK = 1;
 const EXIT_USAGE = 2;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
 // The run outcomes the caller may use: a read mode's answer, a write mode's checked edits (lib/run.mjs), a started opinion.
 const USABLE_OUTCOMES = new Set(['done', 'built', 'started']);
 const RUN_OPTIONS = {
@@ -180,9 +183,20 @@ function checkRepo(repo) {
   return real;
 }
 
-/** One `opinions` line of a listed opinion. */
-const opinionLine = ({ state, landed, branch, folder }) =>
-  `opinion: ${state} ${landed ? 'landed' : 'not landed'} ${branch ?? 'no branch'} ${folder}`;
+/**
+ * An opinion's age at `now` (ms) from its ISO `started`: whole minutes under an hour, whole hours under a day, else whole
+ * days (`42m`, `5h`, `15d`); a start in the future (clock skew) is `0m`.
+ */
+function ageText(started, now) {
+  const age = Math.max(0, now - Date.parse(started));
+  if (age < HOUR_MS) return `${Math.floor(age / MINUTE_MS)}m`;
+  if (age < DAY_MS) return `${Math.floor(age / HOUR_MS)}h`;
+  return `${Math.floor(age / DAY_MS)}d`;
+}
+
+/** One `opinions` line of a listed opinion at `now` (ms): its state, age, landing, branch and folder. */
+const opinionLine = ({ state, started, landed, branch, folder }, now) =>
+  `opinion: ${state} age ${ageText(started, now)} ${landed ? 'landed' : 'not landed'} ${branch ?? 'no branch'} ${folder}`;
 
 /** `opinions`: lists the repository's unclaimed detached opinions, or claims one with --claim. */
 function opinions(args) {
@@ -194,8 +208,9 @@ function opinions(args) {
       console.log(line);
       return claimed ? EXIT_OK : EXIT_NOT_OK;
     }
-    const listed = listOpinions({ repo, now: Date.now() });
-    console.log(listed.length === 0 ? 'opinions: none' : listed.map(opinionLine).join('\n'));
+    const now = Date.now();
+    const listed = listOpinions({ repo, now });
+    console.log(listed.length === 0 ? 'opinions: none' : listed.map((opinion) => opinionLine(opinion, now)).join('\n'));
     return EXIT_OK;
   } catch (error) {
     console.log(`opinions: failed (tool error): ${reasonText(error)}`);

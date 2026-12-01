@@ -171,11 +171,13 @@ node ~/.claude/tools/codex/codex.mjs opinions --repo <abs>
 node ~/.claude/tools/codex/codex.mjs opinions --repo <abs> --claim <folder>
 ```
 
-`opinions` prints one line per opinion not yet claimed by tess's second-opinion, oldest first, or `opinions: none`:
+`opinions` prints one line per opinion not yet claimed by tess's second-opinion, oldest first, or
+`opinions: none`. Each line shows the state, the age since the start (`<n>m`, `<n>h` or `<n>d`), whether it landed, the branch and
+the folder:
 
 ```text
-opinion: running not landed lane/cx-9 /Users/me/.claude/state/codex/opinions/3f2a9c0d1e4b5a67/20261129T081500Z-diff-opinion-a1b2c3
-opinion: done landed lane/cx-8 /Users/me/.claude/state/codex/opinions/3f2a9c0d1e4b5a67/20261128T221000Z-diff-opinion-d4e5f6
+opinion: running age 12m not landed lane/cx-9 /Users/me/.claude/state/codex/opinions/3f2a9c0d1e4b5a67/20261129T081500Z-diff-opinion-a1b2c3
+opinion: done age 10h landed lane/cx-8 /Users/me/.claude/state/codex/opinions/3f2a9c0d1e4b5a67/20261128T221000Z-diff-opinion-d4e5f6
 ```
 
 | State | Meaning |
@@ -199,7 +201,8 @@ opinion: done landed lane/cx-8 /Users/me/.claude/state/codex/opinions/3f2a9c0d1e
 | `not finished` (still `running`) | 1 |
 | `not an opinion of this repo` | 1 |
 
-Each `opinions` call first removes the opinions started more than 14 days ago, claimed or not. It lists, claims and removes
+`opinions` deletes nothing: every opinion folder, claimed or not, stays until the owner removes it by hand from
+`<HOME>/.claude/state/codex/opinions/<repoKey>/` (a claimed one is no longer listed, but stays there). It lists and claims
 only real folders with an opinion name directly in the repository's key folder; anything else there is left alone. A tool
 error (a folder that is not this user's, a file it cannot read) is `opinions: failed (tool error): <why>`, exit 1; a `--repo`
 that is not in a git repository is a usage error (exit 2).
@@ -250,7 +253,7 @@ Run `codex login` to log in; a limit clears at its reset time.
 - `lib/run.mjs`: one run: the fixed command, the deadline and the result line (`runCodex`, `runInFolder` for a detached
   opinion, `preparePrompt`, `CODEX_MODEL`, `RUN_DEADLINE_MS`).
 - `lib/detach.mjs`: `run --detach`: the opinion folder, the snapshot and the background process (`startDetached`).
-- `lib/opinions.mjs`: the opinions folder: its layout, the list, the claim and the 14-day removal (`listOpinions`,
+- `lib/opinions.mjs`: the opinions folder: its layout, the list and the claim (`listOpinions`,
   `claimOpinion`, `preparedOpinion`).
 - `lib/templates.mjs`: the prompt templates (`loadTemplate`, `fillTemplate`, `UsageError`).
 - `lib/after-write.mjs`: the checks of a write mode (`checkWrite`, `changedPaths`, `headOf`, `WRITE_NEEDS`).
@@ -262,5 +265,5 @@ Run `codex login` to log in; a limit clears at its reset time.
   `CODEX_API_KEY`, `OPENAI_BASE_URL`, `CLAUDE*` or `ANTHROPIC_*` variables.
 
 `check` writes no file; `run` writes only its out folder (with `--detach`, its opinion folder) and its runs-log line (in a
-write mode Codex itself edits `--dir`); `opinions` writes only a `claimed` file and removes old opinion folders.
+write mode Codex itself edits `--dir`); `opinions` writes only a `claimed` file and deletes nothing.
 Each `codex` child has a deadline that ends its whole process tree, and the app-server is ended as soon as it has answered.

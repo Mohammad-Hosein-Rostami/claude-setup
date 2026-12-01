@@ -1,7 +1,7 @@
-// Purpose: the store of detached Codex opinions (`codex.mjs run --detach`): where each one's folder is, and how tess lists,
-//   claims and prunes them (`codex.mjs opinions`).
-// Exports: OPINION_KEEP_DAYS, LOST_AFTER_MINUTES, OPINION_FILES, OPINION_NAME, opinionsRoot, repoOpinionsDir, opinionName,
-//   preparedOpinion, listOpinions, claimOpinion.
+// Purpose: the store of detached Codex opinions (`codex.mjs run --detach`): where each one's folder is, and how tess lists
+//   and claims them (`codex.mjs opinions`).
+// Exports: LOST_AFTER_MINUTES, OPINION_FILES, OPINION_NAME, opinionsRoot, repoOpinionsDir, opinionName, preparedOpinion,
+//   listOpinions, claimOpinion.
 // meta.json (detach.mjs writes it): {mode, branch (null for a detached HEAD), tip, base (or null), started (ISO), used (the
 //   most-used usage window's percent at the check), commonDir (the real path of the repository's git common dir)}.
 // Layout: <HOME>/.claude/state/codex/opinions/<repoKey>/<UTC yyyymmddThhmmssZ>-<mode>-<6 hex>/, each folder 0700 holding
@@ -9,19 +9,18 @@
 //   answer.md, result.txt (the result line, written last) and, once a tess took it, claimed.
 // Invariants:
 // - Only real directories (lstat: a link is never one) whose name matches OPINION_NAME, directly under the repository's own
-//   key folder, are listed, claimed or pruned; anything else there is left alone.
+//   key folder, are listed or claimed; anything else there is left alone.
+// - Nothing here deletes an opinion folder: they stay until the owner removes them by hand (no automatic clean-up, owner).
 // - A claim is one exclusive create (O_EXCL), so of two tess that claim one opinion, one wins.
 // - The files are read without following a link or waiting on a FIFO, under a byte cap; a missing or torn meta.json or an
 //   unknown result line is `broken`, never a result (P16).
-import { closeSync, openSync, readdirSync, rmSync, writeSync } from 'node:fs';
+import { closeSync, openSync, readdirSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { readPlainFile } from '../../../hooks/lib/plain-file.mjs';
 import { lstatOrNull } from '../../../hooks/lib/session-store.mjs';
 import { readLandEntries, repoKey } from '../../land/ledger.mjs';
 
-/** How long a finished (or lost) opinion is kept before the next `opinions` call removes it. */
-export const OPINION_KEEP_DAYS = 14;
 /** A run with no result after this long is lost (a kill, a sleep, a reboot): the 60-minute deadline plus room. */
 export const LOST_AFTER_MINUTES = 75;
 export const OPINION_FILES = Object.freeze({
@@ -31,7 +30,6 @@ export const OPINION_FILES = Object.freeze({
 /** An opinion folder's name: its UTC start, its mode (templates.mjs MODE_NAME) and 6 random hex. */
 export const OPINION_NAME = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-([a-z][a-z-]{0,31})-[0-9a-f]{6}$/;
 const MINUTE_MS = 60 * 1000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
 // meta.json and result.txt are a few hundred bytes; a bigger one is not ours.
 const MAX_SMALL_FILE_BYTES = 64 * 1024;
 // A repository key (land/ledger.mjs repoKey): 16 hex.
@@ -128,17 +126,9 @@ export function preparedOpinion(folder, env) {
   return isMeta ? meta : null;
 }
 
-/** Removes the opinion folders in `dir` started more than OPINION_KEEP_DAYS ago; returns the names still there. */
-function pruneOld(dir, names, now) {
-  return names.filter((name) => {
-    if (now - nameParts(name).startedMs <= OPINION_KEEP_DAYS * DAY_MS) return true;
-    rmSync(join(dir, name), { recursive: true, force: true }); // a real directory (opinionFolders); rm never follows a link in it
-    return false;
-  });
-}
-
 /**
- * The repository's opinions no tess has claimed, oldest first, after removing those older than OPINION_KEEP_DAYS.
+ * The repository's opinions no tess has claimed, oldest first. Folders are never removed here; they stay until the owner
+ * removes them.
  * @param {{repo: string, now: number, env?: object}} options `repo` any folder of the repository; `now` ms since the epoch;
  *   `env` HOME.
  * @returns {Array<{folder: string, mode: string, branch: string | null, started: string, state: string, landed: boolean}>}
@@ -154,7 +144,7 @@ export function listOpinions({ repo, now, env = process.env }) {
     return landings.some((entry) => entry.branch === branch && Date.parse(entry.at) > startedMs);
   };
   const opinions = [];
-  for (const name of pruneOld(dir, opinionFolders(dir), now)) {
+  for (const name of opinionFolders(dir)) {
     const folder = join(dir, name);
     if (lstatOrNull(join(folder, OPINION_FILES.claimed)) !== null) continue;
     const { startedMs, mode } = nameParts(name);
