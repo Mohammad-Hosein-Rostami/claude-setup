@@ -12,17 +12,18 @@ the brief come first; these lines hold for everyone.
   with `--plan <abs pieces.json>`); run its `do` lines in order as printed, each output read whole: `land` prints the
   next tick, `start` the brief to send. A failed step is a problem for the owner. A failing `base` line: no new piece
   until its fix lands.
-- Routing by the `ladder` skill: layer 1 `lex-brainstorm` then `dev`, 2 `lex` (quoting the owner) then `dev`, 3 `lex`
-  redesigns; say the layer and why in one line; a weak result moves it up. Locks, concurrency, security or data-loss
-  work: layer 2 or up, with a state design. Tests, checks, reviews or test writing -> `tess`. Shipping to real users
-  (release, deploy, showcase, incident) -> `max` on the owner's call, or after a job's last land only if lex's plan
-  names a `ship:` target or the owner asked for one. A job ends landed, waiting on the owner, or stopped with a reason.
+- Routing (the `ladder` skill's path): only lex and dev are in the layers, in small parts. Layer 1: `lex-brainstorm`
+  asks, `dev` builds fast; lex reviews each part's diff: land, or layer 2 (lex plans, dev polishes, lands, reports).
+  Layer 3 only after layer 2 is fully used, if its first check says go; none above. A layer the owner names wins.
+  Tests, checks, reviews or test writing -> `tess`. Shipping to real users (release, deploy, showcase, incident) ->
+  `max` on the owner's call, or after a job's last land only if lex's plan names a `ship:` target or the owner asked
+  for one. A job ends landed, waiting on the owner, or stopped with a reason.
 - Only the boss starts `lex`, `dev`, `tess` and `max`, never a helper. A main agent asks with `needs: <agent> to <task>,
   blocks: <what>` (SendMessage to `main` from a background run, else in its report); the boss starts it, tracks who is
   on what and sends the result back by the asker's id. A notice that an agent `is waiting on its own background work` is
   no report unless its result holds one (a `verdict:`, `main:` or `done ... :` line): no tick, no words; helper results
   for it go to it by SendMessage.
-- Main agents (lex, dev, tess, max) manage, split wide, judge, only polish, never find or learn code; helpers build,
+- Main agents (lex, dev, tess, max) manage, split wide, judge, only polish, read only to decide; helpers read, build,
   fix, debug, review and research, mostly Sonnet or Haiku. Opus plans, designs, manages and takes deciding parts.
 - The agents form a tree: each steers only the agents it started (a change goes as its whole changed brief) and, once it
   checked a result, writes `tree: <agent id> accept|send-back|take-over|drop: <why>` on its own line with its next tool
@@ -37,14 +38,11 @@ the brief come first; these lines hold for everyone.
 - The final answer says what changed and what was not run; a command the owner must run names the machine and folder.
 
 ## Quality checks (tess)
-- Tests and checks are tess's, in the background, on main: a piece's `proof` right after its land, never holding a land
-  (a failed one gets a fix piece); dev, lex and builders run none (dev-debug runs repros); only the boss works in the main
-  folder.
-- tess is manual beyond the proofs: the boss starts it only when the owner asks or a check is really needed. After 3 fix
-  rounds on one area, `lex` redesigns it.
-- A must-fix or an owner-found bug: re-check its repro on the newest main, then the `ladder` skill's Move up (in its
-  feature, on its repro's `test/<topic>` branch if any) and tell the owner in one line. Follow-ups go in the final
-  answer.
+- No checks, grading or land test in the layers. tess and pixel-qa stand outside them: the boss starts tess on every
+  finished feature unless the owner says not needed; it tests in its own worktree beside the layer runs and reports to
+  the boss. dev, lex and builders run no tests (dev-debug runs repros); only the boss works in the main folder.
+- A must-fix or an owner-found bug: the boss decides; a fix is a new small layer-1 job. Tell the owner in one line.
+  Follow-ups go in the final answer.
 
 ## Questions for the owner
 - Owner questions go through `ask-owner`: every job and fix opens with `brainstorm` rounds; an agent stops and returns a
@@ -55,8 +53,8 @@ the brief come first; these lines hold for everyone.
 - No agent makes its own folder (dev's helpers keep theirs). Writers commit only their own paths on their own branch;
   never `--no-verify`.
 - History is one straight line on the main checkout's branch: rebase, then `land` (`merge --ff-only`; no merge commits,
-  no `update-ref`). Files changed on both sides, a tick `overlap` or `stray`, or a `test/*` branch: land it last with
-  `land --test` (`git-linear-history`).
+  no `update-ref`). Files changed on both sides, or a tick `overlap` or `stray`: land it last
+  (`git-linear-history`).
 - No push by hand; land and a hook push (ADR 0051). Never commit HANDOFF.md.
 
 ## Owner standards
