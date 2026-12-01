@@ -38,8 +38,8 @@
    follows values set earlier in the same command, `$(mktemp ...)` (always free) and `cd`. A prefilter looks for a delete word
    (`rm`, `unlink`, `mv` and the like) before any parsing; it reads the command twice, the second time with quotes and
    backslashes stripped, so `"r"m` and `r\m` are judged too.
-6. Without `-r`, and for `mv`, a top-level home file or an entry of `~/.claude` is refused only when its path came through `~`,
-   `$HOME`, a variable, a glob or `cd ~`. A fully written-out path is allowed, and the refusal says so.
+6. Without `-r`, and for `mv`, a top-level home file or an entry of `~/.claude` that is not a folder is refused only when its
+   path came through `~`, `$HOME`, a variable, a glob or `cd ~`. A fully written-out path is allowed, and the refusal says so.
 
 ## Options rejected
 
