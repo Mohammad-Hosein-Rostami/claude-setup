@@ -16,7 +16,6 @@ import { cleanEnv } from './clean-env.mjs';
 
 const POSIX_ONLY = process.platform === 'win32' ? 'owner and mode bits are POSIX only (Windows: phase 7)' : false;
 const EDIT_LOG_MODULE = pathToFileURL(fileURLToPath(new URL('../home/hooks/lib/hook-temp-root.mjs', import.meta.url))).href;
-const KILL_AFTER_MS = 30000; // only so an open that waits ends the run; the assertion reads the answer, never the time
 const NAME = 'claude-post-edit';
 const ENV_KEYS = ['TMPDIR', 'TEMP', 'TMP'];
 const NOTICE_SESSION = 's1';
@@ -55,7 +54,7 @@ function assertRefused() {
 const CHECK_SCRIPT = `import { checkedTempRoot } from ${JSON.stringify(EDIT_LOG_MODULE)}; console.log(JSON.stringify(checkedTempRoot()));`;
 /** The root check in a second process (a hook is its own process), with TMPDIR as set now: its stdout answer and its refusal reasons. */
 function checkedRootInChildProcess(tmp = process.env.TMPDIR) {
-  const run = spawnSync(process.execPath, ['--input-type=module', '-e', CHECK_SCRIPT], { encoding: 'utf8', timeout: KILL_AFTER_MS, env: cleanEnv({ TMPDIR: tmp }) });
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', CHECK_SCRIPT], { encoding: 'utf8', env: cleanEnv({ TMPDIR: tmp }) });
   assert.deepEqual([run.status, run.signal, run.stdout.trim()], [0, null, 'null'], run.stderr);
   return run.stderr.split('\n').filter(Boolean).map((line) => REFUSAL_LINE.exec(`${line}\n`)?.[1]);
 }

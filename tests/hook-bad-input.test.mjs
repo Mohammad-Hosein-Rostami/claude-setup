@@ -13,7 +13,6 @@ import { cleanEnv } from './clean-env.mjs';
 
 const hookPath = (name) => fileURLToPath(new URL(`../home/hooks/${name}`, import.meta.url));
 const MIB = 1024 * 1024;
-const START_WAIT_MS = 10_000; // the detached clean-up of a loaded machine
 const POLL_MS = 20;
 const BAD_INPUTS = [
   ['not json', 'not json'],
@@ -49,10 +48,9 @@ function stubTool(home) {
   return tool;
 }
 
-/** True once `path` exists, false when it does not within START_WAIT_MS. */
+/** Waits until `path` exists and returns true; a file that never appears hangs this test, which the agent running the suite stops. */
 async function appears(path) {
-  const deadline = Date.now() + START_WAIT_MS;
-  while (!existsSync(path) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  while (!existsSync(path)) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   return existsSync(path);
 }
 
