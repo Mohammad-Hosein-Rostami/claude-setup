@@ -16,7 +16,7 @@ export const TERM_256 = { TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: 
 export const NO_COLOR_ENV = { ...TERM_256, NO_COLOR: '1' };
 
 const agent = (fields) => ({
-  type: 'implementer', row: null, state: 'run', writer: true, doing: 'Edit render.mjs', calls: 12, tokens: 40_000, quietMin: 0,
+  type: 'implementer', row: null, state: 'run', writer: true, doing: 'Edit render.mjs', calls: 12, tokens: 40_000, silentMin: 0,
   pendingMin: 0, doneMs: null, repo: 'claude-setup', wt: null, branch: null, unplaced: null, ...fields,
 });
 const reviewer = (fields) => ({ name: 'reviewer:opus', type: 'reviewer', writer: false, unplaced: 'claude-setup · read-only', ...fields });

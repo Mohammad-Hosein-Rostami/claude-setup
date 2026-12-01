@@ -2,7 +2,7 @@
 // file (lib/refresh.mjs), the agents and git facts the status line draws, and prints nothing. The status line starts it after
 // claiming a due refresh (claimBoardRefresh). `show` prints the board file as plain lines (lib/show.mjs) and writes nothing unless
 // asked to refresh first: `board <session> at <iso> <fresh|stale N s>`, then per agent
-// `agent <id> <type> <running|done|quiet N min> branch <branch|-> folder <wt|-> <doing|->`; `--refresh` runs one forced
+// `agent <id> <type> <running|running, silent N min|done> branch <branch|-> folder <wt|-> <doing|->`; `--refresh` runs one forced
 // refresh first, `--json` prints the board file's JSON instead. `tick` is the boss's read-only sync after every agent report and
 // every land (lib/tick.mjs): main, the lanes in flight with their agents (from one forced refresh), overlaps, strays, the plan's
 // queue and every possible step with its command and facts, in no order (the boss chooses). `done` is tess's record that it returned: its verdict goes into the feature's tess mark at

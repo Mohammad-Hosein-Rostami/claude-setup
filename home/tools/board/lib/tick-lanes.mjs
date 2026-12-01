@@ -49,7 +49,7 @@ export const devDescription = (job, pieceId) => `dev ${job} ${pieceId}`;
  * @param {string} branch the branch the agent works on
  * @param {{ claimedAtMs?: number | null, name?: string | null, byLabelOnly?: boolean }} [match] the lock time and the label to
  *   match, each null for none, and whether the branch is left out
- * @returns {{ id: string, type: string, state: string, quietMin: number, waiting: number, endedBy: string | null } | null} a live
+ * @returns {{ id: string, type: string, state: string, silentMin: number, waiting: number, endedBy: string | null } | null} a live
  *   one first, else the first done one in the board's order; null when none is there
  */
 export function agentOn(agents, branch, { claimedAtMs = null, name = null, byLabelOnly = false } = {}) {
@@ -58,7 +58,7 @@ export function agentOn(agents, branch, { claimedAtMs = null, name = null, byLab
   const own = agents.filter((agent) => ((!byLabelOnly && agent.branch === branch) || isNamed(agent)) && isSinceClaim(agent));
   const agent = own.find((entry) => entry.state !== DONE) ?? own[0];
   // a board written before endedBy was kept has none: null, so its done agent never reads as a finished turn
-  return agent === undefined ? null : { id: agent.id, type: agent.type, state: agent.state, quietMin: agent.quietMin, waiting: agent.waiting ?? 0, endedBy: agent.endedBy ?? null };
+  return agent === undefined ? null : { id: agent.id, type: agent.type, state: agent.state, silentMin: agent.silentMin, waiting: agent.waiting ?? 0, endedBy: agent.endedBy ?? null };
 }
 
 /**

@@ -1,5 +1,5 @@
 // Purpose: the tick's `agents` and `job` lines (plan-core-best section 9, cb-pace-1), which answer "where are we, how long":
-//   the session's agents that run, by type, each with its name and age when known (or `quiet N min`), and one line per job with its
+//   the session's agents that run, by type, each with its name and age when known (or `silent N min`), and one line per job with its
 //   progress and its measured pace: the median gap between the job's consecutive lands in the land ledger (the last MAX_GAPS)
 //   times the pieces not landed yet. The pace is never a guess: under MIN_LANDS lands it says it is unknown.
 // Exports: agentsLine(agents, nowMs, problem) -> string, jobLine(job) -> string.
@@ -12,8 +12,7 @@ const MAX_GAPS = 6; // the newest gaps the pace is the median of: recent lands s
 const MIN_LANDS = 2; // one gap needs two lands
 const MS_PER_MIN = 60_000;
 const MIN_PER_HOUR = 60;
-const DONE = 'done'; // agents.mjs: an agent's state is `run`, `quiet` or `done`
-const QUIET = 'quiet';
+const DONE = 'done'; // agents.mjs: an agent's state is `run` or `done`
 // cleanText reads only `ascii` from a look: these lines keep non-ASCII names as they are and carry no colour
 const PLAIN_LOOK = { ascii: false };
 
@@ -22,23 +21,23 @@ const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
 const wholeMinutes = (ms) => Math.max(0, Math.floor(ms / MS_PER_MIN)); // as agents.mjs counts them: a clock skew is 0, never negative
 
 /**
- * One agent as the line names it: `<name> quiet N min` while quiet, else `<name> N min` since it started, or `<name>` alone when
+ * One agent as the line names it: `<name> silent N min` from a minute of silence, else `<name> N min` since it started, or `<name>` alone when
  * its start time is unknown (`startMs` missing, as on a board written before repos.mjs placeAgents kept it), never `NaN min`.
  */
 function agentText(agent, nowMs) {
   const name = clean(agent.name);
-  if (agent.state === QUIET) return `${name} quiet ${agent.quietMin} min`;
+  if (agent.silentMin >= 1) return `${name} silent ${agent.silentMin} min`;
   return Number.isFinite(agent.startMs) ? `${name} ${wholeMinutes(nowMs - agent.startMs)} min` : name;
 }
 
 /**
- * The `agents` line: how many of the session's agents run (quiet ones included), by type in the board's order, each type with
+ * The `agents` line: how many of the session's agents run (silent ones included), by type in the board's order, each type with
  * its count and the names of its agents, at most MAX_NAMES names in all and then `; +<n> more`.
- * @param {{ type: string, name: string, state: string, quietMin: number, startMs?: number }[]} agents the board's agents
+ * @param {{ type: string, name: string, state: string, silentMin: number, startMs?: number }[]} agents the board's agents
  *   (agents.mjs sessionAgents: running first, then newest), done ones included; `startMs` absent when the start is unknown
  * @param {number} nowMs the time the ages are counted to
  * @param {string | null} [problem] why the board's agents are unknown (refresh.mjs tickBoard), null when they are known
- * @returns {string} `agents <n> running: <type> <n> (<name>[ <n> min], ...), ...[; +<n> more]`, `agents none running`, or
+ * @returns {string} `agents <n> running: <type> <n> (<name>[ <n> min]|<name> silent <n> min, ...), ...[; +<n> more]`, `agents none running`, or
  *   `agents unknown (<why>)`
  */
 export function agentsLine(agents, nowMs, problem = null) {

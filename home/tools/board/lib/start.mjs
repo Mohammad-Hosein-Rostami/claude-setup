@@ -55,7 +55,7 @@ const TICK_TIMEOUT_MS = 10 * 60 * 1000; // a tick takes seconds; git on a large 
 const TICK_MAX_BYTES = 64 * 1024 * 1024;
 // tess's qa levels (tess.md Brief, qa-plan's smoke row); quick is the quick look, the default
 const QA_LEVELS = new Set(['quick', 'smoke', 'checks', 'full', 'review', 'tests', 'edge', 'deps', 'ui', 'repro', 'e2e']);
-const DONE = 'done'; // an agent state of the board: every other state (run, quiet) is a live agent
+const DONE = 'done'; // an agent state of the board: every other state (run) is a live agent
 const AGENT_ID_CHARS = 7;
 
 const firstLine = (text) => clean(text.split('\n')[0]);

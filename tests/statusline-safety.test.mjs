@@ -24,7 +24,7 @@ function hostileBoard({ noMain = false } = {}) {
   const wtName = hostile('lane-a');
   board.agents = [
     { ...board.agents[0], name: hostile('agent-a'), type: hostile('type'), row: hostile('row'), wt: wtName, branch: hostile('branch-a'), doing: hostile('doing') },
-    { ...board.agents[1], name: hostile('agent-b'), state: 'quiet', quietMin: 5, unplaced: `${hostile('folder')} · ${hostile('why')}` },
+    { ...board.agents[1], name: hostile('agent-b'), state: 'run', silentMin: 5, unplaced: `${hostile('folder')} · ${hostile('why')}` },
     { ...board.agents[2], id: 'plain', name: hostile('plain'), branch: null, wt: null, unplaced: null, doing: hostile('doing-plain') },
   ];
   board.repo = {

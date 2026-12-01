@@ -5,17 +5,18 @@
 // isolated: whether worktree is meta.worktreePath; cwd }) only match it to a trusted worktree by path prefix (repos.mjs placeAgents).
 // Sources (Claude Code internal, observed 2.1.329; every parser fails soft): <session>/subagents/agent-<id>.jsonl and .meta.json
 // (a `subagents/workflows/` folder left by an old session is not read). Whether an agent writes: hooks/lib/writer-agents.mjs.
-// Rules (lex-agent-liveness.md): an agent is done (doneMs, endedBy) when a stop of it without error came at or after its last line
-// (any read transcript's or the lead's `stopped`, agent-transcript.mjs: endedBy `task-stop`, a later line voids it), or when its run
+// Rules (lex-agent-liveness.md): an agent ends only on a real end, never by silence. It is done (doneMs, endedBy) when a stop of it
+// without error came at or after its last line (any read transcript's or the lead's `stopped`, agent-transcript.mjs: endedBy
+// `task-stop`, a later line voids it), or when its run
 // ended with a finished report (`reported`, a main agent only) or with no open task still live. Its run ended at its turn end
 // (end_turn, an API error, a refusal or an interrupt, with no call after it) or, without one, when its meta says `finished` and no
 // line came META_GRACE_MS after the meta was written (endedBy `run-ended`; a later line means a revival the flag missed). An open task is live unless it names an
 // agent of this folder that was stopped, or is done and silent CHILD_GRACE_MS (the time its parent takes to revive). Done agents stay
-// DONE_KEEP_MS (counted as "done last 10 min"), running ones until their transcript has been silent LIVE_MS. An agent whose run
-// ended with a live task open is `run` with `waiting` (the live tasks' count) and stays until its transcript has been silent
-// WAIT_KEEP_MS. `quiet N min` from QUIET_MS of silence with no call waiting for its result and no open task. `main`: started by the
-// main session (meta `spawnDepth` 1, or neither `spawnDepth` nor `parentAgentId`, as in older metas and a missing meta); the tess
-// count takes only those (tick-lanes.mjs liveTessOf).
+// DONE_KEEP_MS (counted as "done last 10 min"); every other agent is `run` and stays however long its transcript is silent. An
+// agent whose run ended with a live task open is `run` with `waiting` (the live tasks' count). `silentMin` is the whole minutes
+// since its transcript last changed (0 once done): the board shows it and never judges it, the main session decides whether a
+// silent agent is gone. `main`: started by the main session (meta `spawnDepth` 1, or neither `spawnDepth` nor `parentAgentId`, as
+// in older metas and a missing meta); the tess count takes only those (tick-lanes.mjs liveTessOf).
 // With catchUp, the tick reads toward each transcript's starting size. Between extra reads it checks MAX_CATCH_UP_BYTES per
 // transcript and CATCH_UP_DEADLINE_MS across them all. `behind` counts transcripts left before their end by a limit or error.
 // An entry's `name` is the shown label (the description cut to MAX_LABEL_CHARS); `endedBy` is how it ended (agent-transcript.mjs, or
@@ -28,10 +29,7 @@ import { advanceCursor } from './agent-transcript.mjs';
 import { readPart } from './read-part.mjs';
 
 const MS_PER_MIN = 60_000;
-const LIVE_MS = 30 * MS_PER_MIN;
 const DONE_KEEP_MS = 10 * MS_PER_MIN;
-const WAIT_KEEP_MS = 2 * 60 * MS_PER_MIN; // an agent waiting on its own background task: the longest keep-alive (2 h)
-const QUIET_MS = 3 * MS_PER_MIN;
 const META_GRACE_MS = 5_000; // a line this long after the meta's write: the agent was revived and the `finished` flag is stale
 const CHILD_GRACE_MS = 2 * MS_PER_MIN; // a parent revives seconds after its child's end; until then the child still holds it
 const TASK_STOP = 'task-stop';
@@ -73,16 +71,13 @@ function metaFactsOf(file) {
   return { meta: metaOf(file), metaMs: info?.isFile() ? info.mtimeMs : null };
 }
 
-/** The agent transcripts of one folder changed in LIVE_MS, or already in the cursors (to see them finish). */
-function transcriptsIn(folder, cursors, nowMs, catchUp) {
+/** Every agent transcript of one folder: an agent ends by its own end markers, never by the age of its file. */
+function transcriptsIn(folder, catchUp) {
   return namesIn(folder, catchUp).flatMap((name) => {
     const id = TRANSCRIPT.exec(name)?.[1];
     if (id === undefined) return [];
     const info = lstatSync(join(folder, name), { throwIfNoEntry: false });
-    const recent = info?.isFile() && nowMs - info.mtimeMs < LIVE_MS;
-    return recent || cursors[id] !== undefined
-      ? [{ id, file: join(folder, name), meta: join(folder, `agent-${id}.meta.json`), size: info?.size ?? 0 }]
-      : [];
+    return [{ id, file: join(folder, name), meta: join(folder, `agent-${id}.meta.json`), size: info?.size ?? 0 }];
   });
 }
 
@@ -118,7 +113,7 @@ function runEndOf({ cursor, meta, metaMs }) {
   return isFinished ? { by: RUN_ENDED, atMs: metaMs } : null;
 }
 
-/** A child agent of this folder that no read reached (silent past LIVE_MS): its meta and transcript times only; null for none. */
+/** A child agent of this folder that no read reached: its meta and transcript times only; null for none. */
 function unreadChild(folder, id) {
   const facts = metaFactsOf(join(folder, `agent-${id}.meta.json`));
   if (facts.metaMs === null) return null; // no agent of this folder: a bash task or a Codex job
@@ -174,26 +169,26 @@ function agentEntry({ id, cursor, meta, settled, env, nowMs }) {
   const { end, waiting } = settled;
   const writer = cursor.edits > 0 || isWritingAgent(meta.agentType, env);
   const silentMs = nowMs - cursor.mtimeMs;
-  const state = end !== null ? 'done' : silentMs >= QUIET_MS && !cursor.pending && waiting === 0 ? 'quiet' : 'run';
+  const state = end !== null ? 'done' : 'run';
   return {
     id, name: clean(meta.description, MAX_LABEL_CHARS) || type, type, main: isMain(meta),
     places: { worktree: typeof meta.worktreePath === 'string' ? meta.worktreePath : null,
       isolated: typeof meta.worktreePath === 'string', changed: cursor.changedDirs ?? [], cwd: cursor.cwd },
     state, waiting, writer, doing: cursor.lastTool?.text ?? null, calls: cursor.calls,
     tokens: Number.isFinite(cursor.tokens) && cursor.tokens > 0 ? cursor.tokens : null,
-    quietMin: state === 'quiet' ? minutes(silentMs) : 0, pendingMin: cursor.pending && cursor.lastTool ? minutes(nowMs - cursor.lastTool.atMs) : 0,
+    silentMin: state === 'run' ? minutes(silentMs) : 0, pendingMin: cursor.pending && cursor.lastTool ? minutes(nowMs - cursor.lastTool.atMs) : 0,
     doneMs: end?.atMs ?? null, endedBy: end?.by ?? cursor.endedBy, startMs: cursor.startMs,
   };
 }
 
-const kept = (entry, nowMs, mtimeMs) => (entry.state === 'done' ? nowMs - entry.doneMs < DONE_KEEP_MS : nowMs - mtimeMs < (entry.waiting > 0 ? WAIT_KEEP_MS : LIVE_MS));
+const kept = (entry, nowMs) => entry.state !== 'done' || nowMs - entry.doneMs < DONE_KEEP_MS;
 
 /** Every agent transcript of the folder read (readTranscript), with its meta facts, and how many reads fell short. */
-function readAll(folder, cursors, nowMs, catchUp) {
+function readAll(folder, cursors, catchUp) {
   const deadlineMs = Date.now() + CATCH_UP_DEADLINE_MS;
   let behind = 0;
   const reads = new Map();
-  for (const { id, file, meta, size } of transcriptsIn(folder, cursors, nowMs, catchUp)) {
+  for (const { id, file, meta, size } of transcriptsIn(folder, catchUp)) {
     const { cursor, isBehind } = readTranscript(cursors[id], file, catchUp ? { size, deadlineMs } : null);
     if (isBehind) behind += 1;
     if (cursor === null || cursor.startMs === null) continue;
@@ -218,26 +213,21 @@ function newestStops(stops, reads) {
  *   stops?: Record<string, number> }} source the session's folder (refresh.mjs), stored cursors, whether to read past the first
  *   chunk, and the lead's stops (`{ taskId: atMs }`, the lead cursor's `stopped`)
  * @returns {{ agents: object[], cursors: Record<string, object>, behind: number | null }} agents running first, then newest,
- *   with cursors for shown agents and unfinished reads. `behind` counts transcripts left before their end, is null when a
+ *   with the cursor of every transcript read. `behind` counts transcripts left before their end, is null when a
  *   folder error aborts the scan, and is otherwise 0 without catch-up.
  */
 export function sessionAgents({ sessionFolder, cursors, env, nowMs, catchUp = false, stops = {} }) {
   try {
     const folder = join(sessionFolder, 'subagents');
-    const { reads, behind } = readAll(folder, cursors, nowMs, catchUp);
+    const { reads, behind } = readAll(folder, cursors, catchUp);
     // All transcripts are read first: a stop of one agent can stand in any other's transcript.
     const scan = { folder, reads, stops: newestStops(stops, reads), nowMs, ends: new Map() };
     const entries = [];
     const nextCursors = {};
     for (const [id, read] of reads) {
       const entry = agentEntry({ id, ...read, settled: settle(id, scan), env, nowMs });
-      if (!kept(entry, nowMs, read.cursor.mtimeMs)) {
-        // Keep the offset so the next refresh can resume without replaying from byte 0.
-        if (read.isBehind) nextCursors[id] = read.cursor;
-        continue;
-      }
-      entries.push(entry);
-      nextCursors[id] = read.cursor;
+      nextCursors[id] = read.cursor; // also a dropped one's: no age skip spares its transcript, so it must never be re-read from byte 0
+      if (kept(entry, nowMs)) entries.push(entry);
     }
     entries.sort((a, b) => (a.state === 'done') - (b.state === 'done') || b.startMs - a.startMs);
     return { agents: entries.slice(0, MAX_AGENTS), cursors: nextCursors, behind };

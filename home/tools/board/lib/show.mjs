@@ -13,11 +13,10 @@ const NONE = '-';
 // `||`: an empty branch, folder or doing text prints `-` too, so every line keeps its fields.
 const clean = (text) => cleanText(text || NONE, PLAIN_LOOK);
 
-/** `running`, `done`, or `quiet N min` (the minutes the refresh counted, agents.mjs quietMin). */
+/** `running`, `running, silent N min` from a minute of silence (the minutes the refresh counted, agents.mjs silentMin), or `done`. */
 function stateText(agent) {
-  if (agent.state === 'run') return 'running';
-  if (agent.state === 'quiet') return `quiet ${agent.quietMin} min`;
-  return 'done';
+  if (agent.state !== 'run') return 'done';
+  return agent.silentMin >= 1 ? `running, silent ${agent.silentMin} min` : 'running';
 }
 
 /** `fresh`, or `stale N s` when the last refresh went over its budget and kept the old data (refresh.mjs `stale.sinceMs`). */
@@ -35,7 +34,7 @@ const agentLine = (agent) => [
 
 /**
  * The board as plain lines: `board <session> at <iso> <fresh|stale N s>`, then per agent, in the board's order,
- * `agent <id> <type> <running|done|quiet N min> branch <branch|-> folder <wt|-> <doing|->`.
+ * `agent <id> <type> <running|running, silent N min|done> branch <branch|-> folder <wt|-> <doing|->`.
  * @param {object} board a board file's content (refresh.mjs readBoard)
  * @param {number} nowMs now (epoch ms), for the age of a stale board
  * @returns {string[]} the head line, then one line per agent (only the head line when there is none)

@@ -64,12 +64,14 @@ const jobFlag = (tick, job) => (tick.jobs.length > 1 ? ` --job ${job.job}` : '')
 export const isSnapshot = (slot) => slot.state === BUSY && slot.why.startsWith(SNAPSHOT_WHY);
 
 /**
- * `running` (`running, waiting on <n> background task(s)` while it waits on its own background tasks), `done`, or `quiet N min`, as
- * `board show` prints an agent's state; `stopped (<how>)` when its turn ended by an interrupt, an API error or a refusal (no report).
+ * `running`, then `, waiting on <n> background task(s)` while it waits on its own background tasks and `, silent N min` from a
+ * minute of silence; `done`; or `stopped (<how>)` when its turn ended by an interrupt, an API error or a refusal (no report).
  */
 function agentStateText(agent) {
-  if (agent.state === 'run') return agent.waiting > 0 ? `running, waiting on ${plural(agent.waiting, 'background task')}` : 'running';
-  if (agent.state === 'quiet') return `quiet ${agent.quietMin} min`;
+  if (agent.state === 'run') {
+    const waiting = agent.waiting > 0 ? `, waiting on ${plural(agent.waiting, 'background task')}` : '';
+    return `running${waiting}${agent.silentMin >= 1 ? `, silent ${agent.silentMin} min` : ''}`;
+  }
   return agent.endedBy === TURN_END ? 'done' : `stopped (${clean(agent.endedBy ?? 'unknown')})`;
 }
 

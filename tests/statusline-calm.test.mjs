@@ -1,5 +1,5 @@
 // Tests for the status line's rows on busy and idle sessions (spec R18; owner decisions RC14 to RC18 of 2026-11-22): 4 rows when busy
-// and 2 when idle, colour by kind, one agents summary row naming the quiet agents, no job, step or estimate rows (plan 2026-11-24);
+// and 2 when idle, colour by kind, one agents summary row naming the silent agents, no job, step or estimate rows (plan 2026-11-24);
 // and the lane's F questions: F1 NO_COLOR, TERM=dumb, ASCII mode and a Windows console print the same words with no escape code (and
 // no byte above 0x7E in ASCII); F2 an old board file still draws every row and never a job row; F3 COLUMNS 40 to 120 and LINES 10
 // to 24 keep every row within COLUMNS - 5 and the rows within the budget 2, 4 or 6; and hostile names, a render from files only,
@@ -29,7 +29,7 @@ const sgrCodes = (rows) => new Set(rows.flatMap((row) => [...row.matchAll(/\u001
 const lookFor = (env, columns, platform = 'darwin') => lookOf(env, platform, columns - CUT_MARGIN);
 
 const agent = (id, fields = {}) => ({
-  id, name: id, type: 'implementer', state: 'run', writer: true, doing: 'Edit render.mjs', calls: 12, tokens: 40_000, quietMin: 0, pendingMin: 0,
+  id, name: id, type: 'implementer', state: 'run', writer: true, doing: 'Edit render.mjs', calls: 12, tokens: 40_000, silentMin: 0, pendingMin: 0,
   doneMs: null, repo: 'claude-setup', wt: null, branch: null, unplaced: 'claude-setup · no edits yet', ...fields,
 });
 const worktree = (name, fields = {}) => ({
@@ -50,10 +50,10 @@ const SESSION_INPUT = {
 };
 const viewOf = (env, fields) => ({ input: SESSION_INPUT, board: null, limitsFile: null, account: 'work', env, nowMs: NOW, timeZone: 'UTC', ...fields });
 
-/** Busy: 4 agents running (one quiet) and one just done, 3 lanes. */
+/** Busy: 4 agents running (one silent) and one just done, 3 lanes. */
 function busyView(env) {
   const agents = [
-    agent('reviewer', { type: 'reviewer', writer: false, state: 'quiet', quietMin: 6 }), agent('implementer'),
+    agent('reviewer', { type: 'reviewer', writer: false, silentMin: 6 }), agent('implementer'),
     agent('impl-a', { wt: 'remove-modes', branch: 'remove-modes' }), agent('impl-b', { wt: 'road-gate', branch: 'road-gate' }),
     agent('done-one', { state: 'done', doneMs: NOW - 2 * MIN_MS }),
   ];
@@ -76,10 +76,11 @@ test('busy: 4 rows at 80, 100 and 120 columns; idle: 2 rows; every row within CO
   }
 });
 
-test('colour by kind (RC14): idle prints no yellow, red or magenta; busy shows the quiet agent in yellow and nothing in magenta', () => {
+test('colour by kind (RC14): idle prints no yellow, red or magenta; busy shows the silent agent plain and nothing in magenta', () => {
   for (const columns of COLUMNS) {
     const busy = sgrCodes(rowsAt(busyView, TERM_256, columns));
-    assert.ok(busy.has('33'), 'the quiet agent in yellow');
+    const agentsRow = rowsAt(busyView, TERM_256, columns).find((row) => plain(row).startsWith('agents'));
+    assert.ok(!sgrCodes([agentsRow]).has('33'), 'the silent agent is a plain fact, not yellow');
     assert.ok(!busy.has('35'), 'nothing waits on the owner, so no magenta');
     const idle = sgrCodes(rowsAt(idleView, TERM_256, columns));
     assert.deepEqual([...idle].filter((code) => RESERVED_SGR.has(code)), [], `${columns}: idle has nothing to look at`);
@@ -93,15 +94,15 @@ test('F1: NO_COLOR and TERM=dumb print no escape code and every state keeps its 
     assert.ok(rows.every((row) => !row.includes(ESC)), env.TERM);
   }
   const wide = rowsAt(busyView, NO_COLOR_ENV, 120).join('\n');
-  for (const word of ['4 running · 1 done', 'reviewer quiet 6 min', 'road-gate']) assert.ok(wide.includes(word), word);
+  for (const word of ['4 running · 1 done', 'reviewer silent 6 min', 'road-gate']) assert.ok(wide.includes(word), word);
 });
 
-test('the agents row names only the quiet agents and carries no estimate, even from a board an older release wrote', () => {
+test('the agents row names only the silent agents and carries no estimate, even from a board an older release wrote', () => {
   const view = busyView(NO_COLOR_ENV);
   view.board.agents = view.board.agents.map((entry) => ({ ...entry, pct: 40, leftMin: 10, overMin: entry.id === 'implementer' ? 12 : 0 }));
   for (const columns of COLUMNS) {
     const row = statusRows(view, lookFor(NO_COLOR_ENV, columns)).map(plain).find((text) => text.startsWith('agents'));
-    assert.match(row, /^agents +4 running · 1 done · ! reviewer quiet 6 min$/);
+    assert.match(row, /^agents +4 running · 1 done · reviewer silent 6 min$/);
     assert.doesNotMatch(row, /over|all done|%/, row);
   }
 });
@@ -133,17 +134,17 @@ test('F4: no board, no rate_limits and current_usage null still give 2 rows with
   assert.deepEqual(statusRows(view, lookFor(NO_COLOR_ENV, 80)).map(plain), ['git loading', 'session Opus 5.5 · context ? · acct ?']);
 });
 
-test('F5: 40 agents and 30 worktrees give one agents row and one lanes row, every quiet agent and lane named or counted', () => {
-  const agents = Array.from({ length: 40 }, (_, index) => agent(`agent-${index}`, index % 10 === 0 ? { state: 'quiet', quietMin: 4 } : {}));
+test('F5: 40 agents and 30 worktrees give one agents row and one lanes row, every silent agent and lane named or counted', () => {
+  const agents = Array.from({ length: 40 }, (_, index) => agent(`agent-${index}`, index % 10 === 0 ? { silentMin: 4 } : {}));
   const lanes = Array.from({ length: 30 }, (_, index) => worktree(`lane-${index}`, { changed: index % 2 }));
   const view = viewOf(NO_COLOR_ENV, { board: boardOf({ agents, repo: repoOf(lanes) }) });
   for (const columns of COLUMNS) {
     const shown = statusRows(view, lookFor(NO_COLOR_ENV, columns)).map(plain);
     assert.deepEqual(shown.map((row) => row.split(' ')[0]), ['agents', 'git', 'lanes', 'session'], shown.join('\n'));
-    assert.match(shown[0], /^agents +40 running · ! agent-\d+ quiet 4 min/);
-    const named = shown[0].match(/quiet 4 min/g)?.length ?? 0;
+    assert.match(shown[0], /^agents +40 running · agent-\d+ silent 4 min/);
+    const named = shown[0].match(/silent 4 min/g)?.length ?? 0;
     const more = Number(/\+(\d+) more/.exec(shown[0])?.[1] ?? 0);
-    assert.equal(named + more, 4, `every quiet agent named or counted: ${shown[0]}`);
+    assert.equal(named + more, 4, `every silent agent named or counted: ${shown[0]}`);
     const lanesNamed = shown[2].match(/lane-\d+/g)?.length ?? 0;
     assert.equal(lanesNamed + Number(/\+(\d+) more$/.exec(shown[2])?.[1] ?? 0), 30, `every lane named or counted: ${shown[2]}`);
   }

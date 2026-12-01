@@ -1,11 +1,11 @@
 // The status line's row budget from LINES and its one agents summary row (owner decision RC8).
 // Exports: rowBudget(env) -> 2 | 4 | 6; agentsSummaryRow(board, ctx, look) -> string | null.
 // Budget (spec R18, owner decision RC17): 6 rows from FULL_LINES lines, 4 from SHORT_LINES, else 2 (LINES missing counts as 24).
-// Agents summary: `agents  5 running · 1 done · ! tess-review quiet 6 min · dev quiet 4 min`: running = run + quiet, done =
-// finished in the last 10 min; only the quiet agents are named (longest quiet first), in yellow with their word; as many names as
-// fit, then `+K more`. No progress or finish estimate (plan 2026-11-24: estimates removed).
+// Agents summary: `agents  5 running · 1 done · tess-review silent 6 min · dev silent 4 min`: running = the agents that have not
+// ended, done = finished in the last 10 min; only the agents silent a minute or more are named (longest silent first), plain, as
+// facts for the main session to judge; as many names as fit, then `+K more`. No progress or finish estimate (plan 2026-11-24: estimates removed).
 // Invariants: pure (no I/O); every row fits look.columns.
-import { durationText, fitParts, labelled, STATE } from './cells.mjs';
+import { durationText, fitParts, labelled } from './cells.mjs';
 import { cleanText, cutWords } from './clean-text.mjs';
 
 const FULL_ROWS = 6;
@@ -32,14 +32,14 @@ const agentsOf = (board) => (Array.isArray(board?.agents) ? board.agents : []).f
 const doneLately = (agents, nowMs) => agents.filter((agent) => agent.state === 'done' && nowMs - agent.doneMs < DONE_COUNTED_MS).length;
 const joinedWidth = (texts, look) => texts.reduce((sum, text, index) => sum + widthOf(text) + (index === 0 ? 0 : widthOf(look.glyph.sep)), 0);
 
-/** The words of a quiet agent: `tess-review quiet 6 min`. */
-function quietText(agent, look) {
+/** The words of a silent agent: `tess-review silent 6 min`. */
+function silentText(agent, look) {
   const name = cutWords(cleanText(agent.name ?? agent.type ?? '?', look), AGENT_NAME_CHARS, look);
-  return `${name} quiet ${durationText(agent.quietMin ?? 0)}`;
+  return `${name} silent ${durationText(agent.silentMin)}`;
 }
 
 /**
- * The status line's one agents row (RC8): counts and the quiet agents by name.
+ * The status line's one agents row (RC8): counts and the silent agents by name.
  * @param {object | null} board the session's board
  * @param {{ nowMs: number }} ctx now
  * @param {ReturnType<import('./cells.mjs').lookOf>} look the terminal
@@ -47,19 +47,18 @@ function quietText(agent, look) {
  */
 export function agentsSummaryRow(board, ctx, look) {
   const agents = agentsOf(board);
-  const running = agents.filter((agent) => agent.state === 'run' || agent.state === 'quiet');
+  const running = agents.filter((agent) => agent.state === 'run');
   if (running.length === 0) return null;
   const done = doneLately(agents, ctx.nowMs);
   const counts = done > 0 ? `${running.length} running${look.glyph.sep}${done} done` : `${running.length} running`;
   const head = labelled('agents', { text: counts }, look);
-  const quiet = running.filter((agent) => agent.state === 'quiet')
-    .sort((a, b) => (b.quietMin ?? 0) - (a.quietMin ?? 0))
-    .map((agent, index) => `${index === 0 ? '! ' : ''}${quietText(agent, look)}`);
+  const silent = running.filter((agent) => agent.silentMin >= 1)
+    .sort((a, b) => b.silentMin - a.silentMin)
+    .map((agent) => silentText(agent, look));
   // As many names as fit beside the counts, the rest as `+K more`, so the row never cuts a name.
-  let named = quiet.length;
-  const restText = (n) => (n === 0 ? `! ${quiet.length} quiet` : `+${quiet.length - n} more`);
-  const withMore = (n) => [head.text, ...quiet.slice(0, n), ...(n < quiet.length ? [restText(n)] : [])];
+  let named = silent.length;
+  const restText = (n) => (n === 0 ? `${silent.length} silent` : `+${silent.length - n} more`);
+  const withMore = (n) => [head.text, ...silent.slice(0, n), ...(n < silent.length ? [restText(n)] : [])];
   while (named > 0 && joinedWidth(withMore(named), look) > look.columns) named -= 1;
-  const quietParts = withMore(named).slice(1).map((text) => ({ text, state: STATE.warn }));
-  return fitParts([head, ...quietParts], look);
+  return fitParts([head, ...withMore(named).slice(1).map((text) => ({ text }))], look);
 }

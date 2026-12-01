@@ -21,26 +21,26 @@ const WRITTEN_AT_ISO = '2023-11-14T22:13:20.000Z'; // written out, not computed,
 const NOW_MS = WRITTEN_AT_MS + 5_000;
 const STALE_SINCE_MS = NOW_MS - 42_500; // 42.5 s old: the line counts whole seconds
 const STALE_SECONDS = 42;
-const QUIET_MINUTES = 7;
+const SILENT_MINUTES = 7;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
 const EXIT_NO_BOARD = 1;
 
 const agent = (fields) => ({
-  id: 'a1', type: 'dev', state: 'run', quietMin: 0, branch: 'lane/x', wt: '/work/x', doing: 'Edit a.mjs', ...fields,
+  id: 'a1', type: 'dev', state: 'run', silentMin: 0, branch: 'lane/x', wt: '/work/x', doing: 'Edit a.mjs', ...fields,
 });
 const board = (fields = {}) => ({ session: SESSION, at: WRITTEN_AT_MS, stale: null, agents: [], ...fields });
 
-test('show lists a head line with the write time and fresh, then one line per agent in the board order with running, quiet N min or done', () => {
+test('show lists a head line with the write time and fresh, then one line per agent in the board order with its state: running, running with silent N min, or done', () => {
   const lines = showLines(board({
     agents: [
-      agent({ id: 'zq', type: 'tess', state: 'quiet', quietMin: QUIET_MINUTES, branch: 'lane/q', wt: '/work/q', doing: 'Read b.mjs' }),
+      agent({ id: 'zq', type: 'tess', state: 'run', silentMin: SILENT_MINUTES, branch: 'lane/q', wt: '/work/q', doing: 'Read b.mjs' }),
       agent({ id: 'ad', type: 'lex', state: 'done', branch: 'lane/d', wt: '/work/d', doing: 'Write plan' }),
       agent({ id: 'mr', type: 'dev', state: 'run', branch: 'lane/r', wt: '/work/r', doing: 'Edit c.mjs' }),
     ],
   }), NOW_MS);
   assert.deepEqual(lines, [
     `board ${SESSION} at ${WRITTEN_AT_ISO} fresh`,
-    'agent zq tess quiet 7 min branch lane/q folder /work/q Read b.mjs',
+    'agent zq tess running, silent 7 min branch lane/q folder /work/q Read b.mjs',
     'agent ad lex done branch lane/d folder /work/d Write plan',
     'agent mr dev running branch lane/r folder /work/r Edit c.mjs',
   ]);

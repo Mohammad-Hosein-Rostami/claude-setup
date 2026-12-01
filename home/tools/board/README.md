@@ -23,12 +23,14 @@ cleaned of control characters as on the status line:
 
 ```text
 board <session> at <ISO time of the board's last write> <fresh|stale N s>
-agent <id> <type> <running|done|quiet N min> branch <branch|-> folder <worktree|-> <doing|->
+agent <id> <type> <running|running, silent N min|done> branch <branch|-> folder <worktree|-> <doing|->
 ```
 
 One `agent` line per agent, in the board's order; with no agents only the `board` line prints. `stale N s` is the board's own
 mark: its last refresh went over its budget and kept data N seconds old (see [The refresh](#the-refresh)); anything else is
-`fresh`, so read the time for the age. The lanes are `tick`'s (below).
+`fresh`, so read the time for the age. An agent shows as `running` until its run ends, with `, silent N min` once its transcript
+has been silent a minute or more: the board only shows the silence, and the main session judges whether a silent agent is gone.
+The lanes are `tick`'s (below).
 Exit 0 shown, 1 no board file for the session (it prints the `refresh --force` command that writes one), 2 usage (a missing or
 malformed session id, an unknown command).
 
@@ -73,7 +75,7 @@ command and the facts behind it, in no order. The boss picks which run and when 
 base <name> <sha> <clean|dirty>, <one line|not one line> (git-tidy check 0|1: <count> <kind>, ...)
 tidy <n> <kind> (<subject>[, +<n> more]), ... -> node ~/.claude/tools/git-tidy/git-tidy.mjs prune <repo>
 folders <n> <state>, ...[ (oldest <n> h)]
-lane <branch> <type> <agent id> <running|running, waiting on <n> background task(s)|done|stopped (<how>)|quiet N min>|no agent +<n> commits <clean|~<n> changed|changes ?> [claimed on <base>: lands only there|behind <name> (land rebases it)] [folder <state>]
+lane <branch> <type> <agent id> <running[, waiting on <n> background task(s)][, silent N min]|done|stopped (<how>)>|no agent +<n> commits <clean|~<n> changed|changes ?> [claimed on <base>: lands only there|behind <name> (land rebases it)] [folder <state>]
 overlap <lane or piece> x <lane or piece>: <file>, <file>, <file>, +<n> more
 stray <lane>: <files> (not in its files)
 clash <branch>: piece <a> of <job1>, piece <b> of <job2>
@@ -82,7 +84,7 @@ plans list: <file> <problem>; delete it to start the list again
 [<job>: ]queue <piece> startable | <piece> startable, shares files with <piece>, ... | <piece> clash; after <piece>, ...; waits <branch>, ...; overlaps <lane or piece>, ... | ...
 ledger <n> bad lines skipped
 ledger unreadable (<why>): no piece counts as landed
-agents <n> running: <type> <n> (<name>[ <n> min]|<name> quiet N min, ...), ...[; +<n> more]|agents none running|agents unknown (<why>)
+agents <n> running: <type> <n> (<name>[ <n> min]|<name> silent N min, ...), ...[; +<n> more]|agents none running|agents unknown (<why>)
 job <slug> (<abs pieces.json>): <n>/<n> landed, <n> in lanes, <n> waiting; <n>/<n> features checked; about <n> min per land (last <n>) -> about <n> h for <n> left|pace unknown (fewer than 2 lands)
 sync running|never|ok at <sha>|failed[ at <sha>]: <first problem> (<n> times since <HH:MM>)|incomplete at <sha>: <machine> behind, ...|incomplete at <sha>: <machine> unreachable, ... (wake it and turn on Remote Login, then sync)|record unreadable (<why>)|state unknown (<why>)
 tree: last sync failed at <HH:MM> (<problem>)|sync record unreadable
@@ -144,20 +146,21 @@ step: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features ch
   piece>`. A startable piece that shares a file with another startable one shows `startable, shares files with <piece>, ...`.
 - **agents**: the main agents that run
   (types `lex`, `lex-brainstorm`, `dev`, `tess` and `max` that the main session started, meta `spawnDepth` 1;
-  helpers and Codex agents never count; quiet ones included, done ones are not counted), by type in the board's order,
+  helpers and Codex agents never count; silent ones included, done ones are not counted), by type in the board's order,
   each type with its count and its agents' names (the description they were started with), each with the minutes since it
-  started (left out when the board does not know its start), or `quiet N min` while it is quiet; at most 6 names in all, then
+  started (left out when the board does not know its start), or `silent N min` once its transcript has been silent a minute or more; at most 6 names in all, then
   `; +<n> more`. An agent is done once its turn ended with no call or task notice after it (a notice wakes it): by its last
-  answer, an API error, a refusal or an interrupt, so a failed agent no longer reads running for 30 min. It is done too
+  answer, an API error, a refusal or an interrupt, so a failed agent does not read running. It is done too
   (`task-stop`) once the main session or another agent stopped it with TaskStop at or after its last line (a line after the
   stop, a revival, undoes it), and (`run-ended`) when Claude Code marked its run finished (its meta's `finished`) while a call
   was still open. One that ended its turn while a background task it started still runs (a keep-alive, a helper) counts as
-  running, never quiet or done, and its `lane` text is `running, waiting on <n> background task(s)`,
+  running, never done, and its `lane` text is `running, waiting on <n> background task(s)`,
   until each task's notice says it completed, failed or was killed (an interim "waiting on its own background work" notice is
   not an end), a stop of it succeeds or answers that the task is gone, a helper it waits on is stopped or has been done and
-  silent for 2 min, or its transcript has been silent 2 h. A main agent whose last answer holds a finished report (a line
+  silent for 2 min. A main agent whose last answer holds a finished report (a line
   starting `verdict: done|partial|blocked`, `main: ok|must-fix`, `done <feature> at <sha>:` or `done failed:`) is done though
-  it still waits: the boss takes that report. The tess count (`tess <n>/3`, the snapshot releases) takes the same agents. The tick reads the agents from one forced refresh that reads
+  it still waits: the boss takes that report. Silence never ends an agent and never drops one from the board: it shows as `running`
+  however long its transcript has been silent, with `silent N min`, and the main session judges whether it is gone. The tess count (`tess <n>/3`, the snapshot releases) takes the same agents. The tick reads the agents from one forced refresh that reads
   each transcript to its end (up to 64 MiB more per transcript than a normal refresh's 4 MiB, the whole read stopping after 10 s) and keeps what it
   read even over the status line's budget. When the status line's refresh holds the lock, the tick tries again every 200 ms for
   up to 5 s. If it still could not read them the line is `agents unknown (<why>)`, `<why>` one of `the board refresh did not run
@@ -685,12 +688,12 @@ the session row and one `status line error:` line still print.
 Colour by kind (RC14, "dont over do"): three kinds have a colour of their own and nothing else has it: branch names green
 (38;5;35), durations and clocks blue (38;5;33), the session's model, effort, context and limit values grey-violet (38;5;103).
 Three states are reserved and stay basic ANSI, so the terminal theme maps them: yellow needs a look (to pull, an
-operation, a quiet agent, 60-80 % used, the 5 h pace), red a problem (conflicts, over 80 % used), magenta needs you (no row
+operation, 60-80 % used, the 5 h pace), red a problem (conflicts, over 80 % used), magenta needs you (no row
 uses it since the alert row went with the question popup, 2026-11-25). Labels, ages and the ` · ` between parts are dim
 (SGR 2), counts and words are in the default colour, repository names bold. The 256-colour codes go out when `TERM` has `256color` or `COLORTERM` is `truecolor` or `24bit`, else the basic 16
 of the same kinds. A light palette (RC20, at least 4.36:1 on white) when `CLAUDE_STATUS_THEME=light` or `COLORFGBG` ends in
-`;7` or `;15`; `CLAUDE_STATUS_THEME=dark` forces the dark one. Every state also has its word (`to pull`, `conflicts`,
-`quiet`), so `NO_COLOR` (any value), `TERM=dumb` or the old Windows console (no Windows Terminal, no
+`;7` or `;15`; `CLAUDE_STATUS_THEME=dark` forces the dark one. Every state also has its word (`to pull`,
+`conflicts`), so `NO_COLOR` (any value), `TERM=dumb` or the old Windows console (no Windows Terminal, no
 `TERM_PROGRAM`) prints the same words with no escape code. Names from outside are cleaned of control characters and cut at a
 word or `-` with `…`, never mid-word.
 
