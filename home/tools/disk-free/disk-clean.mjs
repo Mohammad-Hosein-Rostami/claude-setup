@@ -160,7 +160,7 @@ async function runRule(rule, context, summary) {
 
 /**
  * Runs the rules; with options.apply also removes what they find.
- * @param {object} options as parseArgs makes them (claudeTmp, projects, tmp, sessions, session, nowMs, budgetMs, scanMs, noDeadline, apply); beforeRemove(path) and afterMoveAside(path) are test hooks called before the first look and after the folder was renamed aside
+ * @param {object} options as parseArgs makes them (claudeTmp, projects, tmp, sessions, session, nowMs, budgetMs, scanMs, apply); beforeRemove(path) and afterMoveAside(path) are test hooks called before the first look and after the folder was renamed aside; noDeadline (tests only): no scan budget and no scan time limit; the CLI never sets it
  * @returns {Promise<{ items: number, bytes: number, removed: number, changed: number, failed: string[], refused: string[], keptUnknown: number, partial: boolean, rules: object[] }>}
  *   keptUnknown counts the session folders kept only because their session's transcript is not in options.projects; firstSeenKept the
  *   scratchpad cs-test and clone folders this run met for the first time (lib/first-seen.mjs), kept for now
