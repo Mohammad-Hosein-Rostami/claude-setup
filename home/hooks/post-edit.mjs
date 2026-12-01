@@ -141,7 +141,8 @@ function killTree(child) {
  * @param {string} pm package manager, used when `check.cmd` is absent
  * @param {{cmd?: string, args: string[], env?: Record<string, string>}} check what to run; `env` is added to this process's environment
  * @param {string} cwd working directory
- * @param {number} timeoutMs kill the process tree after this long
+ * @param {number|null} timeoutMs kill the process tree after this long; `null` starts no timer (tests whose subject is not the
+ *   deadline; the hook never passes it)
  * @returns {Promise<object> & {kill: () => void}} the promise also carries `kill()` (tree kill, pipes released); it
  *   does nothing once the child has closed, so a recycled pid is never signalled
  */
@@ -164,10 +165,13 @@ export function runCheck(pm, check, cwd, timeoutMs) {
       child.stderr.destroy();
     };
     kill = release;
-    const timer = setTimeout(() => {
-      release();
-      resolve({ status: null, stdout, stderr, error: null, timedOut: true });
-    }, timeoutMs);
+    const timer =
+      timeoutMs === null
+        ? undefined
+        : setTimeout(() => {
+            release();
+            resolve({ status: null, stdout, stderr, error: null, timedOut: true });
+          }, timeoutMs);
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (d) => (stdout += d));
@@ -193,12 +197,13 @@ const runnerName = (pm, check) => (check.cmd === undefined ? `${pm} ${check.name
 
 /**
  * Runs the checks in order until the deadline (epoch ms); the first failing check decides. A timeout or an exhausted
- * budget returns [] (never a false failure). Returns the failure lines ([] = all passed).
+ * budget returns [] (never a false failure). Returns the failure lines ([] = all passed). `ctx.neverKill`: no deadline and no
+ * timer, for tests whose subject is not the deadline; the hook never sets it.
  */
 export async function runStages(checks, ctx) {
   for (const check of checks) {
-    const left = ctx.deadline - Date.now();
-    if (left <= 0) return []; // out of time: do not block the edit on a slow project
+    const left = ctx.neverKill ? null : ctx.deadline - Date.now();
+    if (left !== null && left <= 0) return []; // out of time: do not block the edit on a slow project
     const result = await runCheck(ctx.pm, check, ctx.cwd, left);
     if (result.timedOut) return [];
     if (result.error) return [`${ctx.rel}:1 HOOK could not run ${runnerName(ctx.pm, check)}: ${result.error.message}`];

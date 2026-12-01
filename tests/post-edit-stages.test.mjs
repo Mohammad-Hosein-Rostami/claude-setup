@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { runCheck, runStages } from '../home/hooks/post-edit.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 import { sharedTool } from './shared-tools.mjs';
+import { isAlive, waitUntil } from './process-group-helpers.mjs';
 
 const ALL_CHECKS = ['format', 'lint'].map((name) => ({ name, args: ['run', name] }));
 const TIMED_ATTEMPTS = 3;
@@ -57,7 +58,7 @@ const posix = { skip: process.platform === 'win32' };
 
 test('runStages runs the checks one after the other: the first ends before the next starts', posix, async () => {
   const { pm, dir, log } = await fakeProject({ FAKE_SLEEP_MS: '150', FAKE_FAIL: '' });
-  const out = await runStages(ALL_CHECKS, { pm, cwd: dir, rel: 'src/a.ts', deadline: Date.now() + 10_000 });
+  const out = await runStages(ALL_CHECKS, { pm, cwd: dir, rel: 'src/a.ts', neverKill: true });
   assert.deepEqual(out, []);
   const ev = await events(log);
   const at = (name, what) => ev.find((e) => e.name === name && e.what === what).at;
@@ -66,7 +67,7 @@ test('runStages runs the checks one after the other: the first ends before the n
 
 test('runStages stops at a failing format without running later checks', posix, async () => {
   const { pm, dir, log } = await fakeProject({ FAKE_SLEEP_MS: '0', FAKE_FAIL: 'format' });
-  const out = await runStages(ALL_CHECKS, { pm, cwd: dir, rel: 'src/a.ts', deadline: Date.now() + 10_000 });
+  const out = await runStages(ALL_CHECKS, { pm, cwd: dir, rel: 'src/a.ts', neverKill: true });
   assert.deepEqual(out, ['src/a.ts:1 TS1 format failed']);
   assert.deepEqual([...new Set((await events(log)).map((e) => e.name))], ['format']);
 });
@@ -81,7 +82,7 @@ test('runStages: a timeout or exhausted budget is no failure, even with a failin
 });
 
 test('runStages reports a missing package manager as a HOOK failure', async () => {
-  const out = await runStages([{ name: 'lint', args: ['run', 'lint'] }], { pm: '/nonexistent/pm', cwd: tmpdir(), rel: 'src/a.ts', deadline: Date.now() + 5000 });
+  const out = await runStages([{ name: 'lint', args: ['run', 'lint'] }], { pm: '/nonexistent/pm', cwd: tmpdir(), rel: 'src/a.ts', neverKill: true });
   assert.match(out[0], /^src\/a\.ts:1 HOOK could not run \/nonexistent\/pm lint/);
 });
 
@@ -91,13 +92,13 @@ const spawnErrors = { skip: process.platform === 'win32' && 'cmd.exe reports a m
 
 test('runStages names the binary a check runs when it cannot start: never the package manager, which did not run', spawnErrors, async () => {
   const check = { name: 'format', cmd: MISSING_BINARY, args: ['--write', 'src/a.ts'] };
-  const out = await runStages([check], { pm: 'npm', cwd: tmpdir(), rel: 'src/a.ts', deadline: Date.now() + 5000 });
+  const out = await runStages([check], { pm: 'npm', cwd: tmpdir(), rel: 'src/a.ts', neverKill: true });
   assert.equal(out.length, 1);
   assert.match(out[0], /^src\/a\.ts:1 HOOK could not run \/nonexistent\/prettier-nope \(format\): spawn \/nonexistent\/prettier-nope ENOENT$/);
 });
 
 test('runStages names the package manager and the check when a check without its own binary cannot start', spawnErrors, async () => {
-  const out = await runStages([{ name: 'format', args: ['run', 'format', '--', 'src/a.ts'] }], { pm: '/nonexistent/pm', cwd: tmpdir(), rel: 'src/a.ts', deadline: Date.now() + 5000 });
+  const out = await runStages([{ name: 'format', args: ['run', 'format', '--', 'src/a.ts'] }], { pm: '/nonexistent/pm', cwd: tmpdir(), rel: 'src/a.ts', neverKill: true });
   assert.equal(out.length, 1);
   assert.match(out[0], /^src\/a\.ts:1 HOOK could not run \/nonexistent\/pm format: spawn \/nonexistent\/pm ENOENT$/);
 });
@@ -108,18 +109,16 @@ test('runStages returns within the deadline even when a grandchild outlives the 
   const dir = makeTempDir('post-edit-tree-');
   const pm = join(dir, 'fake-pm');
   const pidFile = join(dir, 'grandchild.pid');
-  await writeFile(pm, `#!${process.execPath}
-if (process.env.FAKE_WARM) process.exit(0);
-const { spawn } = require('node:child_process');
-const { writeFileSync } = require('node:fs');
-const grandchild = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'inherit' });
-writeFileSync(${JSON.stringify(pidFile)}, String(grandchild.pid));
-setTimeout(() => {}, 60000);
+  await writeFile(pm, `#!/bin/sh
+[ -n "$FAKE_WARM" ] && exit 0
+sleep 60 &
+echo $! > ${JSON.stringify(pidFile)}
+wait
 `);
   await chmod(pm, 0o755);
   warmExec(pm);
-  // 2.5 s headroom: the fake pm must start node and write the pid file before the deadline, even when the suite
-  // runs test files in parallel; the return is still far below the 60 s grandchild.
+  // The fake is sh: it writes the pid file within milliseconds, long before the 2.5 s deadline, where a node fake had to
+  // start node first; the return is still far below the 60 s grandchild.
   const deadlineMs = 2500;
   // Fastest of up to 3 attempts; every attempt must also have killed its own grandchild.
   let fastest = Infinity;
@@ -130,7 +129,7 @@ setTimeout(() => {}, 60000);
     fastest = Math.min(fastest, Date.now() - started);
     assert.deepEqual(out, []);
     const grandchildPid = Number(await readFile(pidFile, 'utf8'));
-    await new Promise((r) => setTimeout(r, 200));
+    await waitUntil(() => !isAlive(grandchildPid));
     assert.throws(() => process.kill(grandchildPid, 0), { code: 'ESRCH' }, 'grandchild was killed with the tree');
   }
   assert.ok(fastest < deadlineMs + 2000, `returned at the deadline, not after the 60 s grandchild (fastest of up to ${TIMED_ATTEMPTS}: ${fastest} ms)`);
@@ -153,7 +152,7 @@ async function recordKills(body) {
 }
 
 test('runCheck.kill signals the process group of a running check', posix, async () => {
-  const run = runCheck('unused', { cmd: process.execPath, args: ['-e', 'setTimeout(() => {}, 60000)'] }, tmpdir(), 30_000);
+  const run = runCheck('unused', { cmd: process.execPath, args: ['-e', 'setTimeout(() => {}, 60000)'] }, tmpdir(), null); // never killed by time: the subject is the kill handle
   const calls = await recordKills(async () => run.kill());
   assert.equal(calls.length, 1);
   assert.equal(calls[0][1], 'SIGKILL');
@@ -163,7 +162,7 @@ test('runCheck.kill signals the process group of a running check', posix, async 
 });
 
 test('runCheck.kill does nothing once the check has closed (a recycled pid is never signalled)', posix, async () => {
-  const run = runCheck('unused', { cmd: process.execPath, args: ['-e', ''] }, tmpdir(), 10_000);
+  const run = runCheck('unused', { cmd: process.execPath, args: ['-e', ''] }, tmpdir(), null); // never killed by time: the subject is the kill handle
   assert.equal((await run).status, 0);
   assert.deepEqual(await recordKills(async () => run.kill()), []);
 });
