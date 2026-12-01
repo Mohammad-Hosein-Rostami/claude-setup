@@ -24,8 +24,9 @@ import { DECLARERS, MKTEMP_WORD, basenameOf, unquote, withoutRedirects } from '.
 
 const MAX_DEPTH = 3; // sh -c, eval and $(..) bodies judged inside each other; a deeper text is not parsed (judgeText)
 const NESTED_OP = 'a nested delete'; // the op a refusal names for a text nested deeper than MAX_DEPTH
-// a word that may start a delete the guard reads (now or later); a command without one is allowed at once
-const MAY_DELETE = /\b(rm|unlink|mv|find|rsync|clean|xargs|eval|trap|ssh|source|sh|bash|zsh|dash)\b|(^|[;&|(\s])\.\s|\.(sh|bash|zsh)\b/;
+// a word that may start a delete the guard reads, or a command named by a path (`./cleanup`: a script with a shell shebang is read);
+// a command without one is allowed at once
+const MAY_DELETE = /\b(rm|unlink|mv|find|rsync|clean|xargs|eval|trap|ssh|source|sh|bash|zsh|dash)\b|(^|[;&|(\s])\.\s|\.(sh|bash|zsh)\b|(^|[;&|(\n])\s*[^\s;&|()]*\//;
 const QUOTING = /["'\\]/g;
 const UNKNOWN_TEXT = '$RANDOM'; // an unknown part, written back into the text a nested shell reads
 const DELETERS = new Set(['rm', 'unlink', 'mv']);
