@@ -214,6 +214,8 @@ report); the `done:` and `released:` lines (below); one line each for **Not run*
 - A decision only the owner can make (scope, money, an outward action): stop that part and end the report with a `questions:`
   block (`ask-owner`).
 - Each must-fix carries a one-line repro command: the boss re-runs it on the newest main and decides what to do, including whether to start a path (a new layer-1 job).
+- A test broken on main by changed text (a stale pin dev missed) is reported as a pair: the test's file:line and the file:line of the text
+  it pins, so the fix part lists both in its `files:`.
 - `main: ok` only when every planned check ran to its end with no new failure and the review has 0 must-fix. A `not run`
   check the brief's `qa:` names counts as one must-fix (`not run: <check>`), never ok.
 - A review's `unchecked` items (doubts it could not check) go under Caveats in the detail file, their count on the Caveats
