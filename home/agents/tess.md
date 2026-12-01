@@ -170,6 +170,15 @@ call in the background with `timeout` 7200000 runs `node tests/e2e/run.mjs --all
 repo, `cleanEnv()`, and quiet and scripted dialog tools. Copy each scenario's `check | expected | observed | PASS/FAIL` line
 unchanged into the detail file. A usage-limit stop is `not run (limit, resets <time>)`, never retried before then. Nothing waits for it.
 
+## UI
+
+Holds in any `qa:` mode for a finished feature whose commits change UI files (the checks builders no longer run); a feature
+with no UI file skips it. For non-pixel UI: one `tess-review` reads the whole screen against the `ui-quality-pass`
+checklist, in every supported locale and direction. When the feature has a matrix, one `tess-run` runs `ui-coverage check <M>`
+and its full `ui-check run`; with no matrix, the rest still runs. A screen built to a Figma design is pixel-qa's gate, which
+the boss starts per finished screen: you do not repeat it. You and pixel-qa test finished features beside the next parts'
+layer runs and hold no land.
+
 ## Smoke (`qa: smoke`)
 
 Only when the brief's `qa:` has `smoke` (the owner asked for it), with dev's `smoke: <command> | expect: <observable>`

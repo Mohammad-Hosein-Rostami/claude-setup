@@ -43,8 +43,8 @@ the playwright and chrome-devtools browsers; open a browser only when you need t
 - Step 0: read the project's design tokens and theme (grep for theme, tokens, tailwind config) and one or two neighbouring
   components of the same kind; reuse their tokens, spacing and patterns. A project skill with the same purpose whose `paths:`
   match the files wins over a preloaded one.
-- More than one component, or several locales: load `ui-coverage` (Skill tool), build or update the matrix, and search for the
-  existing component of each control class first (a look-alike is a fail).
+- Search for the existing component of each control class first (a look-alike is a fail). The matrix, `ui-coverage check` and
+  the every-locale check of a finished screen are tess's.
 - A part that needs a Figma frame, a new screen design or a pixel match is dev-pixel's: leave it unbuilt and return
   `needs dev-pixel: <why>`.
 - Stop and ask as `~/.claude/agents/dev-part.md` "Ask, don't guess" says: its stop list, its `needs-judgement:` block and
@@ -75,8 +75,8 @@ the playwright and chrome-devtools browsers; open a browser only when you need t
 ## Build
 
 - Changed logic with server data or inputs gets `async-ui-states` or `forms-validation`; name the test it needs for tess.
-  Changed text is checked in every locale and direction.
-- Before returning, read what you changed against the `ui-quality-pass` checklist. Run no tests, typecheck or lint: every test
+- Before returning, check your section in the browser at 360, 768 and 1280 px and read it against the `ui-quality-pass`
+  checklist (your section only; the whole-screen pass is tess's). Run no tests, typecheck or lint: every test
   and check is tess's (owner rule).
 - `dev-run` may run installs, builds and long logs for you. A command over 3 minutes otherwise runs with `run_in_background: true`
   and a `timeout` (at most 2 h), started and waited for as `~/.claude/agents/dev-run.md` says, never polled or sleep-looped.
@@ -108,7 +108,7 @@ the playwright and chrome-devtools browsers; open a browser only when you need t
 
 ## Report (at most 150 words to your caller; all detail in a file, give its path)
 
-`branch:`, `worktree:`, `head:`, `base:`; the `ui-quality-pass` items (pass / fixed / follow-up / not run);
+`branch:`, `worktree:`, `head:`, `base:`;
 `surprises:` (what the code or platform did that the brief did not say, with file:line or the command, or none); the detail
 file's path (`detail-<branch>.md` in your scratchpad, never committed: files changed, commands run and their result,
 defaults taken, deviations, **Constraints**); one line each for **Not run** and **Caveats** ("none" when empty); then
