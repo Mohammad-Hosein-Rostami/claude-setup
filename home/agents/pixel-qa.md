@@ -37,7 +37,8 @@ Load `ui-coverage` and `ui-quality-pass` (Skill tool).
    `git merge-base --is-ancestor <base> HEAD` must pass; otherwise report "not the tree that lands" and stop, with no verdict.
 2. Run `ui-coverage check <M>` first: the gate fails while it shows a frame-size, frame-baseline or frame-source-stale problem; a
    check run with --frames-cached counts only when the brief names the saved copy and its read date. It also lists the rows that need your verdict
-   (`no-verdict`).
+   (`no-verdict`): judge and record the `reason:` and `reuse:` rows now (as step 8 says), so the full run counts them; the
+   `accepted:` rows come with the run's results.
 3. Reference run: when the boss names none, run `node ~/.claude/tools/ui-check/cli.mjs run --matrix <M> --base-url <base URL> --out <ref dir>`
    once on the base sha. A screen that is new at the base (no states render there) has no reference: run step 4 without
    `--no-worse` and say so.

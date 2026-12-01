@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // CLI of the UI coverage matrix: `init` writes a skeleton matrix, `expand` adds todo cells, `scaffold` writes the
 // ui-check batch states skeleton, `check` decides whether a UI task is done.
-// Usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768,1280 --surfaces login,signup [--frames frames.json] [--locale-checks rules|full] [--locale-widths 320,1440]
+// Usage: ui-coverage.mjs init <matrix.json> --locales en:ltr,fa:rtl --widths 320,768,1280 --surfaces login,signup [--frames frames.json --breakpoints 600,900|none] [--locale-checks rules|full] [--locale-widths 320,1440]
 //        (refuses to overwrite an existing file; the skeleton has TODO placeholders that `check` rejects; --frames, a file
-//        written by `ui-check figma-frames`, adds the `figma` section and every frame as unmapped)
+//        written by `ui-check figma-frames`, adds the `figma` section and every frame as unmapped, and needs --breakpoints: the theme's, or none)
 //        ui-coverage.mjs init <new matrix.json> --from <old matrix.json>
 //        (--from copies an earlier matrix (no cells, no accepted differences) and its folder's states.json, paths rebased; it refuses the other init flags)
 //        ui-coverage.mjs expand <matrix.json> [--out <file>]    (also appends the frames of the matrix's figma.framesFile that the matrix lacks, gives a listed frame the frames file's width and adds each frame width to widths and, with localeChecks rules, to localeWidths)
