@@ -62,8 +62,8 @@ the old `proof`, `guard` and `repairs` fields, so an old plan still loads:
 `base`: the sha the plan was first written on (a re-plan keeps it). `branch`: only for a `Fix:` on an existing repro branch or
 a test branch the owner asked for. `waits`: another job's branches that must land first (at most 16); the tick checks each
 name and holds the piece until each has a land in the repo's land ledger (its `queue` line shows `waits <branch>` for the rest).
-No other field. Ids start with a short job prefix, and every other piece's branch,
-`lane/<id>`, is new: `git branch --list <branch>` and `grep -l '"branch":"<branch>"' ~/.claude/state/land/*.jsonl` print nothing.
+No other field. Ids start with a short job prefix, and every other piece's branch, `lane/<id>`, is new:
+`git branch --list <branch>` and `grep -l '"branch":"<branch>"' ~/.claude/state/land/*.jsonl` print nothing.
 
 ## Contact check
 
@@ -82,7 +82,7 @@ Before the report; each result, with its command, goes in the plan's Contact che
    line the base already passes, or a broken change would pass, is rewritten.
 5. Fit: `git -C <repo> ls-tree -r --name-only <base> -- <files>` lists every file not marked `(new)`; on a scratch clone (`git
    clone -q --local <repo> <scratch>/clone`), with no session id and a scratch HOME, the tick does not exit 2 (it checks
-   `files`, `after`, `waits`): `env -u CLAUDE_CODE_SESSION_ID HOME=<scratch>/home node ~/.claude/tools/board/board.mjs
+   `files`, `after` and `waits`): `env -u CLAUDE_CODE_SESSION_ID HOME=<scratch>/home node ~/.claude/tools/board/board.mjs
    tick --repo <scratch>/clone --plan <abs pieces.json>`; no two pieces with no `after` path between them share a file (the
    tick does not show that yet); the open plans the brief names share no file without a `waits`.
 6. Builder's read: one `lex-scout` with `model: "sonnet"` gets only the plan and the repo and, per piece, lists each line where
