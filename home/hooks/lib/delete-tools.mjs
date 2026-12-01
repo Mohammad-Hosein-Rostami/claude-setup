@@ -1,7 +1,8 @@
 // Reads the deletes of find, rsync, git clean and xargs for delete-commands.mjs (the delete-guard hook, ADR 0054) and judges them
 // by the rules rm has (delete-ops.mjs, delete-places.mjs):
-// - find with -delete, or -exec, -execdir, -ok or -okdir running rm, unlink or `sh -c` text that may delete: free when a name or
-//   path test that keeps .git out picks each file the delete reaches, else each root is judged as a recursive delete;
+// - find with -delete, or -exec, -execdir, -ok or -okdir running rm, unlink or `sh -c` text that may delete, also behind a
+//   wrapper (delete-wrappers.mjs): free when a name or path test that keeps .git out picks each file the delete reaches, else each
+//   root is judged as a recursive delete;
 // - rsync --delete (and --del, --delete-*): the destination's contents as a recursive match-all; --remove-source-files: each
 //   source's contents, not recursive; a remote path (`host:path`, `rsync://`) is not judged;
 // - git clean with two or more -f: refused unless git works in a folder inside a temp root;
@@ -14,6 +15,7 @@ import deleteTargets from './delete-targets.cjs';
 import { judgeDelete, removeTargets } from './delete-ops.mjs';
 import { firstFound, globTokens, targetReason, tokensMatch } from './delete-places.mjs';
 import { FRESH, UNKNOWN, UNKNOWN_VALUE, wordValues } from './delete-values.mjs';
+import { commandStart } from './delete-wrappers.mjs';
 import { basenameOf, unquote, withoutRedirects } from './shell-words.mjs';
 
 const { isInsideTemp } = deleteTargets;
@@ -88,8 +90,9 @@ function deletesAt(words, at, mayDelete) {
   const word = unquote(words[at]);
   if (word === '-delete') return true;
   if (!EXEC_ACTIONS.has(word)) return false;
-  const command = commandName(words[at + 1]);
-  return REMOVERS.has(command) || (SHELLS.has(command) && mayDelete(shellText(words, at + 2)));
+  const start = commandStart(words, at + 1);
+  const command = commandName(words[start]);
+  return REMOVERS.has(command) || (SHELLS.has(command) && mayDelete(shellText(words, start + 1)));
 }
 
 /** The index of the `;` or `+` that ends the exec action at `at` (the words between are its command's); the end when none. */

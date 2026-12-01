@@ -1,6 +1,6 @@
 // Character-level shell lexer: the second, independent parser used by delete-commands.mjs, and the
 // source of truth for heredocs (the scan itself lives in delete-heredocs.mjs) and `$(...)` bodies inside double quotes. Pure, no I/O, never evaluates anything.
-// Exports: lexShell(text) -> {rawSegs, nested, stripped, chained}; heredocs(text) -> [{delimiter, quoted, body, start}]; isSimpleSubstitutionBody. The segment flags are set through segment-marks.mjs.
+// Exports: MAX_NESTING; lexShell(text) -> {rawSegs, nested, stripped, chained}; heredocs(text) -> [{delimiter, quoted, body, start}]; isSimpleSubstitutionBody. The segment flags are set through segment-marks.mjs.
 //   rawSegs   simple commands as lists of RAW words (quotes and escapes intact; `.piped` is true when a `|` fed the segment, `.arrayList`
 //             when the segment is the element list of `NAME=(...)` / `NAME+=(...)`; `.joinedBy` holds the operators between the word before
 //             the segment and its first word, as written: '' at the start, `&&`, `;`, `(`, `)&&`, a newline;
@@ -20,7 +20,7 @@
 import { heredocDelimiter, skipHeredocBodies } from './delete-heredocs.mjs';
 import { markArrayList, markGlued, markJoin, markPiped, opensArrayList } from './segment-marks.mjs';
 
-const MAX_NESTING = 64; // `"$("$("...` deeper than this is read as plain text, so a hostile command cannot overflow the stack
+export const MAX_NESTING = 64; // `"$("$("...` deeper than this is read as plain text, so a hostile command cannot overflow the stack
 const MAX_ARITHMETIC = 4096; // look-ahead for the `))` that closes `((`; a longer one is treated as nested parentheses
 const COMMENT_PREFIX = /[\s;&|(]/;
 const CHAIN_OPERATOR_END = /(?:&&|\|&?)\n*$/; // the operators since the last word end in `&&`, `||`, `|` or `|&`: the next command follows the comment

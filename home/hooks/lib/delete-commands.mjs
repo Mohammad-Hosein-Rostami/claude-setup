@@ -1,7 +1,8 @@
 // Judges the deletes in one shell command for the delete-guard hook (ADR 0054): rm, unlink and mv, also behind sudo, env, nohup,
-// timeout and the other wrappers and inside `sh -c` and eval, are resolved to their real targets and refused when a target is a
-// protected place (delete-targets.cjs, plus the home rules for a session HOME that is not the real home), a name that neither this
-// command nor the environment sets (an export from an earlier Bash call is gone), or a recursive target the guard cannot place.
+// timeout and the other wrappers (read by delete-wrappers.mjs) and inside `sh -c` and eval, are resolved to their real targets
+// and refused when a target is a protected place (delete-targets.cjs, plus the home rules for a session HOME that is not the
+// real home), a name that neither this command nor the environment sets (an export from an earlier Bash call is gone), or a
+// recursive target the guard cannot place.
 // find -delete and -exec rm, rsync --delete and --remove-source-files, git clean -ff and xargs are read by delete-tools.mjs; trap, ssh,
 // scripts run by name and heredocs fed to a shell by delete-nested.mjs.
 // Exports: judgeCommand(command, { cwd, env, depth }) -> { reason } | null; mayDelete(text) -> boolean (the hook's prefilter).
@@ -10,16 +11,18 @@
 // cwd follows cd, pushd and popd; a cd inside ( ) or { } leaves it unknown. A cwd reached through `~` or a `$` keeps that origin
 // (cwdThrough) until a cd to an absolute written-out path.
 // Invariants: the command is model text: lexed by shell-lexer.mjs, never evaluated or run. No error is caught to hide it: it
-//   reaches the hook, which allows the call (ADR 0054 item 4). A text nested deeper than MAX_DEPTH is not parsed, so the walk
-//   stays bounded: when it may delete it counts as one recursive delete of an unknown target, else it is free.
+//   reaches the hook, which allows the call (ADR 0054 item 4). A text nested deeper than MAX_DEPTH, or with `$(` open more than
+//   MAX_NESTING deep, is not parsed, so the walk stays bounded: when it may delete it counts as one recursive delete of an unknown
+//   target, else it is free.
 import { isAbsolute, resolve } from 'node:path';
 import { MAX_SCRIPTS, judgeNestedForm, judgeShellInput, redirectsOf } from './delete-nested.mjs';
 import { judgeDelete } from './delete-ops.mjs';
 import { firstFound, sessionHomesOf, targetReason } from './delete-places.mjs';
 import { judgeTool } from './delete-tools.mjs';
-import { EMPTY, FRESH, MAX_VALUES, UNKNOWN, UNKNOWN_VALUE, joinValues, matchingEnd, prepare, resolveWord, tildeValues,
-  wordValues } from './delete-values.mjs';
-import { heredocs, lexShell } from './shell-lexer.mjs';
+import { EMPTY, FRESH, MAX_VALUES, UNKNOWN, UNKNOWN_VALUE, isUnderFresh, joinValues, matchingEnd, prepare, resolveWord,
+  tildeValues, wordValues } from './delete-values.mjs';
+import { ASSIGNMENT, commandStart } from './delete-wrappers.mjs';
+import { MAX_NESTING, heredocs, lexShell } from './shell-lexer.mjs';
 import { DECLARERS, MKTEMP_WORD, basenameOf, unquote, withoutRedirects } from './shell-words.mjs';
 
 const MAX_DEPTH = 3; // sh -c, eval and $(..) bodies judged inside each other; a deeper text is not parsed (judgeText)
@@ -33,16 +36,7 @@ const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
 const CWD_MOVERS = new Set(['cd', 'pushd', 'popd']);
 const READERS = new Set(['read', 'mapfile', 'readarray']);
 const LEADING_WORDS = new Set(['{', '}', '!', 'if', 'then', 'do', 'else', 'elif', 'while', 'until']);
-// commands that run the words after their own: `valued` flags take the next word, `operands` plain words come first
-const WRAPPERS = new Map([
-  ['sudo', { valued: /^-[^-]*[ugCDhprtUT]$/ }],
-  ['env', { valued: /^-[^-]*[uCS]$/, assigns: true }],
-  ['command', {}], ['builtin', {}], ['exec', { valued: /^-[^-]*a$/ }], ['nohup', {}], ['time', {}],
-  ['nice', { valued: /^-[^-]*n$/ }],
-  ['timeout', { valued: /^-[^-]*[sk]$/, operands: 1 }],
-]);
 const NAME = /^[A-Za-z_]\w*$/;
-const ASSIGNMENT = /^([A-Za-z_]\w*)(\+?)=/;
 const commandName = (raw) => basenameOf(unquote(raw ?? ''));
 // delete-nested.mjs's way back into the walk (function declarations are hoisted, so this is complete before any call)
 const WALKERS = { judgeText, shellContext, textsOf };
@@ -63,9 +57,7 @@ function namesPathCommand(text) {
     const words = part.split(/\s+/).filter(Boolean);
     let i = 0;
     while (ASSIGNMENT.test(words[i] ?? '')) i++;
-    for (let spec = WRAPPERS.get(commandName(words[i])); spec !== undefined; spec = WRAPPERS.get(commandName(words[i])))
-      i = wrapperEnd(words, i, spec);
-    return (words[i] ?? '').includes('/');
+    return (words[commandStart(words, i)] ?? '').includes('/');
   });
 }
 
@@ -76,26 +68,9 @@ function assignmentOf(raw, ctx) {
   return [name, values.map((value) => ({ ...value, glob: false }))];
 }
 
-/** The index of the command after the wrapper at `start` and its own words; `onAssign` gets each `NAME=value` word an `assigns` wrapper has. */
-function wrapperEnd(words, start, spec, onAssign = () => {}) {
-  let i = start + 1;
-  let operands = spec.operands ?? 0;
-  for (; i < words.length; i++) {
-    const word = unquote(words[i]);
-    if (word.startsWith('-') && word !== '-') i += spec.valued?.test(word) ? 1 : 0;
-    else if (spec.assigns && ASSIGNMENT.test(words[i])) onAssign(words[i]);
-    else if (operands-- <= 0) break;
-  }
-  return i;
-}
-
-/** The words after any wrappers (sudo, env, nohup, timeout ...); `env NAME=value` words join `prefix`. */
+/** The words after any wrappers (see delete-wrappers.mjs); `NAME=value` words of `sudo` and `env` join `prefix`. */
 function unwrap(words, prefix, ctx) {
-  let rest = words;
-  for (let spec = WRAPPERS.get(commandName(rest[0])); spec !== undefined; spec = WRAPPERS.get(commandName(rest[0]))) {
-    rest = rest.slice(wrapperEnd(rest, 0, spec, (word) => prefix.push(assignmentOf(word, ctx))));
-  }
-  return rest;
+  return words.slice(commandStart(words, 0, (word) => prefix.push(assignmentOf(word, ctx))));
 }
 
 /** The texts a nested shell reads from these words, joined by spaces; unknown parts become UNKNOWN_TEXT, FRESH the mktemp word. */
@@ -131,9 +106,12 @@ function judgeShell(args, prefix, ctx) {
   return firstFound(textsOf([args[i]], ctx), (text) => judgeText(text, inner));
 }
 
-/** The folder a cd, pushd or popd word leads to: FRESH under a mktemp folder, null when the guard cannot place it. */
+/**
+ * The folder a cd, pushd or popd word leads to: FRESH under a mktemp folder (not when it climbs out with `..`), null when the
+ * guard cannot place it.
+ */
 function placeOf(text, cwd) {
-  if (text.startsWith(FRESH)) return FRESH;
+  if (isUnderFresh(text)) return FRESH;
   if (text === '') return cwd;
   if (text.includes(UNKNOWN) || text.includes(FRESH)) return null;
   if (isAbsolute(text)) return resolve(text);
@@ -250,12 +228,26 @@ function restoreSubstitutions(text, segs) {
 }
 
 /**
+ * The deepest the `$(` of a text are open at once (quoting is ignored). One cheap pass before lexing, because the cost of the
+ * walk grows with the square of the nesting.
+ */
+function substitutionDepth(text) {
+  let depth = 0;
+  let deepest = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '$' && text[i + 1] === '(') deepest = Math.max(deepest, ++depth);
+    else if (text[i] === ')' && depth > 0) depth--;
+  }
+  return deepest;
+}
+
+/**
  * Judges each command of a text in order; `$(..)` bodies inside double quotes run in a copy of the context. A text nested
- * deeper than MAX_DEPTH is not parsed: when it may delete it counts as one recursive delete of an unknown target (ADR 0054
- * item 4).
+ * deeper than MAX_DEPTH, or with `$(` open more than MAX_NESTING deep, is not parsed: when it may delete it counts as one
+ * recursive delete of an unknown target (ADR 0054 item 4).
  */
 function judgeText(command, ctx) {
-  if (ctx.depth > MAX_DEPTH) {
+  if (ctx.depth > MAX_DEPTH || substitutionDepth(command) > MAX_NESTING) {
     const unknownDelete = { op: NESTED_OP, word: command, value: UNKNOWN_VALUE, recursive: true };
     return mayDelete(command) ? targetReason(unknownDelete, ctx) : null;
   }
