@@ -2,7 +2,7 @@
 // by the rules rm has (delete-ops.mjs, delete-places.mjs):
 // - find with -delete, or -exec, -execdir, -ok or -okdir running rm, unlink, or `sh -c` or `env -S` text that may delete, also behind a
 //   wrapper (delete-wrappers.mjs): free when a name or path test that keeps .git out picks each file the delete reaches, else each
-//   root is judged as a recursive delete;
+//   root is judged as a recursive delete; each exec command too, a level deeper (`{}` a fresh path; -execdir, -okdir: any folder);
 // - rsync --delete (and --del, --delete-*): the destination's contents as a recursive match-all; --remove-source-files: each
 //   source's contents, not recursive; a remote path (`host:path`, `rsync://`) is not judged;
 // - git clean with two or more -f: refused unless git works in a folder inside a temp root;
@@ -28,7 +28,8 @@ const TESTS = new Set([...NAME_TESTS, ...REGEX_TESTS, '-path', '-ipath', '-whole
 const NEGATIONS = new Set(['!', '-not']);
 const BRANCH_STARTS = new Set(['-o', '-or', ',']); // a -o branch runs on the files the one before did not take, `,` on all
 const EXEC_ACTIONS = new Set(['-exec', '-execdir', '-ok', '-okdir']);
-const EXEC_ENDS = new Set([';', '+']);
+const IN_MATCH_FOLDER = new Set(['-execdir', '-okdir']);
+const MATCH = '{}'; // where find puts the path it picked
 const PRINT_ACTIONS = new Set(['-print', '-print0', '-printf', '-ls']);
 const REMOVERS = new Set(['rm', 'unlink']);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
@@ -97,10 +98,12 @@ function deletesAt(words, at, mayDelete) {
     || (command === 'env' && mayDelete(splitStringText(words.slice(0, end), start) ?? ''));
 }
 
-/** The index of the `;` or `+` that ends the exec action at `at` (the words between are its command's); the end when none. */
+/** The index of the `;`, or of a `+` right after a `{}`, that ends the exec action at `at` (the words between are its command's). */
 function execEnd(words, at) {
-  const end = words.findIndex((word, i) => i > at && EXEC_ENDS.has(unquote(word)));
-  return end === -1 ? words.length : end;
+  let end = at + 1; // a scan from `at`, not from 0: a find with very many exec actions stays linear
+  const isEnd = () => unquote(words[end]) === ';' || (unquote(words[end]) === '+' && unquote(words[end - 1]) === MATCH);
+  while (end < words.length && !isEnd()) end++;
+  return end;
 }
 
 /** The one known text a raw word resolves to; null for a missing word, more than one value, an unset name or an unknown part. */
@@ -163,12 +166,32 @@ function actsUnpicked({ roots, expression, follows }, isAction, ctx) {
   return false;
 }
 
-/** find: a delete that no name or path test narrows judges each root as a recursive delete; any other find is free. */
-function judgeFind(args, ctx, { mayDelete }) {
+/**
+ * Judges each exec action's command that may delete one level deeper (judgeText stops at MAX_DEPTH). find puts each path it picks
+ * where `{}` stands, in any word and whatever the quotes; the roots say where those lie, so FRESH stands for a match (free unless
+ * it climbs out with `..`). -execdir and -okdir run in a match's folder: cwd unknown.
+ */
+function judgeExecs(expression, ctx, { judgeText, mayDelete }) {
+  for (let at = 0; at < expression.length; at++) {
+    const word = unquote(expression[at]);
+    if (TESTS.has(word)) at++; // the test's pattern
+    if (!EXEC_ACTIONS.has(word)) continue;
+    const end = execEnd(expression, at);
+    const text = expression.slice(at + 1, end).map((raw) => raw.replaceAll(MATCH, FRESH)).join(' ');
+    const where = IN_MATCH_FOLDER.has(word) ? { cwd: null, cwdThrough: null } : {};
+    const reason = mayDelete(text) ? judgeText(text, { ...childContext(ctx), ...where, depth: ctx.depth + 1 }) : null;
+    if (reason !== null) return reason;
+    at = end;
+  }
+  return null;
+}
+
+/** find: a delete that no name or path test narrows judges each root as a recursive delete; each exec command is judged too. */
+function judgeFind(args, ctx, judgeNested) {
   const find = findParts(args);
-  if (!actsUnpicked(find, (words, at) => deletesAt(words, at, mayDelete), ctx)) return null;
   const op = find.expression.some((word) => unquote(word) === '-delete') ? 'find -delete' : 'find -exec rm';
-  return firstFound(find.roots, (root) => judgeDelete(op, ['-r', '--', root], ctx));
+  const roots = actsUnpicked(find, (words, at) => deletesAt(words, at, judgeNested.mayDelete), ctx) ? find.roots : [];
+  return firstFound(roots, (root) => judgeDelete(op, ['-r', '--', root], ctx)) ?? judgeExecs(find.expression, ctx, judgeNested);
 }
 
 /** rsync's paths: the words that are not options, an option's separate value skipped; the last one is the destination. */
