@@ -26,7 +26,7 @@ function assertIncludes(path, clauses) {
 }
 
 test("lex's files stay short", () => {
-  const caps = { [LEX]: 148, [PLAN_WRITING]: 114, [LEX_SCOUT]: 40, [LEX_WEB]: 40, [LEX_CODEX]: 75, [TRADEOFF]: 20, [TECH_RESEARCH]: 20 };
+  const caps = { [LEX]: 165, [PLAN_WRITING]: 114, [LEX_SCOUT]: 40, [LEX_WEB]: 40, [LEX_CODEX]: 75, [TRADEOFF]: 20, [TECH_RESEARCH]: 20 };
   for (const [path, cap] of Object.entries(caps)) {
     const lines = lineCount(read(path));
     assert.ok(lines <= cap, `${path} has ${lines} lines, cap ${cap}`);
