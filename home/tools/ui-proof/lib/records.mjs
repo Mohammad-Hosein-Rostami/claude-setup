@@ -17,7 +17,7 @@ import path from 'node:path';
 import { git } from './ui-files.mjs';
 
 export const MAX_RECORDS = 200;
-export const PROOF_AGENT = 'pixel-qa'; // only its PASS on the tree that lands is the final gate
+export const PROOF_AGENT = 'pixel-qa'; // only its PASS counts as the screen's final verdict (it holds no land)
 // The non-writers whose runs prove a `same` or `render` plan (ui-plan.mjs), at the base and at the tip alike (P14).
 export const RENDER_PROOF_AGENTS = Object.freeze(['dev-run', PROOF_AGENT]);
 const FILE_MODE = 0o600;
