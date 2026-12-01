@@ -151,8 +151,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
 - Landing is one script call, not an agent: the `land` script (`home/tools/land`) rebases the branch, fast-forwards it with
   `git merge --ff-only`, pushes the base, deletes the landed branch and keeps its pool folder for the next lane. There is no
   land test: `land` lands after the rebase, also when the base and the lane changed the same files. A rebase conflict is
-  reported first. A machine sync, where your setup has one, brings your other machines along (`docs/setup.md`, "Sync the
-  machines").
+  reported first. A broken land is undone with `node ~/.claude/tools/land/undo.mjs --repo <main checkout>`: one new
+  commit that reverts the last land, pushed like a land, never a reset. A machine sync, where your setup has one, brings
+  your other machines along (`docs/setup.md`, "Sync the machines").
 - UI work is checked as closely as the change needs, by the check plan (`node ~/.claude/tools/ui-proof/ui-proof.mjs plan`, rules
   in `home/standards/ui-checks.md`): nobody labels the work; the request, the diff and the screens it reaches decide. A docs page,
   tests or config need no UI proof (none); a dependency bump or a "no visual change" request needs identical renders before and

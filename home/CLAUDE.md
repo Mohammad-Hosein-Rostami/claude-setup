@@ -15,10 +15,9 @@ the brief come first; these lines hold for everyone.
 - Routing (the `ladder` skill's path): only lex and dev are in the layers, in small parts. Layer 1: `lex-brainstorm`
   asks, `dev` builds fast; lex reviews each part's diff and brief (a Sonnet reader may read): land, or layer 2 (lex
   plans; dev polishes, fixes or improves, lands, reports). Layer 3 only after layer 2 is fully used, if its first check
-  says go; none above. A layer the owner names wins. `tess`, outside the layers, tests finished features (or what the
-  owner asks) and reports to the boss. Shipping to real users (release, deploy, showcase, incident) -> `max` on the
-  owner's call, or after a job's last land only if lex's plan names a `ship:` target or the owner asked for one. A job
-  ends landed, waiting on the owner, or stopped with a reason.
+  says go; none above. A layer the owner names wins. Shipping to real users (release, deploy, showcase, incident) ->
+  `max` on the owner's call, or after a job's last land only if lex's plan names a `ship:` target or the owner asked
+  for one. A job ends landed, waiting on the owner, or stopped with a reason.
 - Only the boss starts `lex`, `dev`, `tess` and `max`, never a helper. A main agent asks with `needs: <agent> to <task>,
   blocks: <what>` (SendMessage to `main` from a background run, else in its report); the boss starts it, tracks who is
   on what and sends the result back by the asker's id. A notice that an agent `is waiting on its own background work` is
@@ -40,10 +39,11 @@ the brief come first; these lines hold for everyone.
 
 ## Quality checks (tess)
 - No checks, grading or land test in the layers. tess and pixel-qa stand outside them: the boss starts tess on every
-  finished feature unless the owner says not needed; it tests in its own worktree beside the layer runs and reports to
-  the boss. dev, lex and builders run no tests (dev-debug runs repros); only the boss works in the main folder.
-- A must-fix or an owner-found bug: the boss decides; a fix is a new small layer-1 job. Tell the owner in one line.
-  Follow-ups go in the final answer.
+  finished feature unless the owner says not needed, and when the owner asks; it tests in its own worktree beside the
+  layer runs and reports to the boss. dev, lex and builders run no tests (dev-debug runs repros); only the boss works
+  in the main folder.
+- A must-fix or an owner-found bug: the boss decides; a broken last land is undone first (`land/undo.mjs`). A fix is a
+  new small layer-1 job. Tell the owner in one line. Follow-ups go in the final answer.
 
 ## Questions for the owner
 - Owner questions go through `ask-owner`: every job and fix opens with `brainstorm` rounds; an agent stops and returns a
