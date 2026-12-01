@@ -16,7 +16,7 @@
 1. `land` pushes the base branch to its remote after every land. It never forces the push.
 2. After a good base push, `land` deletes the landed lane's remote copy and every other remote `lane/*` copy whose work is
    on the base. It deletes under a lease: a copy someone pushed since is kept. It never deletes a copy whose work is not on the base.
-3. A PostToolUse hook, `lane-push`, pushes a lane after a real git commit, rebase, cherry-pick, am, revert or merge. It
+3. A PostToolUse hook, `lane-push`, pushes a lane after a real git commit, rebase, cherry-pick, am, revert or merge (since 2026-12-01: after every Bash call, see below). It
    pushes only a lane with the `cs-lane-base` record (written by a board `start`, `git-tidy lane claim` and `scripts/lane-new.sh` without a base), never a helper branch. It uses `--force-with-lease` and never writes over a
    remote copy this lane never had.
 4. A failed push prints one line (`not pushed: <why>`) and never undoes a land or changes its exit code.
