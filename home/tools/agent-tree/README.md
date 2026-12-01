@@ -75,7 +75,7 @@ An agent in an open state (`running`, `waiting`, `asking`, `reporting`, `sent ba
 its last record is a minute or more old. The tree does not decide that it is gone: the reader does. In `--json` that number is
 `silentMin`, whole minutes; it is null for a finished agent, for the boss and for an agent with no record.
 
-The fields: `<state> <type> <id8> <model>/<effort> "<description>" <tokens>k <age>`.
+The fields: `<state>[, silent <N> min] <type> <id8> <model>/<effort> "<description>" <tokens>k <age>`.
 
 - `<type>` is the agent type (`boss` for the session itself); `<id8>` the first 8 characters of the agent id.
 - `<model>` and `<effort>` are the ones the agent ran on most (from its token use), else the ones it was started with; `?` when

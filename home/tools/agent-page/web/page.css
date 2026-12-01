@@ -1,6 +1,6 @@
 /* Styles of the agent page: tokens below, light and dark (prefers-color-scheme), one colour family per state with every text
-   colour at least 4.5:1 on its background and the state word always shown. Mobile-first: one column that reflows at 320 px, the filter bar wraps; from 60rem the filter bar spans
-   the top, the tree and the agent panel sit side by side and the timeline is below. Indent per depth comes from --depth (set by
+   colour at least 4.5:1 on its background and the state word always shown. Mobile-first: one column that reflows at 320 px,
+   the filter bar wraps; from 60rem the filter bar spans the top, the tree and the agent panel sit side by side and the timeline is below. Indent per depth comes from --depth (set by
    page.js), capped so deep trees fit. Every control is at least --target high. No motion at all. */
 :root {
   color-scheme: light dark;

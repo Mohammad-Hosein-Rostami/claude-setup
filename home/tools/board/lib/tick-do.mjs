@@ -14,9 +14,9 @@
 //   verdict for its tip: no verdict is a check step, `layer2` a hold step. A snapshot is offered for release only when its lock
 //   is at least an hour old, every live tess names its own folder (`lane-<n>`) and none names this one (plan section 5.7), and
 //   the release carries `--expect` with its lock reason, so a folder claimed again since is never freed. A report step prints for
-//   every job whose pieces have all landed (tick.mjs jobOf isDone), every tick, with the command that forgets the job; never while
-//   the base has a finding or the ledger cannot be read; a job that waits for its layer-3 first check prints that check step
-//   instead, and its report step only after the check's go or stop. Docs: docs/adr/0056-board-prints-facts.md.
+//   every job whose pieces have all landed and that has no open tess mark (tick.mjs jobOf isDone), every tick, with the command
+//   that forgets the job; never while the base has a finding or the ledger cannot be read; a job that waits for its layer-3 first
+//   check prints that check step instead, and its report step only after the check's go or stop. Docs: docs/adr/0056-board-prints-facts.md.
 import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { cleanText } from './clean-text.mjs';
