@@ -279,18 +279,23 @@ Once every part is in and committed, review the whole change once, by reading, a
 1. Parse check of each changed code file, nothing more: `node --check <file>` (.js, .mjs, .cjs), `bash -n <file>` (.sh), and
    `node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' <file>` (.json). It only parses (no code runs), so
    it is no test; other languages get none.
-   A changed live file (home/hooks/*, settings/*.json, home/tools/land/*, home/tools/board/*) also gets one smoke run of
-   a few seconds, with a scratch HOME and TMPDIR in the same Bash call: `<scratch>` is a new literal folder
-   `smoke-<branch>` in your scratchpad (each `/` as `-`), never a variable from an earlier call, and the call starts `cd
-   <worktree> && mkdir -p <scratch>/home <scratch>/tmp && ...`. A hook (or the hook that imports a changed
-   home/hooks/lib file): `printf '%s' '<its sample JSON>' | HOME=<scratch>/home TMPDIR=<scratch>/tmp node
-   home/hooks/<name>.mjs`, exit 0 expected. A board file: `git clone -q <worktree> <scratch>/clone && env -u
-   CLAUDE_CODE_SESSION_ID HOME=<scratch>/home TMPDIR=<scratch>/tmp node home/tools/board/board.mjs peers --repo
-   <scratch>/clone`, exit 0 expected. A land file: `HOME=<scratch>/home TMPDIR=<scratch>/tmp node
-   home/tools/land/land.mjs --help`, which prints its usage and exits 2 (land has no read-only command), exit 2
-   expected. settings/*.json: each hook a changed line names, run as a hook. A crash (a stack trace) or another exit
-   than the expected one is a failed parse check. It runs no test suite and gives no grade; leave the scratch folder,
-   never delete through HOME, TMPDIR or a variable.
+   A changed live file (home/hooks/*, settings/*.json, home/tools/land/*, home/tools/board/*) also gets one smoke run of a
+   few seconds, with a scratch HOME and TMPDIR in the same Bash call: `<scratch>` is a new literal folder `smoke-<branch>`
+   in your scratchpad (each `/` as `-`), never a variable from an earlier call, and the call starts `cd <worktree> &&
+   mkdir -p <scratch>/home <scratch>/tmp && ...`. A hook (or the hook that imports a changed home/hooks/lib file): `printf
+   '%s' '<its sample JSON>' | HOME=<scratch>/home TMPDIR=<scratch>/tmp node home/hooks/<name>.mjs`, exit 0 expected. A
+   board file: `test -d <scratch>/clone-<tip> || { git clone -q <worktree> <scratch>/clone-<tip> && git -C
+   <scratch>/clone-<tip> switch -q -c smoke-base; } && env -u CLAUDE_CODE_SESSION_ID HOME=<scratch>/home
+   TMPDIR=<scratch>/tmp node home/tools/board/board.mjs peers --repo <scratch>/clone-<tip>` (`<tip>` is your HEAD's 7-hex
+   sha; the clone sits on its own branch, because peers refuses a clone on your work branch), exit 0 expected. A land
+   file: `HOME=<scratch>/home TMPDIR=<scratch>/tmp node home/tools/land/land.mjs --help`, which prints its usage and exits
+   2 (land has no read-only command), exit 2 expected. `--help` and `peers` do not load the files imported later (push,
+   tick-after, board tick, start and done), so each changed .mjs under home/tools/land or home/tools/board also gets
+   `HOME=<scratch>/home TMPDIR=<scratch>/tmp node --input-type=module -e 'await import(process.argv[1])' <absolute path of
+   the file>`, exit 0 expected. Skip land.mjs, board.mjs and any command-line tool that acts on an argument.
+   settings/*.json: each hook a changed line names, run as a hook. A crash (a stack trace) or another exit than the
+   expected one is a failed parse check. It runs no test suite and gives no grade; leave the scratch folder, never delete
+   through HOME, TMPDIR or a variable.
 2. Read `git -C <worktree> diff <BASE>..HEAD` whole. For each hunk: the acceptance line it serves (none: take it out, C1), and
    the users and input states it touches.
 3. Walk each input state you listed through the changed code, branch by branch, and each user through its call: what does it
