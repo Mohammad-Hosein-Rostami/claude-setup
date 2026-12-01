@@ -51,8 +51,8 @@ const SENTENCES = {
     'an unattended run waits up to 5 minutes per round.'],
 
   // Every other fix piece starts with lex-brainstorm's rounds, then `board start --fix`.
-  [`${TESS_AGENT}: a layer-2 or layer-3 must-fix gets lex-brainstorm's rounds, then board start --fix`]: [TESS_AGENT,
-    "then routes the fix by the ladder skill's Move up (a layer-1 run moves up; a layer-2 or layer-3 run gets lex-brainstorm's rounds, then board start --fix)."],
+  [`${TESS_AGENT}: a must-fix goes to the boss, who decides`]: [TESS_AGENT,
+    "the boss re-runs it on the newest main and decides what to do, including whether to start a path (a new layer-1 job)."],
   [`${DAILY_USE}: the proof-fix item wakes lex-brainstorm before board start --fix`]: [DAILY_USE,
     "For any other piece the boss first wakes lex-brainstorm (found: tess, with the proof's detail file), then runs the printed command board start --fix <root>-f<n> ... --found tess --proof-of <piece> (<root> the first piece of its fix chain) with an aligned: line after the brief it prints;"],
   [`${DAILY_USE}: a failed sync becomes a fix with lex-brainstorm's rounds`]: [DAILY_USE,
