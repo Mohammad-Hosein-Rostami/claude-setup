@@ -23,9 +23,10 @@ const DAY_MS = 24 * HOUR_MS;
 const SUMMARY_LINE = /^disk-clean: \d+ items/m; // the first line of the report, printed when the run has ended
 
 function setup() {
+  const nowMs = Date.now(); // the test's one clock, taken before any file is written: a stamp or lock the product writes later is never older than its margin
   const home = makeTempDir('dcs-home-');
   const started = [];
-  const deps = { stampPath: join(home, 'state', 'disk-clean.stamp'), logPath: join(home, 'logs', 'disk-clean.log'), tool: '/the/tool.mjs', nowMs: Date.now(), start: (args) => started.push(args) };
+  const deps = { stampPath: join(home, 'state', 'disk-clean.stamp'), logPath: join(home, 'logs', 'disk-clean.log'), tool: '/the/tool.mjs', nowMs, start: (args) => started.push(args) };
   return { home, started, deps };
 }
 const startup = { hook_event_name: 'SessionStart', source: 'startup', session_id: SESSION };
@@ -69,13 +70,14 @@ test('an unsafe session id is not passed on', () => {
 });
 
 test('the real clean-up, started by the hook, writes every NOT removed line to the log: the hook passes --all-lines', posix, async () => {
+  const T = Date.now();
   const home = makeTempDir('dcs-lines-');
   const FAILING = 12; // more than the 10 lines a run by hand prints
   for (let i = 0; i < FAILING; i += 1) {
     const item = join(fixtureFolders(home).tmp, `cs-run-Fr${String(i).padStart(4, '0')}`);
     mkdirSync(join(item, 'open'), { recursive: true });
     chmodSync(join(item, 'open'), 0o777); // writable by others: the removal refuses the item
-    const old = new Date(Date.now() - 3 * DAY_MS);
+    const old = new Date(T - 3 * DAY_MS);
     for (const path of [join(item, 'open'), item]) utimesSync(path, old, old);
   }
   assert.equal((await runHook(home)).code, 0);
@@ -153,7 +155,7 @@ test('cleanEnv keeps only the allowed names; CLAUDE_CONFIG_DIR is one of them', 
  * A fixture home where a session of a second config dir (~/.claude-plain) is running: registered with a live pid and writing its transcript
  * only there, its scratchpad in the shared root idle for 4 days. The default config dir (~/.claude) has its folders and knows nothing of it.
  */
-function otherConfigDirWorld() {
+function otherConfigDirWorld(nowMs) {
   const home = makeTempDir('dcs-other-');
   const configDir = join(home, '.claude-plain');
   const scratchpad = join(fixtureFolders(home).claudeTmp, '-proj', OTHER_CONFIG_SESSION);
@@ -161,7 +163,7 @@ function otherConfigDirWorld() {
   writeFileSync(join(configDir, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: OTHER_CONFIG_SESSION }));
   writeFileSync(join(configDir, 'projects', '-proj', `${OTHER_CONFIG_SESSION}.jsonl`), '{}\n');
   writeFileSync(join(scratchpad, 'work.txt'), 'not saved anywhere else');
-  const idle = new Date(Date.now() - 4 * DAY_MS);
+  const idle = new Date(nowMs - 4 * DAY_MS);
   for (const path of [join(scratchpad, 'work.txt'), scratchpad]) utimesSync(path, idle, idle); // deepest first: writing a file updates its folder's time
   return { home, configDir, work: join(scratchpad, 'work.txt') };
 }
@@ -179,7 +181,7 @@ async function finishedLog(home) {
 }
 
 test('the real clean-up, started by the hook in a session of another config dir, gets CLAUDE_CONFIG_DIR and skips the session rules: the scratchpad stays', async () => {
-  const { home, configDir, work } = otherConfigDirWorld();
+  const { home, configDir, work } = otherConfigDirWorld(Date.now());
   assert.equal((await runHook(home, { CLAUDE_CONFIG_DIR: configDir })).code, 0);
   const log = await finishedLog(home);
   assert.equal(log.match(/^ {2}SKIPPED: /gm)?.length, 2, log);
@@ -188,7 +190,7 @@ test('the real clean-up, started by the hook in a session of another config dir,
 });
 
 test('the real clean-up, started by the hook in a default session, keeps the scratchpad of a running session of another config dir and says so', async () => {
-  const { home, work } = otherConfigDirWorld();
+  const { home, work } = otherConfigDirWorld(Date.now());
   assert.equal((await runHook(home)).code, 0);
   const log = await finishedLog(home);
   assert.match(log, /found, 0 removed/);
@@ -267,28 +269,48 @@ test('the log: a symlink or a FIFO is not opened (nothing written through, no wa
   }
 });
 
-/** Starts STARTUP_RACERS processes that all call startIfDue at the same instant on one stamp; returns how many started a clean-up. */
-async function racedStarts(home, stampPath) {
-  const barrier = Date.now() + 600;
-  const script = `import { appendFileSync } from 'node:fs';
+/** Starts a racer: `ready` settles when it prints its ready line (rejects with its stderr if it exits first); `closed` when it exits. */
+function startRacer(script) {
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  const closed = new Promise((resolve) => child.on('close', resolve));
+  const ready = new Promise((resolve, reject) => {
+    child.stdout.once('data', resolve);
+    closed.then(() => reject(new Error(`a racer exited before it was ready: ${stderr}`)));
+  });
+  return { ready, closed };
+}
+
+/** Starts STARTUP_RACERS processes that all call startIfDue on one stamp, with the clock nowMs, once every one is ready and the go file exists; returns how many started a clean-up. */
+async function racedStarts(home, stampPath, nowMs) {
+  const goFile = join(home, 'go');
+  const script = `import { appendFileSync, existsSync } from 'node:fs';
 import { startIfDue } from ${JSON.stringify(new URL('../home/hooks/disk-clean-start.mjs', import.meta.url).href)};
-while (Date.now() < ${barrier}) {}
-startIfDue({ source: 'startup', session_id: 'x' }, { stampPath: ${JSON.stringify(stampPath)}, logPath: ${JSON.stringify(join(home, 'log'))}, tool: 't', nowMs: Date.now(), start: () => appendFileSync(${JSON.stringify(join(home, 'starts'))}, 'x') });`;
-  const racers = Array.from({ length: STARTUP_RACERS }, () => new Promise((resolve) => spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: 'ignore' }).on('close', resolve)));
-  await Promise.all(racers);
+process.stdout.write('ready\\n');
+while (!existsSync(${JSON.stringify(goFile)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+startIfDue({ source: 'startup', session_id: 'x' }, { stampPath: ${JSON.stringify(stampPath)}, logPath: ${JSON.stringify(join(home, 'log'))}, tool: 't', nowMs: ${nowMs}, start: () => appendFileSync(${JSON.stringify(join(home, 'starts'))}, 'x') });`;
+  const racers = Array.from({ length: STARTUP_RACERS }, () => startRacer(script));
+  try {
+    await Promise.all(racers.map((racer) => racer.ready));
+  } finally {
+    writeFileSync(goFile, ''); // also frees the racers that are ready when another one died
+  }
+  await Promise.all(racers.map((racer) => racer.closed));
   return existsSync(join(home, 'starts')) ? readFileSync(join(home, 'starts'), 'utf8').length : 0;
 }
 
 test(`${STARTUP_RACERS} sessions starting at the same instant run one clean-up (${RACE_ROUNDS} rounds, half of them with a stale stamp)`, async () => {
+  const T = Date.now();
   for (let round = 0; round < RACE_ROUNDS; round += 1) {
     const home = makeTempDir('dcs-race-');
     const stampPath = join(home, 'state', 'disk-clean.stamp');
     if (round % 2 === 1) {
       mkdirSync(join(home, 'state'));
       writeFileSync(stampPath, 'old');
-      const stale = new Date(Date.now() - 25 * HOUR_MS);
+      const stale = new Date(T - 25 * HOUR_MS);
       utimesSync(stampPath, stale, stale);
     }
-    assert.equal(await racedStarts(home, stampPath), 1, `round ${round}`);
+    assert.equal(await racedStarts(home, stampPath, T), 1, `round ${round}`);
   }
 });
