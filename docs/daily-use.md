@@ -116,9 +116,11 @@ Keep extra usage off in claude.ai so nothing can bill credits.
      reports the job to you, adds the open questions, follow-ups and what was not run, and runs that line's command
      (`board tick --repo <repo> --forget-plan <path>`) to forget the job. The tick never forgets a job itself.
   4. A report's `questions:` go to you (skill `ask-owner`); a `needs:` line starts that agent with the description
-     `<type> for <asker id7>: <task>`, so the board keeps who asked after a compaction. A failed step (a land or a claim
+     `<type> for <asker id7>: <task>`, so the board keeps who asked after a compaction. A failed step (a claim
      refused, a sync that failed) is told to you once and becomes a fix (`lex-brainstorm`'s rounds, then
-     `board start --fix`).
+     `board start --fix`). A land refused on a rebase conflict is no new piece: main's side stands, and the boss sends
+     the lane back to its `dev`, which redoes its own change on top of main while the lane is still open
+     (`git-linear-history`, step 2). Only a clash found after a land becomes a new small layer-1 fix.
 
   A small fix with no plan: after its question rounds, write the fix's description, ending `; aligned: <the aligned
   brief's path>`, to a file first. `node ~/.claude/tools/board/board.mjs start --repo <abs> --fix <id> --files

@@ -60,7 +60,7 @@ const SENTENCES = {
   [`${DAILY_USE}: the must-fix re-check wakes lex-brainstorm before starting its fix`]: [DAILY_USE,
     "A must-fix holds nothing: the boss re-checks it on the newest main and decides. A fix is a new small layer-1 job: the boss wakes lex-brainstorm and, on its aligned brief, starts the fix with board start --fix (a test branch tess wrote, if any, lands as a plain lane)."],
   [`${DAILY_USE}: a failed step becomes a fix with lex-brainstorm's rounds`]: [DAILY_USE,
-    "A failed step (a land or a claim refused, a sync that failed) is told to you once and becomes a fix (lex-brainstorm's rounds, then board start --fix)."],
+    "A failed step (a claim refused, a sync that failed) is told to you once and becomes a fix (lex-brainstorm's rounds, then board start --fix)."],
   [`${HOW_IT_WORKS}: a bug found after a job is done is the boss's call and its fix is a new small layer-1 job`]: [HOW_IT_WORKS,
     "A bug found after a job is done is the boss's call, and its fix is a new small layer-1 job."],
   [`${HOW_IT_WORKS}: a must-fix is re-checked, then lex-brainstorm's aligned brief makes it a new piece`]: [HOW_IT_WORKS,
