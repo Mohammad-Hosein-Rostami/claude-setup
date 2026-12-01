@@ -210,7 +210,7 @@ test('a feature named after an Object.prototype key, with no piece landed, is no
   assert.equal(result.stderr, '');
   assert.ok(!lines(result).some((line) => line.startsWith(FEATURES_LINE)), result.stdout);
   const shown = factsOf(home, repo, plan).jobs[0].features;
-  assert.deepEqual(shown, PROTOTYPE_KEY_FEATURES.map((id) => ({ id, landed: 0, pieces: 1, lands: [], verdict: null, isChecked: false, tessOn: null })));
+  assert.deepEqual(shown, PROTOTYPE_KEY_FEATURES.map((id) => ({ id, landed: 0, pieces: 1, lands: [], verdict: null, isChecked: false, tessOn: null, landsAfterMark: null })));
 });
 
 test('a piece landed twice and marked at its first land only is not checked, with both lands in --json, and checked once marked at the second and done ok', () => {

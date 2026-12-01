@@ -36,6 +36,7 @@ const TEST_PREFIX = 'test/'; // a test branch is no dev lane: the tick names no 
 const DONE = 'done'; // a board agent's state when its turn ended
 const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn; any other end (interrupt, api-error, refusal) is a stop
 const VERDICT_LAYER2 = 'layer2'; // lex's check verdict (tick.checks.lanes) that the lane is a layer-2 job's work
+const VERDICT_MUST_FIX = 'must-fix'; // the verdict of tick-marks.mjs VERDICTS that keeps a feature unchecked
 const BUSY = 'busy';
 const SNAPSHOT_WHY = `${SNAPSHOT_LABEL} `; // lane-slots.mjs: a snapshot claim's busy why is `snapshot <8 of its sha>`
 const LAND = 'node ~/.claude/tools/land/land.mjs';
@@ -160,17 +161,21 @@ function releaseSteps(tick, nowMs) {
 }
 
 /**
- * One start step per feature whose pieces have all landed and that tess has no verdict on (a checked one, or a must-fix the boss
- * decides on), every job in plan order; none while MAX_TESS tess run. A feature whose tess mark has no `done` gets the step only while
- * no tess runs (`board start --tess` refuses otherwise), and its text says so: the boss judges whether that tess is gone.
+ * One start step per feature whose pieces have all landed and that tess has not checked, every job in plan order; none while
+ * MAX_TESS tess run. A feature with a must-fix gets the step too, with how many of its lands its tess mark does not hold: the boss
+ * judges whether the fix is in. Only a later `done ok` checks it, because a landed commit never clears a must-fix (owner). A feature
+ * whose tess mark has no `done` gets the step only while no tess runs (`board start --tess` refuses otherwise), and its text says
+ * so: the boss judges whether that tess is gone.
  */
 function tessSteps(tick) {
   if (tick.tessRunning >= MAX_TESS) return [];
-  const isReady = (feature) => feature.pieces > 0 && feature.landed === feature.pieces && feature.verdict === null
+  const isReady = (feature) => feature.pieces > 0 && feature.landed === feature.pieces && !feature.isChecked
     && (feature.tessOn === null || tick.liveTess.length === 0);
-  const noteOf = (feature) => (feature.tessOn === null
-    ? 'skip if the owner said tess is not needed'
-    : `tess mark ${clean(feature.tessOn).slice(0, SHA_CHARS)} has no done and no tess runs; skip if that tess still works or the owner said tess is not needed`);
+  const noteOf = (feature) => {
+    if (feature.verdict === VERDICT_MUST_FIX) return `must-fix on its tess mark, ${feature.landsAfterMark} of its lands after that mark; start once its fix has landed, skip if the owner said tess is not needed`;
+    if (feature.tessOn === null) return 'skip if the owner said tess is not needed';
+    return `tess mark ${clean(feature.tessOn).slice(0, SHA_CHARS)} has no done and no tess runs; skip if that tess still works or the owner said tess is not needed`;
+  };
   return tick.jobs.flatMap((job) => job.features.filter(isReady).map((feature) => {
     const text = `start tess on ${clean(feature.id)} (${noteOf(feature)})`;
     return step('tess', text, `${START} --repo ${word(tick.repo)} --tess ${word(feature.id)} --job ${word(job.job)}`);
