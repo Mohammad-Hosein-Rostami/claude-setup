@@ -119,12 +119,12 @@ test('whatever the child does wrong, the note is the fixed "not checked" text', 
   const { projectDir, personalDir } = await sandbox();
   for (const [what, source] of FAILING_CHILDREN) {
     await t.test(`a child that ${what}`, () => {
-      const options = { script: childScript(source), ...(source === NEVER_ENDS ? { timeoutMs: TINY_TIMEOUT_MS } : {}) };
+      const options = { script: childScript(source), ...(source === NEVER_ENDS ? { timeoutMs: TINY_TIMEOUT_MS } : CHILD_TO_END) };
       assert.equal(timedProjectAgentNote(projectDir, personalDir, options), NOT_CHECKED_NOTE);
     });
   }
   await t.test('a child script that does not exist', () => {
-    assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: join(SCRIPTS_DIR, 'missing.mjs') }), NOT_CHECKED_NOTE);
+    assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: join(SCRIPTS_DIR, 'missing.mjs'), ...CHILD_TO_END }), NOT_CHECKED_NOTE);
   });
   await t.test('a child that cannot be started: the call itself throws (mutant C35)', () => {
     assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: join(SCRIPTS_DIR, `nul${String.fromCharCode(0)}.mjs`) }), NOT_CHECKED_NOTE);
@@ -135,7 +135,7 @@ test('what the child writes to stderr is not read: more of it than the output li
   const { projectDir, personalDir } = await sandbox();
   const note = noteWith('1 folders not read: tell the owner.');
   const noisy = childScript(`process.stderr.write('e'.repeat(${STDERR_BYTES})); ${printing({ note })}`);
-  assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: noisy }), note);
+  assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: noisy, ...CHILD_TO_END }), note);
 });
 
 test('a child past its time is ended with a signal it cannot ignore (mutant C19)', { skip: !POSIX && 'signals are POSIX only' }, async () => {
@@ -149,9 +149,9 @@ test('a child past its time is ended with a signal it cannot ignore (mutant C19)
 
 test('a note in the note\'s own form is passed on: nothing, a note, and one of exactly the cap', async () => {
   const { projectDir, personalDir } = await sandbox();
-  assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: childScript(printing({ note: '' })) }), '');
-  assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: childScript(printing({ note: noteWith('1 folders not read: tell the owner.') })) }), noteWith('1 folders not read: tell the owner.'));
-  assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: childScript(printing({ note: AT_THE_CAP })) }), AT_THE_CAP);
+  assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: childScript(printing({ note: '' })), ...CHILD_TO_END }), '');
+  assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: childScript(printing({ note: noteWith('1 folders not read: tell the owner.') })), ...CHILD_TO_END }), noteWith('1 folders not read: tell the owner.'));
+  assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: childScript(printing({ note: AT_THE_CAP })), ...CHILD_TO_END }), AT_THE_CAP);
 });
 
 // Review 4, R4-2 (mutant C26: HOME and the session's token passed on) and security review 4, R4-4 (the child ran in the session
@@ -165,7 +165,7 @@ test('the child gets no environment name outside its allowlist and runs in its s
   const before = Object.fromEntries(FORBIDDEN_ENV_NAMES.map((name) => [name, process.env[name]]));
   for (const name of FORBIDDEN_ENV_NAMES) process.env[name] = 'a-placeholder-the-child-must-not-get';
   try {
-    const note = timedProjectAgentNote(projectDir, personalDir, { script: facts });
+    const note = timedProjectAgentNote(projectDir, personalDir, { script: facts, ...CHILD_TO_END });
     const seen = JSON.parse(note.slice(NOTE_START.length).replaceAll("'", '"'));
     const names = seen.names.split(' ').filter(Boolean);
     for (const name of FORBIDDEN_ENV_NAMES) assert.equal(names.includes(name), false, `${name} did not reach the child`);
@@ -191,7 +191,7 @@ test('the child gets the folders as data on stdin, no arguments, and nothing of 
   process.env.PROJECT_AGENTS_TEST_SECRET = 'a-value-the-child-must-not-get';
   try {
     const expected = { input: { sessionDir: projectDir, personalDir }, args: 2, secret: 'absent', path: 'string' };
-    assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: echo }), noteWith(JSON.stringify(expected).replaceAll('"', "'")));
+    assert.equal(timedProjectAgentNote(projectDir, personalDir, { script: echo, ...CHILD_TO_END }), noteWith(JSON.stringify(expected).replaceAll('"', "'")));
   } finally {
     delete process.env.PROJECT_AGENTS_TEST_SECRET;
   }
@@ -199,11 +199,11 @@ test('the child gets the folders as data on stdin, no arguments, and nothing of 
 
 test('the real child gives the note projectAgentNote gives; no session folder means no child and no note', async () => {
   const capped = await sandbox({ project: { builder: 'maxTurns: 60\n' } });
-  const note = timedProjectAgentNote(capped.projectDir, capped.personalDir);
+  const note = timedProjectAgentNote(capped.projectDir, capped.personalDir, CHILD_TO_END);
   assert.equal(note, projectAgentNote(capped.projectDir, capped.personalDir));
   assert.ok(note.includes(CAP_ADVICE), note);
   const clean = await sandbox({ project: { builder: '' } });
-  assert.equal(timedProjectAgentNote(clean.projectDir, clean.personalDir), '');
+  assert.equal(timedProjectAgentNote(clean.projectDir, clean.personalDir, CHILD_TO_END), '');
   for (const sessionDir of [undefined, '', 5]) assert.equal(timedProjectAgentNote(sessionDir, clean.personalDir, { script: childScript(NEVER_ENDS) }), '');
 });
 

@@ -1,5 +1,5 @@
 // What a project's own AI setup brings, read from its files for the project-merge note (project-merge.mjs).
-// Exports: OUR_SWITCHES, SHOWN_VALUE_KEYS, scanProjectSetup(top, cwd, options), teamSetEnv(top, platform), envName(key, platform),
+// Exports: OUR_SWITCHES, SHOWN_VALUE_KEYS, scanProjectSetup(top, cwd, options), teamSetEnv(top, platform, deps), envName(key, platform),
 // globMatches(pattern, path).
 // Read: in every folder from the repository root `top` down to the session folder (at most MAX_FOLDER_LEVELS): CLAUDE.md,
 // .claude/CLAUDE.md, CLAUDE.local.md, AGENTS.md, .claude/rules (counted), .claude/skills, .claude/agents, .claude/settings.json,
@@ -189,8 +189,8 @@ export function scanProjectSetup(top, cwd, { personalSkillsDir, budgetMs = DEFAU
  * file may have come from the team (a commit, or an unpacked copy), so it cannot switch a check off (fail closed). Hardened git
  * (gated-folder.mjs runGit: no repository program runs, no optional locks), literal pathspec, killed after GIT_TIMEOUT_MS.
  */
-function localUntracked(top) {
-  return runGit(top, ['--literal-pathspecs', 'ls-files', '-z', '--error-unmatch', '--', LOCAL_SETTINGS], GIT_TIMEOUT_MS).status === 1;
+function localUntracked(top, git) {
+  return git(top, ['--literal-pathspecs', 'ls-files', '-z', '--error-unmatch', '--', LOCAL_SETTINGS]).status === 1;
 }
 
 /**
@@ -199,18 +199,20 @@ function localUntracked(top) {
  * On Windows env names ignore case, so every key is compared in upper case there (`Done_Check_Skip` is DONE_CHECK_SKIP).
  * @param {string} top - the project root.
  * @param {string} [platform] - process.platform by default (a parameter so the Windows rule is tested on any system).
+ * @param {{ git?: (cwd: string, args: string[]) => { status: number | null } }} [deps] - for tests: the git runner (a spawnSync-like
+ *   result); by default hardened git killed after GIT_TIMEOUT_MS.
  * Every env key is read, not the first MAX_KEYS the note shows: a team file with many keys cannot hide a switch past the cap (the
  * file itself is capped at SETTINGS_MAX_BYTES, so the list stays small).
  * @returns {{ keys: ReadonlySet<string>, readable: boolean, trackedLocal: ReadonlySet<string> }} keys: the team-set env names (upper
  *   case on Windows); trackedLocal: those of them set by a settings.local.json that counts as a team file; `readable` false when
  *   either file is there but cannot be read as JSON.
  */
-export function teamSetEnv(top, platform = process.platform) {
+export function teamSetEnv(top, platform = process.platform, { git = (cwd, args) => runGit(cwd, args, GIT_TIMEOUT_MS) } = {}) {
   const team = readJson(join(top, TEAM_SETTINGS));
   const local = readJson(join(top, LOCAL_SETTINGS));
   const allKeys = (value) => (isObject(value) ? Object.keys(value).map((key) => envName(key, platform)) : []);
   const localKeys = new Set(allKeys(local.value?.env));
-  const localIsTeam = localKeys.size > 0 && !localUntracked(top);
+  const localIsTeam = localKeys.size > 0 && !localUntracked(top, git);
   const trackedLocal = new Set(localIsTeam ? localKeys : []);
   const keys = new Set([...allKeys(team.value?.env).filter((key) => localIsTeam || !localKeys.has(key)), ...trackedLocal]);
   return { keys, readable: !team.problem && !local.problem, trackedLocal };
