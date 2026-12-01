@@ -251,7 +251,7 @@ worktree list and the clean checks are git-tidy's (`../git-tidy/lib/repo.mjs`), 
 `process-tree.mjs`, which codex and the e2e runner use too; the pool folder detach is git-tidy's (`../git-tidy/lib/lane-pool.mjs`). Files: `land.mjs`
 (the CLI and its steps up to the fast-forward), `after-landing.mjs` (the base mark, the ledger line, the lane's clean-up and step 6), `ledger.mjs` (the land ledger), `sweep.mjs` (step 5: the sweep and the `left:` block),
 `run-test.mjs` (runs a test command; land no longer calls it, it stays for its kill-tree tests), `process-tree.mjs` (ends a command's process tree; `isPidAlive`), `refusal.mjs` (the refusal and the
-clean check), `push.mjs` (the push after a landing and the lane push), `push-lane.mjs` (the lane push the lane-push hook starts after a commit), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.
+clean check), `push.mjs` (the push after a landing and the lane push), `push-lane.mjs` (the lane push the lane-push hook starts after a commit), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing), `undo.mjs` (undo the last land). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.
 
 ## Push after the land
 
@@ -301,3 +301,37 @@ bytes the log moves to `log.1` and a new one starts. The lines:
 - `remote copy <remote>/<lane> holds <sha7>, which this lane never had; not overwritten`.
 
 `git config cs.autoPush false` turns this push off too.
+
+## Undo a land
+
+```
+node ~/.claude/tools/land/undo.mjs --repo <base checkout>
+```
+
+Undo reverts the last land of the land ledger (`from..to`, see Land ledger) as one new commit on the base,
+`revert: land <branch> (<from7>..<to7>)`. It then pushes the base like land does (see Push after the land: never forced, the
+same lines) and starts the machine sync. It never resets the base and never rewrites history. `--repo` is the base checkout,
+default the current folder. It prints `undone <branch>: <base> at <sha7> reverts <from7>..<to7>`.
+
+Only the last land of the ledger can be undone, and undo writes no ledger line. It changes nothing until every check passed;
+each refusal is one `undo:` line on stderr and exit 1:
+
+- `no land in the ledger of <dir>; nothing to undo`.
+- `<dir> is not the checkout <branch> landed in; run undo with --repo <folder>`.
+- `not the last land: <base> moved since <branch> landed`. A second undo gets this line too, because the revert commit is on
+  the base.
+- the clean check of the base checkout, for example `<base> (<dir>) has 2 changed or untracked file(s); commit or move them
+  first`. An unfinished merge, rebase or revert, and files whose edits git status hides, are refused the same way.
+- `lane <lane> is built on that land; land or drop it first`.
+
+A revert or its commit that fails is aborted (`git revert --abort`), and undo prints `undo: ... ; nothing changed`.
+
+A push that fails keeps the revert commit on the base. Undo then prints the `not pushed:` line, starts the sync anyway and
+exits 1 with `undo: the revert <sha7> is committed on <base> here but not pushed (above); push it with the next land`. With
+no remote there is nothing to push and undo exits 0.
+
+| Exit | Meaning |
+| ---- | ------- |
+| 0 | undone and pushed (or no remote) |
+| 1 | refused (the `undo:` line says why), or the revert is committed but not pushed |
+| 2 | usage error |
