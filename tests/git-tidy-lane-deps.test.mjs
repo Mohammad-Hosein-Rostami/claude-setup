@@ -83,12 +83,12 @@ test('depsKey differs for another Node ABI, another lockfile hash and another lo
   assert.match(key, /^[0-9a-f]{64}$/, 'one plain folder name');
 });
 
-/** Makes `<cache>/<name>/` (an entry with a node_modules and a readers folder) and sets the readers folder's age. */
-function makeEntry(cache, name, { ageMs = 0, readers = [] } = {}) {
+/** Makes `<cache>/<name>/` (an entry with a node_modules and a readers folder) and sets the readers folder's age `ageMs` before `nowMs`. */
+function makeEntry(cache, name, nowMs, { ageMs = 0, readers = [] } = {}) {
   writeFile(join(cache, name, 'node_modules', 'index.js'), 'module.exports = 1;');
   mkdirSync(join(cache, name, 'readers'), { recursive: true });
   for (const reader of readers) writeFileSync(join(cache, name, 'readers', String(reader)), '');
-  const then = new Date(Date.now() - ageMs);
+  const then = new Date(nowMs - ageMs);
   utimesSync(join(cache, name, 'readers'), then, then);
   utimesSync(join(cache, name), then, then);
 }
@@ -96,13 +96,14 @@ function makeEntry(cache, name, { ageMs = 0, readers = [] } = {}) {
 test('pruneCache removes a temp older than an hour and an unused entry with no live reader, and keeps a live-reader entry, a young temp and a young entry', () => {
   const commonDir = makeTempDir('lane-deps-common-');
   const cache = join(commonDir, 'cs-lane-deps');
-  makeEntry(cache, `${'a'.repeat(64)}.tmp-1234-abcd`, { ageMs: 2 * HOUR_MS });
-  makeEntry(cache, `${'b'.repeat(64)}.tmp-1234-abcd`, { ageMs: HOUR_MS / 2 });
-  makeEntry(cache, 'c'.repeat(64), { ageMs: 8 * DAY_MS, readers: [process.pid] });
-  makeEntry(cache, 'd'.repeat(64), { ageMs: 8 * DAY_MS, readers: [deadPid()] });
-  makeEntry(cache, 'e'.repeat(64), { ageMs: 8 * DAY_MS });
-  makeEntry(cache, 'f'.repeat(64), { ageMs: DAY_MS });
-  const result = pruneCache(commonDir);
+  const now = Date.now(); // one clock for every age and for pruneCache
+  makeEntry(cache, `${'a'.repeat(64)}.tmp-1234-abcd`, now, { ageMs: 2 * HOUR_MS });
+  makeEntry(cache, `${'b'.repeat(64)}.tmp-1234-abcd`, now, { ageMs: HOUR_MS / 2 });
+  makeEntry(cache, 'c'.repeat(64), now, { ageMs: 8 * DAY_MS, readers: [process.pid] });
+  makeEntry(cache, 'd'.repeat(64), now, { ageMs: 8 * DAY_MS, readers: [deadPid()] });
+  makeEntry(cache, 'e'.repeat(64), now, { ageMs: 8 * DAY_MS });
+  makeEntry(cache, 'f'.repeat(64), now, { ageMs: DAY_MS });
+  const result = pruneCache(commonDir, now);
   assert.deepEqual(result, { removed: 3 });
   assert.deepEqual(readdirSync(cache).sort(), [`${'b'.repeat(64)}.tmp-1234-abcd`, 'c'.repeat(64), 'f'.repeat(64)]);
   assert.ok(existsSync(join(cache, 'c'.repeat(64), 'node_modules', 'index.js')), 'the live reader\'s entry is whole');

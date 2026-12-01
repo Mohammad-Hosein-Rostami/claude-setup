@@ -85,9 +85,9 @@ function freeNewLanes(repo, count, env) {
   for (let number = 1; number <= count; number++) assert.equal(release(repo, poolPath(repo, number, env), env).status, 0);
 }
 
-/** Sets the files lastUsedMs reads (HEAD reflog, HEAD, index) to `ageMs` ago. */
-function useAgo(folder, ageMs) {
-  const when = new Date(Date.now() - ageMs);
+/** Sets the files lastUsedMs reads (HEAD reflog, HEAD, index) to `ageMs` before `nowMs`. */
+function useAgo(folder, ageMs, nowMs) {
+  const when = new Date(nowMs - ageMs);
   for (const name of [join('logs', 'HEAD'), 'HEAD', 'index']) {
     const file = join(adminDir(folder), name);
     if (existsSync(file)) utimesSync(file, when, when);
@@ -222,10 +222,11 @@ test('reclaim keeps a new-place free lane idle 1 minute short of 24 h and remove
   const env = laneEnv();
   freeNewLanes(repo, 3, env); // lane-1 is used now: the lowest free folder of a used repo stays whatever the others do
   const [, short, past] = [1, 2, 3].map((number) => poolPath(repo, number, env));
-  useAgo(short, IDLE_MS - MINUTE_MS);
-  useAgo(past, IDLE_MS + MINUTE_MS);
+  const now = Date.now(); // one clock for the ages and the reclaim, so a slow machine cannot age the short lane past its margin
+  useAgo(short, IDLE_MS - MINUTE_MS, now);
+  useAgo(past, IDLE_MS + MINUTE_MS, now);
 
-  const items = reclaim(repo, env);
+  const items = reclaim(repo, env, { now });
 
   const kept = itemOf(items, short);
   assert.deepEqual([kept.action, kept.why], ['kept', 'used 23 h ago']);
