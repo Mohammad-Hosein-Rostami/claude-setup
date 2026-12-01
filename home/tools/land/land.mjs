@@ -1,29 +1,23 @@
 #!/usr/bin/env node
-// Purpose: land one lane on its base branch with one command: rebase the lane onto the base, optionally test the rebased tip,
-//   fast-forward the base checkout to it and record that in the land ledger (ledger.mjs), then clear the lane away (a pool folder
+// Purpose: land one lane on its base branch with one command: rebase the lane onto the base, fast-forward the base checkout to it and record that in the land ledger (ledger.mjs), then clear the lane away (a pool folder
 //   of `git-tidy lane claim` is kept for the next lane, any other worktree is removed) and delete its branch, then every other
 //   branch whose content is all on the base, and print what is left and why (sweep.mjs; the steps after the fast-forward are in
 //   after-landing.mjs), then moves free old-place lane folders into the lane home and removes idle ones (git-tidy reclaim, 60 s
 //   budget), then, in the setup's own repository, starts the machine sync in the background (sync-after.mjs), then the tick of the base checkout (tick-after.mjs:
-//   `board tick` with the remembered plans), so the next round shows at once. It runs no review.
-// Usage: node ~/.claude/tools/land/land.mjs <branch> [--repo <path>] [--test <command>] [--test-timeout <seconds>] [--no-tick]
-//   [--no-sync]
+//   `board tick` with the remembered plans), so the next round shows at once. It runs no review and no test.
+// Usage: node ~/.claude/tools/land/land.mjs <branch> [--repo <path>] [--no-tick] [--no-sync]
 //   --repo is the base checkout (the folder where the base branch is checked out), default the current folder; the base is the
-//   branch checked out there, never a lane (a branch with a lane record, ../git-tidy/lib/base-record.mjs). --test runs
-//   <command> in the lane's worktree at the rebased tip; a failing test refuses the land. --no-tick prints no tick. --no-sync
-//   starts no machine sync.
+//   branch checked out there, never a lane (a branch with a lane record, ../git-tidy/lib/base-record.mjs). --no-tick prints no
+//   tick. --no-sync starts no machine sync.
 // Exports: none (a CLI). Exit codes: 0 landed, 1 refused or stopped (the message says why and what to do), 2 usage error.
 // Invariants:
 // - Nothing changes before every check passed: an unknown branch, a dirty or half-merged base checkout or lane worktree, or a
 //   lane checked out in the main worktree is refused with the reason; so is a lane with no commit in common with the base,
 //   which a rebase would replay whole onto it, and a lane claimed on another base than the one checked out (its record
 //   `branch.<lane>.cs-lane-base`), which could bring that base's commits along. A lane with no record lands as before.
-// - With no --test the lane is rebased and lands, whatever files both sides changed. With --test the rebased tip must pass it
-//   first, and the lane's branch moves only once it passed (test-gate.mjs); only a base that moves in the last step leaves the
-//   lane at the tested sha.
+// - The lane is rebased and lands, whatever files both sides changed; land runs no test.
 // - History stays one line: the base moves only by `git merge --ff-only` of the full sha the rebase produced (never a moving
-//   ref), and with --test that is the sha that was tested. The base's sha is read once: the rebase and the fast-forward both use
-//   it, and a base that moved meanwhile is refused. A rebase that stops is aborted, so the lane is left as it was.
+//   ref). The base's sha is read once: the rebase and the fast-forward both use it, and a base that moved meanwhile is refused. A rebase that stops is aborted, so the lane is left as it was.
 // - After the fast-forward the base is marked as a base (`branch.<base>.cs-base`), so no later sweep deletes it once the owner
 //   works on another branch; a mark that cannot be written is one stderr warning, and the landing goes on and exits 0.
 // - After the land, push.mjs pushes the base to its remote (never forced) and deletes the landed lane/* branch's remote copy; a
@@ -65,32 +59,20 @@ import { listWorktrees } from '../git-tidy/lib/repo.mjs';
 import { shellWord } from '../git-tidy/lib/shell-word.mjs';
 import { finishLanding } from './after-landing.mjs';
 import { LandRefusal, firstLine, refuseUnclean } from './refusal.mjs';
-import { MAX_TIMEOUT_SECONDS } from './run-test.mjs';
-import { testRebasedTip } from './test-gate.mjs';
 
-const USAGE = 'usage: node ~/.claude/tools/land/land.mjs <branch> [--repo <path>] [--test <command>] [--test-timeout <seconds>] [--no-tick] [--no-sync]';
+const USAGE = 'usage: node ~/.claude/tools/land/land.mjs <branch> [--repo <path>] [--no-tick] [--no-sync]';
 const HEADS = 'refs/heads/';
 const EXIT_LANDED = 0;
 const EXIT_REFUSED = 1;
 const EXIT_USAGE = 2;
-// A whole test suite may take a while; past this a test counts as hung, and its processes are killed.
-const DEFAULT_TEST_TIMEOUT_SECONDS = 30 * 60;
 // The options that take a value, and what each value is (for the usage error when it is missing).
-const OPTION_VALUES = { '--repo': 'a folder', '--test': 'a command', '--test-timeout': 'a number of seconds' };
+const OPTION_VALUES = { '--repo': 'a folder' };
 const NO_TICK = '--no-tick';
 const NO_SYNC = '--no-sync';
 
-/** The --test-timeout value as whole seconds; anything but a whole number from 1 to MAX_TIMEOUT_SECONDS is a UsageError. */
-function parseSeconds(text) {
-  if (!/^[1-9][0-9]*$/.test(text)) throw new UsageError(`--test-timeout needs a whole number of seconds above 0, not "${text}"\n${USAGE}`);
-  const seconds = Number(text);
-  if (seconds > MAX_TIMEOUT_SECONDS) throw new UsageError(`--test-timeout can be at most ${MAX_TIMEOUT_SECONDS} seconds (about 24 days), not ${text}\n${USAGE}`);
-  return seconds;
-}
-
 /**
- * The parsed command line: `{ branch, repo, test, testTimeoutSeconds, tick, sync }` (`repo` defaults to the current folder,
- * `test` to null, `tick` and `sync` to true). Anything else is a UsageError.
+ * The parsed command line: `{ branch, repo, tick, sync }` (`repo` defaults to the current folder,
+ * `tick` and `sync` to true). Anything else is a UsageError.
  */
 function parseArgs(argv) {
   const positional = [];
@@ -114,12 +96,9 @@ function parseArgs(argv) {
     }
   }
   if (positional.length !== 1) throw new UsageError(USAGE);
-  if (values['--test']?.trim() === '') throw new UsageError(`--test needs a command\n${USAGE}`);
   return {
     branch: positional[0],
     repo: resolve(values['--repo'] ?? process.cwd()),
-    test: values['--test'] ?? null,
-    testTimeoutSeconds: values['--test-timeout'] === undefined ? DEFAULT_TEST_TIMEOUT_SECONDS : parseSeconds(values['--test-timeout']),
     tick,
     sync,
   };
@@ -172,7 +151,7 @@ function refuseUnrelated({ dir, base }, branch, baseSha) {
 
 /**
  * Rebases the lane onto `baseSha`, in its own worktree, or in the base checkout (switched back to the base after) when it has
- * none. Used when no test runs. A rebase that stops is aborted, so the lane is left as it was. Returns the lane's full tip sha.
+ * none. A rebase that stops is aborted, so the lane is left as it was. Returns the lane's full tip sha.
  */
 function rebaseLane({ dir, base }, branch, worktree, baseSha) {
   const laneRef = `${HEADS}${branch}`;
@@ -205,7 +184,7 @@ function fastForward({ dir, base }, branch, { baseSha, tip }) {
  * Lands `branch` on the base checked out at `repo` up to the fast-forward and its `landed ...` line. Throws LandRefusal when it
  * refuses or stops; nothing has moved then. Returns the landing for finishLanding (after-landing.mjs).
  */
-async function fastForwardLane({ branch, repo, test, testTimeoutSeconds }) {
+function fastForwardLane({ branch, repo }) {
   const checkout = openBase(repo);
   refuseUnclean('the base checkout', checkout.dir);
   const worktree = findLane(checkout, branch);
@@ -215,9 +194,7 @@ async function fastForwardLane({ branch, repo, test, testTimeoutSeconds }) {
   refuseUnrelated(checkout, branch, baseSha);
   // read before the rebase moves it: the ledger check tells a re-run of this landing by it (after-landing.mjs isLandedBefore)
   const laneTip = gitText(checkout.dir, ['rev-parse', '--verify', `${HEADS}${branch}^{commit}`]);
-  const tip = test === null
-    ? rebaseLane(checkout, branch, worktree, baseSha)
-    : await testRebasedTip(checkout, branch, worktree, { baseSha, command: test, timeoutSeconds: testTimeoutSeconds });
+  const tip = rebaseLane(checkout, branch, worktree, baseSha);
   // counted before the fast-forward: a git failure after it would leave a landing with no ledger line
   const count = gitText(checkout.dir, ['rev-list', '--count', `${baseSha}..${tip}`]);
   fastForward(checkout, branch, { baseSha, tip });
@@ -270,7 +247,7 @@ async function main(argv) {
   let landing = null;
   try {
     options = parseArgs(argv);
-    landing = await fastForwardLane(options);
+    landing = fastForwardLane(options);
     finishLanding(landing);
     return EXIT_LANDED;
   } catch (error) {

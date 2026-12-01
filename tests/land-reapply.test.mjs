@@ -1,7 +1,7 @@
 // Tests that land keeps a commit whose patch id pairs with a base commit while its change differs (tess-review R2): patch ids
 // leave out line numbers, so the same line added at another place in the file pairs with a landed commit. A plain `git rebase`
-// drops such a commit as "already upstream" and land then deletes the branch, so its change is lost. land.mjs (with and without
-// --test) and `git-tidy land` rebase with `--reapply-cherry-picks`; a true duplicate still drops, since it becomes empty.
+// drops such a commit as "already upstream" and land then deletes the branch, so its change is lost. land.mjs and `git-tidy land` rebase with
+// `--reapply-cherry-picks`; a true duplicate still drops, since it becomes empty.
 // Every repository is a throw-away one in the OS temp folder (git-tidy-helpers.mjs); each land run gets its own temp HOME, so
 // the ledger goes to <HOME>/.claude/state/land/ there.
 import assert from 'node:assert/strict';
@@ -21,7 +21,6 @@ const LANE = 'lane/l';
 const TEST = 'test/t';
 const SHARED = 'shared.txt';
 const ADDED = 'NEW';
-const PASS = 'exit 0'; // a test command both sh and cmd run as typed
 const POOL_IGNORE = '.claude/\n'; // old-place lane folders and Claude Code's own worktrees live in <repo>/.claude/, so the base checkout stays clean
 
 /** Runs land.mjs with `args` from `repo`, with `home` as HOME and USERPROFILE (where the ledger goes). */
@@ -76,9 +75,9 @@ test('R2: land keeps a test branch whose patch id pairs with the landed lane, an
   assert.equal(lastLanding(repo, home).commits, 1);
 });
 
-test('R2: land --test keeps the pairing commit of a pool lane, and lands its change', () => {
+test('R2: land keeps the pairing commit of a pool lane, and lands its change', () => {
   const { repo, home } = r2WithLaneLanded({ pool: true });
-  const result = landWith(home, repo, [TEST, '--test', PASS]);
+  const result = landWith(home, repo, [TEST]);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(addedOnMain(repo), 2, 'both changes are on main');
   assert.equal(lastLanding(repo, home).branch, TEST);

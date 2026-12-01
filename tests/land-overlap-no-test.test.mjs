@@ -1,6 +1,6 @@
-// Tests for land with no --test when the base and the lane changed the same file (home/tools/land/land.mjs, ef222fdd; guard-removal plan A13):
-// land rebases and lands whatever both sides changed and runs no test of its own; --test still tests the rebased tip and a failing one
-// leaves the base unmoved; a dirty lane worktree is still refused. Before ef222fdd an overlap with no --test was refused (exit 1).
+// Tests for land when the base and the lane changed the same file (home/tools/land/land.mjs, ef222fdd; guard-removal plan A13):
+// land rebases and lands whatever both sides changed and runs no test; a dirty lane worktree is still refused, and so is a lane
+// with no commit in common with the base. Before ef222fdd an overlap was refused (exit 1).
 // Every repository is a throw-away one in the OS temp folder (git-tidy-helpers.mjs), and land runs with its own temp HOME, USERPROFILE and TMPDIR.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CLEAN_ENV, addWorktree, git, makeRepo, snapshot } from './git-tidy-helpers.mjs';
+import { CLEAN_ENV, addWorktree, commit, git, makeRepo, snapshot } from './git-tidy-helpers.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 
 const LAND = fileURLToPath(new URL('../home/tools/land/land.mjs', import.meta.url));
@@ -19,9 +19,6 @@ const BASE_LINES = ['one', 'two', 'three', 'four', 'five'];
 const LANE_LINES = ['lane one', ...BASE_LINES.slice(1)];
 const MOVED_BASE_LINES = [...BASE_LINES.slice(0, -1), 'base five'];
 const MERGED_LINES = ['lane one', ...BASE_LINES.slice(1, -1), 'base five'];
-// Commands both sh and cmd run as typed.
-const PASS = 'exit 0';
-const FAIL = 'exit 1';
 
 const text = (lines) => lines.map((line) => `${line}\n`).join('');
 const outputLines = (output) => output.split(/\r?\n/).filter((line) => line !== '');
@@ -56,7 +53,7 @@ function overlapRepo() {
 /** Everything a refused land must leave alone: the refs, the worktree list and the status of the base and the lane folders. */
 const state = (repo, worktree) => snapshot(repo, worktree);
 
-test('two lanes that changed the same file land with no --test: exit 0, both edits on main in a straight line, no test run', () => {
+test('two lanes that changed the same file land with no test: exit 0, both edits on main in a straight line, no test run', () => {
   const { repo, worktree } = overlapRepo();
   const result = land(repo, '--no-tick');
   assert.equal(result.status, 0, result.stderr);
@@ -72,29 +69,6 @@ test('two lanes that changed the same file land with no --test: exit 0, both edi
   assert.equal(git(repo, 'rev-list', '--count', 'main'), '4', 'base, shared file, base edit and the rebased lane edit on one line');
   assert.equal(existsSync(worktree), false);
   assert.equal(branchExists(repo, LANE), false);
-});
-
-test('a passing --test on overlapping lanes still tests the rebased tip, then lands it', () => {
-  const { repo } = overlapRepo();
-  const result = land(repo, '--test', PASS);
-  assert.equal(result.status, 0, result.stderr);
-  const tip = git(repo, 'rev-parse', 'main');
-  assert.ok(outputLines(result.stdout).includes(`test passed on ${tip}`), result.stdout);
-  assert.equal(readFileSync(join(repo, SHARED), 'utf8'), text(MERGED_LINES));
-});
-
-test('a failing --test on overlapping lanes is refused with exit 1: main is unmoved and the lane is as it was', () => {
-  const { repo, worktree } = overlapRepo();
-  const before = state(repo, worktree);
-  const mainBefore = git(repo, 'rev-parse', 'main');
-  const laneBefore = git(repo, 'rev-parse', LANE);
-  const result = land(repo, '--test', FAIL);
-  assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stderr, new RegExp(`^land: the test of [0-9a-f]{40} failed .*: ${FAIL}\\. Nothing landed: main did not move and ${LANE} is as it was`), result.stderr);
-  assert.equal(git(repo, 'rev-parse', 'main'), mainBefore, 'main did not move');
-  assert.equal(git(repo, 'rev-parse', LANE), laneBefore, 'the lane branch did not move');
-  assert.equal(state(repo, worktree), before, 'refs, worktrees and their status are as they were');
-  assert.equal(readFileSync(join(repo, SHARED), 'utf8'), text(MOVED_BASE_LINES), 'the base file has no lane edit');
 });
 
 test('a lane worktree with an untracked file is refused with exit 1: nothing moves', () => {
@@ -116,4 +90,20 @@ test('a lane worktree with an edited tracked file is refused with exit 1: nothin
   assert.equal(result.status, 1, result.stdout);
   assert.ok(result.stderr.startsWith(`land: the worktree of ${LANE} (${worktree}) has 1 changed or untracked file(s)`), result.stderr);
   assert.equal(state(repo, worktree), before);
+});
+
+test('a lane with no commit in common with the base is refused before anything changes', () => {
+  const repo = makeRepo();
+  const worktree = addWorktree(repo, 'lane', LANE);
+  writeFileSync(join(worktree, 'orphan.txt'), 'orphan');
+  git(worktree, 'add', '--', 'orphan.txt');
+  const root = git(worktree, 'commit-tree', git(worktree, 'write-tree'), '-m', 'a root commit of its own');
+  git(worktree, 'reset', '-q', '--hard', root);
+  commit(repo, 'other.txt');
+  const before = [git(repo, 'rev-parse', 'main'), git(repo, 'rev-parse', LANE)];
+  const result = land(repo);
+  assert.equal(result.status, 1, result.stdout);
+  assert.ok(result.stderr.startsWith(`land: ${LANE} has no commit in common with main: a rebase would replay`), result.stderr);
+  assert.deepEqual([git(repo, 'rev-parse', 'main'), git(repo, 'rev-parse', LANE)], before, 'neither the base nor the lane moved');
+  assert.ok(existsSync(worktree));
 });

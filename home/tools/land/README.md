@@ -3,16 +3,16 @@
 Lands one lane on its base branch by rebase and fast-forward, then deletes the lane and every other branch already on the base.
 
 Lands one lane on its base branch with one command and keeps history one straight line: it rebases the lane onto the base,
-optionally tests the rebased tip, fast-forwards the base checkout to it with `git merge --ff-only` and writes one line to the
+fast-forwards the base checkout to it with `git merge --ff-only` and writes one line to the
 land ledger (below), then clears the lane's folder away (a pool folder from `git-tidy lane claim` stays for the next lane, any
 other worktree is removed) and deletes its branch, then every other branch whose content is all on the base (one content
 proof, below), prints a `left:` list of the branches still there and why, moves the repository's free old-place lane folders
 out of the project and removes the free ones idle 24 hours, starts the machine sync in the background in the
-setup's own repository (below) and ends with the tick of the base checkout (below). It runs no review; after the land it pushes the base (see Push after the land).
+setup's own repository (below) and ends with the tick of the base checkout (below). It runs no review and no test; after the land it pushes the base (see Push after the land).
 Node 22, git, no dependencies. It replaces `land-lane` (plan 2026-11-24).
 
 ```sh
-node ~/.claude/tools/land/land.mjs <branch> [--repo <path>] [--test <command>] [--test-timeout <seconds>] [--no-tick] [--no-sync]
+node ~/.claude/tools/land/land.mjs <branch> [--repo <path>] [--no-tick] [--no-sync]
 ```
 
 `--repo` is the base checkout: the folder where the base branch is checked out (default: the current folder). The base is the
@@ -21,15 +21,9 @@ A lane is never a base: a checked-out branch that `git-tidy lane claim` recorded
 refused (`land: <dir> has the lane <b> checked out (claimed on <c>), not a base: switch it back (git switch <c> there), then
 land again`).
 
-`--test` runs the command (through the shell, in the lane's worktree, at the rebased tip) before the base moves, for example
-`land lane/x --repo ~/code/app --test "node --test tests/*.test.mjs"`. `--test-timeout` is its deadline in seconds (default
-1800, 30 minutes; at most 2147483, about 24 days, the longest a Node timer holds). A land refused because its test failed
-must be run again with the same `--test`, as its refusal says (`Once fixed, run the same land command again,
-with the same --test.`): a run without `--test` would land the lane untested.
-
-With no `--test`, `land` always rebases and lands, also when the base and the lane changed the same files. When both sides
-changed the same files, run the full suite on the rebased tip (`land --test`) before landing: a rebase without a conflict
-can still combine into broken code.
+`land` always rebases and lands, also when the base and the lane changed the same files, and runs no test. `--test` and
+`--test-timeout` are gone: `land <branch> --test x` is refused as an unknown option (exit 2). A lane that overlaps another
+lane's files lands last, with this same command.
 
 Steps, in order; nothing changes until every check has passed:
 
@@ -43,32 +37,21 @@ Steps, in order; nothing changes until every check has passed:
    again`. A lane with no record (an old lane, a branch made with `git worktree add`) lands as before.
 2. Rebase onto the base's sha, read once, with `--reapply-cherry-picks`: a commit is dropped only when its change is already
    on the base (git's default also drops one whose patch id pairs with a base commit while its change differs). A lane with no
-   commit in common with the base is refused. With no test, in the
-   lane's worktree, or, for a branch with no worktree, in the base checkout (which is switched back to the base after). With a
-   test, in the lane's worktree on a detached HEAD, so the branch stays where it was.
+   commit in common with the base is refused. It runs in the
+   lane's worktree, or, for a branch with no worktree, in the base checkout (which is switched back to the base after).
    A rebase that stops (a conflict) is aborted, so the lane is left as it was: rebase it by hand
    (`git rebase --reapply-cherry-picks <base>`), then land again.
-3. Test, only when `--test` is given (`test-gate.mjs`, `run-test.mjs`); a branch with no worktree to run it in is refused,
-   and the refusal gives the step that makes one: `node ~/.claude/tools/git-tidy/git-tidy.mjs lane claim --repo <dir>
-   --branch <branch>` (a pool folder, kept for the next lane once it lands; the branch stays at its own tip), then land again. The command runs in the lane's worktree at the rebased tip. It fails on a non-zero exit, a
-   signal or the deadline. Its whole process group is ended when it ends, at the deadline and on a Ctrl-C of `land`: SIGTERM,
-   then SIGKILL to what is left after 3 s, or at once on a second Ctrl-C (Windows: `taskkill /T /F`); a process that put itself in a group of its own is out
-   of reach. A failure prints its last 40
-   output lines and leaves the base and the lane as they were. Refused too: a worktree or branch that moved during the test, tracked files the test changed in the worktree
-   (untracked ones are allowed), and a base checkout edited or switched to another branch meanwhile. Every refusal in this
-   step puts the worktree back on the unchanged branch; a pass moves the branch to the tested sha.
-4. Fast-forward: `git merge --ff-only <full sha>` in the base checkout, with the sha the rebase produced (with a test, the sha tested).
-   A base that moved since step 2 is refused; after a passing test that leaves the lane at the tested sha. Then the base is
+3. Fast-forward: `git merge --ff-only <full sha>` in the base checkout, with the sha the rebase produced.
+   A base that moved since step 2 is refused. Then the base is
    marked as a base (`git config branch.<base>.cs-base true`), so a later sweep keeps it once you work on another branch; a
    mark that cannot be written is one `land: <base> not marked as a base: ...` line on stderr, and the landing goes on (exit 0).
    Then one line goes to the land ledger ("Land ledger" below).
-5. Clean-up of the lane's folder, then its branch:
+4. Clean-up of the lane's folder, then its branch:
    - A pool folder (`.cs-lanes/<name>-<8 hex>/lane-<n>`, or an old-place `<main worktree>/.claude/worktrees/lane-<n>`, handed out by `git-tidy lane claim` and locked with
      `cs-lane-pool <branch>`) is not removed: git-tidy's `detachLandedSlot` (`../git-tidy/lib/lane-pool.mjs`) detaches it at
-     the landed sha and unlocks it, so `git-tidy lane list` shows it `free` (`busy` while untracked files a `--test` run left
-     are there) and the next claim reuses it with its caches warm (`lane folder <path> detached at <sha> (kept for the next
+     the landed sha and unlocks it, so `git-tidy lane list` shows it `free` (`busy` while untracked files are there) and the next claim reuses it with its caches warm (`lane folder <path> detached at <sha> (kept for the next
      lane)`). An old-place folder prints `(free, in the old place inside the project: the lane folder step below moves it out)`
-     instead, and step 7 moves it into the lane home, where the next claims hand it out. Its ignored files (`node_modules`, a local `.env`) stay; the next claim cleans them, and step 7 removes a free folder idle 24 hours
+     instead, and step 6 moves it into the lane home, where the next claims hand it out. Its ignored files (`node_modules`, a local `.env`) stay; the next claim cleans them, and step 6 removes a free folder idle 24 hours
      (`../git-tidy/README.md`, "lane"). The detach reads the worktrees under the pool lock, so no
      claim or release can change the folder between that read and the switch. A pool folder that cannot be freed (its HEAD
      is not the landed sha, it has tracked changes, or git fails) is never removed or unlocked: it is kept, locked, the
@@ -78,14 +61,14 @@ Steps, in order; nothing changes until every check has passed:
      clean-up with nothing touched, also exit 1 (`... but the clean-up stopped: <why>; deal with that, then run land <branch> again`).
    - With a bad HOME (relative or missing, so the lane home cannot be read), a `lane-<n>` worktree outside the old place that
      holds the landed branch counts as a pool folder: it is detached and kept, never removed as a worktree outside the pool,
-     and the land goes on. Step 7 then prints its `clean-up was skipped` line.
+     and the land goes on. Step 6 then prints its `clean-up was skipped` line.
    - Any other worktree that holds the branch (read under the same lock) is unlocked when locked, then removed with `git worktree remove` (ignored files in it, such as notes
      or `node_modules`, go with it). A git repository inside an ignored folder of that worktree stops the clean-up first (the
      landing stands, exit 1): its commits may be the only copy. The message names the repository; move it out of the
      worktree, then run `land <branch>` again, which finishes the clean-up.
    - Then the branch is deleted with `git branch -d`. A branch already deleted (a `lane release` ran during the land) prints
      `branch <branch> already deleted`.
-6. Sweep (`sweep.mjs`): git-tidy's `prune --apply` over the whole repository, with all its safety checks
+5. Sweep (`sweep.mjs`): git-tidy's `prune --apply` over the whole repository, with all its safety checks
    (`../git-tidy/README.md`, "prune"), held to the one rule: only branches whose content is on the base go ("Folded
    branches" below), each with its clean worktree. Older copies and agent leftover branches whose work is on another branch,
    not on the base, are kept (`its work is in <B>, not all on <base>`); the standalone `git-tidy prune --apply` still removes
@@ -102,7 +85,7 @@ Steps, in order; nothing changes until every check has passed:
    `idle <h> h, ahead <n>` (no commit for 2 hours or more) or `active, ahead <n>`, then
    each stale worktree entry (`<path> (stale worktree entry): kept: <reason>`): the sweep never removes one, since its folder
    may only have moved; `git-tidy prune --apply` removes it once nothing is lost. At most 20 lines, then `+N more`.
-7. Lane folders (`reclaimAfter` in `after-landing.mjs`): git-tidy's `reclaimLanes`, the code of `git-tidy lane reclaim`, over
+6. Lane folders (`reclaimAfter` in `after-landing.mjs`): git-tidy's `reclaimLanes`, the code of `git-tidy lane reclaim`, over
    the whole repository with a budget of 60 s. It runs after the `left:` block and before the tick prints. A land can take up
    to about 60 s longer while old folders go; a pool lock another command holds adds its 60 s wait.
    - Moved: a free folder in the old place inside the project (`<main worktree>/.claude/worktrees/lane-<n>`), at once, with
@@ -254,27 +237,20 @@ written is kept. Restore one with `git branch <b> <sha>` within 2 weeks: git kee
 a FIFO, a folder or a file that cannot be written in its place stops the sweep (stderr, exit 0; move it away). A record after
 a torn last line starts a line of its own.
 
-With a test, these lines come first:
-
-```text
-testing <full sha> in /path/to/lane: npm test
-test passed on <full sha>
-```
-
 | Exit | Meaning |
 | ---- | ------- |
 | 0 | landed and cleaned up |
-| 1 | refused or stopped; the `land:` line says why and what to do (a dirty checkout, an unknown branch, a lane claimed on another base, a rebase conflict, a failed or timed-out test, a lane, worktree or base that moved meanwhile, a ledger line not written after landing, a clean-up step that failed after landing, a pool folder kept locked) |
+| 1 | refused or stopped; the `land:` line says why and what to do (a dirty checkout, an unknown branch, a lane claimed on another base, a rebase conflict, a lane, worktree or base that moved meanwhile, a ledger line not written after landing, a clean-up step that failed after landing, a pool folder kept locked) |
 | 2 | usage error |
 
 Git runs without a shell and without the variables that point it at another repository (`../git-tidy/lib/git.mjs`); the
 worktree list and the clean checks are git-tidy's (`../git-tidy/lib/repo.mjs`), and so are the content proof
 (`../git-tidy/lib/branches.mjs`), the deletion log (`../git-tidy/lib/deletion-log.mjs`), the `in <B>` hint
-(`../git-tidy/lib/in-lane.mjs`) and the sweep (`../git-tidy/lib/prune.mjs`); the test's process tree is ended by
+(`../git-tidy/lib/in-lane.mjs`) and the sweep (`../git-tidy/lib/prune.mjs`); a command's process tree is ended by
 `process-tree.mjs`, which codex and the e2e runner use too; the pool folder detach is git-tidy's (`../git-tidy/lib/lane-pool.mjs`). Files: `land.mjs`
-(the CLI and its steps up to the fast-forward), `after-landing.mjs` (the base mark, the ledger line, the lane's clean-up and step 7), `ledger.mjs` (the land ledger), `sweep.mjs` (step 6: the sweep and the `left:` block),
-`test-gate.mjs` (the test step), `run-test.mjs` (runs the command), `process-tree.mjs` (ends a command's process tree; `isPidAlive`), `refusal.mjs` (the refusal and the
-clean check), `push.mjs` (the push after a landing and the lane push), `push-lane.mjs` (the lane push the lane-push hook starts after a commit), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-test-gate.test.mjs`, `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.
+(the CLI and its steps up to the fast-forward), `after-landing.mjs` (the base mark, the ledger line, the lane's clean-up and step 6), `ledger.mjs` (the land ledger), `sweep.mjs` (step 5: the sweep and the `left:` block),
+`run-test.mjs` (runs a test command; land no longer calls it, it stays for its kill-tree tests), `process-tree.mjs` (ends a command's process tree; `isPidAlive`), `refusal.mjs` (the refusal and the
+clean check), `push.mjs` (the push after a landing and the lane push), `push-lane.mjs` (the lane push the lane-push hook starts after a commit), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.
 
 ## Push after the land
 

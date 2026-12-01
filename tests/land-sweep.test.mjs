@@ -15,8 +15,6 @@ import {
 
 const LANE = 'lane/l';
 const TEST = 'test/t';
-// A test command both sh and cmd run as typed.
-const PASS = 'exit 0';
 const KEEP_TODO = 'sequence.editor=true';
 
 /**
@@ -87,15 +85,13 @@ test('b: a test branch fast-forwarded into the lane, then rewritten by a rebase 
   assert.ok(existsSync(testTree), 'its worktree stays');
 });
 
-test('s: with --test, a test branch the lane carried unchanged through two rebases is deleted after the landing', () => {
-  // The base moved, so the gate rebases the lane again; the test commit's patch is on the base unchanged.
+test('s: a test branch the lane carried unchanged through two rebases is deleted after the landing', () => {
+  // The base moved again, so landing rebases the lane a second time; the test commit's patch is on the base unchanged.
   const { repo, laneTree, testTree, testTip } = testFastForwardedThenRebased({ baseMovesAgain: true, edit: false });
-  const result = land([LANE, '--repo', repo, '--test', PASS, '--no-tick'], repo);
+  const result = land([LANE, '--repo', repo, '--no-tick'], repo);
   assert.equal(result.status, 0, result.stderr);
   const tip = git(repo, 'rev-parse', 'main');
   assert.deepEqual(outputLines(result.stdout), [
-    `testing ${tip} in ${laneTree}: ${PASS}`,
-    `test passed on ${tip}`,
     `landed ${LANE} on main at ${tip} (2 commit(s))`,
     `removed worktree ${laneTree}`,
     `deleted branch ${LANE}`,
