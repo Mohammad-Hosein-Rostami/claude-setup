@@ -89,7 +89,7 @@ function classLengths(text, dotAll) {
   }
   return lengths;
 }
-/** For each index of `pattern`, where a bracket expression with members from there closes (first free `]`), or -1; built right to left. */
+/** Per index of `pattern`: where a bracket expression with members from there closes (first free `]`), or -1. Right to left. */
 function bracketCloses(pattern) {
   const parts = classLengths(pattern, false);
   const closes = new Array(pattern.length + 1).fill(-1);
@@ -136,7 +136,7 @@ function bracketToken(body) {
   return (ch) => tests.some((test) => test(ch)) !== negated;
 }
 
-/** The test of one bracket member; its length tells its kind: 1 a char, 3 a range, 5+ a class. An unknown class matches any character. */
+/** The test of one bracket member, whose length tells its kind (1 a char, 3 a range, 5+ a class); an unknown class matches all. */
 function memberTest(member) {
   if (member.length === 1) return (ch) => ch === member;
   if (member.length === 3) return (ch) => member[0] <= ch && ch <= member[2];
