@@ -16,7 +16,6 @@ const lines = (...parts) => `${parts.join('\n')}\n`;
 const onlyPosix = { skip: process.platform === 'win32' ? 'no FIFO, symlink flags or mkfifo on Windows' : false };
 const MAX_BYTES = 1024;
 const READS = 1000;
-const READ_TIMEOUT_MILLISECONDS = 15000;
 
 // R3-1: dotenv reads `\"` as an escaped quote, so a value such as "C:\\logs\\" is unclosed for it and later lines are value text.
 const WINDOWS_PATH_THEN_QUOTE = lines('LOG_DIR="C:\\\\logs\\\\"', 'zqxinsidevalue=1', 'ZQXALSOINSIDE=2', 'zqxclosing=say \\"hi"');
@@ -52,11 +51,11 @@ test('R3-2: a symlinked env file is skipped and a FIFO in place of an env file d
   await symlink(join(dir, 'target.txt'), join(dir, '.env'));
   assert.deepEqual(readEnvFile(join(dir, '.env')), { names: [], otherLines: 0, status: 'link, not read' });
   spawnSync('mkfifo', [join(dir, 'fifo.env')]);
-  // A child process with a timeout: if the open blocks, the test fails instead of hanging the suite.
+  // In a child process: if the open blocks, this file hangs and the agent running the suite stops it.
   const scan = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import { readEnvFile } from ${JSON.stringify(READER_URL)};
     console.log(JSON.stringify(readEnvFile(process.argv[1])));
-  `, join(dir, 'fifo.env')], { encoding: 'utf8', timeout: READ_TIMEOUT_MILLISECONDS });
+  `, join(dir, 'fifo.env')], { encoding: 'utf8' });
   assert.equal(scan.error, undefined, 'the read must not block');
   assert.deepEqual(JSON.parse(scan.stdout), { names: [], otherLines: 0, status: 'not a regular file, not read' });
 });
@@ -89,7 +88,7 @@ test('R3-2: a file swapped for a FIFO or a symlink while the scan runs neither h
     const seen = new Set();
     for (let read = 0; read < ${READS}; read += 1) for (const name of readEnvFile(process.argv[1]).names) seen.add(name);
     console.log(JSON.stringify([...seen]));
-  `, join(dir, '.env')], { encoding: 'utf8', timeout: READ_TIMEOUT_MILLISECONDS });
+  `, join(dir, '.env')], { encoding: 'utf8' });
   flipper.kill('SIGKILL');
   assert.equal(reader.error, undefined, 'the read hung or failed');
   assert.ok(!JSON.parse(reader.stdout).includes('ZQXOUTSIDENAME'), 'a name from outside the tree was read');

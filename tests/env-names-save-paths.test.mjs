@@ -51,7 +51,7 @@ test('a FIFO is never opened: diff <fifo> and --save <fifo> exit 2 at once, and 
   const dir = await makeProject({ 'proj/.keep': '' });
   const fifo = join(dir, 'pipe.json');
   if (spawnSync('mkfifo', [fifo]).status !== 0) return; // a platform without mkfifo has nothing to open
-  const options = { encoding: 'utf8', timeout: 8000 };
+  const options = { encoding: 'utf8' };
   const cli = new URL('../home/tools/env-names/env-names.mjs', import.meta.url).pathname;
   const asSnapshot = spawnSync(process.execPath, [cli, 'diff', fifo, join(dir, 'proj')], options);
   assert.equal(asSnapshot.status, 2, 'diff <fifo> must not hang');

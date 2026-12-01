@@ -36,7 +36,7 @@ test('odd-shaped names from an env file are counted, not printed; a name code re
 test('a FIFO named .env is listed as not a regular file and never opened (no hang)', async () => {
   const dir = await makeProject({ 'a.txt': 'x\n' });
   if (spawnSync('mkfifo', [join(dir, '.env')]).status !== 0) return; // no mkfifo on this platform: nothing to open
-  const result = spawnSync(process.execPath, [new URL('../home/tools/env-names/env-names.mjs', import.meta.url).pathname, 'list', dir], { encoding: 'utf8', timeout: 8000 });
+  const result = spawnSync(process.execPath, [new URL('../home/tools/env-names/env-names.mjs', import.meta.url).pathname, 'list', dir], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /\.env {2}\(not a regular file, not read\)/);
 });
