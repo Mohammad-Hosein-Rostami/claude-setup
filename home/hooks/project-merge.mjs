@@ -121,9 +121,9 @@ function notesFor(identity, setup, { home, coreHome }) {
 /**
  * What the hook prints for one event.
  * @param {unknown} input - the parsed hook input (`hook_event_name`, `cwd`, `agent_id`).
- * @param {{ home?: string, coreHome?: string, git?: Function, now?: () => number, agentNoteOptions?: object }} [deps] - the home
- *   folder, the setup's home/ folder, the git runner, the clock shared by the hook and scan (ms since the hook started), and
- *   the agents child's options. Tests can set `agentNoteOptions.budgetLeftMs` to override the computed budget.
+ * @param {{ home?: string, coreHome?: string, git?: Function, now?: () => number, agentNoteOptions?: object }} [deps] - for
+ *   tests: the home folder, the setup's home/ folder, the git runner, the clock shared by the hook and the scan (ms since the
+ *   hook started), the agents child's options (a `budgetLeftMs` there wins over the computed one).
  * @returns {Promise<{ hookSpecificOutput: { hookEventName: string, additionalContext: string } } | null>} null for nothing to say,
  *   another event, or a SessionStart inside a subagent.
  */
