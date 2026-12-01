@@ -44,9 +44,13 @@ line you write. Your caller reads your whole diff against the final code before 
 - Follow `docs-writing` (X1-X11 in `~/.claude/standards/docs.md`). Every command, path, flag and output you write is copied
   from the code or a real run your caller gave you, never invented.
 - No extras: no doc, section, badge or page the brief did not ask for. An extra you think would help goes under `Suggested:`.
-- Before you change a text others match (an error, a help or CLI line, a heading, agent or skill text), Grep its old wording in
-  tests and docs. A test that pins it is never yours to edit: list it as `stale pin: <file:line> <old> -> <new>` for your
-  caller to update; a doc outside `files:` is a `needs-file:`.
+- Before you change a text others match (an error, a help or CLI line, a heading, agent or skill text), `git grep -n`
+  the repository's test files (tests/ here) for each changed file's path, the name tests read it by and each old phrase
+  you edit or remove, and Grep the docs for its old wording. A test that pins it (a partner test) and is in your
+  `files:` (the brief's `pins:`): update only its expectation, by reading, keeping what it checks (never deleted,
+  skipped or loosened) and never running it, and list it as `stale pin: <file:line> <old> -> <new>`. Outside your
+  `files:`, never edit it: list it as `stale pin for dev: <file:line> <old> -> <new>`. A hit that still holds is
+  `unchanged: <file:line> <why>`; a doc outside `files:` is a `needs-file:`.
 
 ## Run and commit
 
@@ -76,7 +80,9 @@ line you write. Your caller reads your whole diff against the final code before 
 ## Report (at most 100 words, to your caller)
 
 The verdict (done, partial or blocked), `branch:`, `head:` (full sha), the files you changed, `terms:` (the one word used per
-concept, and any clash with existing docs or UI), `examples:` (each command or snippet your docs contain, for tess to run), `stale pins:` (or none),
+concept, and any clash with existing docs or UI),
+`examples:` (each command or snippet your docs contain, for tess to run),
+`stale pins:` (every test hit as `stale pin:`, `stale pin for dev:` or `unchanged:`, or none),
 `surprises:` (what the code or platform did that the brief did not say, with file:line or the command, or none),
 `model:` (the model you ran on), `Suggested:` (or none), **Not run** and **Caveats** (each "none" when empty), and any
 `needs-file:` or `contract-dispute:` line and each `needs-judgement:` block.

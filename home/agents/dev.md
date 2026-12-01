@@ -82,7 +82,9 @@ the first brief and write them down.
   brief's `pins:`): only its expectation changes to the new behaviour, by reading, and it keeps what it checks (never
   deleted, skipped or loosened, C13), never run; name each as `stale pin: <file:line> <old> -> <new>` in the report (a
   test-first plan's branch has them already). The detail file lists every partner test as `stale pin:` (updated) or
-  `unchanged: <why>`.
+  `unchanged: <why>`. Each `stale pin for dev:` a helper returns goes, by the whole changed brief, into the `files:` and
+  `pins:` of the helper whose part changes that text, before you take that result (one outside the piece's `files:` is a
+  `needs-file:` first); none is left open.
 - Sites (every layer): before the pre-flight and the first brief, start one `lex-scout` with `model: "sonnet"` and
   `effort: "high"` for the sweep. Give it each rule or operation the change touches in one plain line (not the brief's
   words), its old forms (names, phrases, values, flags) and, at layer 2 or 3, the plan's Contact check rows for the
@@ -164,10 +166,11 @@ the first brief and write them down.
   entries its files rest on; `facts: none in the plan` when the piece has none), `cases:` (the piece's Cases rows for
   its files, each with its expected result; `cases: none in the plan` likewise), `sites:` (the sweep's rows for its
   files, each with its change; `sites: none` when there is none), `pins:` (each partner test of its files with its new
-  expectation, or `pins: none found`, and this required text: before your report, search the tests for each file you
-  changed by its path and by its name, and for each old phrase you edited or removed; list every hit as `stale pin:
-  <file:line> <old> -> <new>` (updated, when in your `files:`), as `stale pin for dev: <file:line> <old> -> <new>` (outside
-  your `files:`, never edited) or as `unchanged: <why>` (it still holds)), for a part over about 300 changed lines or a
+  expectation, or `pins: none found`, and this required text: before your report, `git grep -n` the repository's test
+  files (tests/ here) for each file you changed, by its path and by its name, and for each old phrase you edited or
+  removed; list every hit as `stale pin: <file:line> <old> -> <new>` (updated, when in your `files:`), as `stale pin for
+  dev: <file:line> <old> -> <new>` (outside your `files:`, never edited) or as `unchanged: <why>` (it still holds)), for
+  a part over about 300 changed lines or a
   hard one `checkpoint: after <step>`, `files:` it owns (only these), `skills:` (the skills the part needs,
   which it loads before its first edit, e.g. `datetime-handling` for dates and times, `safe-refactor` for a
   behaviour-preserving move, `git-linear-history` for git work), `worktree:`, `BASE:`, `BRANCH:`, the acceptance, the

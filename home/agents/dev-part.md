@@ -103,17 +103,18 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   `git -C <your worktree> reset --hard <the noted sha>` and `git -C <your worktree> clean -fd` (the worktree was clean when
   Codex started, so all changes are Codex's), build the part yourself as below and report `codex: not used (<the line, or the
   acceptance line not met>)`.
-- Read the code you change, its neighbours and the installed docs first, by line range (Grep `-n` or LSP first, then Read
-  with `offset` and `limit`; a whole file only when it is short (under about 300 lines) or you change most of it; in Bash
-  too, never a whole file over about 300 lines); never guess a library API. Before the first edit,
-  write down in `notes-<branch>.md` in your scratchpad (never in the worktree): each acceptance line with the file:line that
-  will show it; every
-  user, caller and sibling of what you change, with the search you ran, tests, docs and agent text included (a test that
-  pins the old behaviour: when it is in your `files:`, update only its expectation to the new behaviour, by reading,
-  keeping what it checks (never deleted, skipped or loosened) and never running it, and name it as a stale pin; else
-  never edit it and name it as a stale pin for dev); each row of the brief's `cases:` and what your code does with it;
-  each `facts:` line you rely on; and the states of each input (missing, empty, a space or quote in a name, a Windows
-  path, two runs at once) and what your code does with each.
+- Read the code you change, its neighbours and the installed docs first, by line range (Grep `-n` or LSP first, then
+  Read with `offset` and `limit`; a whole file only when it is short (under about 300 lines) or you change most of it;
+  in Bash too, never a whole file over about 300 lines); never guess a library API. Before the first edit, write down in
+  `notes-<branch>.md` in your scratchpad (never in the worktree): each acceptance line with the file:line that will show
+  it; every user, caller and sibling of what you change, with the search you ran, tests, docs and agent text included
+  (`git grep -n` the repository's test files (tests/ here) by each changed file's path, by the name tests read it by and
+  by each old phrase you edit or remove; a test that pins the old behaviour: when it is in your `files:`, update only
+  its expectation to the new behaviour, by reading, keeping what it checks (never deleted, skipped or loosened) and
+  never running it, and name it as a stale pin; else never edit it and name it as a stale pin for dev; a hit that still
+  holds is `unchanged: <why>`); each row of the brief's `cases:` and what your code does with it; each `facts:` line you
+  rely on; and the states of each input (missing, empty, a space or quote in a name, a Windows path, two runs at once)
+  and what your code does with each.
 - The brief's `sites:` rows are acceptance lines: each gets its change. A site of the same rule that you find outside your
   `files:`: never edit it; list it in your report as `outside: <file:line> <the change it needs>`.
 - Run no tests and no checks: no test file, suite, build, compile, typecheck, lint, check script or dry run, the project's own
@@ -189,7 +190,8 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
 The verdict (done only when every acceptance line is shown by file:line; else partial, `partial (checkpoint: <step>)` or
 blocked), `commit checks:` (for each commit, in step order: the staged paths, then the result line of each step 3 and 4
 check, or `none named`), `branch:`, `head:` (full sha), the files you changed,
-`acceptance: <shown>/<total>`, `stale pins:` (each `<file:line> <old> -> <new>`, or none),
+`acceptance: <shown>/<total>`, `stale pins:` (every test hit as `stale pin: <file:line> <old> -> <new>`,
+`stale pin for dev: <file:line> <old> -> <new>` or `unchanged: <file:line> <why>`, or none),
 `surprises:` (what the code or platform did that the brief did not say, with file:line or the command, or none), each
 `check:` command and the parse check with its result, `model:` (the model you ran on), `codex:` (`built (<n> acceptance lines
 confirmed)` or `not used (<why>)`, only with a `codex: build` line), `Suggested:` (or none), **Not run** and
