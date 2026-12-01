@@ -1,6 +1,6 @@
 # disk-free
 
-Prints `ok`, `WARN` or `FAIL` for free disk space and names the biggest caches to clear; `disk-clean` removes old scratch folders.
+Prints `ok`, `WARN` or `FAIL` for free disk space and names the biggest caches for the owner to clear by hand; `disk-clean` removes old scratch folders.
 
 An early, plain signal before the disk fills up. A full disk makes every agent and build fail with `ENOSPC` and no clear cause.
 Node 22, no dependencies (it uses `df` and `du`). It only reads: it never deletes anything.
@@ -18,7 +18,7 @@ It prints one line and exits:
 A bad threshold, text that is not `df` output or a wrong command exits 2 with a message on stderr. The warn value must not be below the fail value.
 
 On `WARN` and `FAIL` the line names up to three of the biggest rebuildable caches that exist on the machine, largest first, each with the
-size, the folder and how to clear it: Xcode DerivedData, CoreSimulator, `~/Library/Caches`, the npm cache, the pnpm store, and the old claude
+size, the folder and how to clear it by hand: Xcode DerivedData, CoreSimulator, `~/Library/Caches`, the npm cache, the pnpm store, and the old claude
 session folders (`/private/tmp/claude-<uid>` on macOS, `/tmp/claude-<uid>` elsewhere). Measuring all folders together is limited to 30 seconds (so a WARN never outlasts the Bash tool's 120 s default timeout); a folder not measured in time is still
 named, with "size not measured in time". The Docker builder cache has no folder, so it is always named last (`docker builder prune`).
 
@@ -43,9 +43,7 @@ total measuring limit. Tests: `tests/disk-free.test.mjs`.
 | session folders | `/private/tmp/claude-<uid>/<project>/<session-id>/` (scratchpads of agent runs, copies of repos) | the session is not running, its transcript (`~/.claude/projects/*/<session-id>.jsonl`) is found and was not modified for 3 days, and nothing inside the folder was modified for 3 days; a folder whose session has no transcript there goes only when nothing anywhere inside it was modified for 30 days (see below) |
 | session scratch | in each session folder the rule above keeps (the current session, a running one, one not idle long enough): the entries of `<session-id>/scratchpad/` that are a real folder named `cs-test-*` or a git clone (a folder holding a `.git` folder; a linked worktree, whose `.git` is a file, is not one) | nothing anywhere in the folder was modified for 2 days (owner, 2026-11-22: a session that runs for days keeps only its newest 2 days), disk-clean first saw it over 2 days ago (`~/.claude/state/disk-clean/first-seen.json`, keyed by real path, device and inode; a dry run records too, and the report counts the folders seen for the first time as "first seen, kept"; so a `cp -a` copy made today with old times stays), and it holds no git work at any depth (a linked worktree or submodule, changes, untracked files that are not ignored, a stash, commits no remote-tracking branch holds; git that fails keeps it); any other name, a file and a link are never touched, and a session folder the rule above lists or removes in the same run is not looked into |
 | test temp | folders in `os.tmpdir()` named `cs-test-*` (label plus 6 random characters), `cs-run-*` (6 characters), or an old test prefix plus 6 random characters (`lib/test-temp-prefixes.mjs`, only specific two-word-or-longer prefixes; in a shared `/tmp` only the `cs-` names) | older than 1 day |
-| temp projects | `~/.claude/projects/<slug>` where the slug starts with a temp path (`-private-var-folders-`, `-private-tmp-`, `-tmp-`) | no running session in it and nothing in it modified for 3 days |
 | hook state | files in `os.tmpdir()/claude-post-edit/*` and `claude-skill-router/*` (agent call counters, edit logs, tsbuildinfo; the removed skill router's old markers age out here) | older than 3 days |
-| figma pulls | `~/.cache/figma/<file>/<node>` folders that figma-pull (ui-check) fills; `--figma-cache` replaces the root | nothing in the folder modified for 30 days (a pull is reused for one UI job; after a month the design is pulled again) |
 
 The bound of each store this setup or Claude Code fills (2026-11-21):
 
@@ -55,11 +53,13 @@ The bound of each store this setup or Claude Code fills (2026-11-21):
 | `cs-test-*` and clone folders in a kept (running or recent) session's scratchpad | 2 days idle | disk-clean `session-scratch` |
 | test temp folders | 1 day | disk-clean `test-temp` |
 | hook counters in the temp folder | 3 days | disk-clean `hook-state` |
-| `~/.cache/figma` | 30 days idle | disk-clean `figma-pulls` |
+| `~/.cache/figma` | none | cleared by hand (the owner); no rule touches it |
 | stores of removed parts (recall index, estimate, done-check, commit-gate, ask queue, checkpoint and job files, 2026-11-24; Bash-check, agent-start and suite-queue state and the decision log, 2026-11-25) | removed once | `scripts/install.sh` (its one-time cleanup of known old paths, `scripts/install/retired-state.mjs`) |
 | transcripts, tool results, file history | `cleanupPeriodDays` (default 30; `claude purge --all --dry-run` prints the size) | Claude Code itself: disk-clean adds no rule there |
 | lane folders | free and idle 24 h; old place inside the project: moved into the lane home once free | removed (idle) or moved (old place) after every land (git-tidy lane reclaim), or by hand with lane reclaim |
 | other lane worktrees | until landed | land and git-tidy prune (Claude Code's own cleanup keeps unpushed worktrees) |
+
+No rule deletes anything under the home folder (`~/.claude`, `~/.cache` and the like): the owner clears home folders and caches by hand, or names exactly what to remove.
 
 Never removed: the folder of the current session (`--session`, `$CLAUDE_CODE_SESSION_ID`, else `$CLAUDE_SESSION_ID`), the session with the newest transcript, a running
 session (a `~/.claude/sessions/<pid>.json` whose process is alive; `--sessions` replaces that folder; only the session-scratch rule looks inside them), anything that is a symlink (and a symlink's target),
@@ -70,14 +70,14 @@ by then, the folder stays aside and the run says so). When the look or the remov
 name, possibly partly emptied, and the `NOT removed` line names the path it has: its own, or the `.removing-*` one when its name was taken meanwhile. A run handles each path once, so a folder
 that was renamed back is not tried again in the same run, and a run skips the `.removing-<own pid>-*` folders it made itself. A `.removing-*` folder left by a killed run is finished by the next run only when the same checks pass for its original name; it is never renamed back.
 The session-folders rule is skipped (and says `SKIPPED`) unless the transcripts folder (`~/.claude/projects`) and the sessions registry (`~/.claude/sessions`) are absolute, readable folders;
-with `CLAUDE_CONFIG_DIR` set the default ones are not where Claude Code keeps them, so that rule and the temp-projects rule are skipped (give the folders with `--projects` and `--sessions`).
+with `CLAUDE_CONFIG_DIR` set the default ones are not where Claude Code keeps them, so that rule is skipped (give the folders with `--projects` and `--sessions`).
 Sessions of another config dir: the scratchpad root is one per user, shared by every config dir, while a run reads the transcripts and the registry of one config dir only. A session folder with no
 transcript in the projects folder that was read may therefore belong to a running session of another config dir. Such a folder is not judged by the 3-day rule: it is kept until nothing anywhere inside it
 was modified for 30 days (the same whole-tree walk; found or not is decided again on every look), and the report says how many were kept ("N session folder(s) kept: no transcript in ..."; `keptUnknown` in `--json`).
 Also left: a second config dir made by copying `~/.claude` (with `projects/`) where a copied session is resumed: the default dir keeps its
 stale transcript while its registry entry is in the other dir, so its folder goes once the scratchpad is idle 3 days (security F2; only a
-liveness signal that does not depend on the config dir would close it). With `CLAUDE_CONFIG_DIR` set the report (and so the log) says the two
-rules were skipped; that day's stamp is still written, so the default dir's folders wait one more day (security F4).
+liveness signal that does not depend on the config dir would close it). With `CLAUDE_CONFIG_DIR` set the report (and so the log) says the
+session-folders rule was skipped; that day's stamp is still written, so the default dir's folders wait one more day (security F4).
 What is left of the risk: a session of another config dir that writes nothing in its scratchpad folder for 30 days loses the folder, also while it is running (Claude Code makes its temp folders once per process, so a later write there can fail).
 An empty or relative `HOME` makes every rule refuse its root, and the hook does not start the run.
 
@@ -94,7 +94,7 @@ On Windows there is no uid: the owner and mode checks are skipped and a root mus
 Folders are read with `opendir`, one entry at a time, and walks keep one open folder per level (caps: 2 million entries, 64 levels, then the folder counts as busy and is kept),
 so a temp folder with a million entries does not fill the memory. A dry run stops looking after `--scan-ms` (default 30 s, checked inside every rule loop) and
 sizes stop at `--budget-ms` (default 20 s); either makes the totals "partial" (the report prints "or more"); `--apply` has no scan limit. The flags `--claude-tmp`,
-`--projects`, `--tmp`, `--sessions` and `--figma-cache` replace the roots (tests use fake ones); `DISK_FREE_CLAUDE_TMP` replaces the first. `--now` may not be later
+`--projects`, `--tmp` and `--sessions` replace the roots (tests use fake ones); `DISK_FREE_CLAUDE_TMP` replaces the first. `--now` may not be later
 than the clock (a future time would shorten every age). The usage error, the home-folder line and an unexpected error are escaped like the report.
 Exit 0 ok, 1 something could not be removed, 2 usage.
 
@@ -105,7 +105,7 @@ and the `NOT removed` and `SKIPPED` lists stop at 10 lines each, followed by "..
 `--apply` takes a run lock (`~/.claude/state/disk-clean.run.lock`, see `lib/lock-file.mjs`; one older than 6 hours is a killed run's): a second run at the same time does nothing and says so.
 The session registry files are read with `O_NOFOLLOW` and `O_NONBLOCK`, at most 64 KiB, and only plain files count.
 
-Where it runs: the SessionStart(startup) hook `home/hooks/disk-clean-start.mjs` starts `--apply --all-lines` in the background at most once per 24 h (the check and the stamp write hold a lock file made with `O_EXCL`, a stale one is broken by one process only; the stamp, lock and log are opened with `O_NOFOLLOW` and never block on a FIFO; the child gets only `HOME`, `TMPDIR`, `CLAUDE_CONFIG_DIR` and a few other names, no tokens; with `CLAUDE_CONFIG_DIR` set the child skips the session-folders and temp-projects rules and prints 2 `SKIPPED` lines).
+Where it runs: the SessionStart(startup) hook `home/hooks/disk-clean-start.mjs` starts a dry run (`--all-lines`, no `--apply`) in the background at most once per 24 h, so the log lists what is old and the first-seen records keep their dates; it removes nothing, and `--apply` runs only when someone runs it by hand (the check and the stamp write hold a lock file made with `O_EXCL`, a stale one is broken by one process only; the stamp, lock and log are opened with `O_NOFOLLOW` and never block on a FIFO; the child gets only `HOME`, `TMPDIR`, `CLAUDE_CONFIG_DIR` and a few other names, no tokens; with `CLAUDE_CONFIG_DIR` set the child skips the session-folders rule and prints 1 `SKIPPED` line).
 
 ## with-run-tmp: a test run that leaves nothing behind
 

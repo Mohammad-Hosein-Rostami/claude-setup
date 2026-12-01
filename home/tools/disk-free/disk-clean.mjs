@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // CLI of `disk-clean`: removes what Claude Code and this setup leave on the disk and nothing else. Dry run unless --apply.
-// Usage: disk-clean.mjs [--apply] [--json] [--all-lines] [--session <id>] [--claude-tmp <dir>] [--projects <dir>] [--tmp <dir>] [--sessions <dir>] [--figma-cache <dir>] [--now <ms>] [--budget-ms <n>] [--scan-ms <n>]
+// Usage: disk-clean.mjs [--apply] [--json] [--all-lines] [--session <id>] [--claude-tmp <dir>] [--projects <dir>] [--tmp <dir>] [--sessions <dir>] [--now <ms>] [--budget-ms <n>] [--scan-ms <n>]
 // Rules (lib/clean-rules.mjs): old session scratchpad folders (3 days idle; 30 days when the session's transcript is not in the projects folder read,
 //   because it may be a session of another config dir), in a kept session's scratchpad the cs-test-* and clone folders idle 2 days that hold
-//   no git work (a worktree, changes, untracked files, stashes, commits no remote holds), leftover test temp folders, throwaway-project folders in
-//   ~/.claude/projects, old counters of the hooks in the temp folder, Figma pulls in ~/.cache/figma idle for 30 days. Never the folder of the current session (--session, else $CLAUDE_CODE_SESSION_ID
+//   no git work (a worktree, changes, untracked files, stashes, commits no remote holds), leftover test temp folders,
+//   old counters of the hooks in the temp folder. Never the folder of the current session (--session, else $CLAUDE_CODE_SESSION_ID
 //   or $CLAUDE_SESSION_ID, and always the session with the newest transcript) and never a running one's (only the scratch rule looks inside them) (~/.claude/sessions/*.json with a live pid that is still the same process, lib/live-sessions.mjs).
 //   Never follows a symlink; removes only what is owned by this user in folders closed to others (lib/safe-remove.mjs); refuses an unsafe root.
 //   Everything is looked at again right before it is removed: a session resumed during the run keeps its folder.
 //   A dry run stops looking after --scan-ms (default 30 s, a folder of a million entries is slow to read) and says so: the totals are then
-//   a lower bound. --apply has no scan limit (it runs in the background).
+//   a lower bound. --apply has no scan limit (it is run on purpose and may take long).
 // Output: what would go (or went) per rule with the item count and bytes; --json prints one line {apply, items, bytes, removed, changed, failed, refused, keptUnknown, firstSeenKept, partial, rules}.
 //   Measuring sizes stops at --budget-ms (default 20 s): later items are still counted and removed, their bytes are not added up and the totals say "partial".
 //   The text report is read by people and by models, and folder names are anyone's text: every path, failure and reason is printed escaped
@@ -21,7 +21,7 @@
 //   handles each path once (a folder that was renamed back can be met again by the rule that is still reading its parent).
 // Env: DISK_FREE_CLAUDE_TMP replaces the scratchpad root (as for disk-free). The flags replace the other roots (tests use fake ones).
 //   --now may not be later than the clock (a future time would shorten every age). With CLAUDE_CONFIG_DIR set and no --projects the
-//   two rules that read ~/.claude are skipped, and the report says so. Every line printed, errors included, goes through `escaped`.
+//   session-folders rule (it reads ~/.claude) is skipped, and the report says so. Every line printed, errors included, goes through `escaped`.
 import { mkdirSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
@@ -44,9 +44,9 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const UNKNOWN_SESSION_IDLE_DAYS = AGE.unknownSessionFolderMs / MS_PER_DAY;
 const SCRATCH_SEEN_DAYS = AGE.sessionScratchMs / MS_PER_DAY;
 const RUN_LOCK_STALE_MS = 6 * 60 * 60 * 1000; // a run takes minutes; a lock this old was left by a killed run
-const USAGE = 'usage: disk-clean.mjs [--apply] [--json] [--all-lines] [--session <id>] [--claude-tmp <dir>] [--projects <dir>] [--tmp <dir>] [--sessions <dir>] [--figma-cache <dir>] [--now <ms>] [--budget-ms <n>] [--scan-ms <n>]';
-const VALUE_FLAGS = new Set(['--session', '--claude-tmp', '--projects', '--tmp', '--sessions', '--figma-cache', '--now', '--budget-ms', '--scan-ms']);
-const TEXT_OPTION = { '--session': 'session', '--claude-tmp': 'claudeTmp', '--projects': 'projects', '--tmp': 'tmp', '--sessions': 'sessions', '--figma-cache': 'figmaCache' };
+const USAGE = 'usage: disk-clean.mjs [--apply] [--json] [--all-lines] [--session <id>] [--claude-tmp <dir>] [--projects <dir>] [--tmp <dir>] [--sessions <dir>] [--now <ms>] [--budget-ms <n>] [--scan-ms <n>]';
+const VALUE_FLAGS = new Set(['--session', '--claude-tmp', '--projects', '--tmp', '--sessions', '--now', '--budget-ms', '--scan-ms']);
+const TEXT_OPTION = { '--session': 'session', '--claude-tmp': 'claudeTmp', '--projects': 'projects', '--tmp': 'tmp', '--sessions': 'sessions' };
 const NUMBER_OPTION = { '--now': 'nowMs', '--budget-ms': 'budgetMs', '--scan-ms': 'scanMs' };
 
 class UsageError extends Error {}
@@ -58,7 +58,7 @@ function parseArgs(argv, env) {
   const options = {
     apply: false, json: false, allLines: false, session: env.CLAUDE_CODE_SESSION_ID || env.CLAUDE_SESSION_ID || undefined, claudeTmp: claudeSessionRoot(env),
     projects: claudeDir && join(claudeDir, 'projects'), sessions: claudeDir && join(claudeDir, 'sessions'), tmp: tmpdir(), nowMs: Date.now(), budgetMs: DEFAULT_BUDGET_MS, scanMs: undefined,
-    figmaCache: isAbsolute(home) ? join(home, '.cache', 'figma') : undefined, otherConfigDir: Boolean(env.CLAUDE_CONFIG_DIR),
+    otherConfigDir: Boolean(env.CLAUDE_CONFIG_DIR),
   };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
@@ -207,7 +207,7 @@ export function report(summary, options) {
     if (rule.items > rule.sample.length) lines.push(`    ... and ${rule.items - rule.sample.length} more`);
   }
   lines.push(...listed('NOT removed', summary.failed, allLines), ...listed('SKIPPED', summary.refused, allLines));
-  if (options.otherConfigDir && options.projects === undefined) lines.push('  CLAUDE_CONFIG_DIR is set: the session-folders and temp-projects rules read ~/.claude and were skipped in this run.');
+  if (options.otherConfigDir && options.projects === undefined) lines.push('  CLAUDE_CONFIG_DIR is set: the session-folders rule reads ~/.claude and was skipped in this run.');
   if (summary.keptUnknown > 0) lines.push(`  ${summary.keptUnknown} session folder(s) kept: no transcript in ${escaped(String(projects))} (maybe another config dir); removed after ${UNKNOWN_SESSION_IDLE_DAYS} idle days`);
   if (summary.firstSeenKept > 0) lines.push(`  ${summary.firstSeenKept} cs-test or clone folder(s) first seen, kept: removed once first seen ${SCRATCH_SEEN_DAYS} days ago and idle as long`);
   if (summary.changed > 0) lines.push(`  ${summary.changed} item(s) changed during the run (a session was resumed) and were kept.`);

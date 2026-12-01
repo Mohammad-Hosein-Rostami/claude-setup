@@ -1,4 +1,4 @@
-// The six clean-up rules of disk-clean. Exports: AGE, rulesFor, TEMP_PROJECT_SLUG (agent-tree skips those project folders too).
+// The four clean-up rules of disk-clean. Exports: AGE, rulesFor, TEMP_PROJECT_SLUG (agent-tree skips those project folders too).
 // Each rule is an async generator that yields { path, root, stillRemovable } for one thing to remove: `root` is the real path the rule is
 // confined to, `stillRemovable(where)` is asked again right before the removal and once more after the folder was renamed aside to
 // `.removing-<pid>-<name>` (a session may have been resumed since the scan); `where` is the path to look at. A `.removing-*` folder left by a
@@ -24,9 +24,7 @@
 //                    other name, a link and a session folder the rule above took in this run (listed or removed) are never looked at.
 //                    Crash case: a `.removing-<pid>-<name>` entry a killed run left is judged by its original name, like in the rules below.
 //   test-temp        os.tmpdir() folders named by this repo's test prefixes, idle for 1 day
-//   temp-projects    ~/.claude/projects/<slug> folders that Claude Code made for a throwaway temp path, idle for 3 days
 //   hook-state       os.tmpdir()/claude-post-edit and /claude-skill-router: per-session counters and markers of the hooks, idle for 3 days
-//   figma-pulls      ~/.cache/figma/<file>/<node> folders of figma-pull (ui-check), nothing in them modified for 30 days
 // Never yields the folder of the current session (--session, the newest transcript) or a running one (~/.claude/sessions/*.json with a
 // live pid); only session-scratch looks inside them, at the old cs-test-* and clone folders.
 // A root that is not safe (see safe-remove.mjs inspectRoot) is refused and noted in context.refused. The session-folders rule also needs the
@@ -45,12 +43,10 @@ export const AGE = {
   unknownSessionFolderMs: 30 * MS_PER_DAY, // a session folder with no transcript in the scanned projects folder: maybe another config dir's session, so much longer
   sessionScratchMs: 2 * MS_PER_DAY, // owner FR5 (2026-11-22): a long-running session's cs-test-* and clone folders; the newest 2 days stay
   testTempMs: 1 * MS_PER_DAY,
-  tempProjectMs: 3 * MS_PER_DAY,
   hookStateMs: 3 * MS_PER_DAY,
-  // A pull is reused for the whole UI job (days, not weeks); after a month idle the design has likely moved on and is pulled again.
-  figmaPullMs: 30 * MS_PER_DAY,
 };
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// No rule uses this any more; home/tools/agent-tree/lib/sync.mjs imports it to skip the project folders of throwaway temp paths.
 export const TEMP_PROJECT_SLUG = /^-(?:private-var-folders|private-tmp|tmp)-/;
 const RANDOM_SUFFIX_LENGTH = 6; // what mkdtemp appends
 // tests/temp-dir-helpers.mjs makes cs-test-<label><6 characters>, with-run-tmp.mjs makes cs-run-<6 characters>.
@@ -227,23 +223,6 @@ async function* testTemp(context) {
   }
 }
 
-const holdsSession = (folder, ids) => ids.some((id) => ownedFolder(join(folder, id)) !== null || lstatOrNull(join(folder, `${id}.jsonl`)) !== null);
-
-async function* tempProjects(context) {
-  const trusted = trustedRoot(context, context.projects);
-  if (trusted === null) return;
-  const root = trusted.real;
-  const cutoff = context.nowMs - AGE.tempProjectMs;
-  const sessionsIn = async () => [context.session, ...(await liveSessionIds(context.sessions))].filter((id) => id !== undefined);
-  for await (const entry of entriesOf(root)) {
-    if (context.timeUp()) return;
-    if (isOwnAside(entry.name) || !TEMP_PROJECT_SLUG.test(originalName(entry.name))) continue;
-    const path = join(root, entry.name);
-    const isIdle = async (where = path) => ownedFolder(where) !== null && !holdsSession(where, await sessionsIn()) && !(await touchedSince(where, cutoff));
-    if (await isIdle()) yield { path, root, stillRemovable: isIdle };
-  }
-}
-
 async function* hookState(context) {
   const trusted = trustedRoot(context, context.tmp, { allowShared: true });
   if (trusted === null) return;
@@ -268,31 +247,10 @@ async function* hookState(context) {
   }
 }
 
-async function* figmaPulls(context) {
-  if (context.figmaCache === undefined || lstatOrNull(context.figmaCache) === null) return; // no pull was ever made
-  const trusted = trustedRoot(context, context.figmaCache);
-  if (trusted === null) return;
-  const root = trusted.real;
-  const cutoff = context.nowMs - AGE.figmaPullMs;
-  for await (const file of entriesOf(root)) {
-    const filePath = join(root, file.name);
-    if (isOwnAside(file.name) || ownedFolder(filePath) === null) continue;
-    for await (const node of entriesOf(filePath)) {
-      if (context.timeUp()) return;
-      const path = join(filePath, node.name);
-      if (isOwnAside(node.name)) continue;
-      const isIdle = async (where = path) => ownedFolder(where) !== null && !(await touchedSince(where, cutoff));
-      if (await isIdle()) yield { path, root, stillRemovable: isIdle };
-    }
-  }
-}
-
 /** @returns {{ name: string, label: string, find: (context: object) => AsyncGenerator<{ path: string, root: string, stillRemovable: (where?: string) => Promise<boolean> | boolean }> }[]} */
 export const rulesFor = () => [
   { name: 'session-folders', label: 'finished sessions\' scratchpad folders', find: sessionFolders },
   { name: 'session-scratch', label: 'cs-test and clone folders idle 2 days in kept sessions\' scratchpads', find: sessionScratch },
   { name: 'test-temp', label: 'leftover test temp folders', find: testTemp },
-  { name: 'temp-projects', label: 'Claude project folders of throwaway temp paths', find: tempProjects },
   { name: 'hook-state', label: 'old hook counters and markers in the temp folder', find: hookState },
-  { name: 'figma-pulls', label: 'Figma pulls not used for 30 days', find: figmaPulls },
 ];
