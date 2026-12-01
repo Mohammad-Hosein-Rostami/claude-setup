@@ -131,7 +131,7 @@ the diff and the screens the diff reaches, and returns the check plan, whose dep
 | same | dependencies only, or a "no visual change" request | renders before and after are identical |
 | render | logic, text or look on a screen with no design | renders before and after: no new problem; logic also needs its tests |
 | visual | a new screen or state (no render before), or a screen with no url to open | the `dev-pixel` compare loop, then the `pixel-qa` final gate once the screen is built |
-| pixel | a design word or Figma link in the request, or a look change on a screen with a Figma frame | `figma-pixel-perfect`: `dev-pixel` builds one screen section and checks only that section while it builds, then `pixel-qa` runs the full `ui-check run` on the finished screen |
+| pixel | a design word or Figma link in the request, or a look change on a screen with a Figma frame | `figma-pixel-perfect`: `dev-pixel` builds one screen section and checks only that section while it builds, then the `pixel-qa` final whole-screen verdict on the rebased tree (it holds no land) |
 
 `dev-pixel` compares its section's Figma frame with `ui-check compare` after each fix, at every width of its section, in a real
 browser. The boss starts `pixel-qa` once per finished screen: the full `ui-check run` over every state, width and locale,

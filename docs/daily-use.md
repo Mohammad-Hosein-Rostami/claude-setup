@@ -158,7 +158,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   tests or config need no UI proof (none); a dependency bump or a "no visual change" request needs identical renders before and
   after (same); logic, text or look on a screen with no design needs before and after renders with no new problem (render); a new
   screen or state takes the `dev-pixel` compare loop and `pixel-qa` once per finished screen (visual). A design word in the
-  request, or a look change on a screen with a Figma frame, takes the full pixel-perfect path: `figma-pixel-perfect` (pixel).
+  request, or a look change on a screen with a Figma frame, takes the full pixel-perfect path: `figma-pixel-perfect`, then the
+  `pixel-qa` final whole-screen verdict on the rebased tree (it holds no land) (pixel).
   The pixel loop: `dev-pixel` builds one screen section and checks only that section while it builds: its Figma frame with
   `ui-check compare` after each fix, and every width for the section, in a real browser. When the whole screen is finished
   the boss starts `pixel-qa` once: the full `ui-check run` over every state, width and locale, `ui-coverage check`, the
