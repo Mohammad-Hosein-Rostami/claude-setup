@@ -1,5 +1,5 @@
 // Purpose: says whether a path is a protected place to delete recursively (the root, the home folder, a temp root, a project...).
-// Exports: realHome, tempRoots, isInsideTemp, protectedReason, homePlaceReason.
+// Exports: realHome, tempRoots, isInsideTemp, isRootOrTempRoot, protectedReason, homePlaceReason.
 // Invariants: the non-strict check (every rule but the strict-only `.git` probes) is lexical: no fs call, so a path that does not
 //   exist is judged like one that does. Protection compares names without case on Windows and macOS. The rules that free a
 //   place (temp exemptions, the project walk's skip list) use exact names on macOS. TMPDIR and HOME are never read: a team
@@ -109,6 +109,17 @@ function tempRoots() {
  */
 function isInsideTemp(target) {
   return isUnderTemp(segmentsOf(target, foldCaseToFree), tempPatterns(homeSegments()));
+}
+
+/**
+ * Whether a path is the root folder or a temp root itself (a HOME there names no home of its own). Lexical; on macOS it
+ * matches the exact spelling, like isInsideTemp.
+ * @param {string} target
+ * @returns {boolean}
+ */
+function isRootOrTempRoot(target) {
+  const full = path.resolve(String(target));
+  return full === path.parse(full).root || isTempRoot(segmentsOf(full, foldCaseToFree), tempPatterns(homeSegments()));
 }
 
 function homeReason({ segs, home }) {
@@ -221,4 +232,4 @@ function homePlaceReason(target, home, { strict = false } = {}) {
   return homeReason(context) ?? homeEntryReason(context);
 }
 
-module.exports = { realHome, tempRoots, isInsideTemp, protectedReason, homePlaceReason };
+module.exports = { realHome, tempRoots, isInsideTemp, isRootOrTempRoot, protectedReason, homePlaceReason };

@@ -32,8 +32,9 @@
 3. A node `--require` preload, `node-delete-guard.cjs`, loaded through `env.NODE_OPTIONS`, refuses the same class for recursive
    `fs.rm`, `fs.rmSync` and `rmdir` in the node processes Claude starts. It does not protect `~/.claude/<entry>`: uninstall and
    `links.mjs` delete there. The hook does.
-   The preload also refuses the same home places for the `HOME` the node process runs with when that `HOME` is not inside a temp
-   root (a scratch `HOME` stays free).
+   The preload also refuses the same home places for the `HOME` the node process runs with unless that `HOME` is the root
+   folder, a temp root or inside a temp root (a scratch `HOME` stays free, and a `HOME` of `/` or `/tmp`
+   names no home of its own).
 4. The hook never blocks a call by failing: an error while judging, the 4 s stdin deadline or input over 1 MiB allows the call
    with no output. The settings entry has no `onFailure`: in Claude Code 2.1.332 `onFailure: "block"` turns a missing script, a
    crash or the 10 s timeout into a block of every Bash and Monitor call, with no Bash left to repair it. Nesting deeper than 3

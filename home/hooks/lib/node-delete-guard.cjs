@@ -1,6 +1,7 @@
 // Purpose: a `--require` preload (settings/base.json `env.NODE_OPTIONS`) that makes every node process Claude starts refuse a
 //   recursive delete of a protected place (the home folder, a temp root, a project...; the rules are in delete-targets.cjs).
-//   The preload also protects the process's absolute HOME and its home places unless HOME is inside a temp root.
+//   The preload also protects the process's absolute HOME and its home places unless HOME is the root folder, a temp root or
+//   inside one.
 // Exports: none; it patches `fs` (rmSync, rmdirSync, rm, rmdir) and `fs.promises` (rm, rmdir).
 // Invariants: loading never throws or prints (a throw here stops every node start); loading twice wraps once; only a recursive
 //   delete of a protected place is refused, everything else reaches the original function untouched; a symlink target passes.
@@ -70,11 +71,12 @@ function guardPromise(original, owner, refusalFor) {
 
 /**
  * The refusal reason for `target` under the process HOME rules, or null. Read HOME at each call because the process can
- * change it. The temp exemption lets a process clean up its scratch HOME.
+ * change it. The temp exemption lets a process clean up its scratch HOME; a HOME that is the root folder or a temp root names
+ * no home of its own.
  */
-function processHomeReason(target, { isInsideTemp, homePlaceReason }) {
+function processHomeReason(target, { isInsideTemp, isRootOrTempRoot, homePlaceReason }) {
   const home = process.env.HOME;
-  if (typeof home !== 'string' || !isAbsolute(home) || isInsideTemp(home)) return null;
+  if (typeof home !== 'string' || !isAbsolute(home) || isInsideTemp(home) || isRootOrTempRoot(home)) return null;
   return homePlaceReason(target, home);
 }
 
