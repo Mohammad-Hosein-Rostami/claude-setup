@@ -1,6 +1,8 @@
 # 0019: The tools print the boss's steps
 
 - Status: accepted. Date: 2026-11-27. Builds on 0010, 0014, 0017, 0018.
+- Superseded in part by [0056](0056-board-prints-facts.md) (2026-12-01): the tick no longer orders or numbers its steps; it
+  prints each one with its facts and the boss chooses which run and in what order. One exact command per step stays.
 
 ## Context
 

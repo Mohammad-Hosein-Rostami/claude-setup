@@ -38,11 +38,12 @@ what it does. Everything is plain text and Node scripts. You can read, change an
 4. The boss works in rounds. lex's plan comes with `<plan>.pieces.json`: small pieces, each with its feature, its files and
    the pieces it must wait for. After every agent report or finished background step, after a compaction and when you ask
    how things stand, the boss runs `board tick` (`node ~/.claude/tools/board/board.mjs tick --repo <main checkout>`; a new
-   plan once with `--plan <pieces.json>`, and the tick remembers it). The tick ends with numbered `do` lines, and the boss
-   runs them in order, as printed, reading each output whole: `land` lands one branch (only on a `done` report, or `partial`
-   with `safe to land: yes`) and prints the next tick; `board start --piece` claims a folder from the lane pool and prints
+   plan once with `--plan <pieces.json>`, and the tick remembers it). The tick ends with a `steps:` header and one `step:` line
+   for each thing that could run, in no order, each with its command and the facts behind it (the lane's agent and its state,
+   commits, changes, on the base or behind it, overlap, stray). The boss chooses which steps run and in what order, and reads
+   each output whole: `land` lands one branch (only on a `done` report, or `partial` with `safe to land: yes`) and prints the next tick; `board start --piece` claims a folder from the lane pool and prints
    dev's brief, `board start --tess` a snapshot and tess's brief, which the boss sends whole; no agent makes its own folder.
-   The other lines start lex's check on a layer-1 part, hold a part lex sent to layer 2, resume a stopped agent, release a
+   The other steps start lex's check on a layer-1 part, hold a part lex sent to layer 2, resume a stopped agent, release a
    forgotten snapshot, start tess on a finished feature or sync the machines.
    The `agents` and `job` lines say what runs and how far each job is, with its measured pace. Each land frees a slot,
    which the boss fills at once. `board peers` is the agents' own read-only view of the lanes and lands around
@@ -78,7 +79,7 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    runs", and `home/CLAUDE.md`, "Quality checks", say it). By default tess does a quick look, one `tess-run` and one
    `tess-review`: the tests the change touched, a type or syntax check, and one read of the diff against the brief and its
    acceptance lines; docs and text only get none. Once every piece of a job has landed and no tess is still working on it,
-   the tick prints a `report` do line (pieces landed, features tess checked): the boss reports the job to you and forgets it
+   the tick prints a `report` step (pieces landed, features tess checked): the boss reports the job to you and forgets it
    with that line's command. The heavy checks (`full`: the whole suite, edge cases, a deep review, new tests,
    long checks) run only when you ask for them in chat, and what you ask for runs at once. Nobody tests or edits in the main
    folder: it is only where the boss lands, and it keeps moving. Each tess tests its own feature in a snapshot lane, a lane

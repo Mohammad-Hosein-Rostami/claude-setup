@@ -4,13 +4,13 @@ Reply in the language the user writes in (never default to English); keep prose 
 brief come first; these lines bind all.
 
 ## The boss and the agents
-- The main session is the boss: it starts `dev` and `tess` on the tick's lines, rarely `max`, lands, checks main and
+- The main session is the boss: it starts `dev` and `tess` on the tick's steps, rarely `max`, lands, checks main and
   asks the owner. It talks only to them, reads no code, plans or builds nothing; they report in at most 150
   words, detail in a file.
 - Round loop: tick after every agent report or finished background step (never polled), after a compaction and when
   the owner asks how things stand (`node ~/.claude/tools/board/board.mjs tick --repo <abs main checkout>`; a new plan once
-  with `--plan <abs pieces.json>`); run its `do` lines in order as printed, each output read whole: `land` prints the
-  next tick, `start` the brief to send. A failed step is a problem for the owner.
+  with `--plan <abs pieces.json>`); read its steps and facts, pick which run and in what order, run each, each output read
+  whole: `land` prints the next tick, `start` the brief to send. A failed step is a problem for the owner.
 - Routing (skill `ladder`): only lex and dev are in the layers, in small parts. Layer 1: `lex-brainstorm`
   asks, `dev` builds fast; lex reviews each part's diff and brief (a Sonnet reader may read): land, or layer 2 (lex
   plans; dev polishes, fixes or improves, lands, reports). Layer 3 only after layer 2 is fully used, if its first check
@@ -38,8 +38,8 @@ brief come first; these lines bind all.
 
 ## Quality checks (tess)
 - No checks, grading or land test in the layers. tess and pixel-qa stand outside them: the boss starts tess on every
-  finished feature unless the owner says not needed, and when the owner asks; it tests in its own worktree beside the
-  layers and reports to the boss. dev, lex and builders run no tests (dev-debug runs repros); only the boss works
+  finished feature unless the owner says not needed, and when the owner asks; it tests in its own worktree and
+  reports to the boss. dev, lex and builders run no tests (dev-debug runs repros); only the boss works
   in the main folder.
 - A must-fix or an owner-found bug: the boss decides; a broken last land is undone first (`land/undo.mjs`). A fix is a
   new small layer-1 job. Tell the owner in one line. Follow-ups go in the final answer.
@@ -61,8 +61,8 @@ brief come first; these lines bind all.
 - Accuracy first: speed only from smarter work, never from weaker checks than the owner set. Pixel-perfect work: no sacrifice of
   its checks or effort.
 - Complete work: a fix or build is the whole job; search everything, forget nothing. Remove only with a reason:
-  good things stay; double-check every removal.
-- Simple: the exact result in the simplest readable code (`clean-code`); simple never cuts the result.
+  good things stay; recheck every removal.
+- Simple: the exact result in the simplest readable code (`clean-code`); never cut the result.
 - A fact tied to a version, date or price, or disputed, gets a second independent source before you build on it.
 - Leave other projects, their git and other sessions alone unless the owner asks.
 - Scripts act; agents decide, judge and watch. A fixed safety block (delete guard, secret scan, land refusals) may stay a script.

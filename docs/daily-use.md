@@ -77,20 +77,28 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   1. After every agent report or finished background step, after a compaction and when you ask how things stand, it runs
      `node ~/.claude/tools/board/board.mjs tick --repo <main checkout>` (a new plan once with `--plan <pieces.json>`; the
      tick remembers every open plan of the repository). The tick shows the base (`base <name>`), the lanes in flight, each
-     job's queue, and ends with `next:` and numbered `do` lines, which replace every earlier one.
-  2. It runs each `do` line in order, as printed, and reads each output whole (never cut with `head`, `tail` or `grep`):
+     job's queue, and ends with a `steps:` header and one `step:` line for each thing that could run now. They come in no
+     order, and they replace every earlier step. Each step has its exact command and the facts behind it: for a lane, its agent
+     and the agent's state, its commits, whether it is clean, whether it is on the base or behind it, its `overlap` and
+     `stray` files; for a piece, the files it shares with another startable piece; in the header, `dev d/3, tess t/3`.
+  2. It chooses which steps run and in what order, runs each as printed, and reads each output whole (never cut with `head`,
+     `tail` or `grep`). The board blocks only what must not run: at 3 dev (or 3 tess) running it prints no `start dev` (or
+     `start tess`) step, and `board start` refuses a new dev at `dev 3/3` and a new tess at `tess 3/3`. `land` and
+     `board start` keep their other refusals too:
      - `land`: only when dev's report says `done`, or `partial` with `safe to land: yes` (its open lines go back in the queue
-       as a new piece); never a `blocked` one. The `land` script lands one branch at a time and then prints the next tick:
-       the boss goes on with that tick's `do` lines. A lane in an `overlap` or a `stray` gets `land <branch> last`, the same
-       command.
+       as a new piece); never a `blocked` one. A land step prints for every lane with a commit, even while its dev still runs:
+       the step names the agent and its state, and the boss lands on the report, not on the step. The `land` script lands one
+       branch at a time and then prints the next tick: the boss goes on with that tick's steps. The land order is the boss's:
+       a lane in an `overlap` or a `stray` lands last (`git-linear-history`).
      - `start dev`: `board start` claims the pool lane and prints the description and the brief; the boss starts the agent
-       with both, whole. No agent makes its own folder.
-     - `start lex check on <branch>`: a ready layer-1 lane with no check on its tip. `board start --check <branch>` prints
+       with both, whole. No agent makes its own folder. Two pieces that share files both print (each with `shares files with
+       <id>`); once the boss starts one, `board start` refuses the other.
+     - `start lex check on <branch>`: a layer-1 lane with a commit and no check on its tip. `board start --check <branch>` prints
        lex's brief; the boss starts lex with it, whole. lex has one `lex-scout` (Sonnet) read only the lane's diff and the
        aligned brief, then records `board done --check <branch> --sha <tip> --verdict land|layer2 --why <one line>`. On `land`
-       the next tick prints the `land` line; on `layer2` the job moves to layer 2.
-     - `hold <branch>: layer 2, start lex on <job>`: the check sent the lane to layer 2. The lane lands nothing; the boss starts
-       lex on the job, which plans layer 2 on that lane or in its place.
+       the next tick prints the `land` step; on `layer2` the job moves to layer 2.
+     - `hold <branch>`: lex's check sent the lane to layer 2. The lane lands nothing; the boss starts lex on the job, which
+       plans layer 2 on that lane or in its place.
      - `start lex layer-3 first check on <job>`: every piece of a layer-2 job has landed. `board start --check <job>` prints the
        brief; lex records `board done --check <job> --verdict go|stop --why <one line>`. `go` moves the job to layer 3; `stop`
        ends it at layer 2.
@@ -101,7 +109,7 @@ Keep extra usage off in claude.ai so nothing can bill credits.
        boss go to it by SendMessage). A waiting notice whose result holds a finished report (a `verdict:`, `main:` or
        `done ... :` line) is that report, and the boss takes it like any other.
      - `release`: a tess snapshot still locked after an hour with no tess on it.
-     - `sync`: the machine sync; `land` starts it by itself after each land in this repository, so the do line comes only
+     - `sync`: the machine sync; `land` starts it by itself after each land in this repository, so the step comes only
        when it did not start or failed; `sync failed` is told to you once and becomes a fix (`lex-brainstorm`'s rounds,
        then `board start --fix`).
   3. tess runs only when the boss starts it (`board start --tess <feature>`): on a finished feature, or when you ask.
@@ -112,8 +120,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
      `lex-brainstorm` and, on its aligned brief, starts the fix with `board start --fix` (a test branch tess wrote, if any,
      lands as a plain lane). A finding that comes back after its fix landed gets a second fix with dev at effort `xhigh` and
      `repeat: <the first fix's sha>` in its brief, so dev has `dev-debug` find the root cause first.
-     Once every piece of a job has landed and no tess is still working on it, the tick prints a `report` do line: the boss
-     reports the job to you, adds the open questions, follow-ups and what was not run, and runs that line's command
+     Once every piece of a job has landed and no tess is still working on it, the tick prints a `report` step: the boss
+     reports the job to you, adds the open questions, follow-ups and what was not run, and runs that step's command
      (`board tick --repo <repo> --forget-plan <path>`) to forget the job. The tick never forgets a job itself.
   4. A report's `questions:` go to you (skill `ask-owner`); a `needs:` line starts that agent with the description
      `<type> for <asker id7>: <task>`, so the board keeps who asked after a compaction. A failed step (a claim
