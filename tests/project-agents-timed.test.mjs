@@ -15,6 +15,7 @@ import { HOOK_BUDGET_MS as MERGE_BUDGET_MS, hookOutput } from '../home/hooks/pro
 import { projectAgentNote } from '../home/hooks/lib/project-agents.mjs';
 import { NOTE_MAX_CHARS, NOT_CHECKED_NOTE } from '../home/hooks/lib/project-agents-text.mjs';
 import { CHILD_ENV_NAMES, MIN_CHILD_MS, NOTE_TIMEOUT_MS, childTimeoutMs, timedProjectAgentNote } from '../home/hooks/lib/project-agents-timed.mjs';
+import { runGit } from '../home/hooks/lib/gated-folder.mjs';
 import { CAP_ADVICE, NOTE_START, POSIX, sandbox } from './project-agents-helpers.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 
@@ -213,10 +214,13 @@ async function mergeSandbox() {
   return made;
 }
 
-/** The project-merge lead note for a SessionStart in the sandbox's project, on a clock that reads `nowMs`. */
+/**
+ * The project-merge lead note for a SessionStart in the sandbox's project, on a clock that reads `nowMs`,
+ * with git run to its end (its 1 s limit is not what these tests check).
+ */
 async function mergeStart({ home, projectDir }, nowMs, agentNoteOptions) {
   const input = { hook_event_name: 'SessionStart', session_id: 'timed-1', source: 'startup', cwd: projectDir };
-  return (await hookOutput(input, { home, now: () => nowMs, agentNoteOptions }))?.hookSpecificOutput.additionalContext ?? '';
+  return (await hookOutput(input, { home, git: (cwd, args) => runGit(cwd, args), now: () => nowMs, agentNoteOptions }))?.hookSpecificOutput.additionalContext ?? '';
 }
 
 test('a child that never ends costs the project-merge lead note only the agents line: the other lines stay', async () => {

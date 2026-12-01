@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { hookOutput } from '../home/hooks/project-merge.mjs';
 import { LEAD_NOTE_MAX_CHARS } from '../home/hooks/lib/project-merge-text.mjs';
 import { NOTE_START } from '../home/hooks/lib/project-agents-text.mjs';
+import { runGit } from '../home/hooks/lib/gated-folder.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 import { cleanEnv } from './clean-env.mjs';
 
@@ -59,12 +60,13 @@ const TEAM_PROJECT = {
 };
 const start = (cwd, extra = {}) => ({ hook_event_name: 'SessionStart', source: 'startup', session_id: 't', cwd, ...extra });
 const subagent = (cwd) => ({ hook_event_name: 'SubagentStart', session_id: 't', agent_id: 'a1', agent_type: 'cs-implementer', cwd });
-// The hook counts its 4 s budget from the start of its own process; called in process, it gets a clock that starts at the call.
-const sinceNow = () => {
-  const started = performance.now();
-  return () => performance.now() - started;
-};
-const textOf = async (input, box, deps = {}) => (await hookOutput(input, { home: box.home, coreHome: box.coreHome, now: sinceNow(), ...deps }))?.hookSpecificOutput.additionalContext ?? '';
+// The hook's own limits (1 s per git call, the 4 s budget) are product behaviour, pinned with fake runners and clocks
+// (the hanging and failing git below; tests/project-agents-timed.test.mjs). Here the text is under test, so real git runs
+// to its end and the clock stays at the hook's start: a busy machine cannot turn a slow git into a "not checked" note.
+const gitToEnd = (cwd, args) => runGit(cwd, args);
+const atStart = () => 0;
+const hookDeps = (box) => ({ home: box.home, coreHome: box.coreHome, git: gitToEnd, now: atStart });
+const textOf = async (input, box, deps = {}) => (await hookOutput(input, { ...hookDeps(box), ...deps }))?.hookSpecificOutput.additionalContext ?? '';
 
 test('a team project:the lead note names AGENTS.md, the hidden handoff skill with its path and the Stop hook', async () => {
   const box = sandbox({ project: TEAM_PROJECT, notes: { 'proj-repo': 'Use the team verify skill.' } });
@@ -80,7 +82,7 @@ test('a team project:the lead note names AGENTS.md, the hidden handoff skill wit
 
 test('a team project:a SubagentStart gets no note, in process and as a command', async () => {
   const box = sandbox({ project: TEAM_PROJECT, notes: { 'proj-repo': 'Use the team verify skill.' } });
-  assert.equal(await hookOutput(subagent(box.top), { home: box.home, coreHome: box.coreHome, now: sinceNow() }), null);
+  assert.equal(await hookOutput(subagent(box.top), hookDeps(box)), null);
   const run = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(subagent(box.top)), encoding: 'utf8', env: cleanEnv({ HOME: box.home }) });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, '');
@@ -88,7 +90,7 @@ test('a team project:a SubagentStart gets no note, in process and as a command',
 
 test('a project with no AI files and no note prints nothing, as a command too', async () => {
   const box = sandbox();
-  assert.equal(await hookOutput(start(box.top), { home: box.home, coreHome: box.coreHome, now: sinceNow() }), null);
+  assert.equal(await hookOutput(start(box.top), hookDeps(box)), null);
   const run = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(start(box.top)), encoding: 'utf8', env: cleanEnv({ HOME: box.home }) });
   assert.equal(run.status, 0);
   assert.equal(run.stdout, '');
@@ -106,7 +108,7 @@ test('the output is hook JSON whose hookEventName is the event', async () => {
 
 test('a SessionStart inside a subagent prints nothing', async () => {
   const box = sandbox({ project: TEAM_PROJECT });
-  assert.equal(await hookOutput(start(box.top, { agent_id: 'a1' }), { home: box.home, coreHome: box.coreHome, now: sinceNow() }), null);
+  assert.equal(await hookOutput(start(box.top, { agent_id: 'a1' }), hookDeps(box)), null);
 });
 
 test('a remote with user:token@ gives the key example-web-app and no part of the userinfo', async () => {
@@ -188,8 +190,8 @@ test('a network path says the key was not checked; a session with no absolute fo
   const box = sandbox();
   const fake = (cwd, args) => (args[0] === 'rev-parse' ? { status: 0, stdout: '//server/share/app/.git\n//server/share/app\n' } : { status: 1 });
   assert.match(await textOf(start(box.top), box, { git: fake }), /^Note: repo key not checked \(a network path is not followed\)/m);
-  assert.equal(await hookOutput(start('relative/folder'), { home: box.home, coreHome: box.coreHome, now: sinceNow() }), null);
-  assert.equal(await hookOutput(start(undefined), { home: box.home, coreHome: box.coreHome, now: sinceNow() }), null);
+  assert.equal(await hookOutput(start('relative/folder'), hookDeps(box)), null);
+  assert.equal(await hookOutput(start(undefined), hookDeps(box)), null);
 });
 
 test('a project agent named like ours brings the project-agents line', async () => {
