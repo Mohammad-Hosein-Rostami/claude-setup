@@ -2,7 +2,8 @@
 // timeout and the other wrappers and inside `sh -c` and eval, are resolved to their real targets and refused when a target is a
 // protected place (delete-targets.cjs, plus the home rules for a session HOME that is not the real home), a name that neither this
 // command nor the environment sets (an export from an earlier Bash call is gone), or a recursive target the guard cannot place.
-// find -delete and -exec rm, rsync --delete and --remove-source-files, git clean -ff and xargs are read by delete-tools.mjs.
+// find -delete and -exec rm, rsync --delete and --remove-source-files, git clean -ff and xargs are read by delete-tools.mjs; trap, ssh,
+// scripts run by name and heredocs fed to a shell by delete-nested.mjs.
 // Exports: judgeCommand(command, { cwd, env, depth }) -> { reason } | null; mayDelete(text) -> boolean (the hook's prefilter).
 // Words are resolved by delete-values.mjs, rm, unlink and mv words read by delete-ops.mjs and each resolved target judged by
 // delete-places.mjs; this file walks the commands.
@@ -12,6 +13,7 @@
 //   reaches the hook, which allows the call (ADR 0054 item 4). A text nested deeper than MAX_DEPTH is not parsed, so the walk
 //   stays bounded: when it may delete it counts as one recursive delete of an unknown target, else it is free.
 import { isAbsolute, resolve } from 'node:path';
+import { judgeNestedForm } from './delete-nested.mjs';
 import { judgeDelete } from './delete-ops.mjs';
 import { firstFound, sessionHomesOf, targetReason } from './delete-places.mjs';
 import { judgeTool } from './delete-tools.mjs';
@@ -42,6 +44,8 @@ const WRAPPERS = new Map([
 const NAME = /^[A-Za-z_]\w*$/;
 const ASSIGNMENT = /^([A-Za-z_]\w*)(\+?)=/;
 const commandName = (raw) => basenameOf(unquote(raw ?? ''));
+// delete-nested.mjs's way back into the walk (function declarations are hoisted, so this is complete before any call)
+const WALKERS = { judgeText, shellContext, textsOf };
 
 /**
  * The prefilter: whether a text may hold a delete the guard reads. It is tested as written and again with quotes and
@@ -152,13 +156,16 @@ function readInto(args, ctx) {
 }
 
 function judgeCall(words, prefix, ctx) {
-  const [command, ...args] = unwrap(words, prefix, ctx);
+  const unwrapped = unwrap(words, prefix, ctx);
+  const [command, ...args] = unwrapped;
   const name = commandName(command);
   if (DELETERS.has(name)) return judgeDelete(name, args, ctx);
   if (SHELLS.has(name)) return judgeShell(args, prefix, ctx);
   if (name === 'eval') return firstFound(textsOf(args, ctx), (text) => judgeText(text, { ...ctx, depth: ctx.depth + 1 }));
   const toolReason = judgeTool(name, args, ctx, { judgeText, judgeCall, mayDelete });
   if (toolReason !== undefined) return toolReason;
+  const nestedReason = judgeNestedForm(unwrapped, prefix, ctx, WALKERS);
+  if (nestedReason !== undefined) return nestedReason;
   if (CWD_MOVERS.has(name)) moveCwd(name, args, ctx);
   else if (DECLARERS.has(name)) declare(name, args, ctx);
   else if (name === 'for') loopOver(args, ctx);
