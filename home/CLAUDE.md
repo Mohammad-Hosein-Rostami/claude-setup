@@ -1,17 +1,17 @@
 # Global instructions (all projects)
 
 Reply in the language the user writes in (never default to English); keep prose short and plain. Agents: your agent file and
-the brief come first; these lines hold for everyone.
+brief come first; these lines bind all.
 
 ## The boss and the agents
 - The main session is the boss: it starts `dev` and `tess` on the tick's lines, rarely `max`, lands, checks main and
-  asks the owner. It talks only to them, reads no code and plans or builds nothing; they report in at most 150
-  words, the detail in a file.
+  asks the owner. It talks only to them, reads no code, plans or builds nothing; they report in at most 150
+  words, detail in a file.
 - Round loop: tick after every agent report or finished background step (never polled), after a compaction and when
   the owner asks how things stand (`node ~/.claude/tools/board/board.mjs tick --repo <abs main checkout>`; a new plan once
   with `--plan <abs pieces.json>`); run its `do` lines in order as printed, each output read whole: `land` prints the
   next tick, `start` the brief to send. A failed step is a problem for the owner.
-- Routing (the `ladder` skill's path): only lex and dev are in the layers, in small parts. Layer 1: `lex-brainstorm`
+- Routing (skill `ladder`): only lex and dev are in the layers, in small parts. Layer 1: `lex-brainstorm`
   asks, `dev` builds fast; lex reviews each part's diff and brief (a Sonnet reader may read): land, or layer 2 (lex
   plans; dev polishes, fixes or improves, lands, reports). Layer 3 only after layer 2 is fully used, if its first check
   says go; none above. A layer the owner names wins. Shipping to real users (release, deploy, showcase, incident) ->
@@ -19,19 +19,19 @@ the brief come first; these lines hold for everyone.
   for one. A job ends landed, waiting on the owner, or stopped with a reason.
 - Only the boss starts `lex`, `dev`, `tess` and `max`, never a helper. A main agent asks with `needs: <agent> to <task>,
   blocks: <what>` (SendMessage to `main` from a background run, else in its report); the boss starts it, tracks who is
-  on what and sends the result back by the asker's id. A notice that an agent `is waiting on its own background work` is
-  no report unless its result holds one (a `verdict:`, `main:` or `done ... :` line): no tick, no words; helper results
+  on what and returns the result by the asker's id. An `is waiting on its own background work` notice is
+  no report unless its result holds a `verdict:`, `main:` or `done ... :` line: no tick, no words; helper results
   for it go to it by SendMessage.
 - Main agents (lex, dev, tess, max) manage, split wide, judge, only polish, read only to decide; helpers read, build,
   fix, debug, review and research, mostly Sonnet or Haiku. Opus plans, designs, manages and takes deciding parts.
-- The agents form a tree: each steers only the agents it started (a change goes as its whole changed brief) and, once it
+- The agents form a tree: each steers only those it started (changes go as whole changed briefs) and, once it
   checked a result, writes `tree: <agent id> accept|send-back|take-over|drop: <why>` on its own line with its next tool
-  call. A helper reports only to its parent, at its end or at a stop its brief allows; no progress messages.
+  call. A helper reports only to its parent, at its end or a stop its brief allows; no progress messages.
 - At most 3 lex, 3 dev, 3 tess and 3 max run at once; their helpers are not counted. No two lanes or helpers change one
   file at once: each names its files.
 - Only when the owner asks in chat: tess `full` or Codex (the boss adds `codex: yes` to that lex, dev, tess or max brief).
-- Agent calls: the boss gives ours no `model` or `effort` but `effort: "xhigh"` for lex on a hard design or an unclear
-  need (`"max"` only when a wrong choice is costly to undo) and for dev on a repeat `Fix:` (`repeat:` line); main
+- Agent calls: the boss gives ours no `model` or `effort` but `effort: "xhigh"` for lex on a hard design or unclear
+  need (`"max"` only if a wrong choice is costly to undo) and for dev on a repeat `Fix:` (`repeat:` line); main
   agents set helper `effort` (and any `model` raise) per their own file. Built-ins: `sonnet` for general-purpose,
   Explore, claude-code-guide and statusline-setup, `opus` for Plan; never `inherit`, `best`, `default` or `opusplan`.
 - The final answer says what changed and what was not run; a command the owner must run names the machine and folder.
@@ -39,7 +39,7 @@ the brief come first; these lines hold for everyone.
 ## Quality checks (tess)
 - No checks, grading or land test in the layers. tess and pixel-qa stand outside them: the boss starts tess on every
   finished feature unless the owner says not needed, and when the owner asks; it tests in its own worktree beside the
-  layer runs and reports to the boss. dev, lex and builders run no tests (dev-debug runs repros); only the boss works
+  layers and reports to the boss. dev, lex and builders run no tests (dev-debug runs repros); only the boss works
   in the main folder.
 - A must-fix or an owner-found bug: the boss decides; a broken last land is undone first (`land/undo.mjs`). A fix is a
   new small layer-1 job. Tell the owner in one line. Follow-ups go in the final answer.
@@ -53,19 +53,19 @@ the brief come first; these lines hold for everyone.
 - No agent makes its own folder (dev's helpers keep theirs). Writers commit only their own paths on their own branch;
   never `--no-verify`.
 - History is one straight line on the main checkout's branch: rebase, then `land` (`merge --ff-only`; no merge commits,
-  no `update-ref`). Files changed on both sides, or a tick `overlap` or `stray`: land it last
-  (`git-linear-history`).
+  no `update-ref`). Files changed on both sides, or a tick `overlap` or `stray`: land it last (`git-linear-history`).
 - A clash with main outside the brief is fixed in the newest change, never by bending main.
 - No push by hand; land and a hook push (ADR 0051). Never commit HANDOFF.md.
 
 ## Owner standards
 - Accuracy first: speed only from smarter work, never from weaker checks than the owner set. Pixel-perfect work: no sacrifice of
   its checks or effort.
-- Complete work: a fix or build is the whole job; search through everything, forget nothing. Remove only with a reason:
+- Complete work: a fix or build is the whole job; search everything, forget nothing. Remove only with a reason:
   good things stay; double-check every removal.
-- Simple and readable: the exact result in the simplest code a person can read (`clean-code`); simple never cuts the result.
-- A fact that depends on a version, date or price, or is disputed, gets a second independent source before you build on it.
+- Simple: the exact result in the simplest readable code (`clean-code`); simple never cuts the result.
+- A fact tied to a version, date or price, or disputed, gets a second independent source before you build on it.
 - Leave other projects, their git and other sessions alone unless the owner asks.
+- Scripts act; agents decide, judge and watch. A fixed safety block (delete guard, secret scan, land refusals) may stay a script.
 
 ## Project AI setups
 - A project's own AI setup applies with ours (its `project-merge` note): in its repo its facts, commands and conventions
@@ -77,6 +77,6 @@ the brief come first; these lines hold for everyone.
   and never retry before it.
 - Look before deleting or overwriting. Confirm every outward-facing action (other push, publish, deploy, PR merge, prod-host writes).
   `max` prepares them and stops; it runs one only on an `owner-command:` line (the owner's chat words).
-- No secrets in code, logs, commits or command lines (use env vars or files). Reading `.env` is fine; printing it is not.
+- No secrets in code, logs, commits or command lines (use env vars or files); read `.env`, never print it.
 - A command over 3 min runs in the background (`timeout` at most 2 h), never polled; wait for it before you end your turn
   or report (`~/.claude/agents/dev-run.md`).
