@@ -1,14 +1,15 @@
 // Resolves one raw shell word to the values it can have, for delete-commands.mjs (the delete-guard hook, ADR 0054).
-// Exports: wordValues(raw, ctx) -> values, resolveWord, tildeValues, joinValues, prepare, matchingEnd; the markers UNKNOWN and
-//   FRESH; the shared constants EMPTY, UNKNOWN_VALUE, MAX_VALUES and GLOB_CHAR.
+// Exports: wordValues(raw, ctx) -> values, resolveWord, tildeValues, joinValues, prepare, matchingEnd, isUnderFresh(text); the
+//   markers UNKNOWN and FRESH; the shared constants EMPTY, UNKNOWN_VALUE, MAX_VALUES and GLOB_CHAR.
 // Values: literal words; assignments earlier in the command (`X=`, export/local/declare/readonly/typeset, `for x in`; read and
-// mapfile names are unknown); `$(mktemp ..)` is FRESH (free); `$(pwd)` the cwd; `$(git rev-parse --show-toplevel)` the nearest
-// folder with .git; `${X:-word}`; `${X:?}` stops the shell when X is unset (free); `~` and `$HOME` from env unless the command
-// sets HOME; other substitutions are an unknown tail. A value reached through `~` or a `$` reference names it in `through`.
+// mapfile names are unknown); `$(mktemp ..)` is FRESH (free, unless a path climbs out of it with `..`); `$(pwd)` the cwd;
+// `$(git rev-parse --show-toplevel)` the nearest folder with .git; `${X:-word}`; `${X:?}` stops the shell when X is unset (free);
+// `~` and `$HOME` from env unless the command sets HOME; other substitutions are an unknown tail. A value reached through `~` or a
+// `$` reference names it in `through`.
 // Invariants: the command is model text: lexed by shell-lexer.mjs, never evaluated or run. The only fs call is existsSync (the
 //   .git lookup), not made for a remote command (ctx.remote). This file imports no other delete-*.mjs file.
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { ANSI_C_WORD, decodeAnsiC } from './ansi-c.mjs';
 import { expandRawBraces } from './braces.mjs';
 import deleteTargets from './delete-targets.cjs';
@@ -19,6 +20,13 @@ const { realHome } = deleteTargets;
 export const MAX_VALUES = 64; // values one word may resolve to (braces, for-loop names), the cap braces.mjs uses; more is unknown
 export const UNKNOWN = '\uE000'; // marks a part of a resolved text the guard cannot know (a private-use character)
 export const FRESH = '\uE001'; // marks a fresh mktemp folder at the start of a resolved text: any path under it is free
+
+/** Whether a resolved text is a mktemp folder (FRESH) or a path below it that does not climb out of it with `..`. */
+export function isUnderFresh(text) {
+  if (!text.startsWith(FRESH)) return false;
+  return posix.normalize(`./${text.slice(FRESH.length)}`).split('/')[0] !== '..';
+}
+
 const MKTEMP_NAME = MKTEMP_WORD.slice(1);
 const GIT_TOPLEVEL_NAME = GIT_TOPLEVEL_WORD.slice(1);
 const HINT_NAMES = new Set(['HOME', 'TMPDIR', 'TMP', 'TEMP', 'USERPROFILE']);

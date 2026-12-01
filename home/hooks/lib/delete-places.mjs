@@ -1,6 +1,7 @@
 // Judges one resolved delete target for delete-commands.mjs (the delete-guard hook, ADR 0054): a target is refused when it is a
-// protected place (delete-targets.cjs, plus the home rules for a session HOME that is not the real home), a name that neither this
-// command nor the environment sets (an export from an earlier Bash call is gone), or a recursive target the guard cannot place.
+// protected place (delete-targets.cjs, plus the home rules for a session HOME that is not the real home, the root folder or a temp
+// root), a name that neither this command nor the environment sets (an export from an earlier Bash call is gone), or a recursive
+// target the guard cannot place (a `mv` source it cannot place is allowed).
 // Without -r, and for mv, a top-level home file or a ~/.claude entry that is not a folder is refused only when its path came
 // through `~`, a `$` reference or substitution, a glob or a cd that did (ADR 0054 item 6); a written-out path is allowed.
 // Exports: targetReason(target, ctx) -> refusal text | null, sessionHomesOf(env), firstFound(items, judge), globTokens(pattern) and
@@ -12,9 +13,9 @@
 import { lstatSync, opendirSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import deleteTargets from './delete-targets.cjs';
-import { FRESH, GLOB_CHAR, UNKNOWN } from './delete-values.mjs';
+import { FRESH, GLOB_CHAR, isUnderFresh, UNKNOWN } from './delete-values.mjs';
 
-const { homePlaceReason, protectedReason, realHome } = deleteTargets;
+const { homePlaceReason, isRootOrTempRoot, protectedReason, realHome } = deleteTargets;
 
 const MAX_NAMES = 5000; // folder names listed for one word; past it a glob counts as match-all on its known prefix
 const MAX_REASON = 600;
@@ -32,6 +33,9 @@ const HINT = ' A HOME or TMPDIR exported in an earlier Bash call is gone: each c
 const HOME_ENTRY = 'a top-level entry of your home folder';
 const CLAUDE_ENTRY = 'an entry of your Claude folder (~/.claude)';
 const ENTRY_REASONS = new Set([HOME_ENTRY, CLAUDE_ENTRY]);
+const OWNER_CLEANED = new Set([HOME_ENTRY, 'your home folder']); // delete-targets.cjs's texts, as HOME_ENTRY's comment says
+const OWNER_CLEANS = ' The owner cleans home folders and caches by hand: ask the owner, who cleans them or names exactly what to'
+  + ' remove.';
 const SUBSTITUTION = '$(..)';
 const GLOB = 'a glob';
 const DETAILS = {
@@ -60,33 +64,60 @@ function globMatcher(pattern) {
   return (name) => (matchesDot || !name.startsWith('.')) && tokensMatch(tokens, name);
 }
 
+// bash's bracket classes as Unicode-aware tests: bash matches letters of any script in a UTF-8 locale; matching more protects more
+const CLASS_TESTS = new Map(Object.entries({
+  alpha: /\p{L}/u, upper: /\p{Lu}/u, lower: /\p{Ll}/u, digit: /[0-9]/, alnum: /[\p{L}\p{Nd}]/u, xdigit: /[0-9A-Fa-f]/, space: /\s/,
+  blank: /[ \t]/, punct: /[\p{P}\p{S}]/u, cntrl: /\p{Cc}/u, graph: /[^\s\p{Cc}]/u, print: /[^\p{Cc}]/u, word: /[\p{L}\p{Nd}_]/u,
+}));
+const ANY_CHAR = () => true;
+const BRACKET_PART = /\[([:=.])(.+?)\1\]/y; // `[:name:]`, `[=c=]` or `[.c.]` inside a bracket expression
+const BRACKET_MEMBER = /\[([:=.])(.+?)\1\]|(.)-(.)|(.)/gs; // a class, a range `a-z` or one character
+
 /** One glob segment as match tokens for tokensMatch: `*` (and an unknown part) any run, `?` any character, `[..]` a class. */
 export function globTokens(pattern) {
   const tokens = [];
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i];
-    const close = c === '[' ? pattern.indexOf(']', i + 2) : -1;
+    const close = c === '[' ? bracketEnd(pattern, i) : -1;
     if (c === '*' || c === UNKNOWN) tokens.push(ANY_RUN);
-    else if (c === '?') tokens.push(() => true);
+    else if (c === '?') tokens.push(ANY_CHAR);
     else if (close === -1) tokens.push((ch) => ch === c);
     else {
-      const body = pattern.slice(i + 1, close);
-      const negated = body[0] === '!' || body[0] === '^';
-      const members = negated ? body.slice(1) : body;
-      tokens.push((ch) => inClass(members, ch) !== negated);
+      tokens.push(bracketToken(pattern.slice(i + 1, close)));
       i = close;
     }
   }
   return tokens;
 }
 
-function inClass(members, ch) {
-  for (let k = 0; k < members.length; k++) {
-    const isRange = members[k + 1] === '-' && k + 2 < members.length;
-    if (isRange ? members[k] <= ch && ch <= members[k + 2] : members[k] === ch) return true;
-    if (isRange) k += 2;
+/**
+ * The index of the `]` that closes the bracket expression opened at `open`, or -1 (the `[` is then a literal character). As in
+ * bash, after an optional `!` or `^` a leading `]` is a member, and a `[:..:]`, `[=..=]` or `[...]` inside holds its own `]`.
+ */
+function bracketEnd(pattern, open) {
+  let i = open + 1;
+  if (pattern[i] === '!' || pattern[i] === '^') i++;
+  if (pattern[i] === ']') i++;
+  while (i < pattern.length) {
+    BRACKET_PART.lastIndex = i;
+    const part = BRACKET_PART.exec(pattern);
+    if (pattern[i] === ']' && part === null) return i;
+    i += part === null ? 1 : part[0].length;
   }
-  return false;
+  return -1;
+}
+
+function bracketToken(body) {
+  const negated = body[0] === '!' || body[0] === '^';
+  const tests = [...(negated ? body.slice(1) : body).matchAll(BRACKET_MEMBER)].map(memberTest);
+  return (ch) => tests.some((test) => test(ch)) !== negated;
+}
+
+/** The test of one bracket member; an unknown class name matches any character (matching more protects more). */
+function memberTest([, kind, text, from, to, single]) {
+  if (kind === ':') return CLASS_TESTS.has(text) ? (ch) => CLASS_TESTS.get(text).test(ch) : ANY_CHAR;
+  if (kind !== undefined) return (ch) => ch === text;
+  return from === undefined ? (ch) => ch === single : (ch) => from <= ch && ch <= to;
 }
 
 /** Wildcard match that backtracks only to the last `*` (at most name x pattern steps; a RegExp could backtrack without end). */
@@ -123,15 +154,20 @@ function spellingsOf(full) {
   return spelled === full ? [full] : [full, spelled];
 }
 
-/** The session HOME's spellings when it is an absolute path other than the real home; its home rules apply too (owner). */
+/**
+ * The session HOME's spellings when it is an absolute path other than the real home; its home rules apply too (owner). A HOME that
+ * is the root folder or a temp root names no home of its own.
+ */
 export function sessionHomesOf(env) {
   if (typeof env.HOME !== 'string' || !isAbsolute(env.HOME)) return [];
   const home = resolve(env.HOME);
-  return home === realHome() ? [] : [...new Set([home, realPathOf(home) ?? home])];
+  if (home === realHome()) return [];
+  return [...new Set([home, realPathOf(home) ?? home])].filter((spelled) => !isRootOrTempRoot(spelled));
 }
 
 /** The HOME a remote command runs with, the local one standing in for the remote one (none when it is not an absolute path). */
-const remoteHomesOf = (env) => (typeof env.HOME === 'string' && isAbsolute(env.HOME) ? [resolve(env.HOME)] : []);
+const remoteHomesOf = (env) =>
+  (typeof env.HOME === 'string' && isAbsolute(env.HOME) ? [resolve(env.HOME)] : []).filter((home) => !isRootOrTempRoot(home));
 
 /**
  * The protected place a delete of `full` would hit, in either spelling, or null. A symlink gets the lexical rules only, and so does
@@ -198,7 +234,9 @@ function refusal(target, found, ctx) {
   const hint = target.value.homeVar && found.kind !== 'lost' && ctx.remote !== true ? HINT : '';
   const via = found.through === undefined ? '' : THROUGH(found);
   const word = target.word.slice(0, MAX_WORD);
-  const reason = `delete guard: refused ${target.op} of ${word}${DETAILS[found.kind](found)}${via}${hint}`;
+  const isCleaning = target.recursive && target.op !== 'mv' && OWNER_CLEANED.has(found.what); // a mv moves, it does not clean
+  const owner = isCleaning ? OWNER_CLEANS : '';
+  const reason = `delete guard: refused ${target.op} of ${word}${DETAILS[found.kind](found)}${owner}${via}${hint}`;
   return reason.slice(0, MAX_REASON);
 }
 
@@ -218,11 +256,12 @@ function indirectionOf(value, text, ctx) {
 export function targetReason(target, ctx) {
   const { value } = target;
   if (value.lost !== null) return refusal(target, { kind: 'lost', name: value.lost }, ctx);
-  const text = value.text.startsWith(FRESH) ? FRESH : value.text.replaceAll(FRESH, UNKNOWN);
+  const text = isUnderFresh(value.text) ? FRESH : value.text.replaceAll(FRESH, UNKNOWN);
   const root = isAbsolute(text) ? parse(text).root : '';
   const base = root === '' ? ctx.cwd : root;
   if (text === '' || text === FRESH || base === FRESH) return null;
-  if (base === null || text.startsWith(UNKNOWN)) return target.recursive ? refusal(target, { kind: 'unknown' }, ctx) : null;
+  const isUnplaced = base === null || text.startsWith(UNKNOWN);
+  if (isUnplaced) return target.recursive && target.op !== 'mv' ? refusal(target, { kind: 'unknown' }, ctx) : null;
   const segments = text.slice(root.length).split('/').filter(Boolean);
   const place = { ...target, trailingSlash: text.endsWith('/') };
   const found = patternReason({ base, segments, kind: 'path' }, place, { names: MAX_NAMES }, ctx);

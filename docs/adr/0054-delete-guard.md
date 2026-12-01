@@ -16,7 +16,8 @@
 1. A PreToolUse hook, `delete-guard.mjs` (Bash and Monitor), refuses only the dangerous class. It resolves the real target of each
    delete instead of matching command shapes. The class:
    - your home folder, a top-level entry of it, or a folder that holds it. A target equal to the HOME the session runs with
-     (`~` or `$HOME` when the same command does not set it) counts as your home even when that HOME is not the real one;
+     (`~` or `$HOME` when the same command does not set it) counts as your home even when that HOME is not the real one, unless
+     that HOME is the root folder or a temp root, which names no home of its own;
    - a temp root, Claude's scratch root (`<temp root>/claude-<digits>`) and its project folders (names that start with `-`).
      Other folders inside the scratch root are free;
    - `~/.claude` and its entries;
@@ -27,6 +28,11 @@
 
    On macOS and Windows path names are compared without case (`/Private/tmp/Claude-501` is Claude's scratch root). The rules that
    free a folder inside a temp root still compare exact names on macOS, so a case-sensitive volume is never protected less.
+   Globs are matched as bash matches them, bracket classes such as `[[:alpha:]]` included.
+
+   Emptying a home folder or a cache, or cleaning it by age (`rm -rf ~/.cache/*`, `find ~/.cache -mtime +30 -delete`), is refused
+   on purpose (owner, 2026-12-01). The owner cleans home folders and caches by hand or names exactly what to remove, and the refusal
+   says so.
 2. A refusal is a deny with a `delete guard:` reason that says the safe way to write the delete. The hook never asks: an ask on a
    removal would turn the `rm` waiver off.
 3. A node `--require` preload, `node-delete-guard.cjs`, loaded through `env.NODE_OPTIONS`, refuses the same class for recursive
@@ -42,7 +48,7 @@
 5. What the hook reads now: `rm`, `unlink`, `mv`; the wrappers `sudo`, `env`, `command`, `builtin`, `exec`, `nohup`, `time`,
    `nice`, `timeout` and `/bin/rm`; nested `sh`, `bash`, `zsh` and `dash` with `-c`; `eval` of literal words. It also reads
    find -delete and -exec rm, rsync --delete, git clean -ff, xargs rm, trap, ssh, shell scripts run by name and heredocs fed to
-   a shell. For the targets it follows values set earlier in the same command, `$(mktemp ...)` (always free) and `cd`. A
+   a shell. For the targets it follows values set earlier in the same command, `$(mktemp ...)` (free, unless the path climbs out of it with `..`) and `cd`. A
    prefilter looks for a delete word (`rm`, `unlink`, `mv` and the like) before any parsing; it reads the command twice, the
    second time with quotes and backslashes stripped, so `"r"m` and `r\m` are judged too. How the added forms are judged:
    - `find` with no name or path test, with `-L` or `-follow`, or with a name or path test that can match `.git` or everything,
@@ -59,7 +65,9 @@
    - A heredoc is judged only when it is fed to a shell (`bash <<EOF`) or written by `cat` or `tee` to a file the same command
      then runs.
 6. Without `-r`, and for `mv`, a top-level home file or an entry of `~/.claude` that is not a folder is refused only when its
-   path came through `~`, `$HOME`, a variable, a glob or `cd ~`. A fully written-out path is allowed, and the refusal says so.
+   path came through `~`, `$HOME`, a variable, a glob or `cd ~`. A fully written-out path is allowed, and the refusal says so. A
+   `mv` whose source the guard cannot place (`"$1"`, a script argument) is allowed; a variable an earlier Bash call set is still
+   refused.
 
 ## Options rejected
 
