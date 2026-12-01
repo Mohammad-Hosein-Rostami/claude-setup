@@ -28,6 +28,7 @@ export const MAX_DEV = 3;
 export const MAX_TESS = 3;
 const AGENTS_UNKNOWN_TAIL = '; agents unknown: land nothing until a tick reads them';
 const AGENT_ID_CHARS = 7;
+const SHA_CHARS = 8;
 const MS_PER_HOUR = 60 * 60 * 1000;
 // plan section 5.7: a younger snapshot may be one whose tess the boss is starting now, or another session's tess (not on this board)
 const MIN_RELEASE_AGE_MS = MS_PER_HOUR;
@@ -160,14 +161,18 @@ function releaseSteps(tick, nowMs) {
 
 /**
  * One start step per feature whose pieces have all landed and that tess has no verdict on (a checked one, or a must-fix the boss
- * decides on) and no live tess is on, every job in plan order; none while MAX_TESS tess run.
+ * decides on), every job in plan order; none while MAX_TESS tess run. A feature whose tess mark has no `done` gets the step only while
+ * no tess runs (`board start --tess` refuses otherwise), and its text says so: the boss judges whether that tess is gone.
  */
 function tessSteps(tick) {
   if (tick.tessRunning >= MAX_TESS) return [];
   const isReady = (feature) => feature.pieces > 0 && feature.landed === feature.pieces && feature.verdict === null
     && (feature.tessOn === null || tick.liveTess.length === 0);
+  const noteOf = (feature) => (feature.tessOn === null
+    ? 'skip if the owner said tess is not needed'
+    : `tess mark ${clean(feature.tessOn).slice(0, SHA_CHARS)} has no done and no tess runs; skip if that tess still works or the owner said tess is not needed`);
   return tick.jobs.flatMap((job) => job.features.filter(isReady).map((feature) => {
-    const text = `start tess on ${clean(feature.id)} (skip if the owner said tess is not needed)`;
+    const text = `start tess on ${clean(feature.id)} (${noteOf(feature)})`;
     return step('tess', text, `${START} --repo ${word(tick.repo)} --tess ${word(feature.id)} --job ${word(job.job)}`);
   }));
 }

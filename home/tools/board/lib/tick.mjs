@@ -192,14 +192,15 @@ function openPlans(repo, given) {
 }
 
 /**
- * One job's facts: its queue, features and ledger lands (`lands`), and whether it is done: every piece landed and no feature tess
- * running on a feature whose mark has no `done`. A done job is kept until `--forget-plan`.
- * A feature tess that started and has not returned only holds the job while a feature tess runs: with none running, it died.
+ * One job's facts: its queue, features and ledger lands (`lands`), and whether it is done: every piece landed and no feature has an
+ * open tess mark (a mark with no `done`), whether or not a tess runs. A done job is kept until `--forget-plan`.
+ * An open mark holds the job; the main session judges a silent or missing tess: it can stop it with TaskStop (which ends it on the
+ * board) or let it finish.
  */
-function jobOf({ path, plan, work, entries }, queue, featureTessRunning) {
+function jobOf({ path, plan, work, entries }, queue) {
   const isEveryPieceLanded = work.features.every((feature) => feature.landed === feature.pieces);
-  const isTessWorking = work.features.some((feature) => feature.tessOn !== null && featureTessRunning > 0);
-  return { job: plan.job, path, queue, features: work.features, lands: entries, isDone: isEveryPieceLanded && !isTessWorking };
+  const hasOpenMark = work.features.some((feature) => feature.tessOn !== null);
+  return { job: plan.job, path, queue, features: work.features, lands: entries, isDone: isEveryPieceLanded && !hasOpenMark };
 }
 
 /** Every fact of one tick, as the `--json` output (`treeSync` is added by runTick). */
@@ -223,7 +224,7 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
   const clashes = clashesOf(plans.map(({ plan }) => plan));
   const clashed = new Set(clashes.map(({ branch }) => branch));
   const { queues, overlaps } = queuesOf({ works, lanes, entries: ledger.entries, clashed });
-  const jobs = works.map((entry, at) => jobOf(entry, queues[at], tessRunning));
+  const jobs = works.map((entry, at) => jobOf(entry, queues[at]));
   return {
     repo: repo.dir, main, tidy, folders: slots, lanes, overlaps,
     strays: straysOf(lanes, pieces), clashes,

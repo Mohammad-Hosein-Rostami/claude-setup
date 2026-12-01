@@ -215,8 +215,8 @@ step: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features ch
   each feature whose pieces have all landed and that has no tess verdict, while fewer than 3 tess run:
   `start tess on <feature> (skip if the owner said tess is not needed)`, with `board start --tess <feature> --job
   <slug>` ([The start command](#the-start-command)). A checked feature, or one with a `must-fix` (the boss decides on that),
-  gets none. While a tess runs, a feature whose mark has no verdict yet gets none; with no tess running, that tess died and the
-  step prints again. tess is outside the layers: a `must-fix` holds no land and no report.
+  gets none. While a tess runs, a feature whose mark has no verdict yet gets none; with no tess running, the step prints again
+  with `tess mark <sha8> has no done and no tess runs`, and the boss judges whether that tess is gone (skip if it still works). tess is outside the layers: a `must-fix` holds no land and no report.
   **start dev**: every
   startable piece of every job, while fewer than 3 dev lanes are in flight; `--job` when the tick reads two or more jobs. Pieces
   that share a file all print, each with `shares files with <piece>` (the `overlap` line names the files). **sync**: in the
@@ -232,8 +232,8 @@ step: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features ch
   --verdict go|stop`. A `go` moves the job to layer 3, a `stop` ends it at layer 2. Until lex answers, the job's report step
   does not print.
   **report**: on every tick, one for each job whose pieces have all landed (a `rolling` job too, whenever they all have),
-  while no feature tess runs on a feature whose mark has no `done` (with none running, such a mark means that tess died, so it holds
-  nothing back) and no layer-3 first check waits for the job. It names the pieces landed, the features checked by tess and the
+  while no feature has a tess mark with no `done` (an open mark holds the job whether or not a tess runs) and no layer-3 first
+  check waits for the job. The boss judges a silent tess: it can stop it with TaskStop (the board then shows it done) or wait for it. It names the pieces landed, the features checked by tess and the
   base, with the `sync` status line when there is one. The boss reports the job to the owner, adds the open questions,
   follow-ups and what was not run from the agents' reports, and then runs its command, which forgets the job (`--forget-plan`):
   the tick never forgets one itself. It prints for no job while the base has a finding, the land ledger cannot be read or the
@@ -651,14 +651,14 @@ bottom, at 100 columns:
 
 | Row | Example (100 columns) | From |
 | --- | --- | --- |
-| agents, only while an agent runs | `agents  5 running · 1 done · ! tess-review quiet 6 min` | the board's agents (`lib/layout.mjs`) |
+| agents, only while an agent runs | `agents  5 running · 1 done · tess-review silent 6 min` | the board's agents (`lib/layout.mjs`) |
 | git | `git     claude-setup  main  ↑2 to push · 1 staged · 3 changed · 1 new · stash 1` | the board's repositories (`lib/git-rows.mjs` gitLineRows) |
-| git row 2: lanes or a second repository | `lanes   r18-git ↑2 ~3 dev · r18-est ↑4 ready to land · r17-col ↓5 behind · +2 more` | the same |
+| git row 2: lanes or a second repository | `lanes   r18-git ↑2 ~3 dev · r18-est ↑4 · r17-col ↓5 behind · +2 more` | the same |
 | session | `session Opus 5.5 high · context 29% · 5h 90% left, empty ~22:32 · 7d 47% left · acct mine` | the status input, the account's limit samples |
 
-The agents row (RC8) is one summary whatever the number of agents: running counts the quiet ones and those waiting on their
-own background tasks, done is finished in the last 10 min (an interrupted, failed, refused or stopped one is finished too; see **agents** under the tick command), and only
-the agents that need a look are named (quiet ones), as many as fit and then `+K more`.
+The agents row (RC8) is one summary whatever the number of agents: running counts every agent that has not ended (silent ones and
+those waiting on their own background tasks), done is finished in the last 10 min (an interrupted, failed, refused or stopped one is finished too; see **agents** under the tick command), and the
+agents silent a minute or more are named, longest silent first, plainly, as many as fit and then `+K more`.
 
 The git rows (RC15, RC19) come from the board's detached refresh only (render under 50 ms). In the session's repository: its name
 (bold), the current branch, what to push and to pull (yellow), conflicts (red), an operation (`rebase 3/7`, yellow), staged,
@@ -668,8 +668,8 @@ worktree, at most every 60 s), the stash and the last commit's age (`branches un
 `✓ clean`, while git has given no branch refs and none are cached, with the reason in `refsUnknown`); then a `lanes` row of
 its other active branches (checked out in the session folder or where a live agent works, with changes, ahead of the base
 with a commit in the last 24 h, or
-the base while not level with its upstream), at most 4 and then `+K more`, each with `↑2` ahead, `~3` changed, its agents,
-`ready to land` or `↓5 behind` (normal colour: land rebases it). Outside a repository, or with a second one, one row per used repository (at most
+the base while not level with its upstream), at most 4 and then `+K more`, each with `↑2` ahead, `~3` changed, its agents or
+`↓5 behind` (normal colour: land rebases it). Outside a repository, or with a second one, one row per used repository (at most
 2, then `+K more repos`) with its lanes after ` │ `. `git     loading` before the board's first refresh,
 `git     no repository used in this session yet (~ is not one)`.
 The session row: model and effort, context against the auto-compact window (`context 29%`, `context ?` after /compact until the

@@ -23,7 +23,7 @@ Collecting (run only by the detached refresh):
 The boss's sync (`tick`, run by hand after every agent report and every land):
 - `tick.mjs`: the `tick` command's facts: main's state and the side findings to tidy, the pool's folders, the lanes in flight
   (each with its piece's declared files), and for each remembered job its queue, features and whether it is done (every piece
-  landed and no tess running on a feature; it forgets a job only on `--forget-plan`).
+  landed and no feature has an open tess mark, with or without a tess running; it forgets a job only on `--forget-plan`).
 - `tick-lanes.mjs`: the lane side of those facts: the pool's folders with their locks, each lane's commits and files against
   the base, the declared files of its piece, the board agent on a branch and the live tess agents.
 - `tick-lines.mjs`: the tick's plain lines from those facts (the base line has no tess part), ending with the `steps:` header and

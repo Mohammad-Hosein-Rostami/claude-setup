@@ -1,6 +1,6 @@
 // The git rows of the status line (spec R18 "Rows" and "Git facts", owner decisions RC15 and RC18; at 100 columns):
 //   git     claude-setup  main  ↑2 to push · 1 staged · 3 changed · 1 new · stash 1              (the session's repository)
-//   lanes   r18-git ↑2 ~3 dev · r18-est ↑4 ready to land · r17-col ↓5 behind · +2 more        (its other active branches)
+//   lanes   r18-git ↑2 ~3 dev · r18-est ↑4 · r17-col ↓5 behind · +2 more                      (its other active branches)
 //   git     demo-web-ui  feat/auth-i18n  ↑1 to push · ↓2 to pull · rebase 3/7 · changes ?          (outside one, or a 2nd one)
 // Exports: gitLineRows(board, slots, look, folder) (the status line's 1 or 2 git rows).
 // From board.repo and board.repos (repos.mjs: the session folder's repository first): in the session's repository its current
@@ -8,7 +8,7 @@
 // outside one or with a second repository, one row each (at most GIT_LINE_ROWS, then `+K more repos`), lanes after ` │ `. A branch:
 // to push, to pull (yellow), conflicts (red), an operation (yellow), files (`changes ?` for refs only, `changes unknown` when git gave
 // no status), stash, last commit age; `branches unknown` (never `clean`) when git gave no refs and none are cached; a
-// lane `ready to land` or `behind` (normal colour: land rebases it). Too wide: last commit drops first, then stash, never the rest. Below
+// lane `behind` (normal colour: land rebases it). Too wide: last commit drops first, then stash, never the rest. Below
 // LABEL_FROM_COLUMNS short forms (`↑2 +1 ~3 ?1`), no repository name when only one shows; branch names in the `branch` colour,
 // repository names bold. An old board without `active` draws its worktrees.
 // Invariants: pure (no I/O); every name goes through cleanText; every row fits look.columns.
@@ -61,7 +61,7 @@ function headStateParts(repo, head, look) {
   const a = arrows(look);
   const files = filesPart(head, repo.trust === 'refs', look);
   const moving = above(head.upAhead) || above(head.upBehind) || above(head.conflicts) || Boolean(head.op) || files.text !== '';
-  // git-state.mjs: without refs nothing says whether a branch is ahead, behind or ready to land, so the row never says clean
+  // git-state.mjs: without refs nothing says whether a branch is ahead or behind, so the row never says clean
   const refsUnknown = Boolean(repo.refsUnknown);
   const parts = [
     refsUnknown ? { text: 'branches unknown', state: STATE.dim } : null,
@@ -77,8 +77,8 @@ function headStateParts(repo, head, look) {
   return parts.map((part, index) => (index === 0 ? { ...part, join: '  ' } : part));
 }
 
-/** One lane in a few words: its name, ahead/behind, conflicts, op, files, its agents (own row only), `ready to land`. */
-function lanePart(lane, base, look, { inline, compact }) {
+/** One lane in a few words: its name, ahead/behind, conflicts, op, files, its agents (own row only). */
+function lanePart(lane, base, look, { inline }) {
   const a = arrows(look);
   const spans = [{ text: cutWords(cleanText(lane.name ?? '?', look), LANE_NAME_CHARS, look), state: STATE.branch }];
   const add = (text, state = STATE.ok) => spans.push({ text: ` ${text}`, state });
@@ -95,8 +95,6 @@ function lanePart(lane, base, look, { inline, compact }) {
   const agents = Array.isArray(lane.agents) ? lane.agents.filter((name) => typeof name === 'string') : [];
   // an agent's name is `<type>:<model>` or its description: the part before `:` says who works there
   if (!inline && agents.length > 0) add(agents.map((name) => cutWords(cleanText(name.split(':')[0], look), AGENT_NAME_CHARS, look)).join(','));
-  const clean = [lane.staged, lane.changed, lane.conflicts].every((count) => count === 0) && !(lane.untracked > 0) && !lane.op;
-  if (!isBase && above(lane.ahead) && lane.behind === 0 && clean && agents.length === 0) add(compact ? 'ready' : 'ready to land');
   return { text: spans.map((span) => span.text).join(''), spans };
 }
 
@@ -115,13 +113,13 @@ function withLanes(parts, branches, base, look, options) {
 }
 
 /** A repository's row: label, name (bold, unless alone on a narrow row), branch, its state, its lanes after ` │ ` when inline. */
-function repoLineRow(repo, look, { showName, inline, compact = false, moreRepos = 0, lanesLeft = false }) {
+function repoLineRow(repo, look, { showName, inline, moreRepos = 0, lanesLeft = false }) {
   const branches = branchesOf(repo);
   const branch = { text: cutWords(cleanText(branches.head.name ?? '?', look), LANE_NAME_CHARS, look), state: STATE.branch };
   const name = { text: cutWords(cleanText(repo.name ?? '?', look), LANE_NAME_CHARS, look), state: STATE.strong };
   const head = showName ? [labelled('git', name, look), { ...branch, join: '  ' }] : [labelled('git', branch, look)];
   let parts = [...head, ...headStateParts(repo, branches.head, look)];
-  if (inline) parts = withLanes(parts, branches, repo.base, look, { inline, compact });
+  if (inline) parts = withLanes(parts, branches, repo.base, look, { inline });
   const lanesCount = branches.lanes.length + branches.more;
   if (lanesLeft && lanesCount > 0) parts.push({ text: `${lanesCount} lane${lanesCount === 1 ? '' : 's'}`, state: STATE.dim, drop: 4 });
   if (moreRepos > 0) parts.push({ text: `+${moreRepos} more repo${moreRepos === 1 ? '' : 's'}`, state: STATE.dim });
@@ -147,10 +145,10 @@ export function gitLineRows(board, slots, look, folder = null) {
   if (first.inRepo && repos.length === 1) {
     const hasLanes = first.lanes.length > 0 || first.more > 0;
     const row = repoLineRow(repos[0], look, { showName: !narrow, inline: false, lanesLeft: hasLanes && slots < 2 });
-    return hasLanes && slots >= 2 ? [row, fitParts(withLanes([], first, repos[0].base, look, { inline: false, compact: false }), look)] : [row];
+    return hasLanes && slots >= 2 ? [row, fitParts(withLanes([], first, repos[0].base, look, { inline: false }), look)] : [row];
   }
   const shown = repos.slice(0, Math.min(slots, GIT_LINE_ROWS));
   return shown.map((repo, index) => repoLineRow(repo, look, {
-    showName: !(narrow && shown.length === 1), inline: true, compact: shown.length > 1, moreRepos: index === shown.length - 1 ? repos.length - shown.length : 0,
+    showName: !(narrow && shown.length === 1), inline: true, moreRepos: index === shown.length - 1 ? repos.length - shown.length : 0,
   }));
 }
