@@ -1,6 +1,6 @@
-// Purpose: `board peers` shows the lanes, lands and proofs (counted by peers-proofs.mjs) around a piece.
+// Purpose: `board peers` shows the lanes and lands around a piece.
 // Exports: PEERS_USAGE, runPeers(args, session), peersFacts(repo, options), peersLines(facts), filesOfLand(repoDir, { from, to }).
-// Invariants: reads only the lane pool, git, the land ledger, remembered plans, the trust log and the session's board file.
+// Invariants: reads only the lane pool, git, the land ledger, remembered plans and the session's board file.
 //   The only write is openRepo's base housekeeping in git config (base-record.mjs markBase). Git plumbing only. Every name goes through clean, every sha through short.
 //   At most 11 status lines plus one per unreadable source.
 import { isAbsolute } from 'node:path';
@@ -10,7 +10,6 @@ import { readLandEntries } from '../../land/ledger.mjs';
 import { isSessionId } from '../../../hooks/lib/session-store.mjs';
 import { readJobPlan } from './added-pieces.mjs';
 import { readBoard } from './refresh.mjs';
-import { readProofs } from './peers-proofs.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { readJobs } from './tick-jobs.mjs';
 import { foldersOf, laneOf, liveTessOf, withDeclaredFiles } from './tick-lanes.mjs';
@@ -170,7 +169,7 @@ function findTouches(yours, lanes, lands) {
  * @param {ReturnType<typeof openRepo>} repo the open repository
  * @param {{ job: string | null, piece: string | null, since: string | null, agents: object[] | null }} options the filters (since: a
  *   full sha the lands are counted from) and the session's board agents, null when there is no board
- * @returns the main, plan, lane, land, proof and touch facts for peersLines
+ * @returns the main, plan, lane, land and touch facts for peersLines
  * @throws {UsageError} the job or piece does not exist, or the piece is ambiguous
  * @throws {Error} an unexpected repository or reader failure
  */
@@ -182,10 +181,9 @@ export function peersFacts(repo, { job, piece, since, agents }) {
   const match = selectPiece(matchingPlans, job, piece);
   const lanes = readLanes(repo, main.sha, { plans, agents, firstBranch: match?.branch });
   const { yours, since: landsSince } = resolveYourPiece(repo.dir, main.sha, { piece: match, since }, lanes);
-  const { entries, lands, ledgerSkipped } = readLands(repo.dir, landsSince);
+  const { lands, ledgerSkipped } = readLands(repo.dir, landsSince);
   return {
     main, tessRunning: agents === null ? null : liveTessOf(agents).length, jobs: plans.map((plan) => plan.job), plansUnreadable, isListUnreadable, lanes, yours, lands, ledgerSkipped,
-    ...readProofs(repo, matchingPlans, entries, Date.now()),
     touches: findTouches(yours, lanes, lands),
   };
 }
@@ -218,18 +216,8 @@ function formatLands(lands, ledgerSkipped) {
   return lines;
 }
 
-function formatProofs({ proofs, isTrustUnreadable }) {
-  if (isTrustUnreadable) return ['trust log: unreadable'];
-  if (proofs === null) return [];
-  const { pending, running, stale, failed, unreadable } = proofs;
-  if (pending + running + stale + failed.length + unreadable === 0) return [];
-  // a torn trust line may hide a result, so its count stands on the line
-  const torn = unreadable > 0 ? ` (${unreadable} trust lines unreadable)` : '';
-  return [`proofs: pending ${pending}, running ${running}, stale ${stale}, failed ${listOf(failed, SHOWN)}${torn}`];
-}
-
 /**
- * Formats one headline, up to four lanes, three lands, one proofs line and two touches, plus unreadable-source notices.
+ * Formats one headline, up to four lanes, three lands and two touches, plus unreadable-source notices.
  * @param {ReturnType<typeof peersFacts>} facts the facts to format
  * @returns {string[]} the plain lines to print
  */
@@ -244,7 +232,7 @@ export function peersLines(facts) {
   const shownLanes = lanes.length > LANE_LINES ? LANE_LINES - 1 : LANE_LINES;
   lines.push(...lanes.slice(0, shownLanes).map((lane) => formatLane(lane, yours?.branch)));
   if (lanes.length > shownLanes) lines.push(`lanes: +${lanes.length - shownLanes} more`);
-  lines.push(...formatLands(lands, ledgerSkipped), ...formatProofs(facts));
+  lines.push(...formatLands(lands, ledgerSkipped));
   if (touches.length <= TOUCH_LINES) return [...lines, ...touches];
   const shownTouches = TOUCH_LINES - 1;
   return [...lines, ...touches.slice(0, shownTouches), `touches yours: +${touches.length - shownTouches} more`];
