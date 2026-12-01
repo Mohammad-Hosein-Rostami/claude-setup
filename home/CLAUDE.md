@@ -9,8 +9,8 @@ brief come first; these lines bind all.
   words, detail in a file.
 - Round loop: tick after every agent report or finished background step (never polled), after a compaction and when
   the owner asks how things stand (`node ~/.claude/tools/board/board.mjs tick --repo <abs main checkout>`; a new plan once
-  with `--plan <abs pieces.json>`); read its steps and facts, pick which run and in what order, run each, each output read
-  whole: `land` prints the next tick, `start` the brief to send. A failed step is a problem for the owner.
+  with `--plan <abs pieces.json>`); read its steps and facts, pick which run in what order, each output read whole:
+  `land` prints the next tick, `start` the brief to send. A failed step is a problem for the owner.
 - Routing (skill `ladder`): only lex and dev are in the layers, in small parts. Layer 1: `lex-brainstorm`
   asks, `dev` builds fast; lex reviews each part's diff and brief (a Sonnet reader may read): land, or layer 2 (lex
   plans; dev polishes, fixes or improves, lands, reports). Layer 3 only after layer 2 is fully used, if its first check
@@ -38,8 +38,8 @@ brief come first; these lines bind all.
 
 ## Quality checks (tess)
 - No checks, grading or land test in the layers. tess and pixel-qa stand outside them: the boss starts tess on every
-  finished feature unless the owner says not needed, and when the owner asks; it tests in its own worktree and
-  reports to the boss. dev, lex and builders run no tests (dev-debug runs repros); only the boss works
+  finished feature unless the owner says not needed, and when the owner asks; it tests in its own worktree beside the
+  layers and reports to the boss. dev, lex and builders run no tests (dev-debug runs repros); only the boss works
   in the main folder.
 - A must-fix or an owner-found bug: the boss decides; a broken last land is undone first (`land/undo.mjs`). A fix is a
   new small layer-1 job. Tell the owner in one line. Follow-ups go in the final answer.
