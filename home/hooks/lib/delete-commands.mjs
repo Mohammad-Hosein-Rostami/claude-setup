@@ -4,7 +4,7 @@
 // real home), a name that neither this command nor the environment sets (an export from an earlier Bash call is gone), or a
 // recursive target the guard cannot place.
 // find -delete and -exec rm, rsync --delete and --remove-source-files, git clean -ff and xargs are read by delete-tools.mjs; trap, ssh,
-// scripts run by name and heredocs fed to a shell by delete-nested.mjs.
+// scripts run by name, function bodies and text fed to a shell (heredoc, pipe, `<<<`, `<`) by delete-nested.mjs.
 // Exports: judgeCommand(command, { cwd, env, depth }) -> { reason } | null; mayDelete(text) -> boolean (the hook's prefilter).
 // Words are resolved by delete-values.mjs, rm, unlink and mv words read by delete-ops.mjs and each resolved target judged by
 // delete-places.mjs; this file walks the commands.
@@ -15,7 +15,7 @@
 //   MAX_NESTING deep, is not parsed, so the walk stays bounded: when it may delete it counts as one recursive delete of an unknown
 //   target, else it is free.
 import { isAbsolute, resolve } from 'node:path';
-import { MAX_SCRIPTS, judgeNestedForm, judgeShellInput, redirectsOf } from './delete-nested.mjs';
+import { MAX_SCRIPTS, judgeNestedForm, judgeShellInput, judgeTraps, redirectsOf } from './delete-nested.mjs';
 import { judgeDelete } from './delete-ops.mjs';
 import { firstFound, sessionHomesOf, targetReason } from './delete-places.mjs';
 import { judgeTool } from './delete-tools.mjs';
@@ -36,6 +36,7 @@ const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
 const CWD_MOVERS = new Set(['cd', 'pushd', 'popd']);
 const READERS = new Set(['read', 'mapfile', 'readarray']);
 const LEADING_WORDS = new Set(['{', '}', '!', 'if', 'then', 'do', 'else', 'elif', 'while', 'until']);
+const FUNCTION_WORD = 'function'; // `function NAME { .. }`: the name is no command, the body is judged where it is defined
 const NAME = /^[A-Za-z_]\w*$/;
 const commandName = (raw) => basenameOf(unquote(raw ?? ''));
 // delete-nested.mjs's way back into the walk (function declarations are hoisted, so this is complete before any call)
@@ -175,22 +176,23 @@ function moveGroup(mark, ctx) {
   else if (ctx.groups.pop() === true) ctx.cwd = null;
 }
 
-/** Follows the ( ) and { } around a segment and drops its leading reserved words (`if`, `do`, `{` ...). */
+/** Follows the ( ) and { } around a segment and drops its leading reserved words (`if`, `do`, `{` ...) and `function NAME`. */
 function enterGroups(seg, ctx) {
   for (const mark of seg.joinedBy ?? '') {
     if (mark === '(' || mark === ')') moveGroup(mark, ctx);
   }
   let start = 0;
-  for (; start < seg.length && LEADING_WORDS.has(seg[start]); start++) {
-    if (seg[start] === '{' || seg[start] === '}') moveGroup(seg[start], ctx);
+  for (; start < seg.length && (LEADING_WORDS.has(seg[start]) || seg[start] === FUNCTION_WORD); start++) {
+    if (seg[start] === FUNCTION_WORD) start++;
+    else if (seg[start] === '{' || seg[start] === '}') moveGroup(seg[start], ctx);
   }
   return seg.slice(start);
 }
 
 function judgeSegment(seg, ctx) {
   const raw = enterGroups(seg, ctx);
-  ctx.pipedHeredoc = seg.piped === true ? (ctx.redirects?.feeds ?? null) : null; // the heredoc a `cat` before the `|` feeds it
-  ctx.redirects = redirectsOf(raw, ctx);
+  ctx.pipedHeredoc = seg.piped === true ? (ctx.redirects?.feeds ?? null) : null; // what a `cat`, `echo` or `printf` feeds
+  ctx.redirects = redirectsOf(raw, ctx, WALKERS);
   const words = withoutRedirects(raw);
   if (seg.arrayList === true) {
     const name = ASSIGNMENT.exec(seg.gluedTo ?? '')?.[1]; // `X=(a b)`: an array, its elements unknown here
@@ -285,7 +287,8 @@ export function judgeCommand(command, { cwd, env, depth = 0 }) {
     sessionHomes: sessionHomesOf(env),
     budget: { scripts: MAX_SCRIPTS }, // script reads left (delete-nested.mjs); every copy of the context shares this one object
     written: new Map(), // path -> the heredoc body a `cat` or `tee` of this command wrote there, shared the same way
+    traps: [], // trap texts, judged after the walk (judgeTraps in delete-nested.mjs); shared the same way
   };
-  const reason = judgeText(command, ctx);
+  const reason = judgeText(command, ctx) ?? judgeTraps(ctx, WALKERS);
   return reason === null ? null : { reason };
 }

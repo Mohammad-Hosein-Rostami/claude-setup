@@ -51,7 +51,7 @@
    (`sudo -uroot`, `timeout --signal KILL 5`) and `NAME=value` words after `sudo` or `env` (option lists from the sudo.ws
    manual and the man7.org pages); nested `sh`, `bash`, `zsh` and `dash` with `-c`; `eval` of literal words. It also reads
    find -delete and -exec rm (also behind a wrapper), rsync --delete, git clean -ff, xargs rm, trap, ssh, shell scripts run by
-   name and heredocs fed to a shell. For the targets it follows values set earlier in the same command, `$(mktemp ...)`
+   name, function bodies and text fed to a shell. For the targets it follows values set earlier in the same command, `$(mktemp ...)`
    (free, unless the path climbs out of it with `..`) and `cd`. A prefilter looks for a delete word (`rm`, `unlink`, `mv` and the like) before any parsing; it
    reads the command twice, the second time with quotes and backslashes stripped, so `"r"m` and `r\m` are judged too. How the
    added forms are judged:
@@ -66,8 +66,12 @@
    - A script run by name (`bash`, `sh`, `zsh` or `dash` with a file, `source`, `.`, or a path with a shell shebang line) is
      read, at most 256 KiB, and judged like nested text, at most 3 levels deep. A script that cannot be read (missing, not a
      plain file, too big) is not judged.
-   - A heredoc is judged only when it is fed to a shell (`bash <<EOF`) or written by `cat` or `tee` to a file the same command
-     then runs.
+   - A `trap` text is judged with the names and folder its shell holds at the end of the command, since a trap runs at exit
+     (`trap 'rm -rf "$Y"' EXIT; Y=$(mktemp -d)` is judged with the `Y` set last). A function body (`function f { .. }`,
+     `f() { .. }`) is judged where it is defined, called or not.
+   - A heredoc, a here-string (`bash <<< '..'`), a file fed by `<` (`bash < x.sh`) and the text an `echo` or `printf` pipes into a
+     shell (`echo 'rm -rf ~' | bash`) are judged as that shell's commands. A heredoc written by `cat` or `tee` to a file the same
+     command then runs is judged too.
 6. Without `-r`, and for `mv`, a top-level home file or an entry of `~/.claude` that is not a folder is refused only when its
    path came through `~`, `$HOME`, a variable, a glob or `cd ~`. A fully written-out path is allowed, and the refusal says so. A
    `mv` whose source the guard cannot place (`"$1"`, a script argument) is allowed; a variable an earlier Bash call set is still
@@ -88,7 +92,17 @@
   is fed to a shell.
 - Bad: an uninstall of a top-level `~/.claude-backup-*` started from an agent's Bash is refused (a top-level home entry). The
   owner runs it.
-- Known gaps: a delete word built at run time is not seen, for example `$'\x72m'` and `x=rm; $x`.
+- Known gaps (owner, 2026-12-01): the guard does not see
+  - a delete word built at run time: `$'\x72m'`, `x=rm; $x`, `r${x}m`, `r$(:)m`, `r\<newline>m`;
+  - escaped nested backticks;
+  - process substitution (`bash <(..)`);
+  - downloaded text piped to a shell (`curl .. | bash`);
+  - a script with no shebang line run by path, a script named by a glob or a loop, or one over 256 KiB;
+  - a `find` start point that is a symbolic link;
+  - the text `env -S '..'` splits into a command;
+  - a `printf` format filled from its arguments (`printf 'rm -rf %s' ~ | sh`);
+  - a file piped to a shell through `cat` (`cat x.sh | bash`), or text that passes more than one `|` before the shell;
+  - Python, Ruby, other runtimes and the PowerShell tool (the bullet above).
 
 Where it is described: `home/hooks/README.md`, `home/hooks/lib/README.md` and `settings/README.md` (the `hooks` and
 `env.NODE_OPTIONS` rows).
