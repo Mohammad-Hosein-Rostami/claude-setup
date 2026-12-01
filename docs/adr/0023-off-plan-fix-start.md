@@ -6,6 +6,7 @@
   fix's feature has no risk.
 - Superseded in part by: [0050](0050-strong-checks.md): a lex re-plan no longer drops a fix that
   `board start --fix --job` added; the board keeps it in `added-<job>.pieces.json`.
+- Superseded in part (2026-12-01, scripts-act sa-mustfix): a landed commit no longer clears a must-fix; the feature keeps its tess step with how many of its lands came after the mark, and only a later tess `done ok` clears it.
 
 ## Context
 

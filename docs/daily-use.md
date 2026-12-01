@@ -118,7 +118,9 @@ Keep extra usage off in claude.ai so nothing can bill credits.
      `main: must-fix <n>`, records it with the brief's `done:` command and frees its snapshot with `release:`. A must-fix
      holds nothing: the boss re-checks it on the newest main and decides. A fix is a new small layer-1 job: the boss wakes
      `lex-brainstorm` and, on its aligned brief, starts the fix with `board start --fix` (a test branch tess wrote, if any,
-     lands as a plain lane). A finding that comes back after its fix landed gets a second fix with dev at effort `xhigh` and
+     lands as a plain lane). The board keeps a must-fix until a later tess records `ok`: a fix that lands does not clear it, and the
+     tick's `start tess` step for that feature shows how many of its lands came after the must-fix mark, so the boss starts it once
+     the fix is in. A finding that comes back after its fix landed gets a second fix with dev at effort `xhigh` and
      `repeat: <the first fix's sha>` in its brief, so dev has `dev-debug` find the root cause first.
      Once every piece of a job has landed and no tess is still working on it, the tick prints a `report` step: the boss
      reports the job to you, adds the open questions, follow-ups and what was not run, and runs that step's command

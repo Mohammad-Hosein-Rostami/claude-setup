@@ -224,7 +224,7 @@ report); the `done:` and `released:` lines (below); one line each for **Not run*
 - Your last two commands, once every helper has returned (a `qa` second-opinion left running excepted: Plan) and the
   folder is as you got it (Where checks run), are the brief's `done:` and then its `release:`, each run as printed:
   `done:` with `--verdict ok` only for `main: ok`, else `--verdict must-fix` (`main: must-fix` and `not checked` alike),
-  so the board records that you returned. Run `release:` only after `done:` succeeds (exit 0),
+  so the board records that you returned. A must-fix stays on the board until a later tess records `ok` on a new mark: a landed fix never clears it. Run `release:` only after `done:` succeeds (exit 0),
   in a Bash call of its own, never chained with `;`, and report the `done:` output line (`done <feature> at <sha8>: <verdict>`) and
   `released: <folder>` or `release failed: <line>`. On a refused `done:` (non-zero exit), stop:
   run no `release:`, and report `done failed: <line>` and `released: not run (done refused)`. A HEAD other than `main:`,

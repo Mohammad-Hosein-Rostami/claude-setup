@@ -212,10 +212,9 @@ step: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features ch
   snapshot whose lock is at least 1 h old, while every live main tess of this session names its own folder (`lane-<n>`, as
   `board start --tess` names it) and none names this one: a live tess whose name names no folder holds every release back. The
   release passes the lock reason as `--expect`, so a folder claimed again since the tick is never freed. **tess**: a step for
-  each feature whose pieces have all landed and that has no tess verdict, while fewer than 3 tess run:
+  each feature whose pieces have all landed and that tess has not checked, while fewer than 3 tess run:
   `start tess on <feature> (skip if the owner said tess is not needed)`, with `board start --tess <feature> --job
-  <slug>` ([The start command](#the-start-command)). A checked feature, or one with a `must-fix` (the boss decides on that),
-  gets none. While a tess runs, a feature whose mark has no verdict yet gets none; with no tess running, the step prints again
+  <slug>` ([The start command](#the-start-command)). A checked feature gets none; a feature with a `must-fix` gets it with `must-fix on its tess mark, <n> of its lands after that mark; start once its fix has landed, skip if the owner said tess is not needed`, and the boss judges whether its fix is in. While a tess runs, a feature whose mark has no verdict yet gets none; with no tess running, the step prints again
   with `tess mark <sha8> has no done and no tess runs`, and the boss judges whether that tess is gone (skip if it still works). tess is outside the layers: a `must-fix` holds no land and no report.
   **start dev**: every
   startable piece of every job, while fewer than 3 dev lanes are in flight; `--job` when the tick reads two or more jobs. Pieces
@@ -237,9 +236,8 @@ step: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features ch
   base, with the `sync` status line when there is one. The boss reports the job to the owner, adds the open questions,
   follow-ups and what was not run from the agents' reports, and then runs its command, which forgets the job (`--forget-plan`):
   the tick never forgets one itself. It prints for no job while the base has a finding, the land ledger cannot be read or the
-  agents are unknown. A feature with a `must-fix` stays unchecked until its fix lands: a piece of its feature after the mark, or any commit on the base
-  since the mark's sha that touches the feature's files (its landed pieces' declared files and every file its lands changed), so
-  a fix made on a branch that is no plan piece counts too; a land whose files git cannot list is exit 2.
+  agents are unknown. A feature with a `must-fix` stays unchecked, whatever lands after its mark, until a later tess records `done` with `ok` on a new
+  mark that holds every land: a landed commit never clears it (owner), and the boss judges whether the fix is in.
 
 `--mark-tess <feature> --sha <40-hex>` (with exactly one `--plan`, which it does not add to the list) records that tess was
 started on that feature at that sha (it must be on the base), and prints `marked <feature> for tess at <sha>`. The marks are per
@@ -253,8 +251,8 @@ marks into the new file. `--json` prints every fact as one JSON object (lanes wi
 files, folders with why and `lockedAtMs`, `agents` (the session board's agents), `agentsProblem` (null, or why the agents are unknown), `jobs`: each with `job`, `path`,
 `lands` (the plan's lands in the land ledger, each its ledger line), `queue` (each piece with its `files`,
 `after`, `waits`, `overlaps`, `shares` (the ids of the other startable pieces it shares a file with, `[]` for none), `isClash`, `isStartable` and `isMoved`, which is always false), `features` (each with its `id`, `landed` and `pieces` counts, `lands` (each `{ piece, from, to }`, in ledger order),
-tess's `verdict` on a mark holding all its lands, or null, `isChecked` and `tessOn`, the sha of that mark while tess has not
-returned on it) and `isDone` (the rule of the **report** line, apart from the first check); `checks`: `lanes` (each lane started at layer 1, by branch, with its `job`, its `tip`,
+tess's `verdict` on its mark (an `ok` only on a mark holding all its lands), or null, `isChecked`, `tessOn`, the sha of that mark while tess has not
+returned on it, and `landsAfterMark`, how many of its lands that mark does not hold, null with no mark) and `isDone` (the rule of the **report** line, apart from the first check); `checks`: `lanes` (each lane started at layer 1, by branch, with its `job`, its `tip`,
 lex's `verdict` for that tip or null, and `why`) and `firstChecks` (the jobs that wait for a layer-3 first check); `clashes`,
 `planProblems`, `listProblem` and `treeSync`: null, `{ "at", "problem" }` or `{ "unreadable": true }`); `main` is the base (`branch` its name, `sha` its tip); `main.findings` holds the base's findings only and `tidy` the
 side ones, each `{ "kind", "subject" }`; `lanes[].claimedOn` is the base a lane was claimed on (null with no record).
@@ -303,8 +301,8 @@ It writes `done: { verdict, at }` into the job's tess mark of that feature, unde
 `done <feature> at <sha8>: <verdict>`. Only the mark at that exact sha takes it: a tess started on an older mark cannot check a
 feature marked again since. With `--at` (the brief's `done:` line passes the `at` of the mark `start --tess` wrote) only the mark
 written then takes it: a quick tess's late verdict never closes a later mark at the same sha (a `--qa full` one, say). `ok`
-checks the feature (when the mark's sha holds all its lands); `must-fix` keeps it unchecked until its fix lands (a
-piece of it, or any commit on its files since that sha). A second `done` on the same mark replaces the first. A `done` on an
+checks the feature (when the mark's sha holds all its lands); `must-fix` keeps it unchecked until a later tess records `ok` on a
+new mark; no land clears it. A second `done` on the same mark replaces the first. A `done` on an
 existing mark needs no remembered plan (`tick --mark-tess` writes a mark without remembering its plan).
 
 A feature with no mark in the job gets one with the verdict in one write (`by: "done"`, no `qa`), when the job is a remembered

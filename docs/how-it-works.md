@@ -74,7 +74,8 @@ what it does. Everything is plain text and Node scripts. You can read, change an
    `tess` stands outside the layers. Once a feature's last piece has landed, the tick prints `start tess on <feature> (skip
    if the owner said tess is not needed)`; the boss starts it unless you said tess is not needed. It tests the feature in its
    own worktree at main's tip, beside the layer runs, and reports to the boss. A must-fix holds no land and starts no layer:
-   the boss decides what it gets.
+   the boss decides what it gets. The board keeps the must-fix until a later tess records `ok` on a new mark: a fix that lands
+   does not clear it, and the `start tess` step shows how many lands came after the must-fix mark.
    Tests, type check, lint and reviews run on main, one feature at a time, only in a `tess` (the `qa-plan` skill, "When tess
    runs", and `home/CLAUDE.md`, "Quality checks", say it). By default tess does a quick look, one `tess-run` and one
    `tess-review`: the tests the change touched, a type or syntax check, and one read of the diff against the brief and its
