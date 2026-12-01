@@ -193,11 +193,11 @@ test('dev carries every core rule C1-C37', () => {
   for (let id = 1; id <= 37; id += 1) assert.match(text, new RegExp(`\\bC${id}\\b`), `C${id}`);
 });
 
-test('dev-ui and dev-pixel carry the UI rules; dev-pixel loops with ui-check and starts pixel-qa as its final gate', () => {
+test('dev-ui and dev-pixel carry the UI rules; dev-pixel compares its section with ui-check and the boss starts pixel-qa as the final gate', () => {
   for (const name of ['dev-ui', 'dev-pixel']) for (const id of ['U1', 'U2', 'U3', 'U13', 'U14']) assert.match(agent(name), new RegExp(`\\b${id}\\b`), `${name} ${id}`);
-  assert.match(agent('dev-pixel'), /ui-check\/cli\.mjs run --matrix/);
+  assert.match(agent('dev-pixel'), /ui-check\/cli\.mjs compare/);
   assert.match(agent('dev-pixel'), /No round limit/);
-  assert.match(agent('dev-pixel'), /start `pixel-qa`/);
+  assert.match(agent('dev-pixel'), /the boss starts `pixel-qa`/);
   assert.match(agent('pixel-qa'), /ui-proof\.mjs review-page/);
 });
 
