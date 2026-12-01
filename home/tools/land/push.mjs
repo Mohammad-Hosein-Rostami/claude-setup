@@ -228,7 +228,7 @@ async function dropLaneCopy(dir, branch, remote) {
 // The remote `lane/*` copies this clone knows (no fetch) that have no local branch here, each with the sha its tracking ref holds.
 function knownLaneCopies(dir, remote, landed) {
   const prefix = `refs/remotes/${remote}/`;
-  const localBranches = new Set(gitText(dir, ['for-each-ref', '--format=%(refname:short)', `${HEADS}${LANE_PREFIX}`]).split(/\r?\n/));
+  const localBranches = new Set(gitText(dir, ['for-each-ref', '--format=%(refname:lstrip=2)', `${HEADS}${LANE_PREFIX}`]).split(/\r?\n/));
   const refs = gitText(dir, ['for-each-ref', '--format=%(refname)%09%(objectname)', `${prefix}${LANE_PREFIX}`]);
   return refs.split(/\r?\n/).filter((line) => line !== '').map((line) => {
     const [refName, lease] = line.split('\t');
@@ -410,7 +410,8 @@ function runLaneRounds(dir, lane, lockPath, logPath) {
 
 /**
  * Pushes the `lane/*` branch checked out in `folder` (a folder of the repository) to its base's remote under `--force-with-lease`,
- * never over a copy this lane never had. Only a lane with a `cs-lane-base` record (a board `start` claimed it) is pushed. Never throws and prints nothing: each outcome is a line in `<git common dir>/cs-lane-push/log`.
+ * never over a copy this lane never had. Only a lane with a `cs-lane-base` record (a board `start` claimed it) is pushed.
+ * Never throws and prints nothing: each outcome is a line in `<git common dir>/cs-lane-push/log`.
  */
 export function pushLane(folder) {
   let lane = null;
