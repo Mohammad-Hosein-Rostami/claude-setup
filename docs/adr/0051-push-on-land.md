@@ -14,12 +14,13 @@
 ## Decision
 
 1. `land` pushes the base branch to its remote after every land. It never forces the push.
-2. After a good base push, `land` deletes the landed lane's remote copy. It deletes under a lease: a copy someone pushed
-   since is kept.
-3. A PostToolUse hook, `lane-push`, pushes each `lane/*` branch after a commit, rebase, cherry-pick, am or revert. It uses
-   `--force-with-lease` and never writes over a remote copy this lane never had.
+2. After a good base push, `land` deletes the landed lane's remote copy and every other remote `lane/*` copy whose work is
+   on the base. It deletes under a lease: a copy someone pushed since is kept. It never deletes a copy whose work is not on the base.
+3. A PostToolUse hook, `lane-push`, pushes a lane after a real git commit, rebase, cherry-pick, am, revert or merge. It
+   pushes only a lane a board `start` claimed, never a helper branch. It uses `--force-with-lease` and never writes over a
+   remote copy this lane never had.
 4. A failed push prints one line (`not pushed: <why>`) and never undoes a land or changes its exit code.
-5. `git config cs.autoPush false` turns all of it off, in one repository or with `--global`. The default is on.
+5. `git config cs.autoPush` set to `false`, `no`, `off` or `0` turns all of it off, in one repository or with `--global`. The default is on.
 6. Any other push still needs the owner.
 
 ## Consequences
@@ -27,7 +28,8 @@
 - Good: a land and each lane commit have a copy on the remote, with no step to remember.
 - Good: `git-tidy prune` and `git-tidy lane release` count a pushed lane as found elsewhere, because they read the reflog of every
   ref (`reflog --all`), remote-tracking refs included. A lane whose work is on the remote is no longer "found nowhere else".
-- Bad: a lane removed without a land leaves its remote copy until someone deletes it by hand.
+- Bad: a lane removed without a land keeps its remote copy only until a later land sees its work on the base, or for good when its
+  work never lands.
 - Bad: git must push without a prompt (an SSH key in the agent or a credential helper). With no such login every push
   fails, prints `not pushed: <why>`, and the next land tries again.
 - Bad: `git-tidy land` does not push. Only `land` does.

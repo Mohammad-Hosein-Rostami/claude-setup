@@ -1,13 +1,19 @@
-// Purpose: after a land, push the base branch to its remote and delete the landed `lane/*` branch's remote copy (land.mjs calls
-//   pushAfterLand); push-lane.mjs calls pushLane after each lane commit (the lane-push hook) so each `lane/*` branch has a remote copy.
+// Purpose: after a land, push the base branch to its remote and delete the remote copy of the landed `lane/*` branch and of every
+//   other `lane/*` branch whose work is on the base (land.mjs calls pushAfterLand); push-lane.mjs calls pushLane after each commit
+//   of a lane a board `start` claimed (the lane-push hook) so that lane has a remote copy.
 // Exports: PUSH_TIMEOUT_MS, NO_PROMPT_ENV, redact(text) -> string, pushAfterLand(landing) -> Promise<boolean>, pushLane(folder) -> void.
 // Invariants:
 // - Never `-u`, never `--force`: a base the remote has moved past is a rejected push, printed, and the next land pushes it.
 // - Never throws and never changes the landing: every failure is one printed line (`not pushed: ...`, `remote copy ... kept: ...`).
-// - Every printed line passes `redact`, so a token inside a remote URL never reaches the output.
+// - Every printed line passes `redact`, so a secret inside a remote URL never reaches the output: the user info (up to the last
+//   `@`), every query value and the fragment are shown as `***`.
 // - The lane copy is deleted only under a lease (the sha the tracking ref holds) and the lane lock (`<git common dir>/cs-lane-push/
 //   <lane>.lock`, the lock the lane push of a commit takes too), and only after the base push worked.
+// - A delete the lease rejects (`stale info`) is decided by one ls-remote: no branch there is silent and drops the tracking ref.
+// - The other `lane/*` copies are deleted in one push, each under its own lane lock (a busy lock skips it) and with a lease at
+//   the sha read. Only a copy this clone knows (no fetch), with no local branch, whose sha git-tidy proves on the pushed tip.
 // - A lane copy is pushed only with `--force-with-lease` at ls-remote's sha, never over a copy neither an ancestor of the tip nor in the reflog.
+// - Only a lane a board `start` claimed (it has the `cs-lane-base` record) is pushed; a helper branch never is.
 // - One lane push at a time per lane (the lane lock): a busy lock leaves `<lock>.again` and the holder runs again, at most 3 rounds.
 // - pushLane never throws, prints nothing and logs to `<git common dir>/cs-lane-push/log` (256 KiB, then moved to `log.1`).
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,7 +22,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { releaseLock, takeLock } from '../disk-free/lib/lock-file.mjs';
 import { appendPlainFile } from '../../hooks/lib/plain-file.mjs';
 import { readLaneBase } from '../git-tidy/lib/base-record.mjs';
-import { runGit } from '../git-tidy/lib/git.mjs';
+import { compareWithBase, contentProofUnsupported, isMerged, withContentState } from '../git-tidy/lib/branches.mjs';
+import { gitText, runGit } from '../git-tidy/lib/git.mjs';
 import { firstLine } from './refusal.mjs';
 
 // A push that waits longer is stuck (a credential prompt or a dead network); 20 s ends it.
@@ -34,14 +41,42 @@ const LOCK_WAIT_MS = 20_000;
 const REJECTED = '[rejected]';
 const STALE_LEASE = '(stale info)';
 const GONE_ALREADY = 'non-existent ref';
+const HIDDEN = '***';
+const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s'"<>]+/gi;
+const USERINFO_PATTERN = /^([^:]+:\/\/)[^/]*@/;
+const ANCESTOR = 'ancestor';
 const LOG_NAME = 'log';
 const LOG_MAX_BYTES = 262_144; // a log past 256 KiB moves to `log.1`, so a busy repository's log stays small
 const MAX_LANE_ROUNDS = 3; // the lock holder pushes again while commits arrive; 3 rounds bound its work, the next commit pushes the rest
 const AGAIN_SUFFIX = '.again';
 
-/** `text` with the user info of each `scheme://user:token@host` URL replaced by `***`. */
+// `text` cut at its first `mark`: [before, after]; after is null when there is no mark.
+function splitAt(text, mark) {
+  const at = text.indexOf(mark);
+  return at === -1 ? [text, null] : [text.slice(0, at), text.slice(at + 1)];
+}
+
+function hideQueryPart(part) {
+  if (part === '') return part;
+  const [name, value] = splitAt(part, '=');
+  return value === null ? HIDDEN : `${name}=${HIDDEN}`;
+}
+
+// The user info up to the last `@` before the first `/` goes first, so a `#` or `?` inside a password is hidden with it.
+function redactUrl(url) {
+  const [beforeFragment, fragment] = splitAt(url.replace(USERINFO_PATTERN, `$1${HIDDEN}@`), '#');
+  const [beforeQuery, query] = splitAt(beforeFragment, '?');
+  const hiddenQuery = query === null ? '' : `?${query.split('&').map(hideQueryPart).join('&')}`;
+  const hiddenFragment = fragment === null ? '' : `#${fragment === '' ? '' : HIDDEN}`;
+  return `${beforeQuery}${hiddenQuery}${hiddenFragment}`;
+}
+
+/**
+ * `text` with each URL's secrets replaced by `***`: the user info (up to the last `@` before the first `/`), every query value
+ * (a query part with no `=` whole) and a fragment. A URL with none of them is unchanged.
+ */
 export function redact(text) {
-  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1***@');
+  return text.replace(URL_PATTERN, redactUrl);
 }
 
 // The only way this file prints: a remote's error text may hold a URL with a token.
@@ -139,19 +174,27 @@ function forgetTrackingRef(dir, { branch, remote }) {
   if (result.status !== 0) say(`remote copy ${remote}/${branch} was gone already; its tracking ref stays: ${firstLine(result.stderr)}`);
 }
 
+const sayKept = ({ remote, branch }, why) => say(`remote copy ${remote}/${branch} kept: ${why}`);
+const sayNoAnswer = (copy) => sayKept(copy, `no answer from ${copy.remote} within ${PUSH_TIMEOUT_SECONDS} s`);
+
+// The lease rejected the delete, so the remote decides (one ls-remote): no branch there, nothing to delete; a branch there changed.
+function reportStale(dir, copy) {
+  if (remoteShaOf(dir, copy) === '') forgetTrackingRef(dir, copy);
+  else sayKept(copy, 'it changed on the remote');
+}
+
 // Prints the line for the finished delete push (`result` null: no answer in time).
 function reportDelete(dir, result, copy) {
-  const name = `${copy.remote}/${copy.branch}`;
   if (result === null) {
-    say(`remote copy ${name} kept: no answer from ${copy.remote} within ${PUSH_TIMEOUT_SECONDS} s`);
+    sayNoAnswer(copy);
   } else if (result.status === 0 && outputOf(result).includes(GONE_ALREADY)) {
     forgetTrackingRef(dir, copy);
   } else if (result.status === 0) {
-    say(`removed the remote copy ${name}`);
+    say(`removed the remote copy ${copy.remote}/${copy.branch}`);
   } else if (outputOf(result).includes(STALE_LEASE)) {
-    say(`remote copy ${name} kept: it changed on the remote`);
+    reportStale(dir, copy);
   } else {
-    say(`remote copy ${name} kept: ${firstLine(result.stderr || result.stdout)}`);
+    sayKept(copy, firstLine(result.stderr || result.stdout));
   }
 }
 
@@ -160,7 +203,7 @@ async function deleteLaneCopy(dir, copy) {
   const { branch, remote, lease } = copy;
   const lockPath = laneLockPath(dir, branch);
   if (!(await waitForLock(lockPath))) {
-    say(`remote copy ${remote}/${branch} kept: another push of it is running`);
+    sayKept(copy, 'another push of it is running');
     return;
   }
   let result;
@@ -182,6 +225,82 @@ async function dropLaneCopy(dir, branch, remote) {
   }
 }
 
+// The remote `lane/*` copies this clone knows (no fetch) that have no local branch here, each with the sha its tracking ref holds.
+function knownLaneCopies(dir, remote, landed) {
+  const prefix = `refs/remotes/${remote}/`;
+  const localBranches = new Set(gitText(dir, ['for-each-ref', '--format=%(refname:short)', `${HEADS}${LANE_PREFIX}`]).split(/\r?\n/));
+  const refs = gitText(dir, ['for-each-ref', '--format=%(refname)%09%(objectname)', `${prefix}${LANE_PREFIX}`]);
+  return refs.split(/\r?\n/).filter((line) => line !== '').map((line) => {
+    const [refName, lease] = line.split('\t');
+    return { branch: refName.slice(prefix.length), remote, lease };
+  }).filter(({ branch }) => branch !== landed && !localBranches.has(branch));
+}
+
+// The copies whose sha (the one read, never the ref again) is on `tip`: an ancestor, or git-tidy's patch or content proof.
+function mergedCopies(dir, copies, tip) {
+  const repo = { dir, baseRef: tip };
+  const entries = copies.map((copy) => {
+    const isAncestor = runGit(dir, ['merge-base', '--is-ancestor', copy.lease, tip]).status === 0;
+    return isAncestor ? { ...copy, state: ANCESTOR, tip: copy.lease } : { ...copy, ...compareWithBase(repo, copy.lease) };
+  });
+  const proven = contentProofUnsupported(dir) === null ? withContentState(repo, entries) : entries;
+  return proven.filter(({ state }) => isMerged(state));
+}
+
+// The copies whose lane lock is free now (no wait; a busy one prints its line). Each taken lock goes into `lockPaths`, so the caller
+// frees it even when a later copy throws.
+function lockCopies(dir, copies, lockPaths) {
+  const locked = [];
+  for (const copy of copies) {
+    const lockPath = laneLockPath(dir, copy.branch);
+    mkdirSync(dirname(lockPath), { recursive: true });
+    if (takeLock(lockPath, Date.now(), LOCK_STALE_MS)) {
+      lockPaths.push(lockPath);
+      locked.push(copy);
+    } else {
+      sayKept(copy, 'another push of it is running');
+    }
+  }
+  return locked;
+}
+
+// One push deletes every copy that could be locked, each under a lease at its own sha; the locks are free again when it returns.
+function deleteUnderLocks(dir, remote, merged) {
+  const lockPaths = [];
+  try {
+    const copies = lockCopies(dir, merged, lockPaths);
+    if (copies.length === 0) return { copies, result: null };
+    const leases = copies.map(({ branch, lease }) => `--force-with-lease=${HEADS}${branch}:${lease}`);
+    const refs = copies.map(({ branch }) => `${HEADS}${branch}`);
+    return { copies, result: runPush(dir, [...leases, remote, '--delete', ...refs]) };
+  } finally {
+    for (const lockPath of lockPaths) releaseLock(lockPath);
+  }
+}
+
+// The line for one copy of the batch push, from its own porcelain line (`<flag>\t<from>:<to>\t<summary>`; flag `-` is a delete).
+function reportMergedDelete(dir, result, copy) {
+  if (result === null) return sayNoAnswer(copy);
+  const targets = [`:${HEADS}${copy.branch}`, `:${copy.branch}`];
+  const line = result.stdout.split(/\r?\n/).find((text) => targets.includes(text.split('\t')[1]));
+  if (line === undefined) return sayKept(copy, firstLine(result.stderr || result.stdout));
+  if (line.startsWith('-')) return say(`removed the remote copy ${copy.remote}/${copy.branch}`);
+  if (line.includes(STALE_LEASE)) return reportStale(dir, copy);
+  return sayKept(copy, line.split('\t')[2]);
+}
+
+// Deletes every other remote `lane/*` copy whose work is on `tip`, the base just pushed. Only called after the base push worked,
+// so a failure here prints one `kept:` line and never `not pushed:`.
+function dropMergedLaneCopies(dir, { remote, landed, tip }) {
+  try {
+    const merged = mergedCopies(dir, knownLaneCopies(dir, remote, landed), tip);
+    const { copies, result } = deleteUnderLocks(dir, remote, merged);
+    for (const copy of copies) reportMergedDelete(dir, result, copy);
+  } catch (error) {
+    say(`remote copies ${remote}/${LANE_PREFIX}* kept: ${firstLine(String(error?.message ?? error))}`);
+  }
+}
+
 // The steps of the push, in order. The remote comes first so a repository with no remote prints nothing, even with cs.autoPush false.
 // True when the base was pushed or there is no remote to push to; false when a `not pushed:` line was printed.
 async function pushLanded({ checkout: { dir, base }, branch, tip }) {
@@ -193,12 +312,16 @@ async function pushLanded({ checkout: { dir, base }, branch, tip }) {
   }
   const remoteBranch = remoteBranchOf(dir, base);
   const pushed = pushBase(dir, { base, tip }, remote, remoteBranch);
-  if (pushed) await dropLaneCopy(dir, branch, remote);
+  if (pushed) {
+    await dropLaneCopy(dir, branch, remote);
+    dropMergedLaneCopies(dir, { remote, landed: branch, tip });
+  }
   return pushed;
 }
 
 /**
- * Pushes the base after a landing and, for a `lane/*` branch, deletes its remote copy; prints one line per step (stdout).
+ * Pushes the base after a landing, deletes the landed `lane/*` branch's remote copy and every other known `lane/*` copy whose work
+ * is on the base; prints one line per step (stdout).
  * Never throws: whatever fails is a `not pushed:` line, and the landing stands.
  * @param {{checkout: {dir: string, base: string}, branch: string, tip: string}} landing what land.mjs fastForwardLane returns
  * @returns {Promise<boolean>} false when a `not pushed:` line was printed; true when the base was pushed or there is no remote
@@ -217,7 +340,8 @@ function laneToPush(folder) {
   const branch = head.stdout.trim();
   if (head.status !== 0 || !branch.startsWith(LANE_PREFIX) || isAutoPushOff(folder)) return null;
   const base = readLaneBase(folder, branch);
-  const remote = base === null ? originIfListed(folder) : remoteOf(folder, base);
+  if (base === null) return null; // no record: a helper branch (not made by a board start), which is never pushed
+  const remote = remoteOf(folder, base);
   return remote === null ? null : { branch, remote };
 }
 
@@ -286,7 +410,7 @@ function runLaneRounds(dir, lane, lockPath, logPath) {
 
 /**
  * Pushes the `lane/*` branch checked out in `folder` (a folder of the repository) to its base's remote under `--force-with-lease`,
- * never over a copy this lane never had. Never throws and prints nothing: each outcome is a line in `<git common dir>/cs-lane-push/log`.
+ * never over a copy this lane never had. Only a lane with a `cs-lane-base` record (a board `start` claimed it) is pushed. Never throws and prints nothing: each outcome is a line in `<git common dir>/cs-lane-push/log`.
  */
 export function pushLane(folder) {
   let lane = null;

@@ -251,7 +251,7 @@ worktree list and the clean checks are git-tidy's (`../git-tidy/lib/repo.mjs`), 
 `process-tree.mjs`, which codex and the e2e runner use too; the pool folder detach is git-tidy's (`../git-tidy/lib/lane-pool.mjs`). Files: `land.mjs`
 (the CLI and its steps up to the fast-forward), `after-landing.mjs` (the base mark, the ledger line, the lane's clean-up and step 6), `ledger.mjs` (the land ledger), `sweep.mjs` (step 5: the sweep and the `left:` block),
 `run-test.mjs` (runs a test command; land no longer calls it, it stays for its kill-tree tests), `process-tree.mjs` (ends a command's process tree; `isPidAlive`), `refusal.mjs` (the refusal and the
-clean check), `push.mjs` (the push after a landing and the lane push), `push-lane.mjs` (the lane push the lane-push hook starts after a commit), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing), `undo.mjs` (undo the last land). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.
+clean check), `push.mjs` (the push after a landing and the lane push), `push-lane.mjs` (the lane push the lane-push hook starts after a git history command), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing), `undo.mjs` (undo the last land). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.
 
 ## Push after the land
 
@@ -260,7 +260,8 @@ fast-forward (a clean-up that stopped), before the machine sync and the tick, an
 The remote is `branch.<base>.remote`, else `origin` when the repository has one; with no remote (or the remote `.`) nothing
 is pushed and nothing prints. The remote branch is `branch.<base>.merge` without `refs/heads/`, else the base's name. Land
 pushes the landed sha, never forced, with no prompt (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`) and a 20 s limit; a
-URL's user and password in git's text are shown as `***`. One line says what happened:
+URL in git's text is shown without its secrets: the user info up to the last `@`, every query value and the fragment become
+`***` (`https://host/r.git?token=SECRET` shows as `https://host/r.git?token=***`). One line says what happened:
 
 - `pushed <base> to <remote>/<branch> at <sha7>` (`<sha7>` is the first 7 characters of the sha).
 - `not pushed: <remote>/<branch> has commits <base> lacks; fetch, rebase <base> onto it (git-linear-history step 7), and the next land pushes`.
@@ -275,24 +276,36 @@ it). One line says what happened:
 - `removed the remote copy <remote>/<lane>`.
 - `remote copy <remote>/<lane> kept: <why>`, where `<why>` is `it changed on the remote`, `another push of it is running`,
   `no answer from <remote> within 20 s` or git's first error line.
-- A copy already gone prints nothing, and land removes its tracking ref. When that removal fails, the line is
+- A copy already gone prints nothing, and land removes its tracking ref. This holds too when the lease rejects the delete
+  (`stale info`): land asks the remote once, and a branch that is not there is gone already. When the removal fails, the line is
   `remote copy <remote>/<lane> was gone already; its tracking ref stays: <why>`.
+
+Land also deletes every other remote `lane/*` copy whose work is on the base, in the same step, with the same lines per copy.
+Work is on the base when the copy's commit is an ancestor of the pushed base, or git-tidy's proof finds its patches or its
+content there (`../git-tidy/lib/branches.mjs`). The step reads only the tracking refs this clone has (`refs/remotes/<remote>/lane/*`)
+and does not fetch, so a copy this clone never saw stays until a land in a clone that knows it. It never deletes a copy that
+has a local branch here, a copy with a commit that is not on the base, or a copy not under `lane/`. Each copy is deleted under
+its own lane lock (a busy one is kept: `another push of it is running`), with `--force-with-lease` at the tracking ref's sha, and
+all in one push, so land waits at most 20 s. A failure of the whole step prints `remote copies <remote>/lane/* kept: <why>`.
 
 A failed push never undoes the land and never changes land's exit code. `git config cs.autoPush false` (or
 `git config --global cs.autoPush false`) turns the push off and prints `not pushed: turned off (git config cs.autoPush false)`;
-any other value, or none, leaves it on.
+`false`, `no`, `off` or `0` (any value git reads as false, in any case) turns it off; any
+other value, or none, leaves it on.
 
 A lane branch is also pushed while you work, not only at the land. The lane-push hook (`home/hooks/README.md`) starts
-`push-lane.mjs <folder>` after a Bash call that ran `git commit`, `rebase`, `cherry-pick`, `am` or `revert`, and it calls
-`pushLane` in `push.mjs`. It acts only when the folder's checked-out branch starts with `lane/`, `cs.autoPush` is not `false`
-and there is a remote: `branch.<base>.remote` of the lane's base (`branch.<lane>.cs-lane-base`), else `origin` when the
+`push-lane.mjs <folder>` after a Bash call that ran a real git `commit`, `rebase`, `cherry-pick`, `am`, `revert` or `merge` (also
+after `git -C <dir>`, `-c k=v`, `VAR=val`, `env` or `cd x &&`; never a word inside a quote, a comment or a heredoc), and it calls
+`pushLane` in `push.mjs`. It acts only when the folder's checked-out branch starts with `lane/` and has the
+`branch.<lane>.cs-lane-base` record, which a board `start` writes when it claims the lane (a helper branch has none and is never
+pushed), `cs.autoPush` is not off, and there is a remote: `branch.<base>.remote` of the lane's base, else `origin` when the
 repository has one; with none, or `.`, nothing is pushed. The remote copy is a backup. A lane is rebased freely, so its copy
 moves with `--force-with-lease` at the sha that `git ls-remote` just showed (a copy that does not exist yet must still not
 exist), never `-u` and never `--force`, with no prompt and a 20 s limit. A remote copy that is neither an ancestor of the lane's
 tip nor in the lane's reflog was never this lane's, and it is never overwritten. The push takes the lane lock, the one land
 takes to delete the copy. When another push of the lane holds it, this one leaves `<lock>.again` and stops, and the holder
 pushes the newest tip in one more round, at most 3 rounds. It prints nothing; one line per event goes to
-`<git common dir>/cs-lane-push/log`, each as `<ISO time> <line>` with a URL's user and password shown as `***`. At 262,144
+`<git common dir>/cs-lane-push/log`, each as `<ISO time> <line>`, a URL's secrets shown as `***` as above. At 262,144
 bytes the log moves to `log.1` and a new one starts. The lines:
 
 - `pushed <lane> to <remote> at <sha7>`.
@@ -300,7 +313,7 @@ bytes the log moves to `log.1` and a new one starts. The lines:
   next commit tries again.
 - `remote copy <remote>/<lane> holds <sha7>, which this lane never had; not overwritten`.
 
-`git config cs.autoPush false` turns this push off too.
+The same `cs.autoPush` values turn this push off too.
 
 ## Undo a land
 
