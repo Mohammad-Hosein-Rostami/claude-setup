@@ -2,7 +2,7 @@
 
 Checks rule text by meaning: claims of key words, never/always/only words and numbers within one sentence of a section, whatever the wording around them or the line wraps.
 
-A proof of rule text that greps raw lines misses a rule that was re-wrapped onto two lines, and it passes a rule that was flipped
+A test of rule text that greps raw lines misses a rule that was re-wrapped onto two lines, and it passes a rule that was flipped
 (`before` turned into `after`). `text-check` reads the text as sentences instead and asks whether one sentence holds all the
 key words you name and none that you forbid. It uses no model, so the answer is the same on every run, and it costs nothing.
 Node 22, no dependencies. It reads only the files you name (at most 1 MiB each), runs nothing and writes only to stdout and stderr.
@@ -17,11 +17,11 @@ claim: terms joined by &, each term one or more wordings joined by |; a term sta
 
 ## Examples
 
-A proof of a rule. It holds only while one sentence of the section says that `HOME` and `TMPDIR` are set to a scratch
-folder, so a re-wrapped line still passes and a deleted or changed rule fails:
+A rule that must stay. It holds only while one sentence of dev's Start section says to work only in the worktree at the
+absolute path the brief names, so a re-wrapped line still passes and a deleted or changed rule fails:
 
 ```sh
-node home/tools/text-check/text-check.mjs --file home/agents/tess.md --section 'Proof mode' --has 'home & tmpdir & scratch folder'
+node home/tools/text-check/text-check.mjs --file home/agents/dev.md --section 'Start' --has 'work only & worktree & absolute path'
 ```
 
 An old form that must be gone, anywhere in the file:
