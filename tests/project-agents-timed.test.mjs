@@ -215,12 +215,19 @@ async function mergeSandbox() {
 }
 
 /**
- * The project-merge lead note for a SessionStart in the sandbox's project, on a clock that reads `nowMs`,
- * with git run to its end (its 1 s limit is not what these tests check).
+ * The project-merge lead note for a SessionStart in the sandbox's project, with git run to its end (its 1 s limit is not what
+ * these tests check). The clock reads 0 on its first call, which sets the scan's budget, and `nowMs` on every later call, which
+ * sets the agents child's: a test that leaves the child a few ms does not also squeeze the scan into those ms of real time.
  */
 async function mergeStart({ home, projectDir }, nowMs, agentNoteOptions) {
   const input = { hook_event_name: 'SessionStart', session_id: 'timed-1', source: 'startup', cwd: projectDir };
-  return (await hookOutput(input, { home, git: (cwd, args) => runGit(cwd, args), now: () => nowMs, agentNoteOptions }))?.hookSpecificOutput.additionalContext ?? '';
+  let isFirstCall = true;
+  const now = () => {
+    if (!isFirstCall) return nowMs;
+    isFirstCall = false;
+    return 0;
+  };
+  return (await hookOutput(input, { home, git: (cwd, args) => runGit(cwd, args), now, agentNoteOptions }))?.hookSpecificOutput.additionalContext ?? '';
 }
 
 test('a child that never ends costs the project-merge lead note only the agents line: the other lines stay', async () => {
