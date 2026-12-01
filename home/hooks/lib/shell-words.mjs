@@ -120,21 +120,53 @@ export const flagsOf = (args) => args.filter((a) => a.startsWith('-'));
 const PWD_SUBSTITUTION = /\$\(\s*pwd\s*\)|`\s*pwd\s*`/g;
 /** Stands in for `$(mktemp -d)` / `` `mktemp` `` (default location): a fresh directory inside the temp dir. */
 export const MKTEMP_WORD = '$__MKTEMP__';
-const MKTEMP_SUBSTITUTION = /\$\(\s*mktemp\b([^)]*)\)|`\s*mktemp\b([^`]*)`/g;
+const MKTEMP_START = /\$\(\s*mktemp\b|`\s*mktemp\b/g;
 const MKTEMP_LEAVES_TEMP = /[/~]|(?:^|\s)-p|--tmpdir=/; // an explicit directory or template can point anywhere
-const mktempWord = (whole, paren = '', backtick = '') => (MKTEMP_LEAVES_TEMP.test(paren + backtick) ? whole : MKTEMP_WORD);
+
+/**
+ * Each `$(mktemp ..)` and `` `mktemp ..` `` in the command as MKTEMP_WORD, unless its body leaves the temp dir. A substitution
+ * ends at the first `)` or backtick after `mktemp`, as `/\$\(\s*mktemp\b([^)]*)\)|`\s*mktemp\b([^`]*)`/g` matched it, but in one
+ * pass: that regex rescanned to the end of the command at every unclosed `$(mktemp` (quadratic near the hook's 1 MiB input cap).
+ */
+function replaceMktemp(command) {
+  const lastParen = command.lastIndexOf(')');
+  let replaced = '';
+  let copied = 0;
+  MKTEMP_START.lastIndex = 0;
+  for (let start; (start = MKTEMP_START.exec(command)); ) {
+    const bodyStart = MKTEMP_START.lastIndex;
+    const isParen = start[0][0] === '$';
+    // no `)` after this start means none after any later one either: no scan
+    const end = isParen && lastParen < bodyStart ? -1 : command.indexOf(isParen ? ')' : '`', bodyStart);
+    if (end === -1) {
+      MKTEMP_START.lastIndex = start.index + 1; // as the regex did: try again one character later
+      continue;
+    }
+    const whole = command.slice(start.index, end + 1);
+    replaced += command.slice(copied, start.index) + (MKTEMP_LEAVES_TEMP.test(command.slice(bodyStart, end)) ? whole : MKTEMP_WORD);
+    copied = MKTEMP_START.lastIndex = end + 1;
+  }
+  return replaced + command.slice(copied);
+}
+
 const prepare = (command) =>
-  command.replace(GIT_TOPLEVEL, () => GIT_TOPLEVEL_WORD).replace(PWD_SUBSTITUTION, '$PWD').replace(MKTEMP_SUBSTITUTION, mktempWord);
+  replaceMktemp(command.replace(GIT_TOPLEVEL, () => GIT_TOPLEVEL_WORD).replace(PWD_SUBSTITUTION, '$PWD'));
 
 // `NAME=` glued to an unquoted backtick (maybe after some text): both parsers end the word at the backtick, so the value is lost
-const BACKTICK_ASSIGNMENT = /(?<![\w$]|\$\{)([A-Za-z_]\w*)\+?=[^\s;&|<>()`]*`/g;
+// The backtick is optional so a word without one is matched whole and skipped (a required backtick made every later `NAME=` in that
+// word rescan it: quadratic); only matches that end in a backtick count.
+const BACKTICK_ASSIGNMENT = /(?<![\w$]|\$\{)([A-Za-z_]\w*)\+?=[^\s;&|<>()`]*(`?)/g;
 
 /**
  * The names a command line assigns from a backtick substitution (`X=`cat f``): their values are unknown, as after `$(...)`, and not
  * the empty text the parsers leave. The substitutions prepare() reads (`pwd`, mktemp, the project root) stay known.
  */
 export const backtickAssignedNames = (command) =>
-  (command.includes('`') ? new Set([...prepare(command).matchAll(BACKTICK_ASSIGNMENT)].map(([, name]) => name)) : new Set()); // most text has none
+  command.includes('`') // most text has none
+    ? new Set(
+        [...prepare(command).matchAll(BACKTICK_ASSIGNMENT)].filter(([, , backtick]) => backtick).map(([, name]) => name),
+      )
+    : new Set();
 
 /** Drops heredoc bodies (data, not commands) so prose lines are not read as `rm` or `git`; quotes, comments and `$((1<<X))` are respected. */
 export const stripHeredocs = (command) => lexShell(command).stripped;
