@@ -1,7 +1,8 @@
 // Purpose: says whether a path is a protected place to delete recursively (the root, the home folder, a temp root, a project...).
 // Exports: realHome, tempRoots, isInsideTemp, protectedReason, homePlaceReason.
 // Invariants: the non-strict check (every rule but the strict-only `.git` probes) is lexical: no fs call, so a path that does not
-//   exist is judged like one that does. TMPDIR and HOME are never read: a team file's env can set them. Loaded by the
+//   exist is judged like one that does. Protection compares names without case on Windows and macOS. Temp exemptions use
+//   exact names on macOS. TMPDIR and HOME are never read: a team file's env can set them. Loaded by the
 //   node-delete-guard.cjs preload (NODE_OPTIONS) into every node process, so loading this file must never throw or print; it
 //   is CommonJS because --require takes CommonJS on every Node 22 release, and it uses only node builtins.
 'use strict';
@@ -11,6 +12,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const IS_WINDOWS = process.platform === 'win32';
+const IS_CASE_BLIND = IS_WINDOWS || process.platform === 'darwin';
 const ANY_SEGMENT = '*';
 const GIT_FOLDER = '.git';
 const CLAUDE_FOLDER = '.claude';
@@ -33,8 +35,11 @@ const POSIX_TEMP_PATTERNS = [
   'private/var/folders/*/*/*',
 ].map((pattern) => pattern.split('/'));
 
-/** A name as compared here: on Windows lower-case (a folder in another case is the same folder). */
-const foldCase = (name) => (IS_WINDOWS ? name.toLowerCase() : name);
+/** Windows and macOS volumes ignore case by default, so protection compares lower-case names there. */
+const foldCase = (name) => (IS_CASE_BLIND ? name.toLowerCase() : name);
+
+// On a case-sensitive macOS volume, /TMP/x can lie outside /tmp. Match exact names to exempt only the intended folders.
+const foldCaseToFree = (name) => (IS_WINDOWS ? name.toLowerCase() : name);
 
 function absoluteHome(readHome) {
   try {
@@ -55,9 +60,9 @@ function realHome() {
   return absoluteHome(() => os.userInfo().homedir) ?? absoluteHome(os.homedir);
 }
 
-/** The parts of a path: resolved (trailing separators dropped, a relative path taken from the cwd), folded, without empty parts. */
-function segmentsOf(target) {
-  return foldCase(path.resolve(String(target))).split(path.sep).filter(Boolean);
+/** The non-empty parts of a path resolved from the cwd, with the selected case rule applied. */
+function segmentsOf(target, fold = foldCase) {
+  return fold(path.resolve(String(target))).split(path.sep).filter(Boolean);
 }
 
 const homeSegments = () => {
@@ -97,11 +102,12 @@ function tempRoots() {
 
 /**
  * Whether a path lies below a temp root (a mkdtemp folder under os.tmpdir() is inside; the temp root itself is not). Lexical.
+ * On macOS this matches the exact spelling.
  * @param {string} target
  * @returns {boolean}
  */
 function isInsideTemp(target) {
-  return isUnderTemp(segmentsOf(target), tempPatterns(homeSegments()));
+  return isUnderTemp(segmentsOf(target, foldCaseToFree), tempPatterns(homeSegments()));
 }
 
 function homeReason({ segs, home }) {
@@ -137,8 +143,8 @@ function homeEntryReason({ segs, home, strict }) {
   return strict && isEntryOfHomePath(segs, home, [CLAUDE_FOLDER]) ? 'an entry of your Claude folder (~/.claude)' : null;
 }
 
-function gitFolderReason({ segs, patterns }) {
-  return segs[segs.length - 1] === GIT_FOLDER && !isUnderTemp(segs, patterns) ? 'a git folder (.git)' : null;
+function gitFolderReason({ segs, freeSegs, patterns }) {
+  return segs[segs.length - 1] === GIT_FOLDER && !isUnderTemp(freeSegs, patterns) ? 'a git folder (.git)' : null;
 }
 
 function listFolder(folder) {
@@ -166,7 +172,7 @@ function findProject(root) {
     if (depth > 0 && entries.some((entry) => foldCase(entry.name) === GIT_FOLDER)) return folder;
     if (depth >= WALK_MAX_DEPTH) continue;
     for (const entry of entries) {
-      if (entry.isDirectory() && !WALK_SKIPPED_NAMES.includes(foldCase(entry.name))) {
+      if (entry.isDirectory() && !WALK_SKIPPED_NAMES.includes(foldCaseToFree(entry.name))) {
         queue.push({ folder: path.join(folder, entry.name), depth: depth + 1 });
       }
     }
@@ -174,8 +180,8 @@ function findProject(root) {
   return null;
 }
 
-function projectReason({ full, segs, patterns }, recursive) {
-  if (isUnderTemp(segs, patterns) || isTempRoot(segs, patterns)) return null;
+function projectReason({ full, freeSegs, patterns }, recursive) {
+  if (isUnderTemp(freeSegs, patterns) || isTempRoot(freeSegs, patterns)) return null;
   if (fs.existsSync(path.join(full, GIT_FOLDER))) return 'a whole project (it holds .git)';
   const found = recursive ? findProject(full) : null;
   return found === null ? null : `a folder that holds the project ${path.relative(full, found)}`;
@@ -191,7 +197,8 @@ function projectReason({ full, segs, patterns }, recursive) {
 function protectedReason(target, { strict = false, recursive = true } = {}) {
   const full = path.resolve(String(target));
   const home = homeSegments();
-  const context = { full, segs: segmentsOf(full), home, patterns: tempPatterns(home), strict };
+  const freeSegs = segmentsOf(full, foldCaseToFree);
+  const context = { full, segs: segmentsOf(full), freeSegs, home, patterns: tempPatterns(home), strict };
   if (full === path.parse(full).root) return 'the root folder';
   const lexical =
     homeReason(context) ?? tempReason(context) ?? scratchReason(context) ?? homeEntryReason(context) ?? gitFolderReason(context);

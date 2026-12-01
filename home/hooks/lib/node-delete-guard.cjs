@@ -1,5 +1,6 @@
 // Purpose: a `--require` preload (settings/base.json `env.NODE_OPTIONS`) that makes every node process Claude starts refuse a
 //   recursive delete of a protected place (the home folder, a temp root, a project...; the rules are in delete-targets.cjs).
+//   The preload also protects the process's absolute HOME and its home places unless HOME is inside a temp root.
 // Exports: none; it patches `fs` (rmSync, rmdirSync, rm, rmdir) and `fs.promises` (rm, rmdir).
 // Invariants: loading never throws or prints (a throw here stops every node start); loading twice wraps once; only a recursive
 //   delete of a protected place is refused, everything else reaches the original function untouched; a symlink target passes.
@@ -7,6 +8,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const { isAbsolute } = require('node:path');
 const { fileURLToPath } = require('node:url');
 
 const GUARD_MARK = Symbol.for('cs.nodeDeleteGuard');
@@ -20,14 +22,14 @@ function toPathString(target) {
 }
 
 /** Builds `refusalFor(target, options)`: the EPERM error for a recursive delete of a protected place, else null. */
-function makeRefusalFor(protectedReason) {
+function makeRefusalFor(reasonFor) {
   return (target, options) => {
     if (options?.recursive !== true) return null;
     try {
       const path = toPathString(target);
       if (path === null) return null;
       if (fs.lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) return null;
-      const reason = protectedReason(path);
+      const reason = reasonFor(path);
       if (reason === null) return null;
       const message = `delete guard: refused a recursive delete of ${path}: ${reason}. Delete what you meant by its full path inside it.`;
       return Object.assign(new Error(message), { code: 'EPERM', syscall: 'rm', path });
@@ -66,9 +68,20 @@ function guardPromise(original, owner, refusalFor) {
   };
 }
 
+/**
+ * The refusal reason for `target` under the process HOME rules, or null. Read HOME at each call because the process can
+ * change it. The temp exemption lets a process clean up its scratch HOME.
+ */
+function processHomeReason(target, { isInsideTemp, homePlaceReason }) {
+  const home = process.env.HOME;
+  if (typeof home !== 'string' || !isAbsolute(home) || isInsideTemp(home)) return null;
+  return homePlaceReason(target, home);
+}
+
 function installGuard() {
   if (fs[GUARD_MARK]) return;
-  const refusalFor = makeRefusalFor(require('./delete-targets.cjs').protectedReason);
+  const targets = require('./delete-targets.cjs');
+  const refusalFor = makeRefusalFor((target) => targets.protectedReason(target) ?? processHomeReason(target, targets));
   const wrappedFunctions = [
     [guardSync, fs, ['rmSync', 'rmdirSync']],
     [guardCallback, fs, ['rm', 'rmdir']],
