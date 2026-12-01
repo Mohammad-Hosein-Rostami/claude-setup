@@ -22,27 +22,27 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     splits its research into helpers started at once, each with its own effort
     ([ADR 0040](adr/0040-split-wide-sonnet-first.md)): `lex-scout` (lookups on Haiku; reading, maps, impact lists and
     measurements on Sonnet) and `lex-web` (web research with sources, on Sonnet); a part whose result picks the design
-    runs on Opus. lex reads the code a design rests on itself.
+    runs on Opus. lex reads only the lines a design rests on, once a scout found them.
   - `lex-brainstorm` (Opus, high) is lex's question part alone: at the start of a layer-1 job, a fix, or a check or ship you
     ask for, it reads what its questions need, asks you in rounds until nothing is unclear (a job you started ends with a
     short summary and "is this right?"), and writes the aligned brief the work starts from. It never plans or builds and is
     not counted in the cap of 3.
   - `dev` takes one small piece in the lane the boss claimed for it and runs no tests (its piece's proof runs on main after
     the land): before it edits, it reads every
-    acceptance line, every user of what it changes and each input's states, and before it reports, it reviews its own diff
-    against each acceptance line. It manages and builds nothing itself but a final polish: helpers write every part, each on
-    its Sonnet pin with an effort dev names per call (`medium` for an exact edit list or a clear part under about 30 lines,
-    `high` for the rest); only the part a piece marks `hard:` runs on Opus at `xhigh`. dev briefs them from the plan, reads
-    every helper's diff before taking it and sends a miss back once to the same helper; a part a Sonnet run missed twice goes
-    to `dev-debug` (Opus). A polish is a defect dev names at file:line, about 10 changed lines in all, with no new file,
-    function or branch. The other raise: a `dev-pixel` `plateau:` return re-runs it on Opus. Line C7 of
-    `node scripts/agent-usage.mjs --repo <abs>` shows the must-fix
-    rate per builder. Its helpers: `dev-part` (one part; parts that share a file run one after another), `dev-ui`
-    (screens, components, forms), `dev-pixel` (Figma to code; every pixel check and its final gate `pixel-qa` are
-    unchanged), `dev-debug` (hard bugs, root cause), `dev-docs` (the docs and user-facing text, written while the code is
-    built), `dev-run` (installs, long logs, returned as a short summary) and `lex-scout`; on a job you asked Codex for,
-    `dev-review` (Opus) reads each part Codex built before dev takes it, and when no part went to Codex, `second-opinion`
-    (Opus) reads dev's finished diff.
+    acceptance line and each input's states, and has a `lex-scout` list every user of what it changes; before it reports, it
+    reviews its own diff against each acceptance line. It manages and builds nothing itself but a final polish: helpers
+    write every part and read the code they change, each on its Sonnet pin with an effort dev names per call (`medium` for
+    an exact edit list or a clear part under about 30 lines, `high` for the rest); only the part a piece marks `hard:` runs
+    on Opus at `xhigh`. dev briefs them from the plan, reads every helper's diff before taking it and sends a miss back once
+    to the same helper; a part a Sonnet run missed twice goes to `dev-debug` (Opus). A polish is a defect dev names at
+    file:line, about 10 changed lines in all, with no new file, function or branch. The other raise: a `dev-pixel`
+    `plateau:` return re-runs it on Opus. Line C7 of `node scripts/agent-usage.mjs --repo <abs>` shows the must-fix rate
+    per builder. Its helpers: `dev-part` (one part; parts that share a file run one after another), `dev-ui` (screens,
+    components, forms), `dev-pixel` (Figma to code; every pixel check and its final gate `pixel-qa` are unchanged),
+    `dev-debug` (hard bugs, root cause), `dev-docs` (the docs and user-facing text, written while the code is built),
+    `dev-run` (installs, long logs, returned as a short summary) and `lex-scout`; on a job you asked Codex for,
+    `dev-review` (Opus) reads each part Codex built before dev takes it, and when no part went to Codex,
+    `second-opinion` (Opus) reads dev's finished diff.
   - `tess` runs the quality checks in the background, only on main and one feature at a time, and only when the boss starts
     it: for each landed piece's proof (the tick's `proof` line, below; a proof run is its own short tess, apart from the
     feature checks), when you ask in chat, or when a check is really needed (`home/CLAUDE.md`, "Quality checks", and the
@@ -62,11 +62,13 @@ Keep extra usage off in claude.ai so nothing can bill credits.
     `ship:` target or you asked for a release, deploy or showcase. It prepares everything (release notes, deploy and rollback
     plans, the exact commands) and never pushes, publishes, deploys or writes to production on its own; it runs one of those
     only on an `owner-command:` line, from your own words in chat.
-- Main agents split wide: `lex`, `dev` and `tess` start their helpers at once, mostly on Sonnet or Haiku, each with an
-  effort per call, and use Opus only for the parts their files name ([ADR 0040](adr/0040-split-wide-sonnet-first.md)).
-  They read `board peers` (`node ~/.claude/tools/board/board.mjs peers --repo <repo> ...`) instead of progress messages:
-  lex and tess once at their start, dev at its start, at each check point and before its review, to see the lanes, lands
-  and proofs around their work.
+- Main agents split wide and read only to decide and judge (scouts find and map code, helpers read what they change):
+  `lex`, `dev` and `tess` start their helpers at once, mostly on Sonnet or Haiku, each with an effort per call, and use
+  Opus only for the parts their files name ([ADR 0040](adr/0040-split-wide-sonnet-first.md)); why they do not read code to
+  find it is in [ADR 0052](adr/0052-main-agents-read-to-decide.md). They read `board peers`
+  (`node ~/.claude/tools/board/board.mjs peers --repo <repo> ...`) instead of progress messages: lex and tess once at
+  their start, dev at its start, at each check point and before its review, to see the lanes, lands and proofs around
+  their work.
 - Only the boss starts `lex`, `dev`, `tess` and `max`. An agent that needs one asks the boss with a `needs:` line (by message
   while it runs in the background, else in its report); the boss starts it, keeps track of who is on what and sends the result
   back. A `needs: lex` always goes to the boss, which decides whether and when to wake lex.
