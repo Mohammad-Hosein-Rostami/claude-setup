@@ -1,6 +1,6 @@
 // Purpose: after a land, push the base branch to its remote and delete the remote copy of the landed `lane/*` branch and of every
-//   other `lane/*` branch whose work is on the base (land.mjs calls pushAfterLand); push-lane.mjs calls pushLane after each commit
-//   of a lane a board `start` claimed (the lane-push hook) so that lane has a remote copy.
+//   other `lane/*` branch whose work is on the base (land.mjs calls pushAfterLand); push-lane.mjs calls pushLane after every Bash
+//   call (the lane-push hook) for a lane a board `start` claimed, so that lane has a remote copy; a tip already pushed costs no network call.
 // Exports: PUSH_TIMEOUT_MS, NO_PROMPT_ENV, redact(text) -> string, pushAfterLand(landing) -> Promise<boolean>, pushLane(folder) -> void.
 // Invariants:
 // - Never `-u`, never `--force`: a base the remote has moved past is a rejected push, printed, and the next land pushes it.
@@ -411,6 +411,10 @@ function pushLaneRound(dir, lane, logPath) {
   const tip = runGit(dir, ['rev-parse', '-q', '--verify', ref]);
   if (tip.status !== 0) return false;
   const tipSha = tip.stdout.trim();
+  // git moves this remote-tracking ref on each push it makes, so an equal tip was pushed already: no ls-remote on a Bash call that
+  // changed nothing.
+  const tracking = runGit(dir, ['rev-parse', '-q', '--verify', `refs/remotes/${remote}/${branch}`]);
+  if (tracking.status === 0 && tracking.stdout.trim() === tipSha) return true;
   const remoteSha = remoteShasOf(dir, remote, [branch]).get(branch) ?? '';
   if (remoteSha === tipSha) return true;
   if (remoteSha !== '' && !isOwnCopy(dir, branch, remoteSha, tipSha)) {
@@ -444,6 +448,7 @@ function runLaneRounds(dir, lane, lockPath, logPath) {
 /**
  * Pushes the `lane/*` branch checked out in `folder` (a folder of the repository) to its base's remote under `--force-with-lease`,
  * never over a copy this lane never had. Only a lane with a `cs-lane-base` record (a board `start` claimed it) is pushed.
+ * It runs after every Bash call, so a tip equal to its remote-tracking ref returns before any network call.
  * Never throws and prints nothing: each outcome is a line in `<git common dir>/cs-lane-push/log`.
  */
 export function pushLane(folder) {

@@ -251,7 +251,7 @@ worktree list and the clean checks are git-tidy's (`../git-tidy/lib/repo.mjs`), 
 `process-tree.mjs`, which codex and the e2e runner use too; the pool folder detach is git-tidy's (`../git-tidy/lib/lane-pool.mjs`). Files: `land.mjs`
 (the CLI and its steps up to the fast-forward), `after-landing.mjs` (the base mark, the ledger line, the lane's clean-up and step 6), `ledger.mjs` (the land ledger), `sweep.mjs` (step 5: the sweep and the `left:` block),
 `run-test.mjs` (runs a test command; land no longer calls it, it stays for its kill-tree tests), `process-tree.mjs` (ends a command's process tree; `isPidAlive`), `refusal.mjs` (the refusal and the
-clean check), `push.mjs` (the push after a landing and the lane push), `push-lane.mjs` (the lane push the lane-push hook starts after a git history command), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing), `undo.mjs` (undo the last land). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.
+clean check), `push.mjs` (the push after a landing and the lane push), `push-lane.mjs` (the lane push the lane-push hook starts after every Bash call), `sync-after.mjs` (the machine sync after a landing), `tick-after.mjs` (the tick after a landing), `undo.mjs` (undo the last land). Tests: `tests/land.test.mjs`, `tests/land-base.test.mjs` (the lane record and the mark), `tests/land-sweep*.test.mjs` (`land-sweep-strict` for the one rule), `tests/git-tidy-content-equal.test.mjs`, `tests/process-tree.test.mjs`.
 
 ## Push after the land
 
@@ -293,9 +293,10 @@ A failed push never undoes the land and never changes land's exit code. `git con
 `false`, `no` or `off` in any case, `0` (any number equal to 0) or an empty value turn it off; any other value, or none, leaves it on.
 
 A lane branch is also pushed while you work, not only at the land. The lane-push hook (`home/hooks/README.md`) starts
-`push-lane.mjs <folder>` after a Bash call that ran a real git `commit`, `rebase`, `cherry-pick`, `am`, `revert` or `merge` (also
-after `git -C <dir>`, `-c k=v`, `VAR=val`, `env` or `cd x &&`; never a word inside a quote, a comment or a heredoc), and it calls
-`pushLane` in `push.mjs`. It acts only when the folder's checked-out branch starts with `lane/` and has the
+`push-lane.mjs <folder>` after every Bash call, for the call's working folder and each folder the command names with `-C` or `cd`
+(at most 4; a `cd "$VAR"` word is skipped). The hook makes no guess about what the command did. `push-lane.mjs` calls
+`pushLane` in `push.mjs`, which makes no network call when the lane's tip equals its remote-tracking ref (git moved that ref
+at the last push). It acts only when the folder's checked-out branch starts with `lane/` and has the
 `branch.<lane>.cs-lane-base` record, which a board `start`, `git-tidy lane claim` and `scripts/lane-new.sh` without a base argument write (a helper branch
 and a lane-new.sh lane with an explicit base have none and are never pushed), `cs.autoPush` is not off, and there is a remote: `branch.<base>.remote` of the lane's base, else `origin` when the
 repository has one; with none, or `.`, nothing is pushed. The remote copy is a backup. A lane is rebased freely, so its copy

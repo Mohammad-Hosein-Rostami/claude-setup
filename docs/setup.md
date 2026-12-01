@@ -90,8 +90,8 @@ plugins the install output names. `gitkraken` is installed by the GitKraken app.
 After each land, `land` pushes the base branch to its remote. It never forces the push. The land output says how it went:
 `pushed main to origin/main at 1a2b3c4` (the last part is the first 7 characters of the pushed sha), or `not pushed: <why>`. A
 push that fails prints that one line and the land stands; the next land pushes again. A repository with no remote prints nothing.
-- A hook, `lane-push`, pushes a lane with the `cs-lane-base` record (written by a board `start`, `git-tidy lane claim` and `scripts/lane-new.sh` without a base) to its remote after a real git `commit`, `rebase`,
-  `cherry-pick`, `am`, `revert` or `merge`, so work in a lane is on the remote too. It never pushes a helper branch. After a
+- A hook, `lane-push`, pushes a lane with the `cs-lane-base` record (written by a board `start`, `git-tidy lane claim` and `scripts/lane-new.sh` without a base) to its remote after every Bash call (it skips a tip it already pushed, with no network call), so work in a lane is on the
+  remote too. It never pushes a helper branch. After a
   good push of the base, land deletes the landed lane's remote copy and any other `lane/*` copy whose work is on the base.
 - Git must push without asking. Use an SSH key loaded in the agent or a credential helper that holds the login. The push runs
   with `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, so a login prompt fails at once, and it gives up after 20 seconds.

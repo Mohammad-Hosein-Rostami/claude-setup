@@ -23,6 +23,8 @@
 5. `git config cs.autoPush` set to `false`, `no` or `off` in any case, `0` (any number equal to 0) or an empty value turns all of it off, in one repository or with `--global`; any other value, or none, leaves it on. The default is on.
 6. Any other push still needs the owner.
 
+2026-12-01 (scripts-act): the `lane-push` hook now starts `push-lane` after every Bash call, with no guess about the command; `push-lane` skips a lane tip it already pushed, with no network call.
+
 ## Consequences
 
 - Good: a land and each lane commit have a copy on the remote, with no step to remember.
