@@ -86,6 +86,20 @@ plugin in one project, turn it on in that project's settings and run `claude plu
 digits, `.`, `_`, `-`) is refused. If the CLI lacks the plugin subcommands, use `/plugin` in Claude Code and install the
 plugins the install output names. `gitkraken` is installed by the GitKraken app.
 
+## Push after land
+After each land, `land` pushes the base branch to its remote. It never forces the push. The land output says how it went:
+`pushed main to origin/main at 1a2b3c4` (the last part is the first 7 characters of the pushed sha), or `not pushed: <why>`. A
+push that fails prints that one line and the land stands; the next land pushes again. A repository with no remote prints nothing.
+- A hook, `lane-push`, pushes each `lane/*` branch to its remote after a commit, so work in a lane is on the remote too. After
+  a good push of the base, land deletes the landed lane's remote copy.
+- Git must push without asking. Use an SSH key loaded in the agent or a credential helper that holds the login. The push runs
+  with `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, so a login prompt fails at once, and it gives up after 20 seconds.
+- Turn it off in one repository with `git config cs.autoPush false`, everywhere with `git config --global cs.autoPush false`.
+  Land then prints `not pushed: turned off (git config cs.autoPush false)`.
+
+Any other push is still yours to start. Why: [ADR 0051](adr/0051-push-on-land.md). The messages and the lock rules:
+[home/tools/land/README.md](../home/tools/land/README.md).
+
 ## Updating
 `git pull`. Linked content (skills, agents, rules, standards, hooks, tools) is live on disk. Re-run `scripts/install.sh`
 when `settings/`, `plugins/` or a tool's `package.json` changed.
