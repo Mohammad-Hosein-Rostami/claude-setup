@@ -1,6 +1,6 @@
 // Reads the deletes of find, rsync, git clean and xargs for delete-commands.mjs (the delete-guard hook, ADR 0054) and judges them
 // by the rules rm has (delete-ops.mjs, delete-places.mjs):
-// - find with -delete, or -exec, -execdir, -ok or -okdir running rm, unlink or `sh -c` text that may delete, also behind a
+// - find with -delete, or -exec, -execdir, -ok or -okdir running rm, unlink, or `sh -c` or `env -S` text that may delete, also behind a
 //   wrapper (delete-wrappers.mjs): free when a name or path test that keeps .git out picks each file the delete reaches, else each
 //   root is judged as a recursive delete;
 // - rsync --delete (and --del, --delete-*): the destination's contents as a recursive match-all; --remove-source-files: each
@@ -15,7 +15,7 @@ import deleteTargets from './delete-targets.cjs';
 import { judgeDelete, removeTargets } from './delete-ops.mjs';
 import { firstFound, globTokens, targetReason, tokensMatch } from './delete-places.mjs';
 import { FRESH, UNKNOWN, UNKNOWN_VALUE, wordValues } from './delete-values.mjs';
-import { commandStart } from './delete-wrappers.mjs';
+import { commandStart, splitStringText } from './delete-wrappers.mjs';
 import { basenameOf, unquote, withoutRedirects } from './shell-words.mjs';
 
 const { isInsideTemp } = deleteTargets;
@@ -85,14 +85,16 @@ function shellText(words, from) {
   return hasText ? (words[i] ?? '') : '';
 }
 
-/** Whether the expression word at `at` deletes: -delete, or an exec action running rm, unlink or `sh -c` text that may delete. */
+/** Whether the expression word at `at` deletes: -delete, or an exec action of rm, unlink, `sh -c` or `env -S` text that may delete. */
 function deletesAt(words, at, mayDelete) {
   const word = unquote(words[at]);
   if (word === '-delete') return true;
   if (!EXEC_ACTIONS.has(word)) return false;
   const start = commandStart(words, at + 1);
+  const end = execEnd(words, at);
   const command = commandName(words[start]);
-  return REMOVERS.has(command) || (SHELLS.has(command) && mayDelete(shellText(words, start + 1)));
+  return REMOVERS.has(command) || (SHELLS.has(command) && mayDelete(shellText(words, start + 1)))
+    || (command === 'env' && mayDelete(splitStringText(words.slice(0, end), start) ?? ''));
 }
 
 /** The index of the `;` or `+` that ends the exec action at `at` (the words between are its command's); the end when none. */

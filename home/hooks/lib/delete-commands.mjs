@@ -1,5 +1,5 @@
 // Judges the deletes in one shell command for the delete-guard hook (ADR 0054): rm, unlink and mv, also behind sudo, env, nohup,
-// timeout and the other wrappers (read by delete-wrappers.mjs) and inside `sh -c` and eval, are resolved to their real targets
+// timeout and the other wrappers (read by delete-wrappers.mjs) and inside `sh -c`, eval and `env -S`, are resolved to their real targets
 // and refused when a target is a protected place (delete-targets.cjs, plus the home rules for a session HOME that is not the
 // real home), a name that neither this command nor the environment sets (an export from an earlier Bash call is gone), or a
 // recursive target the guard cannot place.
@@ -21,11 +21,11 @@ import { firstFound, sessionHomesOf, targetReason } from './delete-places.mjs';
 import { judgeTool } from './delete-tools.mjs';
 import { EMPTY, FRESH, MAX_VALUES, UNKNOWN, UNKNOWN_VALUE, isUnderFresh, joinValues, matchingEnd, prepare, resolveWord,
   tildeValues, wordValues } from './delete-values.mjs';
-import { ASSIGNMENT, commandStart } from './delete-wrappers.mjs';
+import { ASSIGNMENT, commandStart, judgeSplitString } from './delete-wrappers.mjs';
 import { MAX_NESTING, heredocs, lexShell } from './shell-lexer.mjs';
 import { DECLARERS, MKTEMP_WORD, basenameOf, unquote, withoutRedirects } from './shell-words.mjs';
 
-const MAX_DEPTH = 3; // sh -c, eval and $(..) bodies judged inside each other; a deeper text is not parsed (judgeText)
+const MAX_DEPTH = 3; // sh -c, eval, env -S and $(..) bodies judged inside each other; a deeper text is not parsed (judgeText)
 const NESTED_OP = 'a nested delete'; // the op a refusal names for a text nested deeper than MAX_DEPTH
 // a word that may start a delete the guard reads; a command without one is allowed at once unless it names a path (namesPathCommand)
 const MAY_DELETE = /\b(rm|unlink|mv|find|rsync|clean|xargs|eval|trap|ssh|source|sh|bash|zsh|dash)\b|(^|[;&|(\s])\.\s|\.(sh|bash|zsh)\b/;
@@ -58,7 +58,8 @@ function namesPathCommand(text) {
     const words = part.split(/\s+/).filter(Boolean);
     let i = 0;
     while (ASSIGNMENT.test(words[i] ?? '')) i++;
-    return (words[commandStart(words, i)] ?? '').includes('/');
+    const at = commandStart(words, i);
+    return (words[at] ?? '').includes('/') || (commandName(words[at]) === 'env' && part.includes('/')); // env -S text may run a path
   });
 }
 
@@ -158,6 +159,7 @@ function judgeCall(words, prefix, ctx) {
   const name = commandName(command);
   if (DELETERS.has(name)) return judgeDelete(name, args, ctx);
   if (SHELLS.has(name)) return judgeShell(args, prefix, ctx);
+  if (name === 'env') return judgeSplitString(unwrapped, prefix, ctx, WALKERS); // commandStart stops only at an env with -S
   if (name === 'eval') return firstFound(textsOf(args, ctx), (text) => judgeText(text, { ...ctx, depth: ctx.depth + 1 }));
   const toolReason = judgeTool(name, args, ctx, { judgeText, judgeCall, mayDelete, unwrap });
   if (toolReason !== undefined) return toolReason;
