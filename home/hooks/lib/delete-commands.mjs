@@ -13,13 +13,13 @@
 //   reaches the hook, which allows the call (ADR 0054 item 4). A text nested deeper than MAX_DEPTH is not parsed, so the walk
 //   stays bounded: when it may delete it counts as one recursive delete of an unknown target, else it is free.
 import { isAbsolute, resolve } from 'node:path';
-import { MAX_SCRIPTS, judgeNestedForm, judgeShellInput } from './delete-nested.mjs';
+import { MAX_SCRIPTS, judgeNestedForm, judgeShellInput, redirectsOf } from './delete-nested.mjs';
 import { judgeDelete } from './delete-ops.mjs';
 import { firstFound, sessionHomesOf, targetReason } from './delete-places.mjs';
 import { judgeTool } from './delete-tools.mjs';
 import { EMPTY, FRESH, MAX_VALUES, UNKNOWN, UNKNOWN_VALUE, joinValues, matchingEnd, prepare, resolveWord, tildeValues,
   wordValues } from './delete-values.mjs';
-import { lexShell } from './shell-lexer.mjs';
+import { heredocs, lexShell } from './shell-lexer.mjs';
 import { DECLARERS, MKTEMP_WORD, basenameOf, unquote, withoutRedirects } from './shell-words.mjs';
 
 const MAX_DEPTH = 3; // sh -c, eval and $(..) bodies judged inside each other; a deeper text is not parsed (judgeText)
@@ -193,7 +193,9 @@ function enterGroups(seg, ctx) {
 }
 
 function judgeSegment(seg, ctx) {
-  const words = withoutRedirects(enterGroups(seg, ctx));
+  const raw = enterGroups(seg, ctx);
+  ctx.redirects = redirectsOf(raw, ctx);
+  const words = withoutRedirects(raw);
   if (seg.arrayList === true) {
     const name = ASSIGNMENT.exec(seg.gluedTo ?? '')?.[1]; // `X=(a b)`: an array, its elements unknown here
     if (name !== undefined) ctx.vars.set(name, [UNKNOWN_VALUE]);
@@ -239,6 +241,7 @@ function judgeText(command, ctx) {
     const unknownDelete = { op: NESTED_OP, word: command, value: UNKNOWN_VALUE, recursive: true };
     return mayDelete(command) ? targetReason(unknownDelete, ctx) : null;
   }
+  ctx.heredocs = command.includes('<<') ? heredocs(command) : []; // each `<<` of this text takes one (delete-nested.mjs)
   const text = prepare(command);
   const { rawSegs, nested } = lexShell(text);
   restoreSubstitutions(text, rawSegs);
@@ -271,6 +274,7 @@ export function judgeCommand(command, { cwd, env, depth = 0 }) {
     pipedFrom: null, // the raw words of the command whose output a `|` feeds into the one judged now (xargs reads them)
     sessionHomes: sessionHomesOf(env),
     budget: { scripts: MAX_SCRIPTS }, // script reads left (delete-nested.mjs); every copy of the context shares this one object
+    written: new Map(), // path -> the heredoc body a `cat` or `tee` of this command wrote there, shared the same way
   };
   const reason = judgeText(command, ctx);
   return reason === null ? null : { reason };
