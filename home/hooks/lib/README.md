@@ -26,7 +26,7 @@ Other hooks:
 - `gated-folder.mjs`: the folder a hook looks at (the session's own worktree, never a folder it only cd'd into) and the hardened git calls that read it, the discovery ones time-bound; used by `git-tidy-gate.mjs` and `project-merge.mjs` (also `namesFilterProgram`, `readHead`).
 - `lane-home.mjs`: where git-tidy keeps a repository's lane folders (`~/.cs-lanes/<name>-<8 hex>`, or `<parent>/.cs-lanes/...` on another volume); used by git-tidy's lane pool and by `format-trust.mjs`.
 - `new-file-size.mjs`: the size limit for new files (5 MB) and `namesPath`, the brief test that lets a named file through; used by `git-tidy land`.
-- `tidy-check-child.mjs`, `tidy-gate-notes.mjs`: for `git-tidy-gate.mjs`: the `git-tidy check` child and its slim verdict, and the session-start text naming the unlanded lanes.
+- `tidy-check-child.mjs`, `tidy-gate-notes.mjs`: for `git-tidy-gate.mjs`: the `git-tidy check` child and its slim verdict, and the session-start text naming every unlanded branch with its kinds.
 - `agent-brief.mjs`: shared reads (`readFileHead`, the nearest git root and its git folder without running git).
 - `tidy-gate-store.mjs`: the per-session state file of `git-tidy-gate.mjs` (the check verdict per repo and fingerprint).
 - `writer-agents.mjs`: which agent types write files (agent files' `tools:` line, `WRITER_TYPES`, `READ_ONLY_TYPES`); used by
