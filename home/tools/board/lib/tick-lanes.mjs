@@ -1,8 +1,7 @@
 // Purpose: the lane side of `board tick` (moved out of tick.mjs, which stays under its size cap): the pool's folders with their
 //   locks, each lane in flight with its commits and files against the base, the declared files of its plan piece, the
 //   lane's board agent (on its branch, or labelled as `board start` names its dev, started since the claim; a plan
-//   piece's lane with no lock time by label only), and the live main tess agents with the pool folders their names name, each
-//   marked when it is a proof tess.
+//   piece's lane with no lock time by label only), and the live main tess agents with the pool folders their names name.
 // Exports: devDescription(job, pieceId), agentOn(agents, branch, { claimedAtMs, name, byLabelOnly }), laneOf(repo, mainSha, slot, agents, piece),
 //   withDeclaredFiles(lane, pieces), foldersOf(repo), liveTessOf(agents).
 // Invariants: reads git and the board's agents only, writes nothing but foldersOf's one stderr line when the lane home cannot be found; plumbing (diff-tree, status -z) only, so no textconv or
@@ -21,7 +20,6 @@ const MISSING_FOLDER = 'missing'; // lane-slots.mjs: the folder is gone, so git 
 const STATUS_CODE_CHARS = 3; // `XY ` before each path in `git status --porcelain -z`
 const RENAMED = /^(?:[RC]|.[RC])/; // a rename or copy (staged or in the folder): -z puts its old path in the next field
 const LANE_NAME = /\blane-(\d+)\b/gi; // a pool folder in an agent's name, as a whole word (`tess lane-5 <feature>`: start-tess.mjs)
-const PROOF_TESS = /^tess lane-\d+ proof \S/i; // start.mjs's proof-run description (`tess <slot> proof <piece>`)
 const DONE = 'done'; // a board agent's state when its turn ended (agents.mjs)
 const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn: the only end after which a lane lands
 
@@ -124,11 +122,8 @@ export function foldersOf(repo) {
 /**
  * The live main tess agents of the board (agents.mjs `main`; a board from before the field counts every tess), each with the pool
  * folders its name names: a snapshot one of them names stays claimed. A helper (tess's own tess-run, a Codex agent) never counts.
- * Each is marked `isProof` when its name has the proof-run form (`tess lane-<n> proof <piece>`): a proof tess counts for the tess
- * slots only, never for a job's hold or `tess is on`.
  */
 export const liveTessOf = (agents) => agents.filter((agent) => agent.type === 'tess' && agent.main !== false && agent.state !== DONE)
   .map((agent) => ({
     id: agent.id, name: agent.name, slots: [...agent.name.matchAll(LANE_NAME)].map((match) => `lane-${Number(match[1])}`),
-    isProof: PROOF_TESS.test(agent.name),
   }));

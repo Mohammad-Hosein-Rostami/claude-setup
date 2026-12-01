@@ -20,10 +20,6 @@
 //   script, the sync record and whether a sync runs (sync-record.mjs); the last agent-tree sync record (agent-tree README), read
 //   only. When the board could not be read whole (`agentsProblem`, refresh.mjs tickBoard), no lane is ready and tick-do.mjs
 //   prints only sync lines. Nothing comes from an agent's words.
-//   The trust log and ledger (tick-proofs.mjs) give each landed piece with a proof its latest record, fix, `run`, `layer`, `movedAfter`,
-//   linked test lands and re-grade state, and the fix pieces whose run moved up before their land (out of the queue, tick-queue.mjs).
-//   An unreadable log feeds one `proof unknown` line and the rest of the tick prints.
-//   `BOARD_PROOFS=off` disables proof lines and the job-done hold.
 // Invariants: writes only the remembered plans list (an add or a forget; under its lock; a forget that removed a plan also appends
 //   one `job` event to the trust log), with `--mark-tess` the job's
 //   marks file (under its lock), and openRepo's one-time mark of the checked-out base (git config `branch.<base>.cs-base`,
@@ -44,17 +40,14 @@ import { readLandEntries } from '../../land/ledger.mjs';
 import { readSessionFile } from '../../../hooks/lib/session-store.mjs';
 import { readJobPlan } from './added-pieces.mjs';
 import { jsonText } from './clean-text.mjs';
-import { FIX_PREFIX } from './start-fix.mjs';
 import { isSyncablePath, readSyncRecord, syncRunning } from './sync-record.mjs';
 import { pieceBranch, planState } from './tick-features.mjs';
 import { clashesOf, forgetPlan, landsOfPlan, readJobs, rememberPlans } from './tick-jobs.mjs';
 import { agentOn, foldersOf, laneOf, liveTessOf, withDeclaredFiles } from './tick-lanes.mjs';
 import { clean, isMainAgent, short, tickLines } from './tick-lines.mjs';
 import { readMarks, writeMark } from './tick-marks.mjs';
-import { isProofOpen, proofsOf, readTrustLog } from './tick-proofs.mjs';
 import { queuesOf, straysOf } from './tick-queue.mjs';
 import { testBranches } from './tick-tests.mjs';
-import { jobPieces, trustCounts } from './trust-counts.mjs';
 import { appendTrust } from './trust-log.mjs';
 import { trustedRepos } from './trusted-repos.mjs';
 import { jobEvent } from './trust-view.mjs';
@@ -72,7 +65,6 @@ const FULL_SHA = /^[0-9a-f]{40}$/;
 const SYNC_SCRIPT = join('scripts', 'sync-machines.mjs'); // the setup's own sync: the tick shows its record only there
 const TREE_SYNC_RECORD = 'last-sync'; // `<agent-tree store>/last-sync.json`, written by agent-tree's sync (lib/sync.mjs)
 const TREE_SYNC_MAX_BYTES = 4096; // that record is one short JSON object: a bigger file was not written by it
-const PROOFS_OFF = 'off'; // plan v3 Decision 5: BOARD_PROOFS=off in the boss's environment stops proof lines and the job-done hold
 // git-tidy check kinds about other refs and folders, not main: a leftover there must not stop the round, so they go on the `tidy`
 // line. Every other kind (dirty-base, merge-commit, stale-checkout, and any kind check.mjs adds later) counts as main: fail safe.
 const SIDE_KINDS = new Set(['tangled-ref', 'merged-branch', 'merged-tag', 'merged-worktree', 'stale-worktree', 'superseded-copy', 'agent-leftover']);
@@ -202,26 +194,15 @@ function openPlans(repo, given) {
   return { plans, problems, listProblem: remembered.problem };
 }
 
-const MOVED_STAGES = new Set(['entry', 'built']); // plan strong-checks Decision 13: a move before the land takes a fix out of the queue (a `landed` move does not)
-
-/** The ids of the plan's fix pieces whose ladder run moved up (a `layer` event of stage entry or built). */
-const movedFixes = (plan, events) => new Set(plan.pieces.filter((piece) => piece.acceptance?.startsWith(FIX_PREFIX)
-  && events.some((event) => event.kind === 'layer' && event.run === piece.id && MOVED_STAGES.has(event.stage))).map((piece) => piece.id));
-
 /**
- * One job's facts: its queue, features and ledger lands (`lands`), and whether it is done: every piece landed, no feature tess
- * (not a proof tess) running on a feature whose mark has no `done`, no must-fix waiting for its fix, and a result for each landed
- * piece with a proof (pass, vacuous, or fail with its fix started or its run moved up), no re-grade due, running or failed unfixed,
- * at layer 1 its spot draw and a picked draw's verdict (isProofOpen) unless `BOARD_PROOFS=off`. A done job is kept until `--forget-plan`.
+ * One job's facts: its queue, features and ledger lands (`lands`), and whether it is done: every piece landed and no feature tess
+ * running on a feature whose mark has no `done`. A done job is kept until `--forget-plan`.
  * A feature tess that started and has not returned only holds the job while a feature tess runs: with none running, it died.
  */
-function jobOf({ path, plan, work, entries, proofs, counts }, queue, featureTessRunning, isProofsOn) {
+function jobOf({ path, plan, work, entries }, queue, featureTessRunning) {
   const isEveryPieceLanded = work.features.every((feature) => feature.landed === feature.pieces);
   const isTessWorking = work.features.some((feature) => feature.tessOn !== null && featureTessRunning > 0);
-  const isFixWaiting = work.features.some((feature) => feature.verdict !== null && !feature.isChecked);
-  const hasOpenProof = isProofsOn && proofs.some(isProofOpen);
-  const isDone = isEveryPieceLanded && !isTessWorking && !isFixWaiting && !hasOpenProof;
-  return { job: plan.job, path, queue, features: work.features, lands: entries, isDone, proofs, counts, isProofOpen: hasOpenProof };
+  return { job: plan.job, path, queue, features: work.features, lands: entries, isDone: isEveryPieceLanded && !isTessWorking };
 }
 
 /** Every fact of one tick, as the `--json` output (`treeSync` is added by runTick). */
@@ -236,17 +217,12 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
   const lanes = slots.filter((slot) => slot.branch !== null).map((slot) => withDeclaredFiles(laneOf(repo, main.sha, slot, agents, pieceOn(slot.branch)), pieces));
   const tests = testBranches(repo, main.sha, { lanes, tidy, plan: plans.length === 0 ? null : { pieces } }).map((test) => ({ ...test, agent: agentOn(agents, test.branch) }));
   const ledger = landLedger(repo.dir);
-  const trust = readTrustLog(repo.dir);
-  const isProofsOn = process.env.BOARD_PROOFS !== PROOFS_OFF;
   const liveTess = liveTessOf(agents);
   const tessRunning = liveTess.length;
   const works = plans.map(({ path, plan }) => {
     const entries = landsOfPlan(repo, plan, ledger.entries);
     const marks = readMarks(repo, plan.job);
-    return { path, plan, entries, work: planState(repo, plan, { lanes, entries, marks, moved: movedFixes(plan, trust.events) }),
-      proofs: proofsOf(plan, entries, trust.events, marks, ledger.entries),
-      counts: trustCounts({ job: plan.job, pieces: jobPieces(plan), entries, events: trust.events, isPending: isProofsOn, jobs: plans.map(({ plan: each }) => each.job) }),
-    };
+    return { path, plan, entries, work: planState(repo, plan, { lanes, entries, marks }) };
   });
   const clashes = clashesOf(plans.map(({ plan }) => plan));
   const clashed = new Set(clashes.map(({ branch }) => branch));
@@ -256,9 +232,8 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
   return {
     repo: repo.dir, main, tidy, folders: slots, lanes: readyLanes, tests, overlaps,
     strays: straysOf(lanes, pieces), clashes,
-    jobs: works.map((entry, at) => jobOf(entry, queues[at], liveTess.filter(({ isProof }) => !isProof).length, isProofsOn)), planProblems: problems, listProblem,
+    jobs: works.map((entry, at) => jobOf(entry, queues[at], tessRunning)), planProblems: problems, listProblem,
     ledgerSkipped: ledger.skipped, ledgerUnreadable: ledger.unreadable, tessRunning, liveTess, agents, agentsProblem: problem,
-    isProofsOn, trustSkipped: trust.skipped, trustUnreadable: trust.problem,
     agentsRunning: agents.filter((agent) => isMainAgent(agent) && agent.state !== 'done').length, sync: syncFacts(repo),
   };
 }
