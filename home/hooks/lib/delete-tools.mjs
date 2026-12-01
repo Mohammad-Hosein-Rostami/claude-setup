@@ -5,7 +5,7 @@
 // - rsync --delete (and --del, --delete-*): the destination's contents as a recursive match-all; --remove-source-files: each
 //   source's contents, not recursive; a remote path (`host:path`, `rsync://`) is not judged;
 // - git clean with two or more -f: refused unless git works in a folder inside a temp root;
-// - xargs rm: rm's own targets, then with -r the contents of the roots of a find that feeds it (free when find's tests narrow
+// - xargs [wrapper] rm: rm's own targets, then with -r the contents of the roots of a find that feeds it (free when find's tests narrow
 //   what it prints), else an unknown recursive target; xargs with another command: that command, apart from the shell.
 // Exports: judgeTool(name, args, ctx, judgeNested) -> refusal text | null | undefined.
 // Invariants: the words are model text: read, never run. This file never imports delete-commands.mjs: its walkers and mayDelete
@@ -243,10 +243,10 @@ function xargsCommand(args) {
  * xargs rm: its written targets as rm's; with -r the words xargs appends: the contents of the roots of a find that feeds it (free
  * when find's tests narrow what it prints), else an unknown recursive target. Another command is judged on a copy of the context.
  */
-function judgeXargs(args, ctx, { judgeCall }) {
+function judgeXargs(args, ctx, { judgeCall, unwrap }) {
   const words = xargsCommand(args);
-  if (words.length === 0) return null;
-  const [command, ...rmArgs] = words;
+  const [command, ...rmArgs] = unwrap(words, [], ctx);
+  if (command === undefined) return null;
   if (!REMOVERS.has(commandName(command))) return judgeCall(words, [], childContext(ctx));
   const written = judgeDelete(XARGS_OP, rmArgs, ctx);
   if (written !== null || !removeTargets(rmArgs).recursive) return written;
@@ -265,8 +265,8 @@ function judgeXargs(args, ctx, { judgeCall }) {
  * @param {string} name the command's name (its base name, quotes removed)
  * @param {string[]} args the raw words after it, redirects dropped
  * @param {object} ctx the walk's context (judgeCommand in delete-commands.mjs); xargs reads ctx.pipedFrom
- * @param {{ judgeText: Function, judgeCall: Function, mayDelete: Function }} judgeNested delete-commands.mjs's walkers and its
- *   prefilter, passed in to avoid an import cycle
+ * @param {{ judgeText: Function, judgeCall: Function, mayDelete: Function, unwrap: Function }} judgeNested delete-commands.mjs's
+ *   walkers, its prefilter and its wrapper skipper, passed in to avoid an import cycle
  * @returns {string | null | undefined} a refusal text, null when the call is free, undefined when it is none of these forms
  *   (another command, or a git command other than clean: judgeCall then goes on)
  */

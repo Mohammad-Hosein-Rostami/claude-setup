@@ -24,9 +24,8 @@ import { DECLARERS, MKTEMP_WORD, basenameOf, unquote, withoutRedirects } from '.
 
 const MAX_DEPTH = 3; // sh -c, eval and $(..) bodies judged inside each other; a deeper text is not parsed (judgeText)
 const NESTED_OP = 'a nested delete'; // the op a refusal names for a text nested deeper than MAX_DEPTH
-// a word that may start a delete the guard reads, or a command named by a path (`./cleanup`: a script with a shell shebang is read);
-// a command without one is allowed at once
-const MAY_DELETE = /\b(rm|unlink|mv|find|rsync|clean|xargs|eval|trap|ssh|source|sh|bash|zsh|dash)\b|(^|[;&|(\s])\.\s|\.(sh|bash|zsh)\b|(^|[;&|(\n])\s*[^\s;&|()]*\//;
+// a word that may start a delete the guard reads; a command without one is allowed at once unless it names a path (namesPathCommand)
+const MAY_DELETE = /\b(rm|unlink|mv|find|rsync|clean|xargs|eval|trap|ssh|source|sh|bash|zsh|dash)\b|(^|[;&|(\s])\.\s|\.(sh|bash|zsh)\b/;
 const QUOTING = /["'\\]/g;
 const UNKNOWN_TEXT = '$RANDOM'; // an unknown part, written back into the text a nested shell reads
 const DELETERS = new Set(['rm', 'unlink', 'mv']);
@@ -55,7 +54,19 @@ const WALKERS = { judgeText, shellContext, textsOf };
  * @returns {boolean} false when the text can hold no delete, so it needs no parsing
  */
 export function mayDelete(text) {
-  return MAY_DELETE.test(text) || MAY_DELETE.test(text.replace(QUOTING, ''));
+  return [text, text.replace(QUOTING, '')].some((copy) => MAY_DELETE.test(copy) || namesPathCommand(copy));
+}
+
+/** Whether a command runs by a path (`./cleanup`, `sudo /opt/x`): a script with a shell shebang is read. Linear in the text. */
+function namesPathCommand(text) {
+  return text.split(/[;&|()\n]/).some((part) => {
+    const words = part.split(/\s+/).filter(Boolean);
+    let i = 0;
+    while (ASSIGNMENT.test(words[i] ?? '')) i++;
+    for (let spec = WRAPPERS.get(commandName(words[i])); spec !== undefined; spec = WRAPPERS.get(commandName(words[i])))
+      i = wrapperEnd(words, i, spec);
+    return (words[i] ?? '').includes('/');
+  });
 }
 
 /** `NAME=value` -> [name, values]; an assignment never globs, and `+=` is unknown. */
@@ -65,19 +76,24 @@ function assignmentOf(raw, ctx) {
   return [name, values.map((value) => ({ ...value, glob: false }))];
 }
 
+/** The index of the command after the wrapper at `start` and its own words; `onAssign` gets each `NAME=value` word an `assigns` wrapper has. */
+function wrapperEnd(words, start, spec, onAssign = () => {}) {
+  let i = start + 1;
+  let operands = spec.operands ?? 0;
+  for (; i < words.length; i++) {
+    const word = unquote(words[i]);
+    if (word.startsWith('-') && word !== '-') i += spec.valued?.test(word) ? 1 : 0;
+    else if (spec.assigns && ASSIGNMENT.test(words[i])) onAssign(words[i]);
+    else if (operands-- <= 0) break;
+  }
+  return i;
+}
+
 /** The words after any wrappers (sudo, env, nohup, timeout ...); `env NAME=value` words join `prefix`. */
 function unwrap(words, prefix, ctx) {
   let rest = words;
   for (let spec = WRAPPERS.get(commandName(rest[0])); spec !== undefined; spec = WRAPPERS.get(commandName(rest[0]))) {
-    let i = 1;
-    let operands = spec.operands ?? 0;
-    for (; i < rest.length; i++) {
-      const word = unquote(rest[i]);
-      if (word.startsWith('-') && word !== '-') i += spec.valued?.test(word) ? 1 : 0;
-      else if (spec.assigns && ASSIGNMENT.test(rest[i])) prefix.push(assignmentOf(rest[i], ctx));
-      else if (operands-- <= 0) break;
-    }
-    rest = rest.slice(i);
+    rest = rest.slice(wrapperEnd(rest, 0, spec, (word) => prefix.push(assignmentOf(word, ctx))));
   }
   return rest;
 }
@@ -164,7 +180,7 @@ function judgeCall(words, prefix, ctx) {
   if (DELETERS.has(name)) return judgeDelete(name, args, ctx);
   if (SHELLS.has(name)) return judgeShell(args, prefix, ctx);
   if (name === 'eval') return firstFound(textsOf(args, ctx), (text) => judgeText(text, { ...ctx, depth: ctx.depth + 1 }));
-  const toolReason = judgeTool(name, args, ctx, { judgeText, judgeCall, mayDelete });
+  const toolReason = judgeTool(name, args, ctx, { judgeText, judgeCall, mayDelete, unwrap });
   if (toolReason !== undefined) return toolReason;
   const nestedReason = judgeNestedForm(unwrapped, prefix, ctx, WALKERS);
   if (nestedReason !== undefined) return nestedReason;
