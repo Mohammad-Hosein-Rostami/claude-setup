@@ -20,7 +20,9 @@
 // - The maxTurns advice (the file is never edited) comes only from a `maxTurns` key line of a plain frontmatter, in a regular file
 //   with one hard link, inside the session's git repository and reached through no link.
 // - A frontmatter that is not plain, or longer than the head that is read, is one item "check by hand" with no other claim. So is a
-//   name that only looks like one of the owner's (other case, spaces), and a maxTurns outside a git repository.
+//   maxTurns outside a git repository.
+// - A name equal to one of the owner's only once case, outer spaces and Unicode form are folded is listed as that fact. Claude Code
+//   compares names exactly, so such a file replaces nothing.
 // - A file that is not read (a link, a hard link, past a limit) is checked by its base name only and called "named like".
 // The SessionStart hook does not call this file in its own process: project-agents-timed.mjs runs it in a child with a timeout.
 // Invariants: read-only; never throws; bounded work (see agent-file-walk.mjs and agent-folders.mjs). The check of a folder and the
@@ -48,7 +50,7 @@ const NAMED_LIKE_REASONS = { personal: REASONS.namedLikePersonal, builtIn: REASO
 const UNREAD_REASONS = { unread: REASONS.notRead, link: REASONS.link, 'hard-link': REASONS.hardLink };
 
 const baseName = (file) => file.replace(AGENT_FILE, '');
-/** A name as look-alikes are compared: compatibility forms, case and outer spaces removed. */
+/** A name as names are compared for REASONS.sameFoldedName: compatibility forms, case and outer spaces removed. */
 const folded = (name) => name.normalize('NFKC').toLowerCase().trim();
 
 /** The personal agent names: the `*.md` base names of the owner's own folder (trusted), sorted; none when it cannot be listed. */
@@ -78,7 +80,7 @@ function ownerAgentFor(name, agents) {
 }
 
 const newFindings = () => ({
-  groups: { shadowing: [], suspect: [], linked: [], byHand: [], capping: [] },
+  groups: { shadowing: [], sameName: [], linked: [], byHand: [], capping: [] },
   shadowed: { personal: new Set(), builtIn: new Set() },
   hasCap: false,
   hasLink: false,
@@ -94,7 +96,7 @@ function addUnread(found, entry, kind, scope) {
   else found.hasLink = true;
   if (kind === 'unread' && set === undefined) return;
   const reasons = [UNREAD_REASONS[kind], ...(set ? [NAMED_LIKE_REASONS[set]] : [])];
-  found.groups[set ? 'suspect' : 'linked'].push(`${quotedPath(entry.folder, entry.name)} (${reasons.join(', ')})`);
+  found.groups[set ? 'sameName' : 'linked'].push(`${quotedPath(entry.folder, entry.name)} (${reasons.join(', ')})`);
 }
 
 /** Adds a file the hook makes no claim about: one item that says why it is to be checked by hand. */
@@ -104,22 +106,23 @@ function addByHand(found, entry, reason) {
 }
 
 /**
- * Adds an agent whose name and maxTurns are exact, when it caps turns, shadows one of the owner's agents or looks like one.
+ * Adds an agent whose name and maxTurns are exact, when it caps turns, shadows one of the owner's agents or has one of their names
+ * once case, outer spaces and Unicode form are folded.
  * `scope` is { agents, inRepository }: the owner's agents, and whether the session's git root is certain (see findings).
  */
 function addAgent(found, entry, { name, turns }, { agents, inRepository }) {
   const { set, like } = ownerAgentFor(name, agents);
-  const byHand = like !== undefined || (turns !== '' && !inRepository);
+  const byHand = turns !== '' && !inRepository;
   const reasons = [
     ...(turns ? [inRepository ? turns : `${turns}, ${REASONS.noRepository}`] : []),
     ...(set ? [SHADOW_REASONS[set]] : []),
-    ...(like ? [REASONS.looksLike(like)] : []),
+    ...(like ? [REASONS.sameFoldedName(like)] : []),
   ];
   if (reasons.length === 0) return;
   if (set) found.shadowed[set].add(name);
   if (byHand) found.byHand += 1;
-  found.hasCap ||= turns !== '' && !byHand; // "check by hand" means edit nothing, so such a file never brings the maxTurns advice
-  const group = (set && 'shadowing') || (like && 'suspect') || (byHand && 'byHand') || 'capping';
+  found.hasCap ||= turns !== '' && !byHand; // "check by hand" means edit nothing, so a maxTurns outside a git repository never brings the advice
+  const group = (set && 'shadowing') || (like && 'sameName') || (byHand && 'byHand') || 'capping';
   found.groups[group].push(`${shownPath(entry.folder, entry.name)} (${reasons.join(', ')})`);
 }
 
@@ -185,7 +188,7 @@ function findings(sessionDir, personalDir) {
 export function projectAgentNote(sessionDir, personalDir) {
   if (typeof sessionDir !== 'string' || sessionDir === '' || typeof personalDir !== 'string') return '';
   const { groups, shadowed, ...rest } = findings(sessionDir, personalDir);
-  const items = [...groups.shadowing, ...groups.suspect, ...groups.linked, ...groups.byHand, ...groups.capping];
+  const items = [...groups.shadowing, ...groups.sameName, ...groups.linked, ...groups.byHand, ...groups.capping];
   return cappedNote({ ...rest, items, personal: [...shadowed.personal].sort(), builtIn: [...shadowed.builtIn].sort() });
 }
 

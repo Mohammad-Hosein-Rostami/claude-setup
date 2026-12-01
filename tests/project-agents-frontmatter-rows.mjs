@@ -21,7 +21,7 @@ const SHADOW_AND_CAP = { advice: BOTH_ADVICE, shadowed: ['security-auditor'], it
 const SHADOW = { advice: SHADOW_ADVICE, shadowed: ['security-auditor'], items: [`${FILE} (shadows the personal agent)`] };
 const NOT_PLAIN = { byHand: 1, items: [`"${FILE}" (frontmatter not plain: check by hand)`] };
 const capped = (turns) => ({ advice: CAP_ADVICE, items: [`${FILE} (maxTurns ${turns})`] });
-const looksLike = (agent) => ({ byHand: 1, items: [`${FILE} (looks like ${agent}: check by hand)`] });
+const sameFoldedName = (agent) => ({ items: [`${FILE} (differs from ${agent} only in case, outer spaces or Unicode form)`] });
 
 /** An agent file whose frontmatter is `lines` (without the fences). */
 const withFrontmatter = (lines) => `---\n${lines}\n---\n${BODY}`;
@@ -92,9 +92,9 @@ export const FRONTMATTER_ROWS = [
   notPlain('P', 'a Unicode line separator (the CLI fails to parse it)', `description: x${LINE_SEPARATOR}name: security-auditor`),
   notPlain('P', 'a control character (for the CLI it is part of the description)', 'description: x\u000bname: security-auditor'),
 
-  row('R2-7', ['check by hand'], 'the personal name in another case', withFrontmatter('name: Security-Auditor\ndescription: x'), looksLike('security-auditor')),
-  row('R2-7', ['check by hand'], 'the personal name with a space after it', withFrontmatter('name: "security-auditor "\ndescription: x'), looksLike('security-auditor')),
-  row('R2-6', ['check by hand'], 'a built-in name in another case', withFrontmatter('name: explore\ndescription: x'), looksLike('Explore')),
+  row('R2-7', ['same folded name'], 'the personal name in another case', withFrontmatter('name: Security-Auditor\ndescription: x'), sameFoldedName('security-auditor')),
+  row('R2-7', ['same folded name'], 'the personal name with a space after it', withFrontmatter('name: "security-auditor "\ndescription: x'), sameFoldedName('security-auditor')),
+  row('R2-6', ['same folded name'], 'a built-in name in another case', withFrontmatter('name: explore\ndescription: x'), sameFoldedName('Explore')),
   row('T4', ['not checked'], 'a frontmatter longer than the head that is read', `---\ndescription: ${'a'.repeat(HEAD_BYTES + PAST_THE_HEAD)}\nname: security-auditor\nmaxTurns: 3\n---\n${BODY}`,
     { byHand: 1, items: [`"${FILE}" (frontmatter longer than 8 KiB: check by hand)`] }),
 
@@ -109,8 +109,8 @@ export const FRONTMATTER_ROWS = [
   silent('E12', 'a description that mentions maxTurns', withFrontmatter('name: notes\ndescription: Keeps no maxTurns: it must finish')),
   silent('R2-9', 'a description that mentions maxTurns: 5', withFrontmatter('name: notes\ndescription: never use maxTurns: 5 here')),
   silent('P', 'maxTurns below another key', withFrontmatter('name: notes\ndescription: x\nlimits:\n  maxTurns: 5\n  name: security-auditor')),
-  row('S3r3', ['check by hand'], 'a look-alike name that caps turns: no maxTurns advice, since "check by hand" means edit nothing', withFrontmatter('name: Reviewer\ndescription: x\nmaxTurns: 5'),
-    { byHand: 1, items: [`${FILE} (maxTurns 5, looks like reviewer: check by hand)`] }),
+  row('S3r3', ['exact maxTurns', 'same folded name'], 'a name equal to a personal one once folded, with maxTurns: it shadows nothing, and the maxTurns advice applies', withFrontmatter('name: Reviewer\ndescription: x\nmaxTurns: 5'),
+    { advice: CAP_ADVICE, items: [`${FILE} (maxTurns 5, differs from reviewer only in case, outer spaces or Unicode form)`] }),
   notPlain('R3-3', 'a no-break space before the name: YAML keeps it, so the agent has another name', `name: ${NO_BREAK_SPACE}security-auditor\ndescription: x\nmaxTurns: 5`),
   notPlain('R3-3', 'an ideographic space before the name', `name: ${IDEOGRAPHIC_SPACE}security-auditor\ndescription: x`),
   // Probe P1-9 (run live on CLI 2.1.329): the CLI keeps a U+FEFF at the end of a name, so the agent has another name than the owner's.

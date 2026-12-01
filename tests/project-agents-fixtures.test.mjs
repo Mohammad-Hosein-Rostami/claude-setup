@@ -29,6 +29,7 @@ const CLASS_MARKS = {
   'exact maxTurns': [MAXTURNS_ADVICE, /\(maxTurns (?:\d{1,6}|set)[,)]/],
   'not plain': [BY_HAND_COUNT, /\(frontmatter not plain: check by hand\)/],
   'check by hand': [BY_HAND_COUNT, /: check by hand\)/],
+  'same folded name': [/\(.*differs from .+ only in case, outer spaces or Unicode form\)/],
   'link not read': [/tell the owner about each link/, /\((?:a link|a hard link|a linked folder|a link to outside): not read/],
   'not checked': [/(?:not checked|not read|to check by hand): tell the owner/],
   silent: [/^$/],

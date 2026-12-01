@@ -6,8 +6,9 @@
 // owner's own set and a fixed list, never from the project) and the three counts (files not checked, folders not read, files to
 // check by hand). Then whole items only, as many as fit NOTE_MAX_CHARS, and a count of the items not shown. The note is longer than
 // NOTE_MAX_CHARS only when the never-cut part alone is, which a much larger personal set would need (see NOTE_MAX_CHARS).
-// A sentence is a fact or says "check by hand": "Shadowed ... agents" lists exact names only, and the maxTurns advice is given only
-// for a `maxTurns` key line of a plain frontmatter inside a git repository (project-agents.mjs).
+// A sentence is a fact or says "check by hand": "Shadowed ... agents" lists exact names only, the maxTurns advice is given only
+// for a `maxTurns` key line of a plain frontmatter inside a git repository (project-agents.mjs), and a name that equals one of the
+// owner's once case, outer spaces and Unicode form are folded is stated as that fact.
 // No sentence orders an edit: a project's agent files are team files, never edited by the lead (owner decision R22-Q3).
 import { AGENT_HEAD_BYTES } from './agent-file-walk.mjs';
 
@@ -46,7 +47,7 @@ export const REASONS = Object.freeze({
   shadowsBuiltIn: 'shadows the built-in agent',
   namedLikePersonal: 'named like the personal agent',
   namedLikeBuiltIn: 'named like the built-in agent',
-  looksLike: (agent) => `looks like ${agent}: check by hand`, // `agent` is one of the owner's own names
+  sameFoldedName: (agent) => `differs from ${agent} only in case, outer spaces or Unicode form`, // `agent` is one of the owner's own names
   noRepository: 'no git repository: check by hand',
   notPlain: 'frontmatter not plain: check by hand',
   longFrontmatter: `frontmatter longer than ${AGENT_HEAD_BYTES / BYTES_PER_KIB} KiB: check by hand`, // the head that is read
