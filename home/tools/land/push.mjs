@@ -1,6 +1,6 @@
 // Purpose: after a land, push the base branch to its remote and delete the landed `lane/*` branch's remote copy (land.mjs calls
 //   pushAfterLand); push-lane.mjs calls pushLane after each lane commit (the lane-push hook) so each `lane/*` branch has a remote copy.
-// Exports: PUSH_TIMEOUT_MS, NO_PROMPT_ENV, redact(text) -> string, pushAfterLand(landing) -> Promise<void>, pushLane(folder) -> void.
+// Exports: PUSH_TIMEOUT_MS, NO_PROMPT_ENV, redact(text) -> string, pushAfterLand(landing) -> Promise<boolean>, pushLane(folder) -> void.
 // Invariants:
 // - Never `-u`, never `--force`: a base the remote has moved past is a rejected push, printed, and the next land pushes it.
 // - Never throws and never changes the landing: every failure is one printed line (`not pushed: ...`, `remote copy ... kept: ...`).
@@ -183,27 +183,32 @@ async function dropLaneCopy(dir, branch, remote) {
 }
 
 // The steps of the push, in order. The remote comes first so a repository with no remote prints nothing, even with cs.autoPush false.
+// True when the base was pushed or there is no remote to push to; false when a `not pushed:` line was printed.
 async function pushLanded({ checkout: { dir, base }, branch, tip }) {
   const remote = remoteOf(dir, base);
-  if (remote === null) return;
+  if (remote === null) return true;
   if (isAutoPushOff(dir)) {
     say('not pushed: turned off (git config cs.autoPush false)');
-    return;
+    return false;
   }
   const remoteBranch = remoteBranchOf(dir, base);
-  if (pushBase(dir, { base, tip }, remote, remoteBranch)) await dropLaneCopy(dir, branch, remote);
+  const pushed = pushBase(dir, { base, tip }, remote, remoteBranch);
+  if (pushed) await dropLaneCopy(dir, branch, remote);
+  return pushed;
 }
 
 /**
  * Pushes the base after a landing and, for a `lane/*` branch, deletes its remote copy; prints one line per step (stdout).
  * Never throws: whatever fails is a `not pushed:` line, and the landing stands.
  * @param {{checkout: {dir: string, base: string}, branch: string, tip: string}} landing what land.mjs fastForwardLane returns
+ * @returns {Promise<boolean>} false when a `not pushed:` line was printed; true when the base was pushed or there is no remote
  */
 export async function pushAfterLand(landing) {
   try {
-    await pushLanded(landing);
+    return await pushLanded(landing);
   } catch (error) {
     say(`not pushed: ${firstLine(String(error?.message ?? error))}`);
+    return false;
   }
 }
 
