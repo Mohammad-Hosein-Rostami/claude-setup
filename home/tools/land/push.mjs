@@ -290,15 +290,16 @@ function deleteUnderLocks(dir, remote, merged) {
   }
 }
 
-// The line for one copy of the batch push, from its own porcelain line (`<flag>\t<from>:<to>\t<summary>`; flag `-` is a delete).
+// The line for one copy of the batch push, from its own porcelain line (`<flag>\t<from>:<to>\t<summary>`; flag `-` is a delete). A delete
+// has an empty `<from>`, or `(delete)` when it was rejected (git 2.54), so the copy is found by `<to>`.
 // True, with no line, when the lease rejected the copy: the caller has the remote decide for all such copies at once.
 function reportMergedDelete(result, copy) {
   if (result === null) {
     sayNoAnswer(copy);
     return false;
   }
-  const targets = [`:${HEADS}${copy.branch}`, `:${copy.branch}`];
-  const line = result.stdout.split(/\r?\n/).find((text) => targets.includes(text.split('\t')[1]));
+  const targets = [`${HEADS}${copy.branch}`, copy.branch];
+  const line = result.stdout.split(/\r?\n/).find((text) => targets.includes(text.split('\t')[1]?.split(':').pop()));
   if (line === undefined) {
     sayKept(copy, firstLine(result.stderr || result.stdout));
   } else if (line.startsWith('-')) {
