@@ -36,17 +36,20 @@ Every job starts at layer 1, which always builds. A layer the owner names wins: 
 
 A bug the owner or tess finds after a job is done: the boss decides, and a fix is a new small layer-1 job.
 
-Pixel work (a Figma link or design words) follows the same path: dev-pixel's compare-and-fix loop builds each part, and
-pixel-qa's final gate stands outside the layers like tess. The first piece of a new surface sets up the matrix, states file
-and gallery (`init --from` copies a matrix).
+Pixel work (a Figma link or design words) follows the same path in small parts, one per screen section (a header, a list,
+a form), each with its own Figma frame: dev-pixel builds the part and checks only its section (a real browser, every
+width, `ui-check compare` on its frame). The first part of a new surface sets up the matrix, states file and gallery
+(`init --from` copies a matrix); each later part adds its section's rows.
 
 ## tess and pixel-qa, outside the layers
 
 tess tests a fully finished feature (its last part has landed) in its own worktree at main's tip, beside the layer runs, and
 reports to the boss. The boss starts it on every finished feature unless the owner says it is not needed: the tick prints
 `start tess on <feature> (skip if the owner said tess is not needed)` with `board start --repo <repo> --tess <feature> --job
-<job>`. pixel-qa gives a finished screen its final pixel gate the same way. Neither holds a land or starts a layer; the boss
-decides what a finding gets, and a fix is a new layer-1 job.
+<job>`. The boss starts pixel-qa the same way once a screen's last section is built:
+one final pixel gate per finished screen (the full `ui-check run`, `ui-coverage check`, the whole-screen pass and the
+review page). Neither holds a land or starts a layer; the boss decides what a finding gets, and a fix is a new layer-1
+job.
 
 ## Say it and record it
 

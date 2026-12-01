@@ -55,7 +55,8 @@ tess is manual: the boss starts it, outside the layers, on every fully finished 
 owner says tess is not needed, and when the owner asks in chat; it runs beside the layer runs, never holds a land and never
 starts a layer. `qa:` is what the owner asked
 for (`board start --tess <feature> --qa <level>`), else the quick look; docs and text only get none; pixel work is
-dev-pixel's and pixel-qa's. tess checks one finished feature per tess, in its own worktree at the base's tip: `board start --tess
+dev-pixel's (its own section while it builds) and pixel-qa's (one final gate per finished screen). tess checks one
+finished feature per tess, in its own worktree at the base's tip: `board start --tess
 <feature>` claims that snapshot lane, writes the feature's tess mark and prints the brief (`commits:`
 holds one `<from>..<to>` range per land of the feature, oldest first; `suite: yes` only for the first `full` tess at that
 sha). tess replies `main: ok` or `main: must-fix <n>`, records it with `done:` (for a tess started otherwise the boss runs
