@@ -1,6 +1,6 @@
 // Tests for lib/writer-agents.mjs: isWritingAgent (does an Agent call of this type launch a writing agent; the board marks an agent as a writer
 // with it) and agentFileWrites (what the agent file's tools lines say). Each test gets a temp HOME and a temp project folder, so no real agent
-// file is read; a FIFO at an agent file is tried in a child process, so a read that waited would end at the child's timeout, not hang the run.
+// file is read; a FIFO at an agent file is tried in a child process, so a read that waited hangs this file, which the agent running the suite stops.
 import './pin-home.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
