@@ -54,11 +54,13 @@ than they save; cost is steered by the levers above instead. Bash and MCP output
 Habits: search before reading, read ranges, batch independent calls, one task per session, `/clear` between unrelated
 tasks, `/compact` at a natural seam, hand specs over by file path.
 
-## Proofs, splits and effort
+## Checks, splits and effort
 
-Each landed piece gets one short tess, in the background: its proof commands (at most 4; never the whole suite), run by the
-Haiku `tess-run` ([ADR 0039](adr/0039-proofs-after-the-land.md)), with one Sonnet `tess-edge` that tries wrong builds against
-them (two on 1 in 4 proofs, [ADR 0045](adr/0045-proofs-graded-by-wrong-builds.md)). Helpers start at once, mostly on Sonnet or
+Two checks cost tokens. Each layer-1 part gets one lex check: one Sonnet `lex-scout` reads
+only the part's diff and the aligned brief, and lex weighs only a point it flags. Each finished feature gets one `tess` in the
+background, outside the layers: by default the quick look, one Haiku `tess-run` for the tests the change touched and a type or
+syntax check, and one Sonnet `tess-review` reading the diff against the brief; docs and text get none, and a heavier check runs
+only when you ask. Helpers start at once, mostly on Sonnet or
 Haiku, with an effort per call: `medium` for a lookup, a run, an exact edit list or a clear part under about 30 changed lines,
 `high` for any other part, `xhigh` only on Opus for a hard part, never `low`, and never `max` without the owner. Opus is for
 `lex`, `lex-brainstorm`, `dev` and `max`, a lex part whose result picks the design, the one dev part a plan marks
