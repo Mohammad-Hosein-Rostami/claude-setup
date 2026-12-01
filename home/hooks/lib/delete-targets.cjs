@@ -16,6 +16,9 @@ const GIT_FOLDER = '.git';
 const CLAUDE_FOLDER = '.claude';
 const LANES_FOLDER = '.cs-lanes'; // mirrors home/hooks/lib/lane-home.mjs:11 (LANES_FOLDER); that file is ESM and cannot be required here
 const SCRATCH_ROOT_NAME = /^claude-\d+$/;
+// Claude names each project folder in its scratch root after the cwd with `/` as `-`, so the name starts with `-`; other
+// folders there, like a mkdtemp folder, are free to delete.
+const PROJECT_FOLDER_LEAD = '-';
 const WALK_MAX_DEPTH = 3;
 const WALK_MAX_ENTRIES = 2000;
 const WALK_SKIPPED_NAMES = ['node_modules', GIT_FOLDER];
@@ -113,11 +116,14 @@ function tempReason({ segs, patterns }) {
 }
 
 function scratchReason({ segs, patterns }) {
-  const isScratch = (pattern) =>
-    startsWithPattern(segs, pattern) &&
-    (segs.length === pattern.length + 1 || segs.length === pattern.length + 2) &&
-    SCRATCH_ROOT_NAME.test(segs[pattern.length]);
-  return patterns.some(isScratch) ? "Claude's scratch root" : null;
+  const isInScratchRoot = (pattern) =>
+    startsWithPattern(segs, pattern) && segs.length > pattern.length && SCRATCH_ROOT_NAME.test(segs[pattern.length]);
+  const pattern = patterns.find(isInScratchRoot);
+  if (pattern === undefined) return null;
+  const depthBelowTemp = segs.length - pattern.length;
+  if (depthBelowTemp === 1) return "Claude's scratch root";
+  const isProjectFolder = depthBelowTemp === 2 && segs[pattern.length + 1].startsWith(PROJECT_FOLDER_LEAD);
+  return isProjectFolder ? "a project folder in Claude's scratch root" : null;
 }
 
 /** `H/<names...>/<one entry>`: the folder one level below a fixed path in the home folder. */
