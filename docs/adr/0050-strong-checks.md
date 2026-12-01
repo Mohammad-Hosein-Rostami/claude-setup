@@ -5,6 +5,8 @@
   [0023](0023-off-plan-fix-start.md) (its Bad: a re-plan drops appended fixes),
   [0039](0039-proofs-after-the-land.md) (layer-2/3 proofs wait for their tests),
   [0041](0041-the-ladder.md) (tess beyond the proofs: tests first).
+- Superseded in part by [0053](0053-simple-ladder.md) (2026-12-01): Decisions 1, 2 and 4 to 8 (fix proofs, proof limits,
+  text proofs, `land --test` of test branches, re-grades, tess's tests first). Decisions 3 and 9 stand.
 
 ## Context
 

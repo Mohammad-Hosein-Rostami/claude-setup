@@ -7,6 +7,8 @@
 - Superseded in part by: [0050](0050-strong-checks.md): at layers 2 and 3 a piece's proof runs once its feature's tests
   have landed, with those tests; a fix piece gets its own proof, with the copied proof as its guard (item 2 here), and a
   piece holds up to 4 proof commands (item 1 here).
+- Superseded in part by [0053](0053-simple-ladder.md) (2026-12-01): items 1 to 5 (proofs after the land, proof-fix lines,
+  the report hold, `BOARD_PROOFS`): there are no proofs now. Item 6 (Codex only when the owner asks) stands.
 
 ## Context
 

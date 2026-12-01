@@ -5,6 +5,8 @@
   [0044](0044-lower-layers.md) (Decision 6: the 300-character proof cap).
 - Superseded in part by: [0050](0050-strong-checks.md): Decision 4 here (never raise) yields to a re-grade after a test
   branch lands, which replaces the first grade.
+- Superseded in part by [0053](0053-simple-ladder.md) (2026-12-01): Decisions 1 to 6 (proof grades, wrong builds, second
+  breaker, proof cap): there are no proof grades now.
 
 ## Context
 

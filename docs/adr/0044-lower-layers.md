@@ -5,6 +5,8 @@
 - Relates to: [0041](0041-the-ladder.md) (Supersedes in part: Decision 6's file-window attribution),
   [0042](0042-honest-scores.md) (Supersedes in part: Decision 15, the file window stays) and
   [0039](0039-proofs-after-the-land.md) (proofs run on main after the land).
+- Superseded in part by [0053](0053-simple-ladder.md) (2026-12-01): Decisions 1, 3 and 5 to 12 (layer detection, layer-up at
+  entry, proofs and guards, fix attribution, scoring tests, spot checks). Decisions 2, 4 and 15 stand.
 
 ## Context
 

@@ -6,6 +6,8 @@
   the boss starts it; the helper whose files hold a stale pin updates it.
 - Superseded in part by [0038](0038-setup-v3.md) and [0039](0039-proofs-after-the-land.md) (2026-11-29): each piece's
   proof now runs on main after its land; dev and lex still run no tests.
+- Narrowed by [0053](0053-simple-ladder.md) (2026-12-01): the parse check that "runs none of the code" (:40) now has the
+  live-file smoke run beside it.
 
 ## Context
 

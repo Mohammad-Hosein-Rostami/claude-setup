@@ -6,6 +6,8 @@
 - Relates to: [0041](0041-the-ladder.md) (superseded in part: the pass definition, Decision 5's "fixes after a land
   (`--found`)" and Decision 8's widening bar), [0038](0038-setup-v3.md) (the trust log it builds on) and
   [0039](0039-proofs-after-the-land.md) (proofs run on main after the land).
+- Superseded in part by [0053](0053-simple-ladder.md) (2026-12-01): Decisions 7 to 16 (grades, named finders, spot checks,
+  repairs, trust records): no grading or scores now.
 
 ## Context
 

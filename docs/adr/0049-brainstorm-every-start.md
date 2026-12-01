@@ -3,6 +3,8 @@
 - Status: accepted. Date: 2026-11-30. Owner direction of 2026-11-30 (job brainstorm-start, layer 3).
 - Relates to: [0041](0041-the-ladder.md) (Supersedes in part: layer 1 is no longer `dev` alone; `lex-brainstorm`'s rounds
   come first) and [0044](0044-lower-layers.md) (dev's site sweep stays; the rounds ask the owner about the sites first).
+- Superseded in part by [0053](0053-simple-ladder.md) (2026-12-01): Decisions 1 and 7 (the ladder's pick before the
+  rounds, the layer-up bounce and Move up): every job starts at layer 1. The question rounds stand.
 
 ## Context
 

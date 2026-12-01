@@ -8,6 +8,9 @@
 - Relates to: [0037](0037-workflow-v2.md) (it stands: no risk tool, hold, risky-land tess or model raise comes back; its
   kept state-design rule is layer 2), [0038](0038-setup-v3.md) and [0040](0040-split-wide-sonnet-first.md) (proofs and the
   trust log are the ladder's check and record).
+- Superseded in part by [0053](0053-simple-ladder.md) (2026-12-01): Decisions 2, 3, 5 to 8, 10, 11 and 14
+  (detection, layer-1 proof, scores, narrowing, widening, fix rounds, the layer-3 tess review): one path now, with a lex
+  check and a layer-3 first check.
 
 ## Context
 
