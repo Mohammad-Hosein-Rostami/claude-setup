@@ -1,8 +1,8 @@
 // Judges one resolved delete target for delete-commands.mjs (the delete-guard hook, ADR 0054): a target is refused when it is a
 // protected place (delete-targets.cjs, plus the home rules for a session HOME that is not the real home), a name that neither this
 // command nor the environment sets (an export from an earlier Bash call is gone), or a recursive target the guard cannot place.
-// Without -r, and for mv, a top-level home entry or a ~/.claude entry is refused only when its path came through `~`, a `$`
-// reference or substitution, a glob or a cd that did (ADR 0054 item 6); a written-out path is allowed.
+// Without -r, and for mv, a top-level home file or a ~/.claude entry that is not a folder is refused only when its path came
+// through `~`, a `$` reference or substitution, a glob or a cd that did (ADR 0054 item 6); a written-out path is allowed.
 // Exports: targetReason(target, ctx) -> refusal text | null, sessionHomesOf(env), firstFound(items, judge).
 // Invariants: the only fs calls are lstat, realpath and folder listings (MAX_NAMES names per word), so judging is bounded. No error
 //   is caught to hide it: it reaches the hook, which allows the call (ADR 0054 item 4). Imports delete-values.mjs, never the
@@ -110,6 +110,7 @@ function readOr(fallback, read) {
 }
 
 const isLink = (target) => readOr(false, () => lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink() === true);
+const isFolder = (target) => readOr(false, () => lstatSync(target, { throwIfNoEntry: false })?.isDirectory() === true);
 const realPathOf = (target) => readOr(null, () => realpathSync(target));
 
 /** A path as written and as `<real path of its parent>/<name>` (`/tmp/x` is also `/private/tmp/x`). */
@@ -200,7 +201,8 @@ function indirectionOf(value, text, ctx) {
 
 /**
  * The refusal for one resolved target of a delete, or null when it is free. Without -r, and for mv, a top-level home entry or a
- * ~/.claude entry is refused only when its path is not written out in full (ADR 0054 item 6).
+ * ~/.claude entry that is not a folder (a file, a link or a missing path) is refused only when its path is not written out in
+ * full (ADR 0054 item 6); an existing folder there is always refused.
  */
 export function targetReason(target, ctx) {
   const { value } = target;
@@ -214,7 +216,8 @@ export function targetReason(target, ctx) {
   const place = { ...target, trailingSlash: text.endsWith('/') };
   const found = patternReason({ base, segments, kind: 'path' }, place, { names: MAX_NAMES }, ctx);
   if (found === null) return null;
-  if (!ENTRY_REASONS.has(found.what) || (target.recursive && target.op !== 'mv')) return refusal(target, found);
+  const mayBeWrittenOut = ENTRY_REASONS.has(found.what) && (!target.recursive || target.op === 'mv') && !isFolder(found.path);
+  if (!mayBeWrittenOut) return refusal(target, found);
   const through = indirectionOf(value, text, ctx);
   return through === null ? null : refusal(target, { ...found, through });
 }
