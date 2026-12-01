@@ -175,7 +175,8 @@ unchanged into the detail file. A usage-limit stop is `not run (limit, resets <t
 Holds in any `qa:` mode for a finished feature whose commits change UI files (the checks builders no longer run); a feature
 with no UI file skips it. For non-pixel UI: one `tess-review` reads the whole screen against the `ui-quality-pass`
 checklist, in every supported locale and direction. When the feature has a matrix, one `tess-run` runs `ui-coverage check <M>`
-and its full `ui-check run`; with no matrix, the rest still runs. A screen built to a Figma design is pixel-qa's gate, which
+and its full `ui-check run`; with no matrix, the rest still runs. You judge each `no-verdict` row of that check yourself (or
+through that `tess-review`) and record it with `by: "tess"` (ui-coverage README, Verdicts) before the check counts; a Figma screen's rows are pixel-qa's. A screen built to a Figma design is pixel-qa's gate, which
 the boss starts per finished screen: you do not repeat it. You and pixel-qa test finished features beside the next parts'
 layer runs and hold no land.
 
