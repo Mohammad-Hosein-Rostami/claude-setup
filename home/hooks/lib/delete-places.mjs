@@ -3,7 +3,8 @@
 // command nor the environment sets (an export from an earlier Bash call is gone), or a recursive target the guard cannot place.
 // Without -r, and for mv, a top-level home file or a ~/.claude entry that is not a folder is refused only when its path came
 // through `~`, a `$` reference or substitution, a glob or a cd that did (ADR 0054 item 6); a written-out path is allowed.
-// Exports: targetReason(target, ctx) -> refusal text | null, sessionHomesOf(env), firstFound(items, judge).
+// Exports: targetReason(target, ctx) -> refusal text | null, sessionHomesOf(env), firstFound(items, judge), globTokens(pattern) and
+//   tokensMatch(tokens, name) (a glob match with no leading-dot rule).
 // Invariants: the only fs calls are lstat, realpath and folder listings (MAX_NAMES names per word), so judging is bounded. No error
 //   is caught to hide it: it reaches the hook, which allows the call (ADR 0054 item 4). Imports delete-values.mjs, never the
 //   reverse.
@@ -58,7 +59,8 @@ function globMatcher(pattern) {
   return (name) => (matchesDot || !name.startsWith('.')) && tokensMatch(tokens, name);
 }
 
-function globTokens(pattern) {
+/** One glob segment as match tokens for tokensMatch: `*` (and an unknown part) any run, `?` any character, `[..]` a class. */
+export function globTokens(pattern) {
   const tokens = [];
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i];
@@ -87,7 +89,7 @@ function inClass(members, ch) {
 }
 
 /** Wildcard match that backtracks only to the last `*` (at most name x pattern steps; a RegExp could backtrack without end). */
-function tokensMatch(tokens, name) {
+export function tokensMatch(tokens, name) {
   let [t, n, starT, starN] = [0, 0, -1, 0];
   while (n < name.length) {
     if (tokens[t] === ANY_RUN) [starT, starN, t] = [t, n, t + 1];

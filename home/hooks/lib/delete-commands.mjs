@@ -157,7 +157,7 @@ function judgeCall(words, prefix, ctx) {
   if (DELETERS.has(name)) return judgeDelete(name, args, ctx);
   if (SHELLS.has(name)) return judgeShell(args, prefix, ctx);
   if (name === 'eval') return firstFound(textsOf(args, ctx), (text) => judgeText(text, { ...ctx, depth: ctx.depth + 1 }));
-  const toolReason = judgeTool(name, args, ctx, { judgeText, judgeCall });
+  const toolReason = judgeTool(name, args, ctx, { judgeText, judgeCall, mayDelete });
   if (toolReason !== undefined) return toolReason;
   if (CWD_MOVERS.has(name)) moveCwd(name, args, ctx);
   else if (DECLARERS.has(name)) declare(name, args, ctx);
