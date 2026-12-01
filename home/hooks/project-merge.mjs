@@ -17,7 +17,7 @@
 // Invariants: read-only, no state file, so parallel sessions and agents get the same answer (F2); never blocks (exit 0, nothing
 // on bad input); git runs hardened (lib/gated-folder.mjs runGit) with GIT_TIMEOUT_MS per call; one deadline, HOOK_BUDGET_MS from
 // the start of the process, below the 5 s timeout of both entries: the scan gets at most SCAN_BUDGET_MS of it and the agents
-// child what is left. Not covered: a read that hangs inside the kernel (a dead network mount) cancels this hook; only this note is lost.
+// child what is left. The flag --never-kill (NEVER_KILL_FLAG) is for tests only, never in settings: no limit on git, the scan or the agents child. Not covered: a read that hangs inside the kernel (a dead network mount) cancels this hook; only this note is lost.
 import { readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -43,6 +43,10 @@ const isSubagent = (input) => typeof input?.agent_id === 'string' && input.agent
 const CORE_HOME = dirname(dirname(fileURLToPath(import.meta.url))); // <repo>/home: import.meta.url is this file's real path
 
 const defaultGit = (cwd, args) => runGit(cwd, args, GIT_TIMEOUT_MS);
+
+// tests only, never in settings: git, the scan and the agents child run to their end on a clock that stands still, so a test of the printed text does not depend on the machine's speed
+const NEVER_KILL_FLAG = '--never-kill';
+const NEVER_KILL_DEPS = { git: (cwd, args) => runGit(cwd, args), now: () => 0, agentNoteOptions: { neverKill: true } };
 
 /** A real path, or the path itself when it cannot be resolved. */
 function realOr(path) {
@@ -123,7 +127,7 @@ function notesFor(identity, setup, { home, coreHome }) {
  * @param {unknown} input - the parsed hook input (`hook_event_name`, `cwd`, `agent_id`).
  * @param {{ home?: string, coreHome?: string, git?: Function, now?: () => number, agentNoteOptions?: object }} [deps] - for
  *   tests: the home folder, the setup's home/ folder, the git runner, the clock shared by the hook and the scan (ms since the
- *   hook started), the agents child's options (a `budgetLeftMs` there wins over the computed one).
+ *   hook started), the agents child's options (script, timeoutMs, neverKill; the budget left is always the hook's own).
  * @returns {Promise<{ hookSpecificOutput: { hookEventName: string, additionalContext: string } } | null>} null for nothing to say,
  *   another event, or a SessionStart inside a subagent.
  */
@@ -138,7 +142,7 @@ export async function hookOutput(input, { home = homedir(), coreHome = CORE_HOME
   const notes = notesFor(identity, setup, { home, coreHome });
   // From the session folder whatever git said: the child finds the agent folders by its own filesystem walk, so a missing or
   // failing git (identity.top null) never hides the line (review R1 of agents-note).
-  const agentNote = timedProjectAgentNote(input.cwd, join(home, '.claude', 'agents'), { budgetLeftMs: timeLeft() - NOTES_RESERVE_MS, ...agentNoteOptions });
+  const agentNote = timedProjectAgentNote(input.cwd, join(home, '.claude', 'agents'), { ...agentNoteOptions, budgetLeftMs: timeLeft() - NOTES_RESERVE_MS });
   const text = leadNote(setup, notes, agentNote, identity);
   return text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : null;
 }
@@ -152,7 +156,7 @@ async function main() {
   } catch {
     return; // not hook JSON: stay silent, never block
   }
-  const output = await hookOutput(input);
+  const output = await hookOutput(input, process.argv.includes(NEVER_KILL_FLAG) ? NEVER_KILL_DEPS : {});
   if (output) console.log(JSON.stringify(output));
 }
 

@@ -62,14 +62,12 @@ const start = (cwd, extra = {}) => ({ hook_event_name: 'SessionStart', source: '
 const subagent = (cwd) => ({ hook_event_name: 'SubagentStart', session_id: 't', agent_id: 'a1', agent_type: 'cs-implementer', cwd });
 // The hook's limits (1 s per git call, 4 s total, 1 s for the scan, 2 s for the agents child) are product behaviour,
 // pinned with fake runners and clocks (the hanging and failing git below and tests/project-agents-timed.test.mjs).
-// These tests check the text, so real git and the agents child run to completion. The hook and scan use a clock frozen
-// at the hook's start.
+// These tests check the text: real git and the agents child run to their end (`neverKill`, a git runner with no limit) on a
+// clock frozen at the hook's start; a command run passes --never-kill for the same.
 const gitToEnd = (cwd, args) => runGit(cwd, args);
 const atStart = () => 0;
-// spawnSync rejects Infinity with ERR_OUT_OF_RANGE. About 24 days lets the test child finish.
-const NO_KILL_MS = 2 ** 31 - 1;
-const childToEnd = { timeoutMs: NO_KILL_MS, budgetLeftMs: NO_KILL_MS };
-const hookDeps = (box) => ({ home: box.home, coreHome: box.coreHome, git: gitToEnd, now: atStart, agentNoteOptions: childToEnd });
+const NEVER_KILL = { neverKill: true };
+const hookDeps = (box) => ({ home: box.home, coreHome: box.coreHome, git: gitToEnd, now: atStart, agentNoteOptions: NEVER_KILL });
 const textOf = async (input, box, deps = {}) => (await hookOutput(input, { ...hookDeps(box), ...deps }))?.hookSpecificOutput.additionalContext ?? '';
 
 test('a team project:the lead note names AGENTS.md, the hidden handoff skill with its path and the Stop hook', async () => {
@@ -95,14 +93,15 @@ test('a team project:a SubagentStart gets no note, in process and as a command',
 test('a project with no AI files and no note prints nothing, as a command too', async () => {
   const box = sandbox();
   assert.equal(await hookOutput(start(box.top), hookDeps(box)), null);
-  const run = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(start(box.top)), encoding: 'utf8', env: cleanEnv({ HOME: box.home }) });
-  assert.equal(run.status, 0); // no stdout check: the command's git, scan and agents child run under their real limits, so the in-process null above is the check
+  const run = spawnSync(process.execPath, [HOOK, '--never-kill'], { input: JSON.stringify(start(box.top)), encoding: 'utf8', env: cleanEnv({ HOME: box.home }) });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, '');
 });
 
 test('the output is hook JSON whose hookEventName is the event', async () => {
   const box = sandbox({ project: TEAM_PROJECT, name: 'cs-fixture-only-here' });
   const input = start(box.top);
-  const run = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), encoding: 'utf8', env: cleanEnv({ HOME: box.home }) });
+  const run = spawnSync(process.execPath, [HOOK, '--never-kill'], { input: JSON.stringify(input), encoding: 'utf8', env: cleanEnv({ HOME: box.home }) });
   assert.equal(run.status, 0, run.stderr);
   const output = JSON.parse(run.stdout);
   assert.deepEqual(Object.keys(output.hookSpecificOutput), ['hookEventName', 'additionalContext']);
