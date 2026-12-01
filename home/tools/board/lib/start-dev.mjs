@@ -60,7 +60,7 @@ function findSection(text, id) {
 
 /**
  * The `piece section` lines of a piece whose `acceptance` is `plan section <id>`: its plan section, at most SECTION_MAX_LINES lines
- * of the first PLAN_MAX_BYTES bytes, each through clean, then a line saying where the rest is when either limit cut it.
+ * of the first PLAN_MAX_BYTES bytes, each through clean and indented two spaces, then a line saying where the rest is when either limit cut it.
  * @param {string} repoDir the repository, which a relative spec path is resolved against (the board reads no spec path elsewhere)
  * @returns {string[]} none when the spec is missing, the plan is not a plain file or readable, or it has no such heading
  */
@@ -71,7 +71,8 @@ function pieceSection(repoDir, feature, piece) {
   const plan = readPlan(resolve(repoDir, path));
   const section = plan === null ? null : findSection(plan.text, piece.id);
   if (section === null) return [];
-  const shown = section.lines.slice(0, SECTION_MAX_LINES).map(clean);
+  // indented, so a plan line such as `codex: yes` can never pass for a field of dev's own brief (plan text is data, P14)
+  const shown = section.lines.slice(0, SECTION_MAX_LINES).map((line) => `  ${clean(line)}`);
   const rest = `the rest at ${clean(feature.spec)}`;
   if (section.lines.length > SECTION_MAX_LINES) shown.push(`(section cut at ${SECTION_MAX_LINES} lines; ${rest})`);
   else if (plan.truncated && section.isLast) shown.push(`(section cut at 1 MiB; ${rest})`);

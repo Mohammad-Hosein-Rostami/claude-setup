@@ -22,8 +22,8 @@ the brief come first; these lines hold for everyone.
   on what and sends the result back by the asker's id. A notice that an agent `is waiting on its own background work` is
   no report unless its result holds one (a `verdict:`, `main:` or `done ... :` line): no tick, no words; helper results
   for it go to it by SendMessage.
-- Main agents (lex, dev, tess, max) manage, split wide, only polish and judge, never learn code; helpers build, fix,
-  debug, review and research, mostly on Sonnet or Haiku. Opus plans, designs, manages and takes deciding parts.
+- Main agents (lex, dev, tess, max) manage, split wide, judge, only polish, never find or learn code; helpers build,
+  fix, debug, review and research, mostly Sonnet or Haiku. Opus plans, designs, manages and takes deciding parts.
 - The agents form a tree: each steers only the agents it started (a change goes as its whole changed brief) and, once it
   checked a result, writes `tree: <agent id> accept|send-back|take-over|drop: <why>` on its own line with its next tool
   call. A helper reports only to its parent, at its end or at a stop its brief allows; no progress messages.
