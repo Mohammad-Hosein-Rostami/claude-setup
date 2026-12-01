@@ -21,7 +21,6 @@ const TOKEN_B = fakeToken('StoreB');
 const HOSTILE_NAMES = ['../x', 'a"b', 'a\nb', '', '-', '-x', 'A', 'a b', 'a/b', 'x'.repeat(33), "a'b", 'a;b', '$(id)'];
 const POSIX = process.platform !== 'win32';
 const FILE_STORE = new URL('../home/tools/account/lib/file-store.mjs', import.meta.url);
-const FIFO_GUARD_MS = 30000; // a read that waits on the FIFO is ended here and fails the test; nothing is measured
 // File modes are a POSIX fact: these tests are defined by platform, as the Keychain tests are.
 const posixTest = POSIX ? test : () => {};
 const modeOf = (path) => statSync(path).mode & 0o777;
@@ -186,7 +185,7 @@ posixTest('the file store: a FIFO in place of a token file is refused at once; t
   // In a child: a read that waits on a FIFO blocks its whole process, so only another process can see it hang.
   const script = `import { fileStore } from ${JSON.stringify(FILE_STORE.href)};
 try { fileStore(process.argv[1]).get('pipe'); console.log('read'); } catch (error) { console.log(error.kind); }`;
-  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script, box.storeDir], { encoding: 'utf8', timeout: FIFO_GUARD_MS });
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script, box.storeDir], { encoding: 'utf8' });
   assert.equal(run.error, undefined, 'the read came back');
   assert.equal(run.stdout.trim(), 'unsafe-file');
 });

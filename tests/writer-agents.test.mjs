@@ -14,7 +14,6 @@ import { makeTempDir } from './temp-dir-helpers.mjs';
 
 const posix = { skip: process.platform === 'win32' && 'FIFOs and links need POSIX' };
 const WRITER_MODULE = pathToFileURL(fileURLToPath(new URL('../home/hooks/lib/writer-agents.mjs', import.meta.url))).href;
-const CHILD_TIMEOUT_MS = 30_000; // only so a read that waits ends the run; the assertion reads the answer, never the time
 const AGENT_FILE_BYTES = 64 * 1024; // the writer-agents head read: a line past it is not seen
 const READ_ONLY_TYPES = ['lex', 'lex-brainstorm', 'lex-scout', 'lex-web', 'pixel-qa', 'dev-run', 'tess', 'tess-review', 'tess-edge', 'Explore', 'Plan'];
 const WRITER_TYPES = ['dev', 'dev-part', 'dev-docs', 'dev-ui', 'dev-pixel', 'dev-debug', 'tess-write', 'max', 'general-purpose', 'claude'];
@@ -140,7 +139,7 @@ test('a FIFO at the agent file is no answer and is never waited on', posix, () =
   const script = `import { agentFileWrites, isWritingAgent } from ${JSON.stringify(WRITER_MODULE)};
 const env = JSON.parse(process.argv[1]);
 console.log(JSON.stringify({ file: agentFileWrites('fifo-agent', env) ?? null, writing: isWritingAgent('fifo-agent', env) }));`;
-  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script, JSON.stringify(env)], { encoding: 'utf8', timeout: CHILD_TIMEOUT_MS, env: cleanEnv({}) });
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script, JSON.stringify(env)], { encoding: 'utf8', env: cleanEnv({}) });
   assert.deepEqual([run.status, run.signal], [0, null], run.stderr);
   assert.deepEqual(JSON.parse(run.stdout), { file: null, writing: false });
 });

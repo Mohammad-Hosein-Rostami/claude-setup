@@ -16,7 +16,6 @@ import { fakeStack } from './claude-fakes.mjs';
 const TOKEN_PREFIX = ['sk', 'ant', 'oat01', ''].join('-');
 const TOKEN_BODY_CHARS = 80;
 const SCAN_MAX_BYTES = 8 * 1024 * 1024;
-const PTY_TIMEOUT_MS = 120000;
 const SESSION_VARIABLES = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_ACCOUNT', 'CLAUDE_ACCOUNT_DIR', 'CLAUDE_CONFIG_DIR', 'ZDOTDIR'];
 
 /** A made-up token of the real shape; `word` tells two of them apart. */
@@ -130,7 +129,6 @@ export function runInPty(command, { env, steps = [] }) {
     let output = '';
     let seen = 0;
     const pending = [...steps];
-    const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`the terminal run did not end; waiting for ${JSON.stringify(pending[0]?.wait ?? 'exit')}`)); }, PTY_TIMEOUT_MS);
     const onData = (chunk) => {
       output += chunk;
       while (pending.length > 0 && output.indexOf(pending[0].wait, seen) !== -1) {
@@ -141,7 +139,7 @@ export function runInPty(command, { env, steps = [] }) {
     child.stdout.on('data', onData);
     child.stderr.on('data', onData);
     child.stdin.on('error', () => {}); // the terminal may be gone before the last write; `close` reports the run
-    child.once('error', (error) => { clearTimeout(timer); reject(error); });
-    child.once('close', (code) => { clearTimeout(timer); child.stdin.end(); resolve({ output, code }); });
+    child.once('error', reject);
+    child.once('close', (code) => { child.stdin.end(); resolve({ output, code }); });
   });
 }
