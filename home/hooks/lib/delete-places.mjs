@@ -5,7 +5,8 @@
 // through `~`, a `$` reference or substitution, a glob or a cd that did (ADR 0054 item 6); a written-out path is allowed.
 // Exports: targetReason(target, ctx) -> refusal text | null, sessionHomesOf(env), firstFound(items, judge), globTokens(pattern) and
 //   tokensMatch(tokens, name) (a glob match with no leading-dot rule).
-// Invariants: the only fs calls are lstat, realpath and folder listings (MAX_NAMES names per word), so judging is bounded. No error
+// Invariants: the only fs calls are lstat, realpath and folder listings (MAX_NAMES names per word), so judging is bounded; a remote
+//   command (ctx.remote, an ssh command) makes none and gets the lexical rules, a glob counting as match-all on its folder. No error
 //   is caught to hide it: it reaches the hook, which allows the call (ADR 0054 item 4). Imports delete-values.mjs, never the
 //   reverse.
 import { lstatSync, opendirSync, realpathSync } from 'node:fs';
@@ -129,12 +130,20 @@ export function sessionHomesOf(env) {
   return home === realHome() ? [] : [...new Set([home, realPathOf(home) ?? home])];
 }
 
-/** The protected place a delete of `full` would hit, in either spelling, or null. A symlink gets the lexical rules only. */
+/** The HOME a remote command runs with, the local one standing in for the remote one (none when it is not an absolute path). */
+const remoteHomesOf = (env) => (typeof env.HOME === 'string' && isAbsolute(env.HOME) ? [resolve(env.HOME)] : []);
+
+/**
+ * The protected place a delete of `full` would hit, in either spelling, or null. A symlink gets the lexical rules only, and so does
+ * a remote command's path, which is read only as written (the `~/.claude/<entry>` rule included, its probes of files not).
+ */
 function placeReason(full, { recursive, trailingSlash }, ctx) {
-  const strict = trailingSlash || !isLink(full); // `link/` reaches the folder the link points to
-  return firstFound(spellingsOf(full), (path) => {
-    const fromHome = () => firstFound(ctx.sessionHomes, (home) => homePlaceReason(path, home, { strict }));
-    const what = protectedReason(path, { strict, recursive }) ?? fromHome();
+  const isRemote = ctx.remote === true;
+  const strict = isRemote || trailingSlash || !isLink(full); // `link/` reaches the folder the link points to
+  const homes = isRemote ? remoteHomesOf(ctx.env) : ctx.sessionHomes;
+  return firstFound(isRemote ? [full] : spellingsOf(full), (path) => {
+    const fromHome = () => firstFound(homes, (home) => homePlaceReason(path, home, { strict }));
+    const what = protectedReason(path, { strict: strict && !isRemote, recursive }) ?? fromHome();
     return what === null ? null : { path, what };
   });
 }
@@ -174,7 +183,7 @@ function patternReason({ base, segments, kind }, target, budget, ctx) {
   const at = segments.findIndex((segment) => isPatternSegment(segment, target.value.glob));
   if (at === -1) return withKind(kind, placeReason(join(base, ...segments), target, ctx));
   const folder = join(base, ...segments.slice(0, at));
-  const names = listNames(folder, budget);
+  const names = ctx.remote === true ? OVER_CAP : listNames(folder, budget);
   if (names === UNREADABLE) return target.recursive ? { kind: 'unknown' } : null;
   if (names === MISSING) return null;
   const isAll = names === OVER_CAP || (at === segments.length - 1 && MATCH_ALL.test(segments[at]));
@@ -185,8 +194,8 @@ function patternReason({ base, segments, kind }, target, budget, ctx) {
   return firstFound(names.filter(globMatcher(segments[at])), judgeMatch);
 }
 
-function refusal(target, found) {
-  const hint = target.value.homeVar && found.kind !== 'lost' ? HINT : '';
+function refusal(target, found, ctx) {
+  const hint = target.value.homeVar && found.kind !== 'lost' && ctx.remote !== true ? HINT : '';
   const via = found.through === undefined ? '' : THROUGH(found);
   const word = target.word.slice(0, MAX_WORD);
   const reason = `delete guard: refused ${target.op} of ${word}${DETAILS[found.kind](found)}${via}${hint}`;
@@ -208,18 +217,19 @@ function indirectionOf(value, text, ctx) {
  */
 export function targetReason(target, ctx) {
   const { value } = target;
-  if (value.lost !== null) return refusal(target, { kind: 'lost', name: value.lost });
+  if (value.lost !== null) return refusal(target, { kind: 'lost', name: value.lost }, ctx);
   const text = value.text.startsWith(FRESH) ? FRESH : value.text.replaceAll(FRESH, UNKNOWN);
   const root = isAbsolute(text) ? parse(text).root : '';
   const base = root === '' ? ctx.cwd : root;
   if (text === '' || text === FRESH || base === FRESH) return null;
-  if (base === null || text.startsWith(UNKNOWN)) return target.recursive ? refusal(target, { kind: 'unknown' }) : null;
+  if (base === null || text.startsWith(UNKNOWN)) return target.recursive ? refusal(target, { kind: 'unknown' }, ctx) : null;
   const segments = text.slice(root.length).split('/').filter(Boolean);
   const place = { ...target, trailingSlash: text.endsWith('/') };
   const found = patternReason({ base, segments, kind: 'path' }, place, { names: MAX_NAMES }, ctx);
   if (found === null) return null;
-  const mayBeWrittenOut = ENTRY_REASONS.has(found.what) && (!target.recursive || target.op === 'mv') && !isFolder(found.path);
-  if (!mayBeWrittenOut) return refusal(target, found);
+  const isEntry = ENTRY_REASONS.has(found.what) && (!target.recursive || target.op === 'mv');
+  const mayBeWrittenOut = isEntry && (ctx.remote === true || !isFolder(found.path)); // a remote folder cannot be told from a file
+  if (!mayBeWrittenOut) return refusal(target, found, ctx);
   const through = indirectionOf(value, text, ctx);
-  return through === null ? null : refusal(target, { ...found, through });
+  return through === null ? null : refusal(target, { ...found, through }, ctx);
 }

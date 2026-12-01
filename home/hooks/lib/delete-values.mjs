@@ -6,7 +6,7 @@
 // folder with .git; `${X:-word}`; `${X:?}` stops the shell when X is unset (free); `~` and `$HOME` from env unless the command
 // sets HOME; other substitutions are an unknown tail. A value reached through `~` or a `$` reference names it in `through`.
 // Invariants: the command is model text: lexed by shell-lexer.mjs, never evaluated or run. The only fs call is existsSync (the
-//   .git lookup). This file imports no other delete-*.mjs file.
+//   .git lookup), not made for a remote command (ctx.remote). This file imports no other delete-*.mjs file.
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ANSI_C_WORD, decodeAnsiC } from './ansi-c.mjs';
@@ -144,16 +144,20 @@ function gitTopLevel(cwd) {
   }
 }
 
-/** A name's values: the special words, the command's own names, positional words, then the environment; null when unset. */
+/**
+ * A name's values: the special words, the command's own names, positional words, then the environment; null when unset. In a
+ * remote command (ctx.remote) a name it does not set may be set on that host, so it is unknown, never null; no folder is read.
+ */
 function lookup(name, ctx) {
   if (name === MKTEMP_NAME) return [literal(FRESH)];
-  if (name === GIT_TOPLEVEL_NAME) return [placeValue(gitTopLevel(ctx.cwd))];
+  if (name === GIT_TOPLEVEL_NAME) return [placeValue(ctx.remote === true ? null : gitTopLevel(ctx.cwd))];
   if (name === 'PWD') return [placeValue(ctx.cwd)];
   if (ctx.vars.has(name)) return ctx.vars.get(name);
   if (/^\d+$/.test(name)) return ctx.positional?.[Number(name)] ?? [UNKNOWN_VALUE];
   if (SHELL_SET_NAMES.has(name)) return [UNKNOWN_VALUE];
   const value = ctx.env[name];
-  return typeof value === 'string' ? [{ ...literal(value), homeVar: HINT_NAMES.has(name) }] : null;
+  if (typeof value === 'string') return [{ ...literal(value), homeVar: HINT_NAMES.has(name) }];
+  return ctx.remote === true ? [UNKNOWN_VALUE] : null;
 }
 
 /** `$NAME` or a `${..}` body: `${X:-w}`/`${X-w}` give w when X is unset; `${X:?}`/`${X?}` stop the shell first (free). */
