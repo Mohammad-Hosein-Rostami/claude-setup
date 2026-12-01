@@ -135,7 +135,7 @@ const THEN_THE_ROUNDS_BULLET = [
   "follow-up or a finding's fix first runs lex-brainstorm the same way, with the finding.",
 ].join(' ');
 const REVIEW_ROW = [
-  "| review | lex | a Sonnet reader reads only the part's diff and the aligned brief; lex weighs only a point it flags |",
+  "| review | lex | lex reads only the part's diff and the aligned brief (a Sonnet reader may do the read) and weighs only a point it flags |",
   'land: the part lands and goes no higher; layer2: layer 2 |',
 ].join(' ');
 

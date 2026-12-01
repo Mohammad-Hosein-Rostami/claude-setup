@@ -16,7 +16,7 @@ who asks them, `lex-brainstorm` at layer 1 and lex itself at layers 2 and 3, nev
 |---|---|---|---|
 | layer 1 ask | `lex-brainstorm` | asks the owner in rounds; the aligned brief lists small parts | build |
 | layer 1 build | `dev` | builds each part fast on its own lane, one part after another (parts that share no file may run at once) | review |
-| review | lex | a Sonnet reader reads only the part's diff and the aligned brief; lex weighs only a point it flags | `land`: the part lands and goes no higher; `layer2`: layer 2 |
+| review | lex | lex reads only the part's diff and the aligned brief (a Sonnet reader may do the read) and weighs only a point it flags | `land`: the part lands and goes no higher; `layer2`: layer 2 |
 | layer 2 | lex plans, `dev` builds | polishes, fixes or improves that part; it lands | lex reports to the boss |
 | layer 3 | lex, only after layer 2 was fully used and finished the job | a first check decides `go` or `stop`; on `go` lex redesigns (`effort: "xhigh"`, `"max"` only when a wrong choice is costly to undo) and `dev` builds | report to the boss; nothing goes above layer 3 |
 

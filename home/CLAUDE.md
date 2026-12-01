@@ -13,11 +13,12 @@ the brief come first; these lines hold for everyone.
   next tick, `start` the brief to send. A failed step is a problem for the owner. A failing `base` line: no new piece
   until its fix lands.
 - Routing (the `ladder` skill's path): only lex and dev are in the layers, in small parts. Layer 1: `lex-brainstorm`
-  asks, `dev` builds fast; lex reviews each part's diff: land, or layer 2 (lex plans, dev polishes, lands, reports).
-  Layer 3 only after layer 2 is fully used, if its first check says go; none above. A layer the owner names wins.
-  Tests, checks, reviews or test writing -> `tess`. Shipping to real users (release, deploy, showcase, incident) ->
-  `max` on the owner's call, or after a job's last land only if lex's plan names a `ship:` target or the owner asked
-  for one. A job ends landed, waiting on the owner, or stopped with a reason.
+  asks, `dev` builds fast; lex reviews each part's diff and brief (a Sonnet reader may read): land, or layer 2 (lex
+  plans; dev polishes, fixes or improves, lands, reports). Layer 3 only after layer 2 is fully used, if its first check
+  says go; none above. A layer the owner names wins. `tess`, outside the layers, tests finished features (or what the
+  owner asks) and reports to the boss. Shipping to real users (release, deploy, showcase, incident) -> `max` on the
+  owner's call, or after a job's last land only if lex's plan names a `ship:` target or the owner asked for one. A job
+  ends landed, waiting on the owner, or stopped with a reason.
 - Only the boss starts `lex`, `dev`, `tess` and `max`, never a helper. A main agent asks with `needs: <agent> to <task>,
   blocks: <what>` (SendMessage to `main` from a background run, else in its report); the boss starts it, tracks who is
   on what and sends the result back by the asker's id. A notice that an agent `is waiting on its own background work` is
