@@ -3,8 +3,8 @@
 //   base branch, push the base like land does (push.mjs) and start the machine sync (sync-after.mjs).
 // Usage: node ~/.claude/tools/land/undo.mjs [--repo <path>]
 //   --repo is the base checkout (the folder where the base branch is checked out), default the current folder.
-// Exports: none (a CLI). Exit codes: 0 undone and pushed (or no remote), 1 refused, or the revert is committed but not pushed
-//   (the message says why and what to do), 2 usage error.
+// Exports: none (a CLI; it runs only when executed directly, an import does nothing). Exit codes: 0 undone and pushed (or no
+//   remote), 1 refused, or the revert is committed but not pushed (the message says why and what to do), 2 usage error.
 // Invariants:
 // - One new commit, `revert: land <branch> (<from7>..<to7>)`, made by `git revert --no-commit <from>..<to>`. Never a reset, never an
 //   amend, never a force-push, never a history rewrite.
@@ -17,6 +17,7 @@
 //   starts either way, as after a land.
 import { realpathSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { UsageError, gitText, runGit } from '../git-tidy/lib/git.mjs';
 import { readLandEntries } from './ledger.mjs';
 import { pushAfterLand } from './push.mjs';
@@ -144,4 +145,7 @@ async function main(argv) {
   }
 }
 
-process.exitCode = await main(process.argv.slice(2));
+// Run only when executed directly, so an import (the builders' smoke run) does nothing.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  process.exitCode = await main(process.argv.slice(2));
+}
