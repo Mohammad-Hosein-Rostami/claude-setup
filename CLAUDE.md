@@ -21,7 +21,7 @@ live in every running session at once. A broken hook or tool there breaks every 
 - Commit only your own paths, staged as above, with a Conventional Commits message. Never `--no-verify`.
 - `~/.claude/settings.json` is a merged copy: change `settings/base.json` (or an OS file) and re-merge with
   `scripts/install.sh`.
-- Never push unless the owner says so.
+- Never push by hand; land pushes main and a hook pushes lane branches (ADR 0051).
 - Never set `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL` or `CLAUDE_CODE_EFFORT_LEVEL` (in
   `settings/*.json` or the shell): they override the model and effort every agent file sets.
 - `docs/catalog.md` is generated and git-ignored (install writes it; `node scripts/catalog.mjs write` by hand). A skill, agent,

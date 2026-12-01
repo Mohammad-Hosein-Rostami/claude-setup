@@ -2,6 +2,7 @@
 
 - Status: accepted. Date: 2026-11-25 (the owner's decision). Supersedes 0001; supersedes in part 0002 (the main-agent cap, the
   model floor, the suite queue), 0003 (the click-only dialog) and 0006 (the deny list of Claude starts).
+  Superseded in part by 0051 (push-on-land: land and a hook push).
 
 ## Context
 

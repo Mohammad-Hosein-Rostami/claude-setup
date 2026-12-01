@@ -57,7 +57,7 @@ the brief come first; these lines hold for everyone.
 - History is one straight line on the main checkout's branch: rebase, then `land` (`merge --ff-only`; no merge commits,
   no `update-ref`). Files changed on both sides, a tick `overlap` or `stray`, or a `test/*` branch: land it last with
   `land --test` (`git-linear-history`).
-- Never push unless the owner asks. AI work notes (HANDOFF.md) are never committed.
+- No push by hand; land and a hook push (ADR 0051). Never commit HANDOFF.md.
 
 ## Owner standards
 - Accuracy first: speed only from smarter work, never from weaker checks than the owner set. Pixel-perfect work: no sacrifice of
@@ -76,7 +76,7 @@ the brief come first; these lines hold for everyone.
 ## Safety and cost
 - Subscription only: never `/fast`, `/code-review ultra` or usage credits. At a usage limit, tell the owner the reset time
   and never retry before it.
-- Look before deleting or overwriting. Confirm every outward-facing action (push, publish, deploy, PR merge, prod-host writes).
+- Look before deleting or overwriting. Confirm every outward-facing action (other push, publish, deploy, PR merge, prod-host writes).
   `max` prepares them and stops; it runs one only on an `owner-command:` line (the owner's chat words).
 - No secrets in code, logs, commits or command lines (use env vars or files). Reading `.env` is fine; printing it is not.
 - A command over 3 min runs in the background (`timeout` at most 2 h), never polled; wait for it before you end your turn

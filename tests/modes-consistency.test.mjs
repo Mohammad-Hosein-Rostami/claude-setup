@@ -18,7 +18,7 @@ test('home/CLAUDE.md names user-language replies and the outward-action confirm;
   assert.doesNotMatch(text, /When compacting/);
   assert.match(read('home/hooks/compact-note.mjs'), /the owner's constraints and the language the owner writes in/);
   assert.doesNotMatch(text, /Persian/i, 'one person\'s language is personal');
-  assert.match(text, /Confirm every outward-facing action \(push, publish, deploy, PR merge, prod-host writes\)\./);
+  assert.match(text, /Confirm every outward-facing action \(other push, publish, deploy, PR merge, prod-host writes\)\./);
   // max ships: it prepares the outward step and runs it only on the owner's own words (the timed-allow click rule left with the
   // permission hook, 40087aca)
   assert.match(text, /`max` prepares them and stops; it runs one only on an `owner-command:` line \(the owner's chat words\)\./);
