@@ -80,7 +80,7 @@ async function racedTakes(lock) {
   const script = `import { appendFileSync, existsSync } from 'node:fs';
 import { takeLock } from ${JSON.stringify(LIB)};
 process.stdout.write('ready\\n');
-while (!existsSync(${JSON.stringify(goFile)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+while (!existsSync(${JSON.stringify(goFile)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
 if (takeLock(${JSON.stringify(lock)}, Date.now(), ${STALE_MS})) appendFileSync(${JSON.stringify(`${lock}.winners`)}, 'x');`;
   const racers = Array.from({ length: RACERS }, () => startRacer(script));
   try {
