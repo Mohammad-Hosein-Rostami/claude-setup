@@ -1,4 +1,4 @@
-// Tests for home/hooks/git-tidy-gate.mjs, now SessionStart only: it names the lanes of the session's repo that are not yet landed,
+// Tests for home/hooks/git-tidy-gate.mjs, now SessionStart only: it names the branches of the session's repo that are not yet landed,
 // never blocks, caches the check verdict per repo state, never runs a program the repository config names, and says nothing (exit 0)
 // outside a repository, on bad input or on another event. Every repo and HOME is a cs-test temp folder.
 import test from 'node:test';
@@ -22,7 +22,7 @@ test('an unlanded lane is named at session start, one line each, under the repo 
   const dir = makeRepo();
   oldLane(dir, 'lane/one');
   const text = gateSession().start(dir);
-  assert.match(text, /^git: lanes not yet landed in .+ \(land or prune them, one line of history\):\n- lane\/one: /);
+  assert.match(text, /^git: branches not yet landed in .+, each with the kinds git-tidy gives it \(you judge which to land or prune\):\n- lane\/one \[unlanded-lane\?\]: /);
   assert.equal(text.split('\n').length, 2, text);
 });
 

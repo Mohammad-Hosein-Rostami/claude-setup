@@ -1,7 +1,7 @@
 // Shared fixtures of the git-tidy-gate tests: a private HOME with the real hook process, an in-process gate and an old lane.
 // Invariants: every gate gets its own temp HOME, and CLEAN_ENV carries no CLAUDE_CODE_SESSION_ID or CLAUDE_SESSION_ID, so the gate never
 // reads the real session's state.
-// Exports: SESSION, HOUR_MS, CHECK_TIMEOUT_FOR_TESTS_MS, gateSession, inProcessGate, oldLane.
+// Exports: SESSION, HOUR_MS, gateSession, inProcessGate, oldLane.
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
@@ -14,13 +14,12 @@ import { makeTempDir } from './temp-dir-helpers.mjs';
 export const HOOK = fileURLToPath(new URL('../home/hooks/git-tidy-gate.mjs', import.meta.url));
 export const SESSION = 'sess-1';
 export const HOUR_MS = 60 * 60 * 1000;
-export const CHECK_TIMEOUT_FOR_TESTS_MS = 60_000; // the suite runs test files in parallel; a check must not time out because the machine is busy
 
 /** A private HOME and `start(project)`: the SessionStart context the real hook process prints for that project, null for none. */
 export function gateSession() {
   const home = makeTempDir('git-tidy-gate-home-');
   const run = (input, project) => {
-    const env = { ...CLEAN_ENV, HOME: home, USERPROFILE: home, CLAUDE_PROJECT_DIR: project, GIT_TIDY_GATE_CHECK_TIMEOUT_MS: String(CHECK_TIMEOUT_FOR_TESTS_MS) };
+    const env = { ...CLEAN_ENV, HOME: home, USERPROFILE: home, CLAUDE_PROJECT_DIR: project, GIT_TIDY_GATE_CHECK_TIMEOUT_MS: 'never' };
     return spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), encoding: 'utf8', env });
   };
   const start = (project, extra = {}) => {
@@ -38,7 +37,7 @@ export function gateSession() {
 /** The gate in process for `dir`: `start(deps)` gives contextFor's text for a SessionStart there. */
 export function inProcessGate(dir) {
   const home = makeTempDir('git-tidy-gate-home-');
-  const env = { ...CLEAN_ENV, HOME: home, USERPROFILE: home, CLAUDE_PROJECT_DIR: dir, GIT_TIDY_GATE_CHECK_TIMEOUT_MS: String(CHECK_TIMEOUT_FOR_TESTS_MS) };
+  const env = { ...CLEAN_ENV, HOME: home, USERPROFILE: home, CLAUDE_PROJECT_DIR: dir, GIT_TIDY_GATE_CHECK_TIMEOUT_MS: 'never' };
   return { home, env, start: (deps = {}) => contextFor({ hook_event_name: 'SessionStart', session_id: SESSION, cwd: dir }, env, deps) };
 }
 

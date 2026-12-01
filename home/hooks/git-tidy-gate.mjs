@@ -1,10 +1,10 @@
-// Names the lanes of the session's repository that are not landed yet when a session starts; never blocks.
-// SessionStart only (plan 2026-11-24: "git-tidy check at session start only"): names the lanes of the session's repo that are not
-// yet landed (lib/tidy-gate-notes.mjs unlandedText), so a new or resumed session sees leftover work at once. It never blocks;
-// `land` (home/tools/land) lands a lane.
+// Names the branches of the session's repository that are not landed yet, with their kinds, when a session starts; never blocks.
+// SessionStart only (plan 2026-11-24: "git-tidy check at session start only"): lists the unlanded and open branches of the session's
+// repo (lib/tidy-gate-notes.mjs unlandedText), so a new or resumed session sees leftover work at once and judges which to land or
+// prune. It never blocks; `land` (home/tools/land) lands a branch.
 // Exports: contextFor(input, env, deps) -> Promise<string> (the SessionStart additionalContext, '' for none).
 //   deps (tests): runCheck(top, timeoutMs, env), checkTimeoutMs, now (ms, for the cache age).
-//   Env: GIT_TIDY_GATE_CHECK_TIMEOUT_MS overrides CHECK_TIMEOUT_MS (a loaded machine, the test suite).
+//   Env: GIT_TIDY_GATE_CHECK_TIMEOUT_MS overrides CHECK_TIMEOUT_MS (a loaded machine); `never` sets no timer (the test suite).
 // Invariants:
 // - The folder looked at is the session's own worktree (lib/gated-folder.mjs). The check runs as a child of
 //   `git-tidy.mjs check --json` with core.fsmonitor and log.showSignature off and bare repositories off, and never in a repo where any
@@ -25,6 +25,7 @@ import { runCheckChild } from './lib/tidy-check-child.mjs';
 
 const CHECK_TIMEOUT_MS = 4000; // a SessionStart hook must answer fast; a slower check is finished by the detached refresh
 const REFRESH_TIMEOUT_MS = 60_000;
+const NEVER_KILL = 'never'; // the env value for a check child with no timer
 const EVENT = 'SessionStart';
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
@@ -51,7 +52,10 @@ function anyWorktreeNamesFilter(top) {
   return [top, ...folders].some(namesFilterProgram);
 }
 
-const checkBudgetMs = (env, deps) => deps.checkTimeoutMs ?? (Number(env.GIT_TIDY_GATE_CHECK_TIMEOUT_MS) || CHECK_TIMEOUT_MS);
+const checkBudgetMs = (env, deps) => {
+  const fromEnv = env.GIT_TIDY_GATE_CHECK_TIMEOUT_MS;
+  return deps.checkTimeoutMs ?? (fromEnv === NEVER_KILL ? null : Number(fromEnv) || CHECK_TIMEOUT_MS);
+};
 
 /** The check verdict of `top` for this repo state: from the cache, else from a child run bound by `timeoutMs`; null when there is none (error, timeout). */
 function verdictFor(env, session, top, deps, timeoutMs) {
@@ -73,7 +77,7 @@ function verdictFor(env, session, top, deps, timeoutMs) {
 }
 
 /**
- * The SessionStart additionalContext: the unlanded lanes of the session's repo, '' when there are none or the gate does not apply.
+ * The SessionStart additionalContext: the unlanded branches of the session's repo, '' when there are none or the gate does not apply.
  * @param {object} input the hook JSON (session_id, cwd, agent_id?)
  * @param {Record<string, string | undefined>} [env] HOME (the state folder), CLAUDE_PROJECT_DIR and the environment the check child gets
  * @param {object} [deps] see the header

@@ -1,15 +1,18 @@
-// Purpose: the session-start text of git-tidy-gate.mjs (spec-p3 `r9-git-line`): the lanes of the session's repo not yet landed.
+// Purpose: the session-start text of git-tidy-gate.mjs (spec-p3 `r9-git-line`): the branches of the session's repo not yet landed,
+//   each with the kinds git-tidy gives it.
 // Exports: unlandedText(top, verdict).
 // Invariants: pure (no git, no files); a verdict is the slim check verdict of lib/tidy-check-child.mjs (or null: no text); names in it are
 //   already plain and capped there (they are data).
 
 /**
- * The lanes not yet landed in `top`, a header and one line each; '' when none. A lane that is both an unlanded lane and an open branch
- * (two hints of one subject) is named once, by its first hint: the unlanded one, which says what to do.
+ * The branches not yet landed in `top`, a header and one line each (name, its kinds and tags, detail); '' when none. A branch that is both
+ * an unlanded branch and an open one (two hints of one subject) is named once, by its first hint: the unlanded one, which says what to do.
  */
 export function unlandedText(top, verdict) {
   const named = new Set();
-  const lanes = (verdict?.hints ?? []).filter(({ subject }) => !named.has(subject) && named.add(subject));
-  if (lanes.length === 0) return '';
-  return [`git: lanes not yet landed in ${top} (land or prune them, one line of history):`, ...lanes.map(({ subject, detail }) => `- ${subject}: ${detail}`)].join('\n');
+  const branches = (verdict?.hints ?? []).filter(({ subject }) => !named.has(subject) && named.add(subject));
+  if (branches.length === 0) return '';
+  // A verdict stored by an earlier version (the store keeps one for 10 minutes) has no `tags`.
+  const lineOf = ({ subject, kind, tags, detail }) => `- ${subject} [${[kind, ...(tags ?? [])].join(', ')}]: ${detail}`;
+  return [`git: branches not yet landed in ${top}, each with the kinds git-tidy gives it (you judge which to land or prune):`, ...branches.map(lineOf)].join('\n');
 }

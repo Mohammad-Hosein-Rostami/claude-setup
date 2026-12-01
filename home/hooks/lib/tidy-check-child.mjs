@@ -10,12 +10,13 @@ import { isAgentBranch } from '../../tools/git-tidy/lib/copies.mjs';
 const GIT_TIDY = fileURLToPath(new URL('../../tools/git-tidy/git-tidy.mjs', import.meta.url));
 const MAX_TEXT_CHARS = 200; // of one name, path or commit subject kept from a check, so one odd value cannot flood a reason or the store
 const MAX_LISTED = 20; // entries of one kind kept in a verdict and shown in a reason
-// findings the gate blocks on; all but merge-commit are removed by `git-tidy prune`
+// the findings the verdict keeps: merge commits and what `git-tidy prune` would remove (the gate never blocks; it shows only the hints)
 export const MERGE_COMMIT = 'merge-commit';
 export const PRUNE_KINDS = new Set(['superseded-copy', 'agent-leftover', 'merged-branch', 'merged-worktree', 'stale-worktree']);
 export const COPY_KINDS = new Set(['superseded-copy', 'agent-leftover']);
 export const UNLANDED = 'unlanded-lane?';
 export const OPEN_LANE = 'unmerged-branch?';
+const AGENT_BRANCH_TAG = 'agent-branch';
 // command-scope config beats the repository's own: the child's git never starts a program the repository names. Appended to
 // GIT_CONFIG_PARAMETERS after the caller's own: git reads it after GIT_CONFIG_COUNT and the last value wins, so no caller
 // setting switches these back on (as FORCED_CONFIG in tools/git-tidy/lib/git.mjs).
@@ -30,24 +31,30 @@ export const plainItem = ({ kind, subject, detail }) => ({ kind, subject: plainT
 
 /**
  * Only what the gate reads of a `check --json` report, so a repo with hundreds of branches stays small in the store. `removable` holds the
- * names and paths the prune dry run would remove: of the findings that prune fixes, only those block (prune keeps a fresh worktree).
- * Copies and agent branches are not lanes, so they are left out of the lane hints.
+ * names and paths the prune dry run would remove: of the findings that prune fixes, only those are kept (prune keeps a fresh worktree).
+ * Every unlanded and open branch is a hint, with `tags`: the copy kinds `check` found for it and `agent-branch` for an agent's branch.
  */
 export function slimVerdict({ base, findings, hints }, removable) {
-  const blocking = findings.filter(({ kind, subject }) => kind === MERGE_COMMIT || (PRUNE_KINDS.has(kind) && removable.has(subject)));
-  const notLanes = new Set(findings.filter(({ kind }) => COPY_KINDS.has(kind)).map(({ subject }) => subject));
-  const isLane = ({ subject }) => !notLanes.has(subject) && !isAgentBranch(subject);
+  const kept = findings.filter(({ kind, subject }) => kind === MERGE_COMMIT || (PRUNE_KINDS.has(kind) && removable.has(subject)));
+  const tagsOf = (subject) => [
+    ...findings.filter((finding) => COPY_KINDS.has(finding.kind) && finding.subject === subject).map(({ kind }) => kind),
+    ...(isAgentBranch(subject) ? [AGENT_BRANCH_TAG] : []),
+  ];
+  const hintOf = (hint) => ({ ...plainItem(hint), tags: tagsOf(hint.subject) });
   return {
     base,
-    findings: blocking.slice(0, MAX_LISTED).map(plainItem),
-    hints: [...listOf(hints, new Set([UNLANDED])).filter(isLane), ...listOf(hints, new Set([OPEN_LANE])).filter(isLane)].map(plainItem),
+    findings: kept.slice(0, MAX_LISTED).map(plainItem),
+    hints: [...listOf(hints, new Set([UNLANDED])), ...listOf(hints, new Set([OPEN_LANE]))].map(hintOf),
   };
 }
 
-/** `git-tidy <args> --json` as a child: its parsed report, 'timeout', or undefined (one stderr line) when it cannot be read. */
+/**
+ * `git-tidy <args> --json` as a child: its parsed report, 'timeout', or undefined (one stderr line) when it cannot be read.
+ * `timeoutMs` is a number of milliseconds, or null for no timer.
+ */
 export function runTidyChild(args, timeoutMs, env, okStatuses) {
   const result = spawnSync(process.execPath, [GIT_TIDY, ...args], {
-    encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL', env: childEnv(env), maxBuffer: 64 << 20,
+    encoding: 'utf8', ...(timeoutMs === null ? {} : { timeout: timeoutMs }), killSignal: 'SIGKILL', env: childEnv(env), maxBuffer: 64 << 20,
   });
   if (result.error?.code === 'ETIMEDOUT') return 'timeout';
   if (result.error || !okStatuses.includes(result.status)) {
@@ -57,13 +64,17 @@ export function runTidyChild(args, timeoutMs, env, okStatuses) {
   return JSON.parse(result.stdout);
 }
 
-/** The slim verdict of `top` from `git-tidy check` and, when something is prunable, a prune dry run; 'timeout' or undefined as runTidyChild. */
+/**
+ * The slim verdict of `top` from `git-tidy check` and, when something is prunable, a prune dry run; 'timeout' or undefined as runTidyChild.
+ * `timeoutMs` (a number of milliseconds, or null for no timer) bounds both children together.
+ */
 export function runCheckChild(top, timeoutMs, env) {
   const startedMs = Date.now();
   const report = runTidyChild(['check', top, '--json'], timeoutMs, env, [0, 1]);
   if (report === 'timeout' || report === undefined) return report;
   if (!report.findings.some(({ kind }) => PRUNE_KINDS.has(kind))) return slimVerdict(report, new Set());
-  const plan = runTidyChild(['prune', top, '--include-recent', '--json'], Math.max(timeoutMs - (Date.now() - startedMs), 1), env, [0]);
+  const pruneTimeoutMs = timeoutMs === null ? null : Math.max(timeoutMs - (Date.now() - startedMs), 1);
+  const plan = runTidyChild(['prune', top, '--include-recent', '--json'], pruneTimeoutMs, env, [0]);
   if (plan === 'timeout' || plan === undefined) return plan;
   return slimVerdict(report, new Set(plan.items.filter(({ action }) => action === 'remove').map(({ subject }) => subject)));
 }
