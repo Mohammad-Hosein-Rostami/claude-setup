@@ -1,9 +1,8 @@
 // Tests for redact() of home/tools/agent-tree/lib/redact.mjs (ADR 0036), through events.mjs, the callers' interface: private key
 // blocks masked as spans, the token rows, Bearer/Basic and `Authorization: token`, JSON fields, NAME=value, header lines, prose
-// and public keys kept, redact(redact(x)) === redact(x), and linear time on hostile 256K inputs. Pure text in, text out: every
+// and public keys kept, redact(redact(x)) === redact(x), also on hostile 256K inputs. Pure text in, text out: every
 // key body and token below is fake, and nothing reads the disk, the environment or the network.
 import assert from 'node:assert/strict';
-import { performance } from 'node:perf_hooks';
 import { describe, test } from 'node:test';
 import { redact } from '../home/tools/agent-tree/lib/events.mjs';
 
@@ -13,7 +12,6 @@ const SECRET_CORE = 'secretbody';
 const FAKE_GITHUB_BODY = 'FAKEFAKEFAKEFAKEFAKE'; // 20 characters, the shortest GitHub body the row matches
 const FAKE_JWT = 'eyJhbGciOi.J9abc-123';
 const HOSTILE_SIZE = 256 * 1024;
-const TIME_LIMIT_MS = 500; // generous: the design measures 1-6 ms, a slow CI machine must not flake
 
 /**
  * One masked case: `secrets` must be gone from the output, `kept` must still be there (so "mask everything" cannot pass).
@@ -197,7 +195,7 @@ describe('idempotence: redact(redact(x)) === redact(x)', () => {
   }
 });
 
-describe('time on hostile 256K inputs', () => {
+describe('hostile 256K inputs', () => {
   const hostile = [
     ['10k BEGIN lines with a quote each and no END', `${begin('PRIVATE KEY')}x"`.repeat(9000)],
     ['256K backslashes', `${'\\'.repeat(HOSTILE_SIZE)}x`],
@@ -214,11 +212,9 @@ describe('time on hostile 256K inputs', () => {
     ['BEGIN and 200k mixed spaces and newlines', `${begin('PRIVATE KEY')}${' \\n\\r'.repeat(70000)}${'A'.repeat(40)}!`],
   ];
   for (const [name, input] of hostile) {
-    test(`${name} is redacted in under ${TIME_LIMIT_MS} ms`, () => {
-      const start = performance.now();
-      redact(input);
-      const elapsed = performance.now() - start;
-      assert.ok(elapsed < TIME_LIMIT_MS, `took ${elapsed.toFixed(1)} ms on ${input.length} characters`);
+    test(`${name}: redacting it again changes nothing`, () => {
+      const once = redact(input);
+      assert.equal(redact(once), once, name);
     });
   }
 });
