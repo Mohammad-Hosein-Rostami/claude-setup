@@ -13,7 +13,7 @@
 //   reaches the hook, which allows the call (ADR 0054 item 4). A text nested deeper than MAX_DEPTH is not parsed, so the walk
 //   stays bounded: when it may delete it counts as one recursive delete of an unknown target, else it is free.
 import { isAbsolute, resolve } from 'node:path';
-import { judgeNestedForm } from './delete-nested.mjs';
+import { MAX_SCRIPTS, judgeNestedForm, judgeShellInput } from './delete-nested.mjs';
 import { judgeDelete } from './delete-ops.mjs';
 import { firstFound, sessionHomesOf, targetReason } from './delete-places.mjs';
 import { judgeTool } from './delete-tools.mjs';
@@ -99,7 +99,7 @@ function shellContext(args, prefix, ctx) {
   return { ...ctx, depth: ctx.depth + 1, vars, exported: new Set(vars.keys()), positional, groups: [] };
 }
 
-/** `sh|bash|zsh|dash [options] -c '<text>' [$0 $1 ..]`: the text judged one level deeper (a script by name is not read here). */
+/** `sh|bash|zsh|dash [options] -c '<text>' [$0 $1 ..]`: the text judged one level deeper; without -c, a script by name (delete-nested.mjs). */
 function judgeShell(args, prefix, ctx) {
   let hasText = false;
   let i = 0;
@@ -108,7 +108,8 @@ function judgeShell(args, prefix, ctx) {
     if (/^[-+][oO]$/.test(flag)) i++;
     else if (/^-[^-]*c/.test(flag)) hasText = true;
   }
-  if (!hasText || i >= args.length) return null;
+  if (!hasText) return judgeShellInput(args, prefix, ctx, WALKERS);
+  if (i >= args.length) return null;
   const inner = shellContext(args.slice(i + 1), prefix, ctx);
   return firstFound(textsOf([args[i]], ctx), (text) => judgeText(text, inner));
 }
@@ -269,6 +270,7 @@ export function judgeCommand(command, { cwd, env, depth = 0 }) {
     groups: [],
     pipedFrom: null, // the raw words of the command whose output a `|` feeds into the one judged now (xargs reads them)
     sessionHomes: sessionHomesOf(env),
+    budget: { scripts: MAX_SCRIPTS }, // script reads left (delete-nested.mjs); every copy of the context shares this one object
   };
   const reason = judgeText(command, ctx);
   return reason === null ? null : { reason };
