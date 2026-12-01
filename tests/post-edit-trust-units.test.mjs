@@ -10,6 +10,11 @@ import { join } from 'node:path';
 import { formatterCall, plannedChecks, trustedFormat } from '../home/hooks/post-edit.mjs';
 import { git } from './git-tidy-helpers.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
+import { fastGitPath } from './fast-git.mjs';
+
+// teamSetEnv's git ls-files runs under the product's 3 s limit (project-setup-scan.mjs GIT_TIMEOUT_MS) and the xcrun shim slows it:
+// the real git goes first for the in-process calls (runGit copies process.env).
+Object.assign(process.env, fastGitPath(process.env));
 
 const TRUST_ENV = 'CLAUDE_POST_EDIT_TRUST_FORMAT';
 const EDITED = 'src/a.ts';

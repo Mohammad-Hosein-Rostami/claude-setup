@@ -12,6 +12,11 @@ import { fileURLToPath } from 'node:url';
 import { CLEAN_ENV, git } from './git-tidy-helpers.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 import { linkSharedTool } from './shared-tools.mjs';
+import { fastGitPath } from './fast-git.mjs';
+
+// teamSetEnv's git ls-files runs under the product's 3 s limit (project-setup-scan.mjs GIT_TIMEOUT_MS) and the xcrun shim slows it:
+// the real git goes first, for the hook edit() spawns, whose PATH appends process.env.PATH.
+Object.assign(process.env, fastGitPath(process.env));
 
 const HOOK = fileURLToPath(new URL('../home/hooks/post-edit.mjs', import.meta.url));
 const posix = { skip: process.platform === 'win32' && 'stub tools are shebang scripts' };

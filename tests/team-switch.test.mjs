@@ -14,6 +14,11 @@ import { git as runGit } from './git-tidy-helpers.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 import { cleanEnv } from './clean-env.mjs';
 import { linkSharedTool } from './shared-tools.mjs';
+import { fastGitPath } from './fast-git.mjs';
+
+// teamSetEnv's git ls-files runs under the product's 3 s limit (project-setup-scan.mjs GIT_TIMEOUT_MS) and the xcrun shim slows it:
+// the real git goes first, in-process and for hooks spawned with cleanEnv(), which copies process.env.
+Object.assign(process.env, fastGitPath(process.env));
 
 const hookPath = (name) => fileURLToPath(new URL(`../home/hooks/${name}`, import.meta.url));
 const SETTINGS = '.claude/settings.json';
