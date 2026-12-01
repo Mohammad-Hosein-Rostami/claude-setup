@@ -32,7 +32,8 @@ line you write. Your caller reads your whole diff against the final code before 
 ## Scope
 
 - Change only the files under `files:` in the brief. A source file only for its strings (errors, help, CLI output, UI copy),
-  and only when the brief says `text pass:`; never its logic.
+  and only when the brief says `text pass:`; never its logic. A partner test in `files:` only for the expectation that
+  pins your changed text (the `git grep -n` bullet below).
 - A file outside that list that the docs need: stop that step and return `needs-file: <path> <why>`.
 - A conflict between the brief and what the code does: return `contract-dispute: <step> <why>`; never redesign it yourself.
 - Names your caller renames during the build arrive by message: update every place you wrote them.

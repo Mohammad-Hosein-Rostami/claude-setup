@@ -169,9 +169,9 @@ the first brief and write them down.
   expectation, or `pins: none found`, and this required text: before your report, `git grep -n` the repository's test
   files (tests/ here) for each file you changed, by its path and by its name, and for each old phrase you edited or
   removed; list every hit as `stale pin: <file:line> <old> -> <new>` (updated, when in your `files:`), as
-  `stale pin for dev: <file:line> <old> -> <new>` (outside your `files:`, never edited) or as `unchanged: <why>` (it
-  still holds)), for a part over about 300 changed lines or a hard one `checkpoint: after <step>`, `files:` it owns
-  (only these), `skills:` (the skills the part needs,
+  `stale pin for dev: <file:line> <old> -> <new>` (outside your `files:`, never edited) or as
+  `unchanged: <file:line> <why>` (it still holds)), for a part over about 300 changed lines or a hard one
+  `checkpoint: after <step>`, `files:` it owns (only these), `skills:` (the skills the part needs,
   which it loads before its first edit, e.g. `datetime-handling` for dates and times, `safe-refactor` for a
   behaviour-preserving move, `git-linear-history` for git work), `worktree:`, `BASE:`, `BRANCH:`, the acceptance, the
   users and input states of its files, the constraints and owner decisions, "no extras: list them under Suggested", and

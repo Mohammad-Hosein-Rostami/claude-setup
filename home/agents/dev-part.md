@@ -112,9 +112,9 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   by each old phrase you edit or remove; a test that pins the old behaviour: when it is in your `files:`, update only
   its expectation to the new behaviour, by reading, keeping what it checks (never deleted, skipped or loosened) and
   never running it, and name it as a stale pin; else never edit it and name it as a stale pin for dev; a hit that still
-  holds is `unchanged: <why>`); each row of the brief's `cases:` and what your code does with it; each `facts:` line you
-  rely on; and the states of each input (missing, empty, a space or quote in a name, a Windows path, two runs at once)
-  and what your code does with each.
+  holds is `unchanged: <file:line> <why>`); each row of the brief's `cases:` and what your code does with it; each
+  `facts:` line you rely on; and the states of each input (missing, empty, a space or quote in a name, a Windows path,
+  two runs at once) and what your code does with each.
 - The brief's `sites:` rows are acceptance lines: each gets its change. A site of the same rule that you find outside your
   `files:`: never edit it; list it in your report as `outside: <file:line> <the change it needs>`.
 - Run no tests and no checks: no test file, suite, build, compile, typecheck, lint, check script or dry run, the project's own
