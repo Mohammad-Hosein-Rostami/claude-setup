@@ -54,12 +54,22 @@ const literal = (text) => ({ ...EMPTY, text });
 export const UNKNOWN_VALUE = literal(UNKNOWN);
 const cameThrough = (values, through) => values.map((value) => ({ ...value, through }));
 
+/**
+ * Every `$(mktemp ..)` in the command as MKTEMP_WORD. Each match ends at a `)`, so the regex runs only up to the last one:
+ * past it, a try at each unclosed `$(mktemp` rescanned to the end of the command (quadratic near the hook's 1 MiB input cap).
+ */
+function replaceMktemp(command) {
+  const end = command.lastIndexOf(')') + 1;
+  return command.slice(0, end).replace(MKTEMP_SUBSTITUTION, () => MKTEMP_WORD) + command.slice(end);
+}
+
 export const prepare = (command) =>
-  command
-    .replace(BACKTICK_PAIR, (_, body) => `$(${body})`)
-    .replace(GIT_TOPLEVEL, () => GIT_TOPLEVEL_WORD)
-    .replace(PWD_SUBSTITUTION, () => '$PWD')
-    .replace(MKTEMP_SUBSTITUTION, () => MKTEMP_WORD);
+  replaceMktemp(
+    command
+      .replace(BACKTICK_PAIR, (_, body) => `$(${body})`)
+      .replace(GIT_TOPLEVEL, () => GIT_TOPLEVEL_WORD)
+      .replace(PWD_SUBSTITUTION, () => '$PWD'),
+  );
 
 /** Every result so far followed by every value; quoted text never globs. More than MAX_VALUES is one unknown value. */
 export function joinValues(results, values, quoted) {
