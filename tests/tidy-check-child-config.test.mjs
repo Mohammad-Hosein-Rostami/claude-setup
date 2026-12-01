@@ -11,7 +11,9 @@ import { addWorktree, CLEAN_ENV, git, makeRepo } from './git-tidy-helpers.mjs';
 import { oldLane } from './git-tidy-gate-helpers.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 
-const CHILD_TIMEOUT_MS = 60_000; // the suite runs test files in parallel; a check must not time out because the machine is busy
+// Only a hang cap, kept because home/hooks/lib/tidy-check-child.mjs has no never-kill setting: runCheckChild needs a number (it
+// splits it between its two children). Big, so a busy machine (the suite runs files in parallel) never times a check out.
+const CHILD_TIMEOUT_MS = 60_000;
 const CHECK_OK_STATUSES = [0, 1];
 const LANE = 'lane/y';
 

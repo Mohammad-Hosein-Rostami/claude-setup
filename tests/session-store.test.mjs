@@ -236,7 +236,7 @@ function runStoreChild(home) {
   return JSON.parse(result.stdout);
 }
 
-test('a FIFO at a session file or at the lock never makes a store wait: it answers at once, nothing stored, the FIFO stays', posix, () => {
+test('a FIFO at a session file or at the lock: the store returns, stores nothing, reads it as unusable and leaves the FIFO', posix, () => {
   const home = privateEnv().HOME;
   const env = { HOME: home };
   for (const dir of [directDir(env), gateDir(env)]) {
