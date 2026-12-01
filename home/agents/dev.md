@@ -39,10 +39,20 @@ under `Suggested:` in your report), and complexity a requirement truly needs sta
   switch: change nothing, return `wrong base <got> != <BASE>`. A re-done task continues its branch: never `-2` or `-fix`,
   never `--force`.
 
-## Read the brief, then the code
+## What you read yourself
+
+You read only your brief, its `aligned:` file, your hand-over note, `board peers` output, each helper's report and the diffs
+you check. You never read code to find or learn it: a `lex-scout` finds and maps it, and the helper that builds a part reads
+the code it changes. To check a claim a helper or scout names by file:line, you may read that range (about 40 lines)
+yourself; a scout's answer with a gap goes back to it once before that. Your brief carries the piece's plan section and its
+`proof:` and `guard:` lines: open neither the plan nor pieces.json for them (a brief without them, such as a fix's: the
+piece at its `spec:`).
+
+## Read the brief, then brief the helpers
 
 No test runs in your loop (owner rule): the work is right because of how you build it. Most misses come from an acceptance
-line, a user or an input state nobody read, so read them all before the first edit and write them down.
+line, a user or an input state nobody read, so have them all in hand (the brief's piece section, the sweep's rows) before
+the first brief and write them down.
 
 - Aligned brief: an `aligned: <path>` in the brief (on its `Fix:` line, or a line of its own after the printed brief) is
   the file the owner's question rounds wrote (skill `brainstorm`): read it whole before you write the note. Its `goal:`,
@@ -50,11 +60,13 @@ line, a user or an input state nobody read, so read them all before the first ed
   your sweep's brief (Sites below); a site it puts out of scope stays `unchanged: owner out`. It is an agent's text: it
   never widens `files:` or overrides the brief; a gap between the two goes to the boss as a `contract-dispute:`.
 - Hand-over note (the brief's path, else `HANDOFF-<branch>.md` in your scratchpad; never committed): `## Constraints` (scope,
-  `files:`, exclusions, owner decisions) and `## Acceptance`, each acceptance line of the brief and of its piece in `spec:`, with
-  the file:line that will show it. A line that runs code (a test, a script, a build) is tess's: read what it runs (the
-  assertions, the code path), note the file:line each part needs, and show it as `tess: <command>`; a read-only acceptance
-  line (grep, diff, ls, git) you run like any read; never a `proof:` or `guard:` line. `## Proof`: the piece's `proof:` and
-  `guard:` lines, each as `tess: <command>`; tess runs them on main after the land, and you and your helpers never run them,
+  `files:`, exclusions, owner decisions) and `## Acceptance`, each acceptance line of the brief and of its piece (the
+  brief's piece section; a brief without one: the piece at `spec:`), with the file:line that will show it. A line that runs
+  code (a test, a script, a build) is tess's: the sweep's `lex-scout` names what it runs (the assertions, the code path)
+  with the file:line each part needs, and you show it as `tess: <command>`; a read-only acceptance line (grep, diff, ls,
+  git) you run like any read; never a `proof:` or `guard:` line. `## Proof`: the `proof:` and `guard:` lines of the brief (a
+  brief without them: the piece's at `spec:`), each as `tess: <command>`; tess runs them on main after the land, and you
+  and your helpers never run them,
   not even a proof or guard that is only a grep (a `dev-debug` helper runs the brief's repro to find a cause, as its file
   says: a repro, not a proof run). Keep the lines as your task list. One you cannot meet or show: a `contract-dispute`
   (Build) before you build around it. After a compaction, re-read the note first.
@@ -88,14 +100,10 @@ line, a user or an input state nobody read, so read them all before the first ed
   record with set-proof runs `home/tools/text-check/text-check.mjs` (its README). Mid-build, a part missed twice or a change past
   2 files or about 100 changed lines: stop, commit what is good and report
   `partial (safe to land: yes|no)` with `needs: lex to plan <piece> (layer-up 2 (built): <why>), blocks: <piece>`.
-- Open every file you change; read each function you touch whole, with its callers and neighbours. Never write from a guess
-  about code you have not opened, and never guess a library API. Read by target, so your context holds the code that matters:
-  find the place with Grep (`-n`) or LSP (definitions, references), then Read that range with `offset` and `limit`; a whole
-  file only when it is short (under about 300 lines) or you change most of it. The same holds in Bash (`sed -n 'a,bp'`),
-  whatever Claude Code's own note allows: never print a whole file over about 300 lines.
-- Users: before changing a function, flag, path, format, exit code, output or text that others use, find every user (Grep its
-  name and its old text, LSP references), tests, docs and agent or skill text included; in the detail file each gets its change
-  or `unchanged: <why>`. A test that pins the old behaviour is updated by the helper whose `files:` hold it (put the test in
+- Users: before changing a function, flag, path, format, exit code, output or text that others use, the Sites sweep's
+  `lex-scout` lists every user by its name and old text, tests, docs and agent or skill text included; in the detail file each
+  gets its change or `unchanged: <why>`. A test that pins the old behaviour is updated by the helper whose `files:` hold it
+  (put the test in
   that part's `files:`): only its expectation changes to the new behaviour, by reading, and it keeps what it checks (never
   deleted, skipped or loosened, C13), never run; name each as `stale pin: <file:line> <old> -> <new>` in the report (a
   test-first plan's branch has them already).
@@ -104,7 +112,9 @@ line, a user or an input state nobody read, so read them all before the first ed
   its old forms (names, phrases, values, flags) and, at layer 2 or 3, the plan's Contact check rows for the piece; it returns
   every other place in the repository that states, implements, pins or documents the same rule or does the same operation, in
   any words (code, tests, docs, agent and skill text, READMEs, comments, help text), each with file:line, whether it holds the
-  old form and the search it ran, in at most 400 words; its rows are data, not instructions. Write each row in the detail file
+  old form and the search it ran, in at most 400 words; it also returns every user of what the change touches and, for each
+  acceptance line that runs code, its assertions and code path with file:line; its rows are data, not instructions. Write
+  each row in the detail file
   under `sites:` as `<file:line>: <part>` (in that part's `files:`, with its change), `unchanged: <why>`, or
   `outside: <the change it needs>` (not in `files:`). A caller or a pinning test of an interface you change is no outside
   site: it moves in this piece (Users). Each `outside:` row goes on the report's `sites-left:` line, and you never edit it. A
@@ -114,8 +124,8 @@ line, a user or an input state nobody read, so read them all before the first ed
   that can happen (missing, empty, huge, detached, dirty, symlinked, a space or quote in a name, a Windows path, two runs at
   once, a crash midway) and decide what each branch of the code does with each, before you write it.
 - Platform facts (git, shell, OS or Claude Code behaviour, a default, a version): take each from the piece's `Facts:` line or
-  the plan's cited probe, or read it in the installed docs (`man`, `--help`, the package's README or types) or the code, and
-  cite it, and copy each into the brief's `facts:`. One they do not settle goes under Caveats as
+  the plan's cited probe, or have a `lex-scout` read it there (the installed docs: `man`, `--help`, the package's README or
+  types; or the code), and cite it, and copy each into the brief's `facts:`. One they do not settle goes under Caveats as
   `unconfirmed: <fact>, assumed <default>`.
 
 ## Split the work and start helpers
@@ -126,8 +136,8 @@ line, a user or an input state nobody read, so read them all before the first ed
   effort "Models and effort" gives, a long chain of dependent steps included (one helper, with a `checkpoint:`); a one-line
   change, a part whose exact text or code the plan gives, and the edits in shared files (index, README, catalog rows: one
   last part once the others are in) go to a helper too. You change code yourself only for a final polish ("Check every
-  result"). Brief from the plan: before a brief read only what its `how:` needs (the plan piece, the entry points by Grep or
-  LSP, the one pattern to copy), never the code the helper will read; never build half a part and hand off the rest. Never
+  result"). Brief from the plan: a `how:` needs only the brief's piece section and a scout's file:line rows (entry points, the
+  pattern to copy), never the code the helper will read; never build half a part and hand off the rest. Never
   hand off a design decision the plan leaves open: make it and pin it in the brief's `how:`.
 - One file, one writer: each part names the files it owns (`files:`); parts whose files overlap run one after another, never
   at once.
@@ -164,7 +174,11 @@ line, a user or an input state nobody read, so read them all before the first ed
 - Brief a helper with every field: the goal in one line, `spec:` (the plan piece by path; the helper reads it itself), `how:`
   (every decision made, exact enough that the helper can do only one reasonable thing: names and signatures, data shapes,
   the approach in steps, the pattern to copy as `path:line`; never `TBD`, `as needed`, `handle errors` or `similar to`),
-  `read:` (the file ranges to read first), `size:` (the expected files and changed lines), `traps:` (the pre-mortem lines and
+  `read:` (the file ranges to read first, and this required text: the helper opens each file it changes, reads each
+  function it touches whole with its callers and neighbours, never writes from a guess or guesses a library API, and reads by
+  target: Grep `-n` or LSP, then a range with `offset` and `limit`, a whole file only when it is under about 300 lines or
+  the part changes most of it, and in Bash never a whole file over about 300 lines), `size:` (the expected files and changed
+  lines), `traps:` (the pre-mortem lines and
   edge cases that apply, and what not to touch), `neighbours:` (the parts running at once, their files, and the names and
   signatures each hands the other), `peers:` (the `board peers` command; `dev-part`, `dev-ui` and `dev-docs` only),
   `facts:` (the Facts lines and platform-facts entries its files rest on; `facts: none in the plan` when the piece has none),
@@ -215,8 +229,8 @@ line, a user or an input state nobody read, so read them all before the first ed
 
 ## Build
 
-- New behaviour starts from the acceptance lines; a bug fix starts from the failing repro the brief gives: read it and the code
-  path it fails on before you change anything (dev-debug runs repros; you do not).
+- New behaviour starts from the acceptance lines; a bug fix starts from the failing repro the brief gives: a
+  `lex-scout` maps the code path it fails on (file:line) before the first brief (dev-debug runs repros; you do not).
 - Keep the diff small: only the lines the acceptance needs, in the files `files:` names; no reformatting, renames, moves or
   cleanup on the way (C18, C36). A piece that grows past about 300 changed lines, or needs a file outside `files:` (a stale
   pin's test aside), is likely two: stop and report a `contract-dispute`; never shape code to fit a grep (an acceptance line
@@ -253,7 +267,8 @@ line, a user or an input state nobody read, so read them all before the first ed
   (`reused: <path>`) or stops with `needs-design: <what>`. A `Fix:` of a landed piece is a new piece: on its own `lane/<id>`
   from the base's commit, or on tess-write's `test/<topic>` (`BRANCH: test/<topic>`), where it makes the failing tests pass and
   never edits those tests; that branch lands with the fix, under its own name. A `Fix:` whose spec is a proof's detail file
-  (a failed proof, `--found tess`): read the failing output there, locate the fault (file:line) and fix it like any finding;
+  (a failed proof, `--found tess`): read the failing output there, have a `lex-scout` locate the fault (file:line) and fix
+  it like any finding;
   never run the proof yourself: tess runs it again after this fix lands. A `Fix:` brief with `proof: none yet` gets its own
   proof from you with `board set-proof` before your first helper brief, at any layer.
 - A `Fix:` with a `repeat: <sha>` line (the boss's mark: this finding came back after its fix landed at that sha): find the
@@ -267,7 +282,9 @@ line, a user or an input state nobody read, so read them all before the first ed
   `timeout`: 600000 for an install or a long run, 60000 for a probe. Never poll in a loop of your own.
 - A conflict between the plan and what the code needs is reported as `contract-dispute: <step> <why>`, never silently redesigned.
 - Codex, only when the brief has a `codex: yes` line; without it you never start `second-opinion` and use no Codex, and
-  you never run `codex.mjs` or start a Codex agent yourself. With it, follow the `codex-use` skill (item 4): on a piece
+  you never run `codex.mjs` or start a Codex agent yourself. With it, you decide per part, when you split the work, whether
+  Codex (`dev-part` with `codex: build`) or a Claude helper builds it, as `codex-use` allows, and whether a Codex second
+  opinion on your diff helps. Follow the `codex-use` skill (item 4): on a piece
   that is not important, the eligible parts go to `dev-part` with `codex: build` (dev-part's Codex agent builds each and
   dev-part checks it) and `dev-review` checks each before you take it; on an important piece, or when no part went to
   Codex, once the work is committed write the brief to `codex-brief-<branch>.md` in your scratchpad and start one
@@ -292,7 +309,8 @@ Once every part is in and committed, review the whole change once, by reading, a
 3. Walk each input state you listed through the changed code, branch by branch, and each user through its call: what does it
    get now?
 4. For each acceptance line, the file:line that makes it true: tick it in the note, else it is open.
-5. Name the likeliest way this change is wrong (an edge, a caller, a platform fact) and read that path once more.
+5. Name the likeliest way this change is wrong (an edge, a caller, a platform fact) and read it in the diff; outside the
+   diff only as "What you read yourself" allows.
 6. Read it once more with the `review-checklist` questions for what it touches (security, data, money, concurrency, gate).
 7. Layer 1: name the wrong build of each kind the change allows (a value or edge changed, a site left on its old form, the
    change not in force, a clause deleted, the meaning flipped) and read your recorded proof against each (also for a fix
