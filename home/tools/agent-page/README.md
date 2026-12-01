@@ -60,21 +60,19 @@ The states (the page's words; the CLI's word in brackets; the full rules:
 
 | State | Meaning |
 | ----- | ------- |
-| working (`running`) | it works; `quiet <N> min` when it has had no record for over 3 minutes and waits on no call of its own |
+| working (`running`) | it works |
 | waiting (`waiting`) | its turn ended while its helpers or a background command still run |
 | needs an answer (`asking`) | its last report asks a question or needs a decision from its manager or the owner |
 | reported (`reporting`) | it reported, and its manager has not decided yet |
 | sent back (`sent back`) | its manager sent it back to work after its report |
 | accepted (`done`) | its manager accepted it, or went on without a decision |
 | taken over, dropped, stopped, failed | final: its manager took the work over, dropped it, stopped it, or it failed |
-| stale | see below |
 | active, idle | the boss: its last record is under 5 minutes old, or older |
 
-**Stale**: an agent in one of the open states above (working, waiting, needs an answer, reported, sent back) with no record of
-its own or of any agent under it for over 3 hours. It most likely ended without a record that closes it: a session from before
-managers wrote their decisions, a closed terminal, a question nobody answered. 3 hours is above the 2 hours a background
-command may run, so an agent waiting on one is not marked stale. A stale agent is never `live now`; its badge's tooltip names
-its last state. Only the page marks it: `agent-tree tree` keeps the state word.
+**Silence**: an agent in one of the open states above (working, waiting, needs an answer, reported, sent back) shows `silent <N> min`
+beside its state once it is a minute or more since its transcript last changed. The page does not decide that an agent is gone: you
+judge. A taken over, dropped, stopped, failed or accepted agent shows no silence. `agent-tree tree` prints the same words
+(`running, silent 6 min`).
 
 With an empty store the page says `No sessions in the store yet. Run: node ~/.claude/tools/agent-tree/agent-tree.mjs sync --all`.
 
@@ -103,7 +101,7 @@ only write is the sync above, the same one `agent-tree sync` makes.
   lastSync }`; `prompt` is the session's first owner message on one line (at most 120 characters), or null.
 - `GET /api/tree?session=<id>[&node=<id>]` gives `{ session, root, nodes, timeline, timelineTotal, counts, unreadable,
   selected }`: the tree without briefs and histories, and in `selected` the agent named by `node` (`main` or an agent id) in full.
-  Each node, the root and `selected` carry `stale` (true or false, the rule above).
+  Each node and `selected` carry `silentMin` (whole minutes, or null; the rule above).
 - A bad id gives 400, a session in neither the store nor the transcripts 404
   (`no session <id> in the store and no transcript for it`), and a store that cannot be read 500 (`store unusable: <path>`).
   Any other failure gives 500 `internal error`, and the server keeps running.

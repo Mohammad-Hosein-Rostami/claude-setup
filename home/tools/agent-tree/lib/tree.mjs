@@ -27,6 +27,7 @@ const RESUMABLE = new Set([REPORTING, ASKING, SENT_BACK, DONE, WAITING]);
 const SENDABLE = new Set([REPORTING, ASKING, DONE]);
 const VERDICT_STATE = new Map([['accept', DONE], ['send-back', SENT_BACK], ['take-over', TAKEN_OVER], ['drop', DROPPED]]);
 const ENDED = new Set([STOPPED, FAILED]);
+const OPEN = new Set([RUNNING, WAITING, ASKING, REPORTING, SENT_BACK]); // not final, not decided: it may still write
 const IMPLICIT = 'implicit';
 const ACTIVE = 'active';
 const IDLE = 'idle';
@@ -35,13 +36,10 @@ const OWNER = 'owner';
 const UNKNOWN = 'unknown';
 const SYNTHETIC_MODEL = '<synthetic>';
 const MS_PER_MIN = 60000;
-const QUIET_MS = 3 * MS_PER_MIN;
 const ACTIVE_MS = 5 * MS_PER_MIN;
 const PREVIEW_CHARS = 300;
 const AUTHOR_FILE = /^([A-Za-z0-9]{1,40})\.jsonl$/;
 const SUM_FIELDS = ['calls', 'input', 'cacheWrite', 'cacheRead', 'output', 'lines', 'unknown', 'unparsed'];
-const CALL_KINDS = new Set(['start', 'send', 'stop']);
-const RESULT_KINDS = new Set(['started', 'sent', 'stopped']);
 const AIMED_AT = new Map([['send', 'to'], ['notice', 'childId'], ['stop', 'childId'], ['decision', 'childId']]);
 const ASKING_PREFIXES = ['questions:', 'needs-judgement:', 'contract-dispute:', 'verdict: blocked', 'partial (checkpoint:',
   'verdict: partial (checkpoint:'];
@@ -192,17 +190,10 @@ function stateOf(items) {
   return { state, decision: verdict ?? (isImplicit && state === DONE ? IMPLICIT : null) };
 }
 
-/** @returns {boolean} true when an own start, send or stop has no own started, sent or stopped of the same toolUseId */
-function hasPendingCall(own) {
-  const answered = new Set(own.filter((event) => RESULT_KINDS.has(event.kind)).map((event) => event.toolUseId));
-  return own.some((event) => CALL_KINDS.has(event.kind) && !answered.has(event.toolUseId));
-}
-
-/** @returns {number | null} the whole minutes a running agent has been quiet (nothing recorded, no call waiting), else null */
-function quietMinOf(state, own, lastAt, nowMs) {
-  const quietMs = nowMs - msOf(lastAt);
-  if (state !== RUNNING || lastAt === null || quietMs <= QUIET_MS || hasPendingCall(own)) return null;
-  return Math.floor(quietMs / MS_PER_MIN);
+/** @returns {number | null} the whole minutes since the agent's last record while its state is open (the reader judges), else null */
+function silentMinOf(state, lastAt, nowMs) {
+  if (!OPEN.has(state) || lastAt === null) return null;
+  return Math.floor((nowMs - msOf(lastAt)) / MS_PER_MIN);
 }
 
 function aboutKey(event) {
@@ -302,7 +293,7 @@ function nodeOf(author, ctx, nowMs) {
     id: author, type: self.agentType ?? start?.childType ?? UNKNOWN, description: start?.description ?? self.description ?? '',
     depth: 0, parentId, parentUnknown, children: [], ...stats, brief, facts: factsOf(brief),
     startedAt: start?.at ?? self.at ?? oldestAt(ctx.files.get(author)),
-    state, quietMin: quietMinOf(state, own, stats.lastAt, nowMs), decision, movedFrom: null, history: historyOf(items),
+    state, silentMin: silentMinOf(state, stats.lastAt, nowMs), decision, movedFrom: null, history: historyOf(items),
   };
 }
 
@@ -311,7 +302,7 @@ function rootOf(session, nowMs, ctx) {
   const isActive = nowMs - msOf(stats.lastAt) < ACTIVE_MS;
   return {
     id: MAIN, type: 'boss', description: session, depth: 0, parentId: null, parentUnknown: false, children: [], ...stats,
-    brief: null, facts: factsOf(null), startedAt: ctx.selfOf.get(MAIN)?.at ?? null, state: isActive ? ACTIVE : IDLE, quietMin: null,
+    brief: null, facts: factsOf(null), startedAt: ctx.selfOf.get(MAIN)?.at ?? null, state: isActive ? ACTIVE : IDLE, silentMin: null,
     decision: null, movedFrom: null, history: historyOf(mergeItems(ctx.own.get(MAIN), [])),
   };
 }

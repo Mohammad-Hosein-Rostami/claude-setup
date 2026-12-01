@@ -1,6 +1,5 @@
 /* Styles of the agent page: tokens below, light and dark (prefers-color-scheme), one colour family per state with every text
-   colour at least 4.5:1 on its background and the state word always shown; stale is grey with a dashed edge, so it does not
-   rest on colour alone. Mobile-first: one column that reflows at 320 px, the filter bar wraps; from 60rem the filter bar spans
+   colour at least 4.5:1 on its background and the state word always shown. Mobile-first: one column that reflows at 320 px, the filter bar wraps; from 60rem the filter bar spans
    the top, the tree and the agent panel sit side by side and the timeline is below. Indent per depth comes from --depth (set by
    page.js), capped so deep trees fit. Every control is at least --target high. No motion at all. */
 :root {
@@ -26,8 +25,6 @@
   --bad-bg: #fdeeee;
   --quiet-text: #4a4a4a;
   --quiet-bg: #eeeeee;
-  --stale-text: #595959;
-  --stale-bg: #f2f2f2;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -73,8 +70,6 @@
     --bad-bg: #331b1b;
     --quiet-text: #c4c4c4;
     --quiet-bg: #2a2a2a;
-    --stale-text: #b8b8b8;
-    --stale-bg: #262626;
   }
 }
 
@@ -266,7 +261,6 @@ select, input[type="search"], .clear {
 .look-done { color: var(--done-text); background: var(--done-bg); }
 .look-bad { color: var(--bad-text); background: var(--bad-bg); }
 .look-quiet { color: var(--quiet-text); background: var(--quiet-bg); }
-.look-stale { color: var(--stale-text); background: var(--stale-bg); border-style: dashed; }
 
 .facts {
   display: grid;

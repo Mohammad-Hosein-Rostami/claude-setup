@@ -230,8 +230,8 @@ Keep extra usage off in claude.ai so nothing can bill credits.
 - To watch a session's agents in a browser, run `node ~/.claude/tools/agent-page/agent-page.mjs` (macOS or Windows, any folder;
   Ctrl-C stops it). Each agent shows its state in plain words (`What the states mean` on the page explains them): `working`,
   `waiting` on its helpers or a background command, `needs an answer`, `reported` (waits for its manager's decision), `sent
-  back`, `accepted`; `taken over`, `dropped`, `stopped` and `failed` are final; `stale` means no record for over 3 hours while
-  not finished, so it most likely ended without a final record. Filters pick agents by state, type, model, text and time. The
+  back`, `accepted`; `taken over`, `dropped`, `stopped` and `failed` are final; each open agent also shows `silent N min`, the
+  minutes since its transcript last changed, and you judge whether it is gone. Filters pick agents by state, type, model, text and time. The
   page is read-only and temporary ([README](../home/tools/agent-page/README.md)).
 
 ## Restructuring a repository

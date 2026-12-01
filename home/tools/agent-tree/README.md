@@ -67,9 +67,13 @@ spaces per level, children in the order they started:
 
 ```text
 active boss main claude-opus-5-5/high "195936cb-dd2f-42b3-b605-1ab5fad96518" 512k 2 min
-  reporting dev a3c8c46b claude-opus-5-5/high "dev at-2" 230k 14 min
+  reporting, silent 14 min dev a3c8c46b claude-opus-5-5/high "dev at-2" 230k 14 min
     done dev-part ab8acdfd claude-sonnet-5-5/high "at-2 tree.mjs + CLI" 96k 20 min
 ```
+
+An agent in an open state (`running`, `waiting`, `asking`, `reporting`, `sent back`) shows `, silent <N> min` after its state once
+its last record is a minute or more old. The tree does not decide that it is gone: the reader does. In `--json` that number is
+`silentMin`, whole minutes; it is null for a finished agent, for the boss and for an agent with no record.
 
 The fields: `<state> <type> <id8> <model>/<effort> "<description>" <tokens>k <age>`.
 
@@ -87,7 +91,7 @@ by spaces before it is printed.
 `--json` prints the whole tree as one JSON object, `{ root, nodes, timeline, counts, unreadable }`:
 
 - `root` and each of `nodes` (the agents, in the order of the text form) hold `id, type, description, depth, parentId,
-  parentUnknown, children, model, effort, brief, facts, startedAt, lastAt, state, quietMin, rounds, tokens, calls, decision,
+  parentUnknown, children, model, effort, brief, facts, startedAt, lastAt, state, silentMin, rounds, tokens, calls, decision,
   movedFrom, history`.
   - `parentId` is a node's parent, or `main` (the boss); the root's is null.
   - `facts` holds `piece`, `feature`, `job` and `branch`, read from the brief's `piece:`, `feature:`, `job:` and `BRANCH:` lines.
@@ -159,7 +163,7 @@ An agent's state follows its events and its parent's events about it, in time or
 
 | State | When |
 | ----- | ---- |
-| `running` | it started, or it has new records after a report; `quiet <N> min` in the text form when it has had no record for over 3 minutes and waits on no call of its own |
+| `running` | it started, or it has new records after a report |
 | `waiting` | its parent got a notice that it waits on its own background work |
 | `asking` | its last report has a line that starts with `questions:`, `needs-judgement:`, `contract-dispute:`, `verdict: blocked` or `partial (checkpoint:` and does not go on with `none` (`questions: none` asks nothing); a `needs: <agent> to <task>` hand-off never makes it asking |
 | `reporting` | it reported, and its parent has not decided yet |

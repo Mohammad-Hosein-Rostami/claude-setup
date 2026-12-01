@@ -5,8 +5,6 @@
 // - Reads the store only (readCursors, readSessionFile, readEvents of `main` for the first prompt, buildTree; a stat walk for its
 //   size); the one write is the page's sync, through syncSession, at most once per SYNC_EVERY_MS per session and only when the
 //   session's transcript exists.
-// - `stale` is the page's own mark (the CLI's tree has none): an agent in an open state with no record of its own or of a
-//   descendant for over STALE_MS.
 // - A session or node id reaches a path only after its regex check (isSessionId, NODE_ID).
 // - A file-system error is "store unusable", never an empty store (P3); no link is followed (every check is an lstat).
 // - No env and no clock: root, projectsDir and nowMs are passed in.
@@ -15,7 +13,7 @@ import { join } from 'node:path';
 import { isSessionId, lstatOrNull, readSessionFile } from '../../../hooks/lib/session-store.mjs';
 import { readCursors, readEvents } from '../../agent-tree/lib/store.mjs';
 import { syncSession } from '../../agent-tree/lib/sync.mjs';
-import { STATE, buildTree, msOf } from '../../agent-tree/lib/tree.mjs';
+import { buildTree, msOf } from '../../agent-tree/lib/tree.mjs';
 import { findTranscript } from '../../board/lib/refresh.mjs';
 
 const SYNC_EVERY_MS = 2000;
@@ -23,9 +21,6 @@ const SYNC_BUDGET_MS = 1000; // the sync blocks this answer: no new pass starts 
 const TIMELINE_SHOWN = 300;
 const HISTORY_SHOWN = 500;
 const ACTIVE_MS = 5 * 60 * 1000;
-// Over the 2 h a background command may run (home/CLAUDE.md), so an agent waiting on one is not marked stale.
-const STALE_MS = 3 * 60 * 60 * 1000;
-const OPEN_STATES = new Set([STATE.RUNNING, STATE.WAITING, STATE.ASKING, STATE.REPORTING, STATE.SENT_BACK]);
 const PROMPT_CHARS = 120;
 const MAIN = 'main';
 const LAST_SYNC = 'last-sync';
@@ -174,22 +169,9 @@ function selectedOf(node, timeline) {
   };
 }
 
-/** @returns {Set<string>} the agents in an OPEN_STATES state whose newest record, own or a descendant's, is over STALE_MS old */
-function staleIdsOf(nodes, nowMs) {
-  const newestMs = new Map();
-  const staleIds = new Set();
-  for (const node of [...nodes].reverse()) { // depth-first order reversed: every child comes before its parent
-    const ms = Math.max(msOf(node.lastAt), ...node.children.map((id) => newestMs.get(id) ?? 0));
-    newestMs.set(node.id, ms);
-    if (OPEN_STATES.has(node.state) && nowMs - ms > STALE_MS) staleIds.add(node.id);
-  }
-  return staleIds;
-}
-
-/** @returns {object} the 200 body of /api/tree: the tree without briefs and histories, the named node in full, all with `stale` */
-function treeBody(tree, { session, node, nowMs }) {
-  const staleIds = staleIdsOf(tree.nodes, nowMs);
-  const [root, ...nodes] = [tree.root, ...tree.nodes].map((one) => ({ ...one, stale: staleIds.has(one.id) }));
+/** @returns {object} the 200 body of /api/tree: the tree without briefs and histories, the named node in full */
+function treeBody(tree, { session, node }) {
+  const { root, nodes } = tree;
   const picked = node === null ? undefined : [root, ...nodes].find((one) => one.id === node);
   return {
     session, root: withoutDetail(root), nodes: nodes.map(withoutDetail),
@@ -225,7 +207,7 @@ export function treeData({ root, projectsDir, session, node, nowMs }) {
     if (keys === null) return errorAnswer(500, unusableText(root));
     const dir = keys.map((key) => join(root, key, session)).find(isFolder);
     if (dir === undefined) return errorAnswer(404, `no session ${session} in the store and no transcript for it`);
-    const bodyOf = () => treeBody(buildTree(dir, { nowMs, session }), { session, node, nowMs });
+    const bodyOf = () => treeBody(buildTree(dir, { nowMs, session }), { session, node });
     return readOrUnusable(dir, () => ({ status: 200, body: bodyOf() }));
   });
 }

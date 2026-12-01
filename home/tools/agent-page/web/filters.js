@@ -3,15 +3,15 @@
 // comes in as a parameter.
 // Exports: startFilters(redraw, el), filtersFor(tree), clearFilters(), isFiltering(filters), shownOf(tree, filters),
 // badgeOf(node, el), fillSelect(select, options, value).
-// Invariants: STATES is the one source of the badge labels, their meanings, the legend and the state filter; a stale node is
-// never live; filtering is one pass over the nodes; saved filters are untrusted text, checked before use (an unknown state or
-// time, or a value that is not a string, is the default) and only ever put in by value or textContent; storage that throws
-// (privacy mode) is never fatal; the filter controls are never redrawn, so typing keeps focus.
+// Invariants: STATES is the one source of the badge labels, their meanings, the legend and the state filter; filtering is one
+// pass over the nodes; saved filters are untrusted text, checked before use (an unknown state or time, or a value that is not a
+// string, is the default) and only ever put in by value or textContent; storage that throws (privacy mode) is never fatal; the
+// filter controls are never redrawn, so typing keeps focus.
 
 const LIVE = new Set(['running', 'waiting']); // reported, asking or sent back and not yet started again: its turn has ended
 const STATES = new Map([ // state word -> its label and meaning, in legend and filter order
-  ['running', { label: 'working', meaning: 'It is working now. Shown as "quiet N min" when it has had no record for over 3 '
-    + 'minutes and waits on no call of its own.' }],
+  ['running', { label: 'working', meaning: 'It is working now. Once it is a minute or more, the card also shows "silent N min", '
+    + 'the minutes since its transcript last changed; you judge whether it is still going.' }],
   ['waiting', { label: 'waiting', meaning: 'Its turn ended while its helpers or a background command still run.' }],
   ['asking', { label: 'needs an answer', meaning: 'Its last report asks a question or needs a decision from its manager or '
     + 'the owner.' }],
@@ -22,14 +22,12 @@ const STATES = new Map([ // state word -> its label and meaning, in legend and f
   ['dropped', { label: 'dropped', meaning: 'Its manager dropped it.' }],
   ['stopped', { label: 'stopped', meaning: 'Its manager stopped it.' }],
   ['failed', { label: 'failed', meaning: 'It failed.' }],
-  ['stale', { label: 'stale', meaning: 'No record for over 3 hours while not finished, so it most likely ended without a final '
-    + 'record (an older session, a closed terminal). Never counted as live.' }],
   ['active', { label: 'active', meaning: 'The boss: it has a record in the last 5 minutes.' }],
   ['idle', { label: 'idle', meaning: 'The boss: no record in the last 5 minutes.' }],
 ]);
 const BOSS_STATES = new Set(['active', 'idle']); // only the root has them, and the root is always shown: not a filter option
 const LOOK = new Map([['running', 'run'], ['active', 'run'], ['waiting', 'wait'], ['reporting', 'wait'], ['sent back', 'wait'],
-  ['asking', 'ask'], ['done', 'done'], ['failed', 'bad'], ['stale', 'stale']]); // any other state word is drawn grey
+  ['asking', 'ask'], ['done', 'done'], ['failed', 'bad']]); // any other state word is drawn grey
 const MAIN_TYPES = ['lex', 'lex-brainstorm', 'dev', 'tess', 'max']; // listed first in the type filter
 const HOUR_MS = 3600000;
 const ANY = 'any';
@@ -43,9 +41,9 @@ const byId = (id) => document.getElementById(id);
 let chosen = { ...NO_FILTERS }; // the chosen filters, saved on each change
 let redrawPage = () => {}; // page.js's redraw, set by startFilters
 
-/** @returns {string} the badge look of a node: stale wins over quiet, quiet looks like working */
-const lookOf = (node) => (node.stale ? 'stale' : node.quietMin !== null ? 'run' : LOOK.get(node.state) ?? 'quiet');
-const isLive = (node) => !node.stale && (LIVE.has(node.state) || node.quietMin !== null);
+/** @returns {string} the badge look of a node, by its state alone */
+const lookOf = (node) => LOOK.get(node.state) ?? 'quiet';
+const isLive = (node) => LIVE.has(node.state);
 /** @returns {boolean} true when any filter differs from its default */
 export const isFiltering = (filters) => Object.keys(NO_FILTERS).some((key) => filters[key].trim() !== NO_FILTERS[key]);
 
@@ -53,8 +51,7 @@ export const isFiltering = (filters) => Object.keys(NO_FILTERS).some((key) => fi
 function matcherOf({ state, type, model, text, time }) {
   const needle = text.trim().toLowerCase();
   const since = Date.now() - (TIME_MS.get(time) ?? Infinity);
-  const stateOk = (node) => state === ANY || (state === 'live' ? isLive(node)
-    : state === 'stale' ? node.stale : !node.stale && node.state === state);
+  const stateOk = (node) => state === ANY || (state === 'live' ? isLive(node) : node.state === state);
   const textOk = (node) => needle === '' || [node.description, node.type, node.id]
     .some((value) => typeof value === 'string' && value.toLowerCase().includes(needle));
   const timeOk = (node) => time === ANY || (typeof node.lastAt === 'string' && Date.parse(node.lastAt) >= since);
@@ -103,17 +100,16 @@ function saveFilters() {
 function legendOf(el) {
   return [...STATES].flatMap(([state, { label, meaning }]) => {
     const term = el('dt');
-    term.append(el('span', `badge look-${lookOf({ state, stale: state === 'stale', quietMin: null })}`, label));
+    term.append(el('span', `badge look-${lookOf({ state })}`, label));
     return [term, el('dd', '', meaning)];
   });
 }
 
-/** @returns {HTMLSpanElement} the state badge: its label (stale wins over quiet), its meaning as its title */
+/** @returns {HTMLSpanElement} the state badge: its label, then `silent N min` from a minute of silence; its meaning as its title */
 export function badgeOf(node, el) {
   const { label, meaning } = STATES.get(node.state) ?? { label: String(node.state), meaning: '' };
-  const [text, title] = node.stale ? ['stale', `${STATES.get('stale').meaning} Last state: ${label}.`]
-    : [node.quietMin === null ? label : `quiet ${node.quietMin} min`, meaning];
-  return Object.assign(el('span', `badge look-${lookOf(node)}`, text), title ? { title } : {});
+  const text = node.silentMin >= 1 ? `${label}, silent ${node.silentMin} min` : label;
+  return Object.assign(el('span', `badge look-${lookOf(node)}`, text), meaning ? { title: meaning } : {});
 }
 
 /** Sets a select's options in place, so an open list stays open, then its value; options are [value, text] pairs. */
