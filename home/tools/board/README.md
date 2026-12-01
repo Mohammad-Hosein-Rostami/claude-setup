@@ -186,7 +186,9 @@ do <n>: report job <slug> to the owner: <n>/<n> pieces landed, <n>/<n> features 
   says ok or there is none yet. No finding (the exit is unchanged).
 - **next** and **do**: only suggestions: the boss runs each `do` line in order, as printed, and keeps every judgement; the
   lines of a new tick replace every earlier one (a land prints the next tick). The order is land (with check and hold),
-  resume, release, tess, start dev, sync, first check, report. **land**: each ready lane, one in an overlap or a stray last,
+  resume, release, tess, start dev, sync, first check, report. A lane on a `test/*` branch is no dev lane: it is not counted
+  in `dev <n>/3` and gets no land, check, hold or resume line (the boss lands it by hand with `land`, as a plain lane). **land**:
+  each ready lane, one in an overlap or a stray last,
   with the plain land line. **check** and **hold**: a ready lane whose last `start` line in `layers.jsonl` says layer 1 lands
   only on lex's verdict for its tip. With no verdict yet, the line is `start lex check on <lane>`, with `board start
   --check <lane>`, which prints the brief to send lex; lex answers with `board done --check` ([The done
