@@ -51,13 +51,13 @@ Done-gate: the plan names every check with its command or `not run (why)`, the a
 
 ## When tess runs (the boss decides)
 
-tess is manual: the boss starts it only when the owner asks in chat, when it decides a check is really needed, or for a
-landed piece's proof (after each land the tick prints a `proof` line; the proof runs on main after the land, never holding
-it); the owner tests most results, and beyond the proofs no tick, land or job end starts tess (the ladder's layer-3 review and its spot checks are the boss's starts too). `qa:` is what the owner asked
+tess is manual: the boss starts it, outside the layers, on every fully finished feature (its last part landed) unless the
+owner says tess is not needed, and when the owner asks in chat; it runs beside the layer runs, never holds a land and never
+starts a layer. `qa:` is what the owner asked
 for (`board start --tess <feature> --qa <level>`), else the quick look; docs and text only get none; pixel work is
-dev-pixel's and pixel-qa's. tess checks only the base branch, one feature per tess, started with `board start --tess
-<feature>`, which claims a snapshot lane at the base's tip, writes the feature's tess mark and prints the brief (`commits:`
+dev-pixel's and pixel-qa's. tess checks one finished feature per tess, in its own worktree at the base's tip: `board start --tess
+<feature>` claims that snapshot lane, writes the feature's tess mark and prints the brief (`commits:`
 holds one `<from>..<to>` range per land of the feature, oldest first; `suite: yes` only for the first `full` tess at that
 sha). tess replies `main: ok` or `main: must-fix <n>`, records it with `done:` (for a tess started otherwise the boss runs
 `board done` with the sha it checked) and releases its snapshot with `release:`; the tick names a snapshot left over. The
-boss re-checks a must-fix's repro in a snapshot lane of the newest base before it becomes the next piece (a layer-1 run: the ladder's Move up).
+boss reads tess's report and decides what to do: it re-checks a must-fix's repro on the newest base, and a fix is a new layer-1 job.
