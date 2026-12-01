@@ -21,8 +21,8 @@ vocabulary (file and line classes, request words) is `lib/ui-evidence.mjs`.
 | none | only test, docs page or dev config files changed, or nothing in the repository renders (no UI file, no `.astro`, `.svelte`, `.vue` or `.mdx` file, no UI framework dependency in a package.json, no JSX or react, react-native or expo import in a `.js`; the UI-file definition of `lib/ui-files.mjs`) | none; exempt files listed | - |
 | same | dependencies only (every surface), or a no-change request (added beside render) | the tip run's renders identical or equal (0 px) to the base run's, every state | dev-run |
 | render | logic, text or look reaching a surface with no design; global look reaches every surface | no new finding, no more page errors, no missing state; old findings are `follow-up:` lines; logic: its related tests pass | dev-run |
-| visual | a reached screen with no base render (new), or with no url to open | the dev-pixel compare loop, pixel-qa PASS | dev-pixel, pixel-qa |
-| pixel | design words in the request, or a look change reaching a surface with a Figma frame | the full chain, unchanged: figma-pixel-perfect, ui-check rounds, pixel-qa PASS | dev-pixel, pixel-qa |
+| visual | a reached screen with no base render (new), or with no url to open | dev-pixel's compare loop on its own section while it builds; pixel-qa PASS once the screen is finished | dev-pixel (its section), pixel-qa (the boss starts it once per finished screen) |
+| pixel | design words in the request, or a look change reaching a surface with a Figma frame | the full chain: dev-pixel checks only its own section while it builds (figma-pixel-perfect, `ui-check compare`); pixel-qa's ui-check rounds and PASS once the screen is finished | dev-pixel (its section), pixel-qa (the boss starts it once per finished screen) |
 
 - A surface's needs are a set: the request and the floor only add to it, and `same` stays beside any raised need (`same + pixel`
   needs the full chain and identical renders). A stricter proof satisfies a weaker need: a pixel-qa PASS proves `render`, never `same`.
@@ -43,4 +43,5 @@ vocabulary (file and line classes, request words) is `lib/ui-evidence.mjs`.
    writes `matrix.json` and `states.json` under `~/.claude/state/ui-plan-runs/<name>/`. In the base checkout at the base tip
    `ui-check run --matrix <m> --states <copy> --base-url <U> --out <base>`; in the lane worktree the same with `--out <tip> --same <base>`.
 3. Check: `ui-proof check --tip <T> --plan --base <B> --request <brief>` exits 0 with `follow-up:` lines for old findings, 1 with
-   the failing states and the reason. Only dev-run and pixel-qa records count, at the base and at the tip (head and UI tree).
+   the failing states and the reason. For a visual or pixel plan, pixel-qa runs this check as its own verdict once per finished
+   screen, started by the boss; no check holds a land. Only dev-run and pixel-qa records count, at the base and at the tip (head and UI tree).

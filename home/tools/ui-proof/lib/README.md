@@ -3,7 +3,7 @@
 The parts of the `ui-proof` tool, which records whether the UI of a tree was checked and shows the proof to the owner.
 `../ui-proof.mjs` is the command and `../README.md` has the options.
 
-- `ui-files.mjs`: the one definition of "UI files" (used by `git-tidy land`, the proof records and the check plan) and the
+- `ui-files.mjs`: the one definition of "UI files" (used by the proof records and the check plan) and the
   hash of a tree's UI files: markup, `.astro`, `.svelte`, `.vue`, `.mdx` and style files by path, and a `.js` file by its text (a JSX
   tag or a react, react-native or expo import; one it does not read counts as UI).
 - `ui-evidence.mjs`: the one vocabulary of UI check evidence of the check plan (pure, imports nothing): the

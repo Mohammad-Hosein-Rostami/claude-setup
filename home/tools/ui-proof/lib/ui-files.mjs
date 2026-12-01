@@ -1,4 +1,4 @@
-// Purpose: the one definition of "UI files" (for `ui-proof changed` and `git-tidy land`) and the
+// Purpose: the one definition of "UI files" (for `ui-proof changed`) and the
 // hash of a tree's UI files, at a commit or in the working tree. Exports: isUiPath, isCoreUiPath, isUiRepoAt,
 // uiEntriesAt, workingUiEntries, uiTreeHash, uiTreeAt, workingUiTree, changedUiFiles, git.
 // Definition: markup and style files (isUiFile, not a .test/.spec/.stories file), `.astro`, `.svelte`, `.vue` and `.mdx` files, `.ts`/`.js` style

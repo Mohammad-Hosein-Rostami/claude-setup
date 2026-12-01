@@ -2,7 +2,8 @@
 // re-exported by ui-plan.mjs).
 // The map: the widths, locales and states a same or render proof covers (the lane matrix's widths (each once) and locales, else 360, 768, 1280 and
 // the repo's own locales, found as locale folder names, else en) and the sha256 of the run matrix `ui-proof plan --write-run` writes.
-// none: nothing to prove. visual and pixel: today's chain, a pixel-qa PASS for the tip's UI tree. same and render: the newest dev-run or
+// none: nothing to prove. visual and pixel: pixel-qa's own verdict, a pixel-qa PASS for the tip's UI tree (the boss starts pixel-qa once per finished
+// screen; no land waits for it). same and render: the newest dev-run or
 // pixel-qa run at the tip (head and UI tree) that ran `ui-check run --matrix <the plan's matrix> --same <base run>`, whose base ledger
 // (by sha256) is a dev-run or pixel-qa run at the base (head and UI tree): a row for every state, locale and width of the map on every
 // planned surface; same needs identical or equal renders, render needs no new finding and no more page errors; a state with no base

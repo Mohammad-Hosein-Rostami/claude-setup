@@ -18,8 +18,8 @@ sha256, finding ids, page errors). The working tree is the one of the ledger's `
 that is a worktree of the same repository as the folder `record` ran in, else that folder. The verdict and the results folder
 come from the run's own `result:` line, never from a flag; the agent type is the `--as` kind (no hook names the agent any more:
 it is the caller's word); a record without one (an older record) is nobody's. A run file that is a FIFO, device or folder is
-refused and nothing is written. Only a PASS made by pixel-qa on the tree
-that lands is the final gate of a visual or pixel plan; a same or render plan is proved by dev-run or pixel-qa runs (below).
+refused and nothing is written. Only a PASS made by pixel-qa for the tip's UI tree
+is the final pixel verdict of a visual or pixel plan (the boss starts pixel-qa once per finished screen; it never holds a land); a same or render plan is proved by dev-run or pixel-qa runs (below).
 
 UI files (`lib/ui-files.mjs`, the one definition): markup and style files plus `.ts`/`.js` style scripts under a
 styles/theme/sx folder or named `*.styles.ts`, `*.theme.ts`, `*.sx.ts`, minus folders named `test`, `tests`, `__tests__` or
@@ -29,7 +29,7 @@ styles/theme/sx folder or named `*.styles.ts`, `*.theme.ts`, `*.sx.ts`, minus fo
 | Command | Exit |
 | ------- | ---- |
 | `record --as <dev-run\|pixel-qa> [--repo DIR] -- <ui-check run arguments>` | Runs `ui-check run` with those arguments in DIR (default: the current folder), passes its output through and writes its record as that kind. The run's own exit code; 2: usage, or the run ended but its record could not be written (an unreadable or non-plain run file: no record; `--reuse` among the run arguments, nothing runs). A run that ends before its `result:` line (a setup problem) leaves no record and says so. |
-| `check --tip <sha> [--against <sha>] [--repo DIR]` | 0: a pixel-qa PASS for the tip's UI tree and, with `--against`, no state worse than the record taken at that sha; a state with no reference row prints `new` (INFO). 1: no such PASS, a state worse, another comparator or renderer (fail closed), or no record with that sha. 2: usage. `git-tidy land` calls it with `--against`. |
+| `check --tip <sha> [--against <sha>] [--repo DIR]` | 0: a pixel-qa PASS for the tip's UI tree and, with `--against`, no state worse than the record taken at that sha; a state with no reference row prints `new` (INFO). 1: no such PASS, a state worse, another comparator or renderer (fail closed), or no record with that sha. 2: usage. |
 | `changed --from <sha> --to <sha> [--repo DIR]` | Lists the UI files that differ: 0 none, 1 some, 2 usage. |
 | `plan --base <sha> --tip <sha> \| --files <path>... [--request <file>]... [--matrix <path>] [--json] [--write-run <dir>] [--repo DIR]` | The check plan (`lib/ui-plan.mjs`, rules in `home/standards/ui-checks.md`): `plan: <depth>`, a `tests:` line when logic changed, `surface <id>: <needs> (<why>)` (the need of a reached surface is none, same, render, visual or pixel, or a set such as `same + pixel`: `same` stays beside any raised need), a `map:` line (the widths, locales and states a same or render proof covers, where they came from, and the run matrix's sha256), `exempt <file> (<why>)` and one line per safe path taken. `--files` judges the expected files of a brief by path at HEAD. `--request` files are the request itself (the brief): a STATUS.md is not read, and the `## Standing rules` and `## Owner decisions` sections of any other file are cut, each with a reason line. The map takes the lane matrix's widths and locales, else 360, 768, 1280 and the repository's locale folder names (`locales/fa/`, `i18n/fa.json`), else `en`. `--write-run <dir>` writes `matrix.json` (the map's run matrix, byte for byte, so a run of it carries the plan's matrix hash) and `states.json` of the surfaces that need same or render under `~/.claude/state/ui-plan-runs/` (`UI_PLAN_STATE_DIR` overrides; a folder inside the repository is refused). Exit 0, 2 usage. |
 | `check --tip <sha> --plan --base <sha> [--request <file>]... [--matrix <path>] [--repo DIR]` | The plan of base..tip and its proof. none: PASS. visual, pixel: exactly `check --tip <sha>` when no surface also needs same. same, render: the newest dev-run or pixel-qa run at the tip (head and UI tree) of the plan's run matrix (its `matrixHash`) with `--same`, whose base ledger (by `ledgerSha256`) is a dev-run or pixel-qa run at the base (head and UI tree), with a row for every width, locale and state of the map on every planned surface; same needs identical or equal states, render no new finding, no more page errors and no missing state; a state with no base render needs a pixel-qa PASS; a pixel-qa PASS on the tip also proves render, never same. 0 PASS with `follow-up:` lines for findings on both sides, 1 FAIL (zero rows, a missing row, a run of another matrix, a missing record, any other agent's run, `unexpected visual change: <states>`, an unreadable store), 2 usage. |
@@ -39,8 +39,8 @@ styles/theme/sx folder or named `*.styles.ts`, `*.theme.ts`, `*.sx.ts`, minus fo
 ## No waiver of the UI proof
 
 The owner's per-road waiver of the UI proof was removed on 2026-11-23 (owner: no kinds, no waivers; the checks are detected from the
-work). `git-tidy land` refuses its old flag (exit 2) and proves the check plan of the rebased diff instead (`check --plan`);
-a docs page, tests or dev config need no UI proof at all.
+work). `git-tidy land` refuses its old flag (exit 2). No UI proof holds a land: pixel-qa runs `check --plan` as its own verdict once
+per finished screen, and a docs page, tests or dev config need no UI proof at all.
 
 ## review-page
 
