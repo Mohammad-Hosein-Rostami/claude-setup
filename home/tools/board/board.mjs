@@ -14,7 +14,8 @@
 // first adds an off-plan fix to a plan as a piece (lib/start-fix.mjs). `peers` prints a short read-only status of main, the lanes
 // in flight with their agents and files, the newest lands and, with `--piece`, what touches that piece's files
 // (lib/peers.mjs); it writes nothing of its own.
-// `ladder` records a job's layer (`--start`, `--move`; lib/ladder.mjs).
+// `ladder` records a job's layer (`--start`, `--move`; lib/ladder.mjs). `start --check` prints lex's check brief for a layer-1
+// branch or a layer-2 job, and `done --check` records lex's verdict in the layer record (lib/start-check.mjs).
 // Usage: node board.mjs refresh --session <id> [--force]
 //        node board.mjs show [--session <id>] [--refresh] [--json]   (session default CLAUDE_CODE_SESSION_ID)
 //        node board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json]
@@ -23,6 +24,8 @@
 //        node board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix [--tests <test/a,test/b>]
 //        node board.mjs done --repo <abs> --job <slug> --tests <piece> (--branch test/<topic> --verdict ready | --verdict none --why <text>) [--why <text>]
 //        node board.mjs start --repo <abs> --piece <id> [--job <slug>] [--session <id>]   |   --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]
+//        node board.mjs done --repo <abs> --check <branch> --sha <tip 40-hex> --verdict land|layer2 --why <text>   |   --check <job> --verdict go|stop --why <text>
+//        node board.mjs start --repo <abs> --check <branch|job> [--session <id>]
 //        node board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found <who>] [--proof-of <piece>] [--session <id>]
 //        node board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]   (session default CLAUDE_CODE_SESSION_ID)
 //        node board.mjs ladder --repo <abs> --start <job> --layer <1|2|3> --why <text>   |   --move <job> --layer <2|3> --why <text>
@@ -30,7 +33,7 @@
 // (it prints the refresh command to run); tick 0 shown, 1 findings, 2 usage or a bad plan (lib/tick.mjs); done 0 recorded, 1 the
 // feature's mark is at another sha or `--at`, 2 usage (no mark and no remembered plan, a feature not in it, a sha not on the base)
 // or marks that cannot be read or written (2), done --tests 0 recorded, 1 refused (no remembered plan of the job, the piece not in it,
-// a branch that is no test branch), 2 usage (nothing written);
+// a branch that is no test branch), 2 usage (nothing written); done --check 0 recorded, 1 refused, 2 usage;
 // start 0 started or brief again, 1 refused, 2 usage (lib/start.mjs); peers 0 shown, 2 usage (lib/peers.mjs);
 // ladder 0 recorded or shown, 1 refused, 2 usage (lib/ladder.mjs); 2 usage.
 import { realpathSync } from 'node:fs';
@@ -47,6 +50,8 @@ const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.m
   + '       board.mjs done --repo <abs> --job <slug> --tess <feature> --sha <40-hex> [--at <ISO>] --verdict ok|must-fix [--tests <test/a,test/b>]\n'
   + '       board.mjs done --repo <abs> --job <slug> --tests <piece> (--branch test/<topic> --verdict ready | --verdict none --why <text>) [--why <text>]\n'
   + '       board.mjs start --repo <abs> --piece <id> [--job <slug>] [--session <id>] | --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]\n'
+  + '       board.mjs done --repo <abs> --check <branch> --sha <tip 40-hex> --verdict land|layer2 --why <text> | --check <job> --verdict go|stop --why <text>\n'
+  + '       board.mjs start --repo <abs> --check <branch|job> [--session <id>]\n'
   + '       board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found <who>] [--proof-of <piece>] [--session <id>]\n'
   + '       board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]\n'
   + '       board.mjs ladder --repo <abs> --start <job> --layer <1|2|3> --why <text> | --move <job> --layer <2|3> --why <text>';
@@ -121,6 +126,26 @@ function noMarkReason(result, sha) {
 }
 
 /**
+ * `done --check`: lex's verdict of a part or a first check (lib/start-check.mjs doneCheck); same imports-when-run rule as `done`.
+ * @param {string[]} args the arguments after `done`
+ * @returns {Promise<number>} the exit code (DONE_EXIT)
+ */
+async function doneCheck(args) {
+  const [{ UsageError }, { openRepo }, { doneCheck: record }] = await Promise.all([
+    import('../git-tidy/lib/git.mjs'), import('../git-tidy/lib/repo.mjs'), import('./lib/start-check.mjs'),
+  ]);
+  const [repoDir, target, sha, verdict, why] = ['--repo', '--check', '--sha', '--verdict', '--why'].map((name) => flagValue(args, name));
+  try {
+    if (!isAbsolute(repoDir ?? '')) throw new UsageError(`done needs --repo <absolute path of the main checkout>. ${USAGE}`);
+    const result = record(openRepo(repoDir, null), { target, sha, verdict, why });
+    (result.exit === DONE_EXIT.recorded ? console.log : console.error)(result.lines.join('\n'));
+    return result.exit;
+  } catch (error) {
+    return doneFailure(error, UsageError);
+  }
+}
+
+/**
  * The `done` command, tess's record that it returned: writes tess's verdict into the job's tess mark of the feature at
  * that sha (tick-marks.mjs writeDone, under the marks lock) and prints `done <feature> at <sha8>: <verdict>`. A feature with no
  * mark gets one with the verdict, when its job is a remembered plan. `--tests` without `--tess` is lib/done-tests.mjs
@@ -129,6 +154,7 @@ function noMarkReason(result, sha) {
  * @returns {Promise<number>} the exit code (DONE_EXIT)
  */
 async function done(args) {
+  if (args.includes('--check')) return doneCheck(args);
   if (args.includes('--tests') && !args.includes('--tess')) {
     return (await import('./lib/done-tests.mjs')).runDoneTests(args, { flagValue, usage: USAGE, doneFailure, rememberedPlan });
   }

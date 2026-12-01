@@ -1,7 +1,8 @@
 // Purpose: `board start` (plan-core-best cb-start-1): claims the pool lane of a startable plan piece, or a snapshot for tess, and
 //   prints the brief to send whole, so the boss never writes a claim, a tess mark or a brief by hand. `--fix` first adds an off-plan
 //   fix to a plan as a piece (start-fix.mjs addFix; with --job, into the added file: a lex re-plan keeps it, and a piece id lex's plan
-//   has is lex's), then starts that piece; a fix piece's brief starts `Fix: <spec>`. `--found` and `--proof-of` are accepted with
+//   has is lex's), then starts that piece; a fix piece's brief starts `Fix: <spec>`. `--check <branch|job>` claims nothing: it prints
+//   lex's check brief (start-check.mjs). `--found` and `--proof-of` are accepted with
 //   `--fix` and ignored (today's rule text still passes them). Briefs: start-tess.mjs, start-dev.mjs.
 // Exports: START_USAGE, runStart(args, session) -> exit code, startPiece({ repo, tick, pieceId, job }) and startTess({ repo, tick,
 //   featureId, job, qa }) -> { lines, exit }.
@@ -28,6 +29,7 @@ import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { readJobPlan } from './added-pieces.mjs';
 import { LAYERS_FILE, appendLayer, jobLayer } from './layers.mjs';
+import { startCheck } from './start-check.mjs';
 import { devBrief } from './start-dev.mjs';
 import { FixRefusal, addFix } from './start-fix.mjs';
 import { QUICK, isFirstFull, notDueWhy, releaseCommand, tessBrief } from './start-tess.mjs';
@@ -39,10 +41,11 @@ import { queueLine } from './tick-queue.mjs';
 
 export const START_USAGE = 'usage: board.mjs start --repo <abs main checkout> --piece <id> [--job <slug>] [--session <id>]\n'
   + '       board.mjs start --repo <abs main checkout> --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]\n'
+  + '       board.mjs start --repo <abs main checkout> --check <branch|job> [--session <id>]\n'
   + '       board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found <who>] [--proof-of <piece>] [--session <id>]';
 const EXIT = Object.freeze({ started: 0, refused: 1, usage: 2 });
 // `--session` is the board the tick loads; board.mjs resolves it (the flag, else CLAUDE_CODE_SESSION_ID)
-const VALUE_FLAGS = Object.freeze({ '--repo': 'repo', '--piece': 'piece', '--tess': 'tess', '--fix': 'fix', '--files': 'files', '--spec': 'spec',
+const VALUE_FLAGS = Object.freeze({ '--repo': 'repo', '--piece': 'piece', '--tess': 'tess', '--fix': 'fix', '--check': 'check', '--files': 'files', '--spec': 'spec',
   '--proof-of': 'proofOf', '--branch': 'branch', '--feature': 'feature', '--job': 'job', '--qa': 'qa', '--found': 'found', '--session': 'session' });
 const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/])/;
 const BOARD_SCRIPT = fileURLToPath(new URL('../board.mjs', import.meta.url));
@@ -68,7 +71,7 @@ function qaLevel(value) {
 }
 
 function parseStartArgs(args) {
-  const options = { repo: null, piece: null, tess: null, fix: null, proofOf: null, files: null, spec: null, branch: null, feature: null, job: null, qa: null, found: null, session: null };
+  const options = { repo: null, piece: null, tess: null, fix: null, check: null, proofOf: null, files: null, spec: null, branch: null, feature: null, job: null, qa: null, found: null, session: null };
   for (let at = 0; at < args.length; at++) {
     const name = VALUE_FLAGS[args[at]];
     if (name === undefined) throw new UsageError(`unknown argument ${JSON.stringify(args[at])} for start. ${START_USAGE}`);
@@ -76,8 +79,8 @@ function parseStartArgs(args) {
     options[name] = args[++at];
   }
   if (!ABSOLUTE_PATH.test(options.repo ?? '')) throw new UsageError(`start needs --repo <absolute path of the main checkout>. ${START_USAGE}`);
-  const forms = [options.piece, options.tess, options.fix].filter((value) => value !== null).length;
-  if (forms !== 1) throw new UsageError(`start needs one of --piece <id>, --tess <feature> and --fix <id>. ${START_USAGE}`);
+  const forms = [options.piece, options.tess, options.fix, options.check].filter((value) => value !== null).length;
+  if (forms !== 1) throw new UsageError(`start needs one of --piece <id>, --tess <feature>, --fix <id> and --check <branch|job>. ${START_USAGE}`);
   if (options.qa !== null && options.tess === null) throw new UsageError(`--qa goes with --tess. ${START_USAGE}`);
   const isFix = options.fix !== null;
   if (isFix !== (options.files !== null) || isFix !== (options.spec !== null)) throw new UsageError(`--fix needs --files and --spec, and they go only with it. ${START_USAGE}`);
@@ -231,7 +234,8 @@ export function runStart(args, session) {
     const repo = openRepo(options.repo, null);
     const tick = readTick(repo.dir, session);
     let result;
-    if (options.fix !== null) result = startFix(repo, session, { tick, options });
+    if (options.check !== null) result = startCheck(repo, tick, options.check);
+    else if (options.fix !== null) result = startFix(repo, session, { tick, options });
     else if (options.piece !== null) result = startPiece({ repo, tick, pieceId: options.piece, job: options.job });
     else result = startTess({ repo, tick, featureId: options.tess, job: options.job, qa: options.qa });
     (result.exit === EXIT.started ? console.log : console.error)(result.lines.join('\n'));
