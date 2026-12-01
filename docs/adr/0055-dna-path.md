@@ -18,8 +18,8 @@
    or drops a file. dev hands each partner to the helper that changes the text it pins, and reports each as `stale pin:` or
    `unchanged: <why>`. tess reports a test broken on main as a pair with the text file it pins. These are plain rules, with no
    script. Where they live: `home/skills/brainstorm/SKILL.md`, `home/agents/lex-brainstorm.md`,
-   `home/skills/plan-writing/SKILL.md`, `home/skills/ladder/SKILL.md`, `home/skills/ask-owner/SKILL.md`, `home/agents/dev.md`
-   and `home/agents/tess.md`.
+   `home/skills/plan-writing/SKILL.md`, `home/skills/ladder/SKILL.md`, `home/skills/ask-owner/SKILL.md`, `home/agents/dev.md`,
+   `home/agents/dev-part.md`, `home/agents/dev-docs.md` and `home/agents/tess.md`.
 2. Main is the truth (dp-truth). A clash with main outside what the brief changes is fixed in the newest change while its lane is
    open, never by bending main. What the brief changes on purpose wins, and its old pins are partners to update. Where it
    lives: `home/CLAUDE.md` (Git), `home/skills/git-linear-history/SKILL.md` and `home/agents/dev.md`.
