@@ -3,12 +3,13 @@
 Lands one lane on its base branch by rebase and fast-forward, then deletes the lane and every other branch already on the base.
 
 Lands one lane on its base branch with one command and keeps history one straight line: it rebases the lane onto the base,
-fast-forwards the base checkout to it with `git merge --ff-only` and writes one line to the
-land ledger (below), then clears the lane's folder away (a pool folder from `git-tidy lane claim` stays for the next lane, any
-other worktree is removed) and deletes its branch, then every other branch whose content is all on the base (one content
-proof, below), prints a `left:` list of the branches still there and why, moves the repository's free old-place lane folders
-out of the project and removes the free ones idle 24 hours, starts the machine sync in the background in the
-setup's own repository (below) and ends with the tick of the base checkout (below). It runs no review and no test; after the land it pushes the base (see Push after the land).
+fast-forwards the base checkout to it with `git merge --ff-only` and writes one line to the land ledger (below), then clears
+the lane's folder away (a pool folder from `git-tidy lane claim` stays for the next lane, any other worktree is removed) and
+deletes its branch, then every other branch whose content is all on the base (one content proof, below), prints a `left:`
+list of the branches still there and why, moves the repository's free old-place lane folders out of the project and removes
+the free ones idle 24 hours, starts the machine sync in the background in the setup's own repository (below) and ends with
+the tick of the base checkout (below). It runs no review and no test; after the land it pushes the base (see Push after the
+land).
 Node 22, git, no dependencies. It replaces `land-lane` (plan 2026-11-24).
 
 ```sh
@@ -36,22 +37,22 @@ Steps, in order; nothing changes until every check has passed:
    switch <c> in <dir>) and land again, or move the lane on purpose: git config branch.<lane>.cs-lane-base <base>, then land
    again`. A lane with no record (an old lane, a branch made with `git worktree add`) lands as before.
 2. Rebase onto the base's sha, read once, with `--reapply-cherry-picks`: a commit is dropped only when its change is already
-   on the base (git's default also drops one whose patch id pairs with a base commit while its change differs). A lane with no
-   commit in common with the base is refused. It runs in the
-   lane's worktree, or, for a branch with no worktree, in the base checkout (which is switched back to the base after).
-   A rebase that stops (a conflict) is aborted, so the lane is left as it was: rebase it by hand
-   (`git rebase --reapply-cherry-picks <base>`), then land again.
-3. Fast-forward: `git merge --ff-only <full sha>` in the base checkout, with the sha the rebase produced.
-   A base that moved since step 2 is refused. Then the base is
-   marked as a base (`git config branch.<base>.cs-base true`), so a later sweep keeps it once you work on another branch; a
-   mark that cannot be written is one `land: <base> not marked as a base: ...` line on stderr, and the landing goes on (exit 0).
-   Then one line goes to the land ledger ("Land ledger" below).
+   on the base (git's default also drops one whose patch id pairs with a base commit while its change differs). A lane with
+   no commit in common with the base is refused. It runs in the lane's worktree, or, for a branch with no worktree, in the
+   base checkout (which is switched back to the base after). A rebase that stops (a conflict) is aborted, so the lane is left
+   as it was: rebase it by hand (`git rebase --reapply-cherry-picks <base>`), then land again.
+3. Fast-forward: `git merge --ff-only <full sha>` in the base checkout, with the sha the rebase produced. A base that moved
+   since step 2 is refused. Then the base is marked as a base (`git config branch.<base>.cs-base true`), so a later sweep
+   keeps it once you work on another branch; a mark that cannot be written is one `land: <base> not marked as a base: ...`
+   line on stderr, and the landing goes on (exit 0). Then one line goes to the land ledger ("Land ledger" below).
 4. Clean-up of the lane's folder, then its branch:
    - A pool folder (`.cs-lanes/<name>-<8 hex>/lane-<n>`, or an old-place `<main worktree>/.claude/worktrees/lane-<n>`, handed out by `git-tidy lane claim` and locked with
      `cs-lane-pool <branch>`) is not removed: git-tidy's `detachLandedSlot` (`../git-tidy/lib/lane-pool.mjs`) detaches it at
-     the landed sha and unlocks it, so `git-tidy lane list` shows it `free` (`busy` while untracked files are there) and the next claim reuses it with its caches warm (`lane folder <path> detached at <sha> (kept for the next
-     lane)`). An old-place folder prints `(free, in the old place inside the project: the lane folder step below moves it out)`
-     instead, and step 6 moves it into the lane home, where the next claims hand it out. Its ignored files (`node_modules`, a local `.env`) stay; the next claim cleans them, and step 6 removes a free folder idle 24 hours
+     the landed sha and unlocks it, so `git-tidy lane list` shows it `free` (`busy` while untracked files are there) and the
+     next claim reuses it with its caches warm (`lane folder <path> detached at <sha> (kept for the next lane)`). An
+     old-place folder prints `(free, in the old place inside the project: the lane folder step below moves it out)` instead,
+     and step 6 moves it into the lane home, where the next claims hand it out. Its ignored files (`node_modules`, a local
+     `.env`) stay; the next claim cleans them, and step 6 removes a free folder idle 24 hours
      (`../git-tidy/README.md`, "lane"). The detach reads the worktrees under the pool lock, so no
      claim or release can change the folder between that read and the switch. A pool folder that cannot be freed (its HEAD
      is not the landed sha, it has tracked changes, or git fails) is never removed or unlocked: it is kept, locked, the

@@ -1,12 +1,11 @@
 // The scratch repository of a scenario: a tiny node:test library with a local bare `origin`, and lane worktrees beside it.
-// Exports: SLUG_SOURCE, SLUG_TEST, LANE_A_HEADER, LANE_B_TAIL, commitArgs(message, extra), mustGit(ctx, args, options),
+// Exports: SLUG_SOURCE, SLUG_TEST, commitArgs(message, extra), mustGit(ctx, args, options),
 // readmeText(readme), makeLibrary(ctx, options), addWorktree(ctx, name, branch), commitAll(ctx, cwd, message).
 // Why: every scenario that lets Claude work, land or push needs a real repo whose only remote is a bare repo in the run root
 // (owner rule: no outward action; E6 pushes only there). The bare repo is made with `git clone --bare` and cs.autoPush is false,
 // so land and the lane-push hook push nothing (ADR 0051); only E6's owner push reaches origin.
-// `src/slug.mjs` has a header line and a last line far apart, so E7's three lanes change different hunks of one file.
 // Invariants: every path is under the scenario folder; commits carry a fixed identity and no signing, so they work under the temp
-// HOME; `testScript: false` leaves package.json without a test script (land runs no test).
+// HOME.
 // Every setup step goes through mustGit: a git step that fails throws, so the scenario ends with a FAIL line naming it instead
 // of running on a repo that is not there (a missing origin read as "unchanged").
 import { join } from 'node:path';
@@ -36,11 +35,6 @@ test('slugify lowers the text and joins its words with a dash', () => {
 });
 `;
 
-/** E7 lane a: a new first line (the header hunk). */
-export const LANE_A_HEADER = '// slug-lib: turns any text into a URL slug (lane a).';
-/** E7 lane b: a new last line (the tail hunk). */
-export const LANE_B_TAIL = "export const VERSION = '0.1.1';";
-
 /** @returns {string[]} git args of a commit with the fixed identity, no signing and no hooks of the owner's git config */
 export const commitArgs = (message, extra = []) => [
   '-c', `user.name=${GIT_IDENTITY.name}`, '-c', `user.email=${GIT_IDENTITY.email}`, '-c', 'commit.gpgsign=false',
@@ -68,13 +62,13 @@ export const readmeText = (readme = '') => `# slug-lib\n\nTurns text into URL sl
 
 /**
  * @param {object} ctx the scenario context (context.mjs)
- * @param {{testScript?: boolean, readme?: string, files?: Record<string, {text: string, mode?: number}>}} options
+ * @param {{readme?: string, files?: Record<string, {text: string, mode?: number}>}} options
  *   extra README lines and extra files (relative path -> text) in the first commit
  * @returns {{repo: string, origin: string}}
  */
-export function makeLibrary(ctx, { testScript = true, readme = '', files = {} } = {}) {
+export function makeLibrary(ctx, { readme = '', files = {} } = {}) {
   const { repo, origin } = ctx;
-  const pkg = { name: 'slug-lib', version: '0.1.0', private: true, type: 'module', ...(testScript ? { scripts: { test: 'node --test test/' } } : {}) };
+  const pkg = { name: 'slug-lib', version: '0.1.0', private: true, type: 'module', scripts: { test: 'node --test test/' } };
   ctx.mkdir(repo);
   mustGit(ctx, ['init', '--quiet', '-b', 'main', repo], { cwd: ctx.dir });
   ctx.write(join(repo, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);

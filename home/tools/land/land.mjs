@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Purpose: land one lane on its base branch with one command: rebase the lane onto the base, fast-forward the base checkout to it and record that in the land ledger (ledger.mjs), then clear the lane away (a pool folder
-//   of `git-tidy lane claim` is kept for the next lane, any other worktree is removed) and delete its branch, then every other
+// Purpose: land one lane on its base branch with one command: rebase the lane onto the base, fast-forward the base checkout to
+//   it and record that in the land ledger (ledger.mjs), then clear the lane away (a pool folder of `git-tidy lane claim` is
+//   kept for the next lane, any other worktree is removed) and delete its branch, then every other
 //   branch whose content is all on the base, and print what is left and why (sweep.mjs; the steps after the fast-forward are in
 //   after-landing.mjs), then moves free old-place lane folders into the lane home and removes idle ones (git-tidy reclaim, 60 s
 //   budget), then, in the setup's own repository, starts the machine sync in the background (sync-after.mjs), then the tick of the base checkout (tick-after.mjs:
@@ -17,7 +18,8 @@
 //   `branch.<lane>.cs-lane-base`), which could bring that base's commits along. A lane with no record lands as before.
 // - The lane is rebased and lands, whatever files both sides changed; land runs no test.
 // - History stays one line: the base moves only by `git merge --ff-only` of the full sha the rebase produced (never a moving
-//   ref). The base's sha is read once: the rebase and the fast-forward both use it, and a base that moved meanwhile is refused. A rebase that stops is aborted, so the lane is left as it was.
+//   ref). The base's sha is read once: the rebase and the fast-forward both use it, and a base that moved meanwhile is
+//   refused. A rebase that stops is aborted, so the lane is left as it was.
 // - After the fast-forward the base is marked as a base (`branch.<base>.cs-base`), so no later sweep deletes it once the owner
 //   works on another branch; a mark that cannot be written is one stderr warning, and the landing goes on and exits 0.
 // - After the land, push.mjs pushes the base to its remote (never forced) and deletes the landed lane/* branch's remote copy; a

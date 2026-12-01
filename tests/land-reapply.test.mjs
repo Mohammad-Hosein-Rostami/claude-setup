@@ -1,7 +1,7 @@
 // Tests that land keeps a commit whose patch id pairs with a base commit while its change differs (tess-review R2): patch ids
 // leave out line numbers, so the same line added at another place in the file pairs with a landed commit. A plain `git rebase`
-// drops such a commit as "already upstream" and land then deletes the branch, so its change is lost. land.mjs and `git-tidy land` rebase with
-// `--reapply-cherry-picks`; a true duplicate still drops, since it becomes empty.
+// drops such a commit as "already upstream" and land then deletes the branch, so its change is lost. land.mjs and `git-tidy
+// land` rebase with `--reapply-cherry-picks`; a true duplicate still drops, since it becomes empty.
 // Every repository is a throw-away one in the OS temp folder (git-tidy-helpers.mjs); each land run gets its own temp HOME, so
 // the ledger goes to <HOME>/.claude/state/land/ there.
 import assert from 'node:assert/strict';
