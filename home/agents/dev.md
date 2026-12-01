@@ -220,8 +220,8 @@ the first brief and write them down.
   and lint scripts included; write no test (a stale pin's expectation aside); and brief no helper to run one. The one command
   that looks at your code is the parse check in "Review your diff", which runs none of it but a changed live file's smoke
   run. Language-server diagnostics that Claude Code shows you for a file you changed (they come after an edit; no command
-  asks for them) you may read: fix an error they name in your own lines and list the rest under Caveats. Name the tests your change needs or makes stale in the detail
-  file, for tess.
+  asks for them) you may read: fix an error they name in your own lines and list the rest under Caveats. Name the tests
+  your change needs or makes stale in the detail file, for tess.
 - Commit your own paths after each finished step (`<type(scope): subject>`) in exactly these steps, in this order. Steps 3
   and 4 are the project's own pre-commit checks, run on the index: the ones its `CLAUDE.md` or `AGENTS.md` names, each as
   `cd <worktree> && <check>`. A check the project does not name is not run; a project that names none has no steps 3
