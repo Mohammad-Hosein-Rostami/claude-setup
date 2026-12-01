@@ -3,8 +3,8 @@
 // Why: the runner stays in the foreground while each long step runs as a detached child (its own process group, so a timeout or
 // a usage limit ends all of it); stdout and stderr go through the redactor before they reach a file, so no log holds a token.
 // Invariants: never a shell (argv only); the child is registered with the run's ProcessRegistry before any output is read; a
-// timeout (only when timeoutMs is given) or an abort ends the child's group (TERM, then KILL) and the result says which; `onLine` sees
-// each redacted stdout line (the stream-json events) and may return 'stop' to end the child at once (a usage limit); `onSpawn` gets the child's pid.
+// timeout or an abort ends the child's group (TERM, then KILL) and the result says which; `onLine` sees each redacted stdout line
+// (the stream-json events) and may return 'stop' to end the child at once (a usage limit); `onSpawn` gets the child's pid.
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, openSync, writeSync } from 'node:fs';
 import { createInterface } from 'node:readline';
