@@ -123,7 +123,20 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   under **Caveats**.
 - Before your report, review your diff once: the parse check of each changed file (`node --check <file>` for .js, .mjs
   and .cjs, `bash -n <file>` for .sh, `node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' <file>`
-  for .json; it parses only and runs none of the code); read your whole diff (`git -C <your worktree> diff <BASE>..HEAD`);
+  for .json; it parses only and runs none of the code, but a changed live file's smoke run).
+  A changed live file (home/hooks/*, settings/*.json, home/tools/land/*, home/tools/board/*) also gets one smoke run of
+  a few seconds, with a scratch HOME and TMPDIR in the same Bash call: `<scratch>` is a new literal folder
+  `smoke-<branch>` in your scratchpad (each `/` as `-`), never a variable from an earlier call, and the call starts `cd
+  <your worktree> && mkdir -p <scratch>/home <scratch>/tmp && ...`. A hook (or the hook that imports a changed
+  home/hooks/lib file): `printf '%s' '<its sample JSON>' | HOME=<scratch>/home TMPDIR=<scratch>/tmp node
+  home/hooks/<name>.mjs`, exit 0 expected. A board file: `git clone -q <your worktree> <scratch>/clone && env -u
+  CLAUDE_CODE_SESSION_ID HOME=<scratch>/home TMPDIR=<scratch>/tmp node home/tools/board/board.mjs peers --repo
+  <scratch>/clone`, exit 0 expected. A land file: `HOME=<scratch>/home TMPDIR=<scratch>/tmp node
+  home/tools/land/land.mjs --help`, which prints its usage and exits 2 (land has no read-only command), exit 2 expected.
+  settings/*.json: each hook a changed line names, run as a hook. A crash (a stack trace) or another exit than the
+  expected one is a failed parse check. It runs no test suite and gives no grade; leave the scratch folder, never delete
+  through HOME, TMPDIR or a variable.
+  Then read your whole diff (`git -C <your worktree> diff <BASE>..HEAD`);
   each hunk serves an acceptance line (one that serves none comes out); walk each case and user through it; read the
   likeliest wrong path once more, then once more for what it touches (security, data, money, concurrency, a gate). Fix
   only a defect you can name (its file:line and the input it fails on).

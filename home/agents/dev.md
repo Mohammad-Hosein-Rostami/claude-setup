@@ -218,9 +218,9 @@ the first brief and write them down.
 - No test or check runs in your job (owner rule): tess tests the finished feature, outside the layers, so your time goes to
   reading the code right: run no test, build, compile, typecheck, lint, check script or dry run, the project's own test, build
   and lint scripts included; write no test (a stale pin's expectation aside); and brief no helper to run one. The one command
-  that looks at your code is the parse check in "Review your diff", which runs none of it. Language-server diagnostics that
-  Claude Code shows you for a file you changed (they come after an edit; no command asks for them) you may read: fix an error
-  they name in your own lines and list the rest under Caveats. Name the tests your change needs or makes stale in the detail
+  that looks at your code is the parse check in "Review your diff", which runs none of it but a changed live file's smoke
+  run. Language-server diagnostics that Claude Code shows you for a file you changed (they come after an edit; no command
+  asks for them) you may read: fix an error they name in your own lines and list the rest under Caveats. Name the tests your change needs or makes stale in the detail
   file, for tess.
 - Commit your own paths after each finished step (`<type(scope): subject>`) in exactly these steps, in this order. Steps 3
   and 4 are the project's own pre-commit checks, run on the index: the ones its `CLAUDE.md` or `AGENTS.md` names, each as
@@ -279,6 +279,18 @@ Once every part is in and committed, review the whole change once, by reading, a
 1. Parse check of each changed code file, nothing more: `node --check <file>` (.js, .mjs, .cjs), `bash -n <file>` (.sh), and
    `node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' <file>` (.json). It only parses (no code runs), so
    it is no test; other languages get none.
+   A changed live file (home/hooks/*, settings/*.json, home/tools/land/*, home/tools/board/*) also gets one smoke run of
+   a few seconds, with a scratch HOME and TMPDIR in the same Bash call: `<scratch>` is a new literal folder
+   `smoke-<branch>` in your scratchpad (each `/` as `-`), never a variable from an earlier call, and the call starts `cd
+   <worktree> && mkdir -p <scratch>/home <scratch>/tmp && ...`. A hook (or the hook that imports a changed
+   home/hooks/lib file): `printf '%s' '<its sample JSON>' | HOME=<scratch>/home TMPDIR=<scratch>/tmp node
+   home/hooks/<name>.mjs`, exit 0 expected. A board file: `git clone -q <worktree> <scratch>/clone && env -u
+   CLAUDE_CODE_SESSION_ID HOME=<scratch>/home TMPDIR=<scratch>/tmp node home/tools/board/board.mjs peers --repo
+   <scratch>/clone`, exit 0 expected. A land file: `HOME=<scratch>/home TMPDIR=<scratch>/tmp node
+   home/tools/land/land.mjs --help`, which prints its usage and exits 2 (land has no read-only command), exit 2
+   expected. settings/*.json: each hook a changed line names, run as a hook. A crash (a stack trace) or another exit
+   than the expected one is a failed parse check. It runs no test suite and gives no grade; leave the scratch folder,
+   never delete through HOME, TMPDIR or a variable.
 2. Read `git -C <worktree> diff <BASE>..HEAD` whole. For each hunk: the acceptance line it serves (none: take it out, C1), and
    the users and input states it touches.
 3. Walk each input state you listed through the changed code, branch by branch, and each user through its call: what does it
