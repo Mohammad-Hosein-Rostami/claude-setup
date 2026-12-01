@@ -115,7 +115,7 @@ The gate has no edit tool; it records one row per run of this command:
 ```
 node -e 'const fs=require("fs"),[f,k,v,by]=process.argv.slice(1),m=JSON.parse(fs.readFileSync(f,"utf8"));m.verdicts??={by,rows:{}};m.verdicts.by=by;m.verdicts.rows[k]=v;fs.writeFileSync(f,JSON.stringify(m,null,2)+"\n")' <matrix> '<row key>' yes|no pixel-qa|tess
 ```
-Give one of `yes` or `no`, and one of `pixel-qa` or `tess`.
+Give one of `yes` or `no`, and one of `pixel-qa` or `tess`. A row key that holds a `'` is written `'\''` inside the quotes.
 
 ## Results
 `--results F` (repeatable): a JSON array (or `{"results":[...]}`) of `{surface,state,locale,width,status:"pass|fail",evidence}`,
