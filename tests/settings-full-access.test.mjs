@@ -1,5 +1,6 @@
-// Tests that the settings layers (settings/base.json and the OS files) keep the owner's full-access setup: bypass mode, no
-// permission-gating hooks, no ask list, no sandbox, workflows off, and only hooks whose script exists under home/.
+// Tests that the settings layers (settings/base.json and the OS files) keep the owner's full-access setup: bypass mode,
+// the only gating hook is one PreToolUse hook (the delete guard) and there is no PermissionRequest hook, no ask list, no sandbox,
+// workflows off, and only hooks whose script exists under home/.
 // Exports: none (node:test file). Reads the files as they are in the repo; nothing is merged or run.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,8 +12,9 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const LAYER_NAMES = ['base', 'macos', 'linux', 'windows'];
 const layers = Object.fromEntries(LAYER_NAMES.map((name) => [name, JSON.parse(readFileSync(join(REPO, 'settings', `${name}.json`), 'utf8'))]));
 const base = layers.base;
-const BASE_HOOK_EVENTS = ['Notification', 'PostToolUse', 'PostToolUseFailure', 'PreCompact', 'SessionEnd', 'SessionStart', 'Stop', 'StopFailure', 'SubagentStop'];
-const GATING_HOOK_EVENTS = ['PreToolUse', 'PermissionRequest'];
+const BASE_HOOK_EVENTS = ['Notification', 'PostToolUse', 'PostToolUseFailure', 'PreCompact', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'StopFailure', 'SubagentStop'];
+const GATING_HOOK_EVENTS = ['PermissionRequest'];
+const BASE_ONLY_HOOK_EVENTS = ['PreToolUse'];
 const WORKFLOW_RULE = /workflow/i;
 const HOME_PLACEHOLDER = '{{CLAUDE_HOME}}';
 const HOME_SCRIPT = /\{\{CLAUDE_HOME\}\}\/([^"\s]+)/;
@@ -26,9 +28,19 @@ test('base mode is bypassPermissions', () => {
 });
 
 for (const name of LAYER_NAMES) {
-  test(`${name} layer has no PreToolUse or PermissionRequest hook`, () => {
+  test(`${name} layer has no PermissionRequest hook, and only base has a PreToolUse hook (the delete guard)`, () => {
     const events = Object.keys(layers[name].hooks ?? {});
     for (const gating of GATING_HOOK_EVENTS) assert.ok(!events.includes(gating), `${name}.json has a ${gating} hook`);
+    if (name !== 'base') {
+      for (const baseOnly of BASE_ONLY_HOOK_EVENTS) assert.ok(!events.includes(baseOnly), `${name}.json has a ${baseOnly} hook`);
+      return;
+    }
+    assert.equal(base.hooks.PreToolUse.length, 1);
+    const [group] = base.hooks.PreToolUse;
+    assert.equal(group.matcher, 'Bash|Monitor');
+    assert.equal(group.hooks.length, 1);
+    assert.ok(group.hooks[0].command.includes('hooks/delete-guard.mjs'));
+    assert.equal(group.hooks[0].onFailure, 'block');
   });
 
   test(`${name} layer has no permissions.ask and no sandbox`, () => {
@@ -42,7 +54,7 @@ for (const name of LAYER_NAMES) {
   });
 }
 
-test('base hook events are exactly Notification, PostToolUse, PostToolUseFailure, PreCompact, SessionEnd, SessionStart, Stop, StopFailure and SubagentStop', () => {
+test('base hook events are exactly Notification, PostToolUse, PostToolUseFailure, PreCompact, PreToolUse, SessionEnd, SessionStart, Stop, StopFailure and SubagentStop', () => {
   assert.deepEqual(Object.keys(base.hooks).sort(), BASE_HOOK_EVENTS);
 });
 

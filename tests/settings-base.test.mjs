@@ -1,5 +1,5 @@
 // Tests for the hook wiring of settings/base.json: SessionStart covers a fork, and the retired stop-hook cap is gone from env.
-// Read-only on the repo. (The blocking hooks are unwired: settings-full-access.test.mjs pins that no PreToolUse hook is left.)
+// Read-only on the repo. (The blocking hooks are unwired: settings-full-access.test.mjs pins that the one PreToolUse hook is the delete guard.)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
