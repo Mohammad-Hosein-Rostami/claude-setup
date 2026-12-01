@@ -20,8 +20,8 @@ description: Use when writing or changing tests - new behaviour, a bug repro, a 
    `indexOf` checks, negative text asserts that a copy change passes, an env knob set in every case, a precondition never reached.
 8. Determinism: no sleeps (await the event, fake the clock), seeded randomness, unique temp folders, no network, no order
    dependence. No elapsed-time asserts and no time caps that only stop a hang (the agent running the suite stops a hung file); a
-   child a test does not test gets the product's never-kill setting, never a big number. Run each new test 3 times and once with
-   its whole file.
+   child a test does not test runs with the product's never-kill option (`neverKill` for the project agents child, `--never-kill`
+   for project-merge, `noDeadline` for disk-clean), never a big number. Run each new test 3 times and once with its whole file.
 9. Cross-platform: `path.join`, `os.tmpdir()`, no shell-only syntax inside tests, line endings not assumed. Tests must pass on
    macOS, Linux and Windows.
 10. Never (C13): skip, `.only`, `todo`, deleted or loosened assertions, `-u` snapshot updates to go green, raised timeouts, a
