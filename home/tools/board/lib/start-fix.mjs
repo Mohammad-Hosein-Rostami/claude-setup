@@ -1,18 +1,17 @@
 // Purpose: the plan side of `board start --fix` (plan lean-pass lp-fx2): adds an off-plan fix to a plan as a piece, so the tick's
 //   queue, its tess marks and `board done` treat it as any plan piece and `start --piece` can claim it later.
 // Exports: FIX_PREFIX, FixRefusal, addFix({ repo, tick, id, files, spec, branch, job, feature, env }) ->
-//   { job, planPath, feature, isNew }. currentPlan(repo, tick, { planPath, writePath, isOwn, isAdded }, env) ->
-//   { raw, checked, mode }, removeDeadTemps, replacePlan (the plan writing steps lib/set-proof.mjs shares).
+//   { job, planPath, feature, isNew }.
 // Plans: without `job`, the repository's own fixes plan `<repoStateDir>/fixes.pieces.json` (job `fixes`, `rolling: true`, made on
 //   first use and remembered for the tick), with one feature and one piece per fix; with `job` and `feature`, that job gets a
 //   piece of that feature (the fix of a must-fix, so one tess re-checks the feature). For a lex job the piece goes into the
 //   board's own `<repoStateDir>/added-<job>.pieces.json` (lib/added-pieces.mjs), merged into lex's plan on every read: lex's
 //   file is never written, a lex re-plan keeps the piece, and a piece id lex's plan has is lex's. With `job` of the fixes plan,
 //   the piece goes into the fixes plan, as without `job`. Every fix piece carries `acceptance: "Fix: <spec>"`, the dev brief's
-//   first line (start.mjs). The fix's own proof comes from dev's set-proof (lib/set-proof.mjs).
-// Invariants: `start --fix` and lib/set-proof.mjs re-read and edit the file they write under `<file>.lock` (tick-jobs.mjs
-//   withStateLock), write `<file>.<pid>.tmp` beside it, check that (readPlan, or for an added file the job's plan merged with it,
-//   added-pieces.mjs replaceAdded), rename it over the file. A crash leaves the old file and at most that temp file, which the
+//   first line (start.mjs).
+// Invariants: `start --fix` re-reads and edits the file it writes under `<file>.lock` (tick-jobs.mjs
+//   withStateLock), writes `<file>.<pid>.tmp` beside it, checks that (readPlan, or for an added file the job's plan merged with it,
+//   added-pieces.mjs replaceAdded) and renames it over the file. A crash leaves the old file and at most that temp file, which the
 //   next writer removes once its pid is gone. A fix's files are repository-relative (`/`, never absolute, never `..`, no NUL or
 //   line break) and its spec one line of at most MAX_SPEC_CHARS. An id the job's plan (with its added pieces) already has is refused,
 //   unless it is the same fix again: then nothing is written and the start runs again (a start refused or killed after the
@@ -41,7 +40,7 @@ const DRIVE = /^[A-Za-z]:/; // `C:\x`, and `C:x`, which Windows reads against th
 const LINE_OR_NUL = /[\0\r\n]/;
 const PERMISSION_BITS = 0o777; // a lex plan keeps its own mode when the fix is renamed over it
 
-/** A refusal from `board start --fix` or `board set-proof` (exit 1). Clean the message because it may hold the caller's text. */
+/** A refusal from `board start --fix` (exit 1). Clean the message because it may hold the caller's text. */
 export class FixRefusal extends Error {}
 
 /** The fix's files with `/` (Windows `\`, as readPlan reads them), or the refusal of the first one that is no repository path. */
@@ -89,7 +88,7 @@ function targetPlan(repo, tick, { job, feature, env }) {
  *   with the added pieces merged in) and the mode to write
  * @throws {UsageError} a plan or added file that does not read: the refusal of readPlan or readJobPlan
  */
-export function currentPlan(repo, tick, { planPath, writePath, isOwn, isAdded }, env = process.env) {
+function currentPlan(repo, tick, { planPath, writePath, isOwn, isAdded }, env = process.env) {
   if (isOwn && lstatOrNull(writePath) === null) {
     const plan = { job: FIXES_JOB, repo: repo.dir, base: tick.main.sha, rolling: true, features: [], pieces: [] };
     return { raw: plan, checked: plan, mode: FILE_MODE };
@@ -123,7 +122,7 @@ function refuseTaken(repo, checked, piece, env) {
 }
 
 /** Removes the temp files of writers that died before their rename (`<plan>.<pid>.tmp`, pid gone); a live pid's stays. */
-export function removeDeadTemps(planPath) {
+function removeDeadTemps(planPath) {
   const prefix = `${basename(planPath)}.`;
   for (const name of readdirSync(dirname(planPath))) {
     const pid = name.startsWith(prefix) && name.endsWith(TEMP_SUFFIX) ? name.slice(prefix.length, -TEMP_SUFFIX.length) : '';
@@ -143,7 +142,7 @@ function isGone(pid) {
 }
 
 /** Writes the plan to `<plan>.<pid>.tmp`, checks it with readPlan and renames it over the plan; the temp file never stays. */
-export function replacePlan(repo, planPath, { raw, mode }) {
+function replacePlan(repo, planPath, { raw, mode }) {
   const temp = `${planPath}.${process.pid}${TEMP_SUFFIX}`;
   try {
     rmSync(temp, { force: true }); // our own pid's: left by an earlier process that had it, as we hold the lock

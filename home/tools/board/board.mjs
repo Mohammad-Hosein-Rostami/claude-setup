@@ -14,8 +14,7 @@
 // first adds an off-plan fix to a plan as a piece (lib/start-fix.mjs). `peers` prints a short read-only status of main, the lanes
 // in flight with their agents and files, the newest lands and, with `--piece`, what touches that piece's files
 // (lib/peers.mjs); it writes nothing of its own.
-// `ladder` records a run's layer in the trust log (`--start`, `--move`; lib/ladder.mjs).
-// `set-proof` records a fix piece's own proof (and guard commands) before the build, at any layer (lib/set-proof.mjs).
+// `ladder` records a job's layer (`--start`, `--move`; lib/ladder.mjs).
 // Usage: node board.mjs refresh --session <id> [--force]
 //        node board.mjs show [--session <id>] [--refresh] [--json]   (session default CLAUDE_CODE_SESSION_ID)
 //        node board.mjs tick --repo <abs> [--plan <abs pieces.json>] [--session <id>] [--json]
@@ -26,15 +25,14 @@
 //        node board.mjs start --repo <abs> --piece <id> [--job <slug>] [--session <id>]   |   --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]
 //        node board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found <who>] [--proof-of <piece>] [--session <id>]
 //        node board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]   (session default CLAUDE_CODE_SESSION_ID)
-//        node board.mjs ladder --repo <abs> --start <run> --layer <1|2|3> --why <text>   |   --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|spot|codex|other] --why <text>
-//        node board.mjs set-proof --repo <abs> --piece <id> [--job <slug>] --proof <command> [--proof <command>]... [--guard <command>]... [--replace]
+//        node board.mjs ladder --repo <abs> --start <job> --layer <1|2|3> --why <text>   |   --move <job> --layer <2|3> --why <text>
 // Exit: refresh 0 after a refresh (written or not: a refresh never fails loudly); show 0 shown, 1 no board file for the session
 // (it prints the refresh command to run); tick 0 shown, 1 findings, 2 usage or a bad plan (lib/tick.mjs); done 0 recorded, 1 the
 // feature's mark is at another sha or `--at`, 2 usage (no mark and no remembered plan, a feature not in it, a sha not on the base)
 // or marks that cannot be read or written (2), done --tests 0 recorded, 1 refused (no remembered plan of the job, the piece not in it,
 // a branch that is no test branch), 2 usage (nothing written);
 // start 0 started or brief again, 1 refused, 2 usage (lib/start.mjs); peers 0 shown, 2 usage (lib/peers.mjs);
-// ladder 0 recorded or shown, 1 refused, 2 usage (lib/ladder.mjs); set-proof 0 recorded, 1 refused, 2 usage (lib/set-proof.mjs); 2 usage.
+// ladder 0 recorded or shown, 1 refused, 2 usage (lib/ladder.mjs); 2 usage.
 import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -51,8 +49,7 @@ const USAGE = 'usage: board.mjs refresh --session <id> [--force]\n       board.m
   + '       board.mjs start --repo <abs> --piece <id> [--job <slug>] [--session <id>] | --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]\n'
   + '       board.mjs start --repo <abs> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found <who>] [--proof-of <piece>] [--session <id>]\n'
   + '       board.mjs peers --repo <abs> [--job <slug>] [--piece <id>] [--since <40-hex>] [--session <id>]\n'
-  + '       board.mjs ladder --repo <abs> --start <run> --layer <1|2|3> --why <text> | --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|spot|codex|other] --why <text>\n'
-  + '       board.mjs set-proof --repo <abs> --piece <id> [--job <slug>] --proof <command> [--proof <command>]... [--guard <command>]... [--replace]';
+  + '       board.mjs ladder --repo <abs> --start <job> --layer <1|2|3> --why <text> | --move <job> --layer <2|3> --why <text>';
 const SCRIPT = fileURLToPath(import.meta.url);
 const SHORT_SHA = 8;
 const DONE_EXIT = Object.freeze({ recorded: 0, noMark: 1, usage: 2 });
@@ -187,15 +184,6 @@ async function ladder(args) {
   return runLadder(args);
 }
 
-/**
- * The `set-proof` command records a fix piece's proof (lib/set-proof.mjs runSetProof). Imported only when run, as tick is:
- * refresh must never fail on a module only set-proof needs.
- */
-async function setProof(args) {
-  const { runSetProof } = await import('./lib/set-proof.mjs');
-  return runSetProof(args);
-}
-
 function main(args, session) {
   if (args[0] === 'show') return show(session, args);
   if (args[0] === 'tick') return tick(session, args.slice(1));
@@ -203,7 +191,6 @@ function main(args, session) {
   if (args[0] === 'start') return start(session, args.slice(1));
   if (args[0] === 'peers') return peers(session, args.slice(1));
   if (args[0] === 'ladder') return ladder(args.slice(1));
-  if (args[0] === 'set-proof') return setProof(args.slice(1));
   if (args[0] !== 'refresh') {
     console.error(USAGE);
     return 2;

@@ -12,23 +12,27 @@
 // Invariants: a piece is claimed only when the tick calls it startable (after, waits, overlap, clash), the base has no finding of its
 //   own and the ledger reads (an unread ledger hides every land); the pool lock lets two starts of one piece make one claim. A piece
 //   whose branch a pool lane holds gets no second claim: its brief prints again when no live agent is on it, its `BASE:` the commit the
-//   lane's branch is on, not the base's tip now. `--tess` claims the snapshot first, then writes the mark, so a crash between leaves a
+//   lane's branch is on, not the base's tip now. A new claim of a piece appends a `start` line for the job's current layer to the
+//   layer record (layers.mjs); a record that cannot be written is one stderr line and the start goes on. `--tess` claims the snapshot first, then writes the mark, so a crash between leaves a
 //   spare snapshot (released by its printed command), never a mark with no folder. Two `--tess` starts of one feature at once may both claim and mark (TODO(F3): the refusal check is not
 //   under the marks lock). While the tick reads the agents as unknown (`agentsProblem`), a claimed piece's brief again and `--tess` are
 //   refused (`start refused: agents unknown (<why>); run it again`). Every name and path printed goes through cleanText, and every path
 //   through shellWord. Exit 0 started or brief again, 1 refused (`start refused: <why>` on stderr; a fix start refused after its add
 //   says it is queued), 2 usage (a bad flag or id, no remembered plan, a failed tick) and any unexpected failure.
 import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { UsageError, gitText } from '../../git-tidy/lib/git.mjs';
 import { claimPrepared, laneExit } from '../../git-tidy/lib/lane-cli.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { readJobPlan } from './added-pieces.mjs';
+import { LAYERS_FILE, appendLayer, jobLayer } from './layers.mjs';
 import { devBrief } from './start-dev.mjs';
 import { FixRefusal, addFix } from './start-fix.mjs';
 import { QUICK, isFirstFull, notDueWhy, releaseCommand, tessBrief } from './start-tess.mjs';
 import { pieceBranch } from './tick-features.mjs';
+import { repoStateDir } from './tick-jobs.mjs';
 import { clean, short } from './tick-lines.mjs';
 import { writeMark } from './tick-marks.mjs';
 import { queueLine } from './tick-queue.mjs';
@@ -160,9 +164,12 @@ export function startPiece({ repo, tick, pieceId, job }) {
   if (lane !== undefined) return briefAgain(repo, tick, { plan, piece, lane });
   const why = pieceBlock(tick, entry, piece);
   if (why !== null) return refused(why);
+  const current = jobLayer(repo.dir, plan.job); // before the claim: an unreadable layer record fails the start before a lane is taken
   const claim = tryClaim(repo, { branch });
   if (claim.error !== undefined || claim.notReady !== null) return claimRefusal(claim);
   const { claimed } = claim;
+  const event = { kind: 'start', job: plan.job, piece: piece.id, branch, sha: claimed.base, layer: current.layer, why: current.why };
+  if (!appendLayer(repo.dir, event)) console.error(`board start: the layer record was not written: ${clean(join(repoStateDir(repo.dir), LAYERS_FILE))}`);
   return { lines: [`started ${clean(branch)} in ${claimed.slot} at ${short(claimed.base)} (job ${entry.job})`, ...devBrief(repo, { plan, piece, folder: claimed.folder, base: claimed.base })], exit: EXIT.started };
 }
 
