@@ -15,7 +15,7 @@ import { everythingPrinted, makeProject } from './env-names-fixtures.mjs';
 const lines = (...parts) => `${parts.join('\n')}\n`;
 const onlyPosix = { skip: process.platform === 'win32' ? 'no FIFO, symlink flags or mkfifo on Windows' : false };
 const MAX_BYTES = 1024;
-const FLIP_MILLISECONDS = 1500;
+const READS = 1000;
 const READ_TIMEOUT_MILLISECONDS = 15000;
 
 // R3-1: dotenv reads `\"` as an escaped quote, so a value such as "C:\\logs\\" is unclosed for it and later lines are value text.
@@ -81,7 +81,7 @@ test('R3-2: a file swapped for a FIFO or a symlink while the scan runs neither h
   const reader = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import { readEnvFile } from ${JSON.stringify(READER_URL)};
     const seen = new Set();
-    for (const end = Date.now() + ${FLIP_MILLISECONDS}; Date.now() < end;) for (const name of readEnvFile(process.argv[1]).names) seen.add(name);
+    for (let read = 0; read < ${READS}; read += 1) for (const name of readEnvFile(process.argv[1]).names) seen.add(name);
     console.log(JSON.stringify([...seen]));
   `, join(dir, '.env')], { encoding: 'utf8', timeout: READ_TIMEOUT_MILLISECONDS });
   flipper.kill('SIGKILL');
