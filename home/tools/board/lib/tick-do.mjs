@@ -192,7 +192,7 @@ function headerOf(tick, count) {
  * @param {object} tick tick.mjs tickFacts's result
  * @returns {{ header: string, steps: { kind: 'land'|'check'|'hold'|'resume'|'release'|'tess'|'start-dev'|'test-branch'|'sync'
  *   |'sync-failed'|'report', text: string, command: string|null }[] }} the `next:` line and each step: what it is and why, and the command
- *   to run as printed (null for a step with no command: resume)
+ *   to run as printed (null for a step with no command: resume, hold)
  */
 export function doSteps(tick) {
   const nowMs = Date.now();
