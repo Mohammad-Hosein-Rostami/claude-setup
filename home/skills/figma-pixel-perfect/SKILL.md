@@ -80,9 +80,9 @@ own source or Figma's export at 2x (`ui-check figma-pull --file <key> --node <id
    (a diagnostic state), plus a "settled, do not report again" list for the owner. No owner approval during the work: the final
    report lists every accepted difference with its reason, and the owner checks them when the work is done.
 
-pixel-qa is one final pixel gate per finished screen: the boss starts it once the screen's last section is built, outside the
-layers, on the tree that lands (same matrix, URL, widths). It writes the review page (`ui-proof review-page`) and only its PASS
-counts (`ui-proof check` holds it); its verdict never holds a land. A pixel-qa failure goes in its report to the boss, who
+pixel-qa is one independent final whole-screen verdict per finished screen: the boss starts it once the screen's last section is
+built, outside the layers, on the rebased tree (same matrix, URL, widths); it does not hold a land. It writes the review page
+(`ui-proof review-page`) and only its PASS counts (`ui-proof check` records it). A pixel-qa failure goes in its report to the boss, who
 decides: a fix is a new layer-1 part.
 
 ## UI brief template (the lead fills every field)
@@ -100,5 +100,5 @@ decides: a fix is a new layer-1 part.
 - The owner gets a live page: the review page of pixel-qa's final gate, in its report.
 
 Done-gate, builder: the last `compare` PASS on each frame of its section and its section's responsive checks (or open items with
-proven causes). The screen's final gate is pixel-qa's: the full run PASS on the tree that lands with its review page path,
+proven causes). The screen's final whole-screen verdict is pixel-qa's: the full run PASS on the rebased tree with its review page path,
 commands and verdict lines quoted.

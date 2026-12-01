@@ -19,7 +19,7 @@ import { UsageError } from './errors.mjs';
 import { PIXEL } from './tolerances.mjs';
 
 export const LEDGER_FILE = 'ledger.json';
-const PLATEAU_ROUNDS = 2; // two failing rounds in a row without a gain = plateau (standards/figma.md, figma-pixel-perfect step 5)
+const PLATEAU_ROUNDS = 2; // two failing rounds in a row without a gain = plateau (standards/figma.md, figma-pixel-perfect step 7)
 const ODIFF_PACKAGE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', 'odiff-bin', 'package.json');
 
 /** The installed odiff version; a missing package is a setup error (the pixel gate cannot run without it either). */

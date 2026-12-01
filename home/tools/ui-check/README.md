@@ -290,7 +290,7 @@ these fields read as before. `timing` holds `{ wallMs, phases: { <phase>: ms } }
 `--no-worse` and `--same` ignore it), and records in `results.json` get no field for it. `batch` prints no time line; its timing is in the ledger. A run with `--reuse` also writes `reuse: { from, reused, rendered }` (section "`--reuse`" below).
 - `--prev RUN` (the previous round's `--out` folder or its `ledger.json`): per state `identical` (same sha256 and counts), `gain`, `no-gain` (a failing state
   whose pixels and rows did not go down) or `new`, with the change in pixels and rows; `PLATEAU` after 2 no-gain rounds in a row:
-  change approach (figma-pixel-perfect step 5), never lower the bar.
+  change approach (figma-pixel-perfect step 7), never lower the bar.
 - `--no-worse RUN`: against the lane's reference run (a `run` on the base tip at lane start), per state `identical` (same sha256 and counts: a
   matching hash with other counts is judged on the counts), `equal` (same
   counts, other bytes), `better`, `worse`, `new` (INFO: no reference row) or `missing`; any `worse`, `missing` or a different pixel

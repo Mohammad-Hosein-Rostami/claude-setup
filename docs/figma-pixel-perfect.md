@@ -3,8 +3,8 @@
 Goal: exact at each Figma frame size, valid by invariants at every width in between, with few MCP calls and no
 screenshots in the model's context. Skill: `figma-pixel-perfect`. Rules and tolerances: `home/standards/figma.md`.
 Tool: `home/tools/ui-check/` (README beside it). Agent for the build and the section compare loop: `dev-pixel` (one screen section per
-part); one final gate per finished screen, on the tree that lands: `pixel-qa` (read-only, only its PASS counts; the boss starts
-it once the screen's last section is built, outside the layers; it never holds a land).
+part); one independent final whole-screen verdict per finished screen, on the rebased tree: `pixel-qa` (read-only, only its PASS
+counts; the boss starts it once the screen's last section is built, outside the layers; it does not hold a land).
 
 When this path runs: the check plan (`node ~/.claude/tools/ui-proof/ui-proof.mjs plan`, rules in `home/standards/ui-checks.md`) is
 pixel when the request has a design word or Figma link, or a look change reaches a screen with a Figma frame. Pixel work goes
