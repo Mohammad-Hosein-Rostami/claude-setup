@@ -2,7 +2,8 @@
 
 Helper modules for the hooks in `home/hooks/` (one folder up). A hook script reads the event, calls these helpers and
 prints the answer. They hold the rules, so a rule can be tested without starting a hook. Plain Node 22 ES modules, no
-dependencies. Each file starts with a comment that lists its exports.
+dependencies, except the two `.cjs` files, `delete-targets.cjs` and `node-delete-guard.cjs`: `node-delete-guard.cjs` is loaded by
+`--require` through `NODE_OPTIONS`, which takes CommonJS on every Node 22 release. Each file starts with a comment that lists its exports.
 
 ## What is here
 
@@ -34,6 +35,10 @@ Other hooks:
 - `project-note-key.mjs`, `project-setup-scan.mjs`, `project-setup-files.mjs`, `project-merge-text.mjs`: the parts of the note `project-merge.mjs` prints. `project-note-key.mjs` finds the repo key (the `remote.origin.url` name with scheme, userinfo, host, port, `.git` and `_git` removed, as `<seg-2>-<seg-1>` then `<seg-1>`; else the main checkout's folder name, found from `git rev-parse --git-common-dir` so a worktree maps to it; without git the highest folder below HOME holding `.svn`, else the folder name) and reads the notes by it (regular files with one name only, at most 8 KiB each; a git failure in a repository gives no key, never a guessed one). `project-setup-scan.mjs` reads the project's AI files without following any link (each link it meets is named under "Not checked"), under entry, depth, size and time limits, and keeps values only for the model, effort, permission mode, `disableAllHooks` and our check switches (every other setting and env value by its key alone); it also exports `teamSetEnv` (env keys the committed settings set and the local file does not; every key is read, not only the first 200 the note shows). `project-setup-files.mjs` holds the scan's folder walk (root down to the session folder), its JSON read and the instruction, rules, skills and agents parts; `project-setup-scan.mjs` imports it, never the other way.
 - `team-switch.mjs`: our switches (`CLAUDE_POST_EDIT_SKIP`, `CLAUDE_POST_EDIT_TRUST_FORMAT`) as a hook may honour them: one set only by a project's committed `.claude/settings.json` (not by `.claude/settings.local.json` or the shell alone), or met with an unreadable settings file, is ignored with a one-line warning and the check runs (owner R22-Q3: the stricter rule applies). The project folders are `CLAUDE_PROJECT_DIR` plus the folders the hook knows, never the home folder (its settings are the user's own). Used by `post-edit.mjs`. `project-merge-text.mjs` is the wording and the 6,000-character cap; every repository name goes through `shown-name.mjs`.
 
+Delete guard:
+- `delete-targets.cjs`: `protectedReason(path)` says why a path is a protected place (the root folder, your home folder or a folder that holds it, a top-level entry of your home folder, a repository's lane pool folder, a temp root, Claude's scratch folder, a `.git` folder), or `null`. Its strict mode adds more places for the Bash delete-guard hook.
+- `node-delete-guard.cjs`: the preload that `env.NODE_OPTIONS` in `settings/base.json` loads into every node process Claude starts. A recursive delete of a protected place throws `EPERM` (`delete guard: refused a recursive delete of <path>: <reason>.`); other deletes run as before. It never throws or prints while loading.
+
 ## Test
 
 Tests live in `tests/` (one folder up from `home/`, at the repo root). Run all of them:
@@ -45,3 +50,4 @@ Never run a bare `node --test`. One file at a time works too, for example `node 
 ## Watch out for
 
 - `docs/how-it-works.md` explains how a prompt reaches these hooks.
+- Never rename or remove `node-delete-guard.cjs` without changing `env.NODE_OPTIONS` in `settings/base.json` in the same commit: a `--require` file that is missing stops every node start.

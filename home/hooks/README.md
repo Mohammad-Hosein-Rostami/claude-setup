@@ -54,6 +54,8 @@ Helpers: `diagnostics.mjs` (a failed format run to `file:line RULE-ID message`) 
 - `session-store.mjs` - small per-session store files (the board files and others): lstat-checked, never through a link, never waiting on a FIFO, cleanup of its own old files only.
 - `session-lock.mjs` - `withSessionLock`, built on `session-store.mjs`: a lock file (`<pid> <token>`, removed only by its holder, taken over only from a gone pid after 0.5 s or from anyone after 5 s, one waiter at a time, behind a `<lock>.break` file that others treat as a busy lock; it is read again under that file and renamed aside only while it is still the stale one, else linked back; in a rare double release-and-take the moved lock can still be lost) lets hooks recording at the same moment take turns. A caller waits up to 1 s; one that must not wait (the status line's limit sample) passes `waitMs: 0` and tries once.
 - `plain-file.mjs` - the one safe open (no waiting, no link followed, regular files only, no append to a hard-linked file, a size cap) for the files the hooks and tools read or append.
+- `delete-targets.cjs` - `protectedReason(path)`: why a path is a protected place (the root folder, your home folder, a temp root and the like), or `null`. CommonJS.
+- `node-delete-guard.cjs` - the `--require` preload that `env.NODE_OPTIONS` loads into every node process Claude starts: a recursive delete of a protected place throws `EPERM`, other deletes run as before. CommonJS.
 
 ## Tests
 
