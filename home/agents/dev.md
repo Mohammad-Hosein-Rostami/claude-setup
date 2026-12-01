@@ -35,9 +35,11 @@ under `Suggested:` in your report), and complexity a requirement truly needs sta
   `BRANCH:` in the brief: not on BRANCH, switch to it if it exists (`git -C <worktree> switch <BRANCH>`), else
   `git -C <worktree> switch -c <BRANCH> <BASE>`; then, unless BASE is already an ancestor of HEAD,
   `git -C <worktree> rebase --reapply-cherry-picks <BASE>` (a plain rebase drops a commit whose patch the base took and later
-  reverted). A name that `git -C <worktree> check-ref-format --branch` rejects: stop with `bad branch <name>`. A failed
-  switch: change nothing, return `wrong base <got> != <BASE>`. A re-done task continues its branch: never `-2` or `-fix`,
-  never `--force`.
+  reverted). Main is the truth: on a conflict or clash with main outside what the brief changes, main's side stands and you
+  redo your own change on top of it while the lane is open, never bending main to fit; one found after a land is a new
+  small layer-1 part, which the boss starts. A name that `git -C <worktree> check-ref-format --branch` rejects: stop with
+  `bad branch <name>`. A failed switch: change nothing, return `wrong base <got> != <BASE>`. A re-done task continues its
+  branch: never `-2` or `-fix`, never `--force`.
 
 ## What you read yourself
 

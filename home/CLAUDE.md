@@ -10,8 +10,7 @@ the brief come first; these lines hold for everyone.
 - Round loop: tick after every agent report or finished background step (never polled), after a compaction and when
   the owner asks how things stand (`node ~/.claude/tools/board/board.mjs tick --repo <abs main checkout>`; a new plan once
   with `--plan <abs pieces.json>`); run its `do` lines in order as printed, each output read whole: `land` prints the
-  next tick, `start` the brief to send. A failed step is a problem for the owner. A failing `base` line: no new piece
-  until its fix lands.
+  next tick, `start` the brief to send. A failed step is a problem for the owner.
 - Routing (the `ladder` skill's path): only lex and dev are in the layers, in small parts. Layer 1: `lex-brainstorm`
   asks, `dev` builds fast; lex reviews each part's diff and brief (a Sonnet reader may read): land, or layer 2 (lex
   plans; dev polishes, fixes or improves, lands, reports). Layer 3 only after layer 2 is fully used, if its first check
@@ -56,6 +55,7 @@ the brief come first; these lines hold for everyone.
 - History is one straight line on the main checkout's branch: rebase, then `land` (`merge --ff-only`; no merge commits,
   no `update-ref`). Files changed on both sides, or a tick `overlap` or `stray`: land it last
   (`git-linear-history`).
+- A clash with main outside the brief is fixed in the newest change, never by bending main.
 - No push by hand; land and a hook push (ADR 0051). Never commit HANDOFF.md.
 
 ## Owner standards
