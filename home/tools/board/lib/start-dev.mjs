@@ -1,16 +1,16 @@
 // Purpose: dev's brief for `board start --piece` and `--fix` (start.mjs startPiece, briefAgain), moved out of start.mjs so it stays
-//   under 300 lines. The brief gets a `layer:` line when the trust log has a ladder record for the job or the piece (ladder.mjs layerLines).
+//   under 300 lines. The brief gets a `layer:` line with the job's layer, 1 when it has no record (layers.mjs layerLines).
 // Exports: devBrief(repo, { plan, piece, folder, base }) -> string[].
 //   A plan piece (not a fix piece, not a rolling plan) whose acceptance is `plan section <id>` also gets, between `spec:` and `files:`,
 //   a `piece section (<spec path>):` line with its section of the plan (from `### <id>:` to the next `### ` or `## ` outside a code fence, at most
 //   SECTION_MAX_LINES lines of the first PLAN_MAX_BYTES bytes, then a cut line), so dev opens neither the plan nor pieces.json.
 //   A plan that cannot be read gives no section lines: dev falls back to `spec:`.
 // Invariants: reads only (the plan file, once, bounded). Every name and path goes through clean, and every path also through shellWord. A fix piece's
-//   `Fix: <spec>` line comes first, so dev.md's Fix mode applies; a fix piece with no proof gets `proof: none yet` right after it.
+//   `Fix: <spec>` line comes first, so dev.md's Fix mode applies.
 //   The dependency points from start.mjs to this module.
 import { resolve } from 'node:path';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
-import { layerLines } from './ladder.mjs';
+import { layerLines } from './layers.mjs';
 import { readPart } from './read-part.mjs';
 import { FIX_PREFIX } from './start-fix.mjs';
 import { NO_SPEC } from './start-tess.mjs';
@@ -22,7 +22,6 @@ const SECTION_MAX_LINES = 200;
 const PLAN_MAX_BYTES = 1024 * 1024;
 const SECTION_HEADING = /^#{2,3} /; // a `###` or `##` heading ends a piece's section
 const CODE_FENCE = /^ {0,3}(```|~~~)/;
-const PROOF_NONE_YET = 'proof: none yet: write this fix\'s own proof and record it with board set-proof before your first helper brief';
 
 // the owner's no-test rule and dev.md's report, so a dev started from this brief needs no other words
 const DEV_RULES = Object.freeze([
@@ -103,7 +102,6 @@ function pieceSection(repoDir, feature, piece) {
 export function devBrief(repo, { plan, piece, folder, base }) {
   const feature = plan.features.find((entry) => entry.id === piece.feature);
   const fix = piece.acceptance?.startsWith(FIX_PREFIX) ? [clean(piece.acceptance)] : [];
-  if (fix.length > 0 && (piece.proof?.length ?? 0) === 0) fix.push(PROOF_NONE_YET);
   const isPlanPiece = fix.length === 0 && !plan.rolling;
   const planLines = isPlanPiece ? pieceSection(repo.dir, feature, piece) : [];
   return [
@@ -114,7 +112,7 @@ export function devBrief(repo, { plan, piece, folder, base }) {
     `BASE: ${base}`,
     `repo: ${shellWord(clean(repo.dir))}`,
     `piece: ${piece.id} (feature ${feature.id}, job ${plan.job})`,
-    ...layerLines(repo.dir, { job: plan.job, piece: piece.id }),
+    ...layerLines(repo.dir, plan.job),
     `spec: ${pieceSpec(plan, feature, piece)}`,
     ...planLines,
     `files: ${piece.files.map((file) => shellWord(clean(file))).join(', ')}`,

@@ -1,24 +1,24 @@
 // Purpose: `board ladder` records the layer the boss picked with `--start` and one-way moves up with `--move`. With neither
-//   it prints one line per open job: its run id and layer.
-// Exports: LADDER_USAGE, runLadder(args) -> exit code, layerLines(repoDir, { job, piece }) -> string[].
-// Invariants: writes are one trust-log append per layer record and openRepo's base housekeeping in git config. The check and
+//   it prints one line per open job: its job id and layer.
+// Exports: LADDER_USAGE, runLadder(args) -> exit code.
+// Invariants: writes are one layers.jsonl append per layer record and openRepo's base housekeeping in git config. The check and
 //   append are separate. Concurrent moves can both append, and currentLayer ignores a move at or below the layer it has
-//   already read. Printed runs and reasons go through clean.
+//   already read. Printed jobs and reasons go through clean.
 //   Exit 0 recorded or shown, 1 refused, 2 usage or unexpected failure.
 import { join } from 'node:path';
 import { UsageError } from '../../git-tidy/lib/git.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { readLandEntries } from '../../land/ledger.mjs';
 import { readJobPlan } from './added-pieces.mjs';
+import { LAYERS_FILE, appendLayer, currentLayer, readLayers } from './layers.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { landsOfPlan, readJobs, repoStateDir } from './tick-jobs.mjs';
 import { clean } from './tick-lines.mjs';
 import { isName, isPrintableLine } from './tick-plan.mjs';
-import { FOUND, LAYER_STAGES, TRUST_FILE, appendTrust, currentLayer, readTrust } from './trust-log.mjs';
 
 /** The usage text printed for invalid `board ladder` arguments. */
-export const LADDER_USAGE = 'usage: board.mjs ladder --repo <abs main checkout> --start <run> --layer <1|2|3> --why <text>\n'
-  + '       board.mjs ladder --repo <abs main checkout> --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|spot|codex|other] --why <text>\n'
+export const LADDER_USAGE = 'usage: board.mjs ladder --repo <abs main checkout> --start <job> --layer <1|2|3> --why <text>\n'
+  + '       board.mjs ladder --repo <abs main checkout> --move <job> --layer <2|3> --why <text>\n'
   + '       board.mjs ladder --repo <abs main checkout>';
 const EXIT = Object.freeze({ recorded: 0, shown: 0, refused: 1, usage: 2 });
 const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/])/;
@@ -28,30 +28,19 @@ const VALUE_FLAGS = Object.freeze({
   '--move': 'move',
   '--layer': 'layer',
   '--why': 'why',
-  '--stage': 'stage',
-  '--found': 'found',
 });
 const MAX_WHY_CHARS = 300;
+const FIRST_LAYER = 1;
 const TOP_LAYER = 3;
 const START_LAYERS = /^[1-3]$/;
 const MOVE_LAYERS = /^[23]$/;
-/** Display names of the layers the ladder records. */
-const LAYER_NAMES = Object.freeze({ 1: 'fast', 2: 'planned', 3: 'deep' });
-const MOVE_STAGES = Object.freeze(LAYER_STAGES.filter((stage) => stage !== 'start'));
 
 class LadderRefusal extends Error {}
 
-function checkLayerFlags(form, { layer, why, stage, found }) {
+function checkLayerFlags(form, { layer, why }) {
   const layers = form === 'start' ? START_LAYERS : MOVE_LAYERS;
   if (!layers.test(layer)) throw new UsageError(`--${form} needs a valid --layer. ${LADDER_USAGE}`);
   checkWhy(why);
-  if (form === 'start') {
-    if (stage !== null) throw new UsageError(`--stage goes with --move. ${LADDER_USAGE}`);
-    if (found !== null) throw new UsageError(`--found goes with --move. ${LADDER_USAGE}`);
-    return;
-  }
-  if (!MOVE_STAGES.includes(stage)) throw new UsageError(`--move needs --stage ${MOVE_STAGES.join('|')}. ${LADDER_USAGE}`);
-  if (found !== null && !FOUND.includes(found)) throw new UsageError(`--found takes ${FOUND.join(', ')}. ${LADDER_USAGE}`);
 }
 
 function checkWhy(why) {
@@ -60,24 +49,24 @@ function checkWhy(why) {
   }
 }
 
-function checkViewFlags({ layer, why, stage, found }) {
-  if ([layer, why, stage, found].some((value) => value !== null)) {
-    throw new UsageError(`the view takes only --repo; --layer, --why, --stage and --found go with a write form. ${LADDER_USAGE}`);
+function checkViewFlags({ layer, why }) {
+  if ([layer, why].some((value) => value !== null)) {
+    throw new UsageError(`the view takes only --repo; --layer and --why go with a write form. ${LADDER_USAGE}`);
   }
 }
 
 function checkWriteFlags(form, options) {
-  const { layer, why, stage, found } = options;
-  const run = options[form];
-  if (!isName(run)) throw new UsageError(`a run id needs letters, digits, - and _. ${LADDER_USAGE}`);
+  const { layer, why } = options;
+  const job = options[form];
+  if (!isName(job)) throw new UsageError(`a job id needs letters, digits, - and _. ${LADDER_USAGE}`);
   if (layer === null) throw new UsageError(`ladder needs --layer. ${LADDER_USAGE}`);
-  checkLayerFlags(form, { layer, why, stage, found });
-  return { run, layer: Number(layer) };
+  checkLayerFlags(form, { layer, why });
+  return { job, layer: Number(layer) };
 }
 
 /** Reads the flags into one options object; every flag takes a value. */
 function readFlags(args) {
-  const options = { repo: '', start: null, move: null, layer: null, why: null, stage: null, found: null };
+  const options = { repo: '', start: null, move: null, layer: null, why: null };
   for (let at = 0; at < args.length; at += 1) {
     const flag = args[at];
     if (!Object.hasOwn(VALUE_FLAGS, flag)) throw new UsageError(`unknown argument ${JSON.stringify(flag)} for ladder. ${LADDER_USAGE}`);
@@ -98,10 +87,10 @@ function formOf({ start, move }) {
 
 function parseLadderArgs(args) {
   const options = readFlags(args);
-  const { repo, why, stage, found } = options;
+  const { repo, why } = options;
   if (!ABSOLUTE_PATH.test(repo)) throw new UsageError(`ladder needs --repo <absolute path of the main checkout>. ${LADDER_USAGE}`);
   const form = formOf(options);
-  const parsed = { repo, form, run: null, layer: null, why, stage, found };
+  const parsed = { repo, form, job: null, layer: null, why };
   if (form === 'view') {
     checkViewFlags(options);
     return parsed;
@@ -109,10 +98,10 @@ function parseLadderArgs(args) {
   return { ...parsed, ...checkWriteFlags(form, options) };
 }
 
-function hasLanded(repo, run) {
+function hasLanded(repo, job) {
   const { entries } = readLandEntries(repo.dir);
   const landedBranches = new Set(entries.map((entry) => entry.branch));
-  if (landedBranches.has(pieceBranch({ id: run }))) return true;
+  if (landedBranches.has(pieceBranch({ id: job }))) return true;
 
   const jobs = readJobs(repo.dir);
   if (jobs.problem !== null) throw new LadderRefusal(`the remembered plans cannot be read: ${jobs.problem}`);
@@ -125,49 +114,47 @@ function hasLanded(repo, run) {
       // A stale or invalid remembered plan should leave the other plans usable.
       continue;
     }
-    if (plan.pieces.some((piece) => piece.id === run && landedBranches.has(pieceBranch(piece)))) return true;
-    if (plan.job === run && landsOfPlan(repo, plan, entries).length > 0) return true;
+    if (plan.pieces.some((piece) => piece.id === job && landedBranches.has(pieceBranch(piece)))) return true;
+    if (plan.job === job && landsOfPlan(repo, plan, entries).length > 0) return true;
   }
   return false;
 }
 
 function recordLayer(repo, event) {
-  if (appendTrust(repo.dir, event)) return;
-  throw new LadderRefusal(`the record was not written: ${join(repoStateDir(repo.dir), TRUST_FILE)}`);
+  if (appendLayer(repo.dir, event)) return;
+  throw new LadderRefusal(`the record was not written: ${join(repoStateDir(repo.dir), LAYERS_FILE)}`);
 }
 
-function startRun(repo, { run, layer, why }) {
-  const { events } = readTrust(repo.dir);
-  const current = currentLayer(events, run);
-  if (current !== null && current.stage !== 'start') throw new LadderRefusal(`${run} has moved: its start is fixed`);
-  if (hasLanded(repo, run)) throw new LadderRefusal(`${run} has landed: its start is fixed`);
-  recordLayer(repo, { kind: 'layer', run, layer, stage: 'start', why });
-  return `ladder: ${run} starts at layer ${layer}`;
+function startRun(repo, { job, layer, why }) {
+  const { events } = readLayers(repo.dir);
+  if (events.some((event) => event.job === job && event.kind === 'move')) throw new LadderRefusal(`${job} has moved: its start is fixed`);
+  if (hasLanded(repo, job)) throw new LadderRefusal(`${job} has landed: its start is fixed`);
+  recordLayer(repo, { kind: 'start', job, layer, why });
+  return `ladder: ${job} starts at layer ${layer}`;
 }
 
-function moveRun(repo, { run, layer, stage, why, found }) {
-  const { events } = readTrust(repo.dir);
-  const current = currentLayer(events, run);
-  if (current === null) throw new LadderRefusal(`${run} has no start: run --start first`);
-  if (current.layer === TOP_LAYER) throw new LadderRefusal(`layer ${TOP_LAYER} is the top: stop and ask the owner`);
-  if (layer <= current.layer) throw new LadderRefusal(`moves are one-way: ${run} is at layer ${current.layer}`);
-  if (stage === 'entry' && hasLanded(repo, run)) throw new LadderRefusal(`${run} has landed: move it with --stage built or landed`);
-  recordLayer(repo, { kind: 'layer', run, layer, stage, why, ...(found !== null && { found }) });
-  return `ladder: ${run} moves up from layer ${current.layer} to ${layer} (${stage})`;
+// a job with no record is at the first layer, so a move needs no start before it
+function moveRun(repo, { job, layer, why }) {
+  const { events } = readLayers(repo.dir);
+  const from = currentLayer(events, job)?.layer ?? FIRST_LAYER;
+  if (from === TOP_LAYER) throw new LadderRefusal(`layer ${TOP_LAYER} is the top: stop and ask the owner`);
+  if (layer <= from) throw new LadderRefusal(`moves are one-way: ${job} is at layer ${from}`);
+  recordLayer(repo, { kind: 'move', job, layer, why });
+  return `ladder: ${job} moves up from layer ${from} to ${layer}`;
 }
 
-/** The view: one line per run with a layer record that is neither landed nor moved to landed, then the unreadable-line count. */
+/** The view: one line per job with a layer record that has not landed, then the unreadable-line count. */
 function showLadder(repo) {
-  const { events, unreadable } = readTrust(repo.dir);
-  const runs = [...new Set(events.filter((event) => event.kind === 'layer').map((event) => event.run))];
+  const { events, unreadable } = readLayers(repo.dir);
+  const jobs = [...new Set(events.filter((event) => event.kind !== 'check').map((event) => event.job))];
   const lines = [];
-  for (const run of runs) {
-    const current = currentLayer(events, run);
-    if (current === null || current.stage === 'landed' || hasLanded(repo, run)) continue;
-    lines.push(`${clean(run)}: layer ${current.layer}`);
+  for (const job of jobs) {
+    const current = currentLayer(events, job);
+    if (current === null || hasLanded(repo, job)) continue;
+    lines.push(`${clean(job)}: layer ${current.layer}`);
   }
   if (lines.length === 0) lines.push('ladder: no open jobs');
-  if (unreadable > 0) lines.push(`trust: ${unreadable} unreadable lines`);
+  if (unreadable > 0) lines.push(`layers: ${unreadable} unreadable lines`);
   return lines.join('\n');
 }
 
@@ -199,26 +186,4 @@ export function runLadder(args) {
     console.error(`board ladder: ${error instanceof UsageError ? '' : 'unexpected failure: '}${message}`);
     return EXIT.usage;
   }
-}
-
-/**
- * Formats the job's layer for dev's brief, falling back to the piece's layer.
- * @param {string} repoDir any folder of the repository
- * @param {{ job: string, piece: string }} options the plan's job and the piece id
- * @returns {string[]} one cleaned line, or an empty list without a readable layer record
- */
-export function layerLines(repoDir, { job, piece }) {
-  let events;
-  try {
-    ({ events } = readTrust(repoDir));
-  } catch {
-    // Dev can work from the brief when the trust log is unreadable.
-    return [];
-  }
-  const record = currentLayer(events, job) ?? currentLayer(events, piece);
-  if (record === null) return [];
-  const { layer, why } = record;
-  // A hand-edited log can hold a layer outside 1-3, which has no name to print.
-  if (!Object.hasOwn(LAYER_NAMES, layer)) return [];
-  return [`layer: ${layer} (${LAYER_NAMES[layer]}): ${clean(why)}`];
 }

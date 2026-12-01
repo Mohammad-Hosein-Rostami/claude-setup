@@ -12,11 +12,12 @@ import { checkBranchName } from '../../git-tidy/lib/lane-pool.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { cleanText } from './clean-text.mjs';
 import { isName, isPrintableLine } from './tick-plan.mjs';
-import { TEST_VERDICTS } from './trust-log.mjs';
 
 // plan strong-checks Decision 23: git's check-ref-format --branch accepts `test/;rm`, so this pattern comes before it
 export const TEST_BRANCH = /^test\/[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
 export const DONE_TESTS_EXIT = Object.freeze({ recorded: 0, refused: 1, usage: 2 });
+/** The verdicts of `board done --tests`: tests-first tests are on a branch, or there are none. */
+const TEST_VERDICTS = Object.freeze(['ready', 'none']);
 const MAX_FEATURE_TESTS = 8;
 const MAX_WHY_CHARS = 300;
 const FLAGS = ['--repo', '--job', '--tests', '--branch', '--verdict', '--why'];
