@@ -1,5 +1,5 @@
 // Purpose: `board tick`, the boss's sync after every agent report and every land (boss-integrator design, section 3): the base's
-//   state, the side findings to tidy, one line per lane in flight, the test branches not landed (tick-tests.mjs), the overlaps and
+//   state, the side findings to tidy, one line per lane in flight, the overlaps and
 //   strays among their files, each open job's queue (tick-queue.mjs), and the steps to run next (tick-do.mjs; the lines:
 //   tick-lines.mjs).
 //   The jobs are every plan the repository's ticks remember (tick-jobs.mjs): each `--plan` is added to that list, only
@@ -43,11 +43,10 @@ import { checkFacts } from './start-check.mjs';
 import { isSyncablePath, readSyncRecord, syncRunning } from './sync-record.mjs';
 import { pieceBranch, planState } from './tick-features.mjs';
 import { clashesOf, forgetPlan, landsOfPlan, readJobs, rememberPlans } from './tick-jobs.mjs';
-import { agentOn, foldersOf, laneOf, liveTessOf, withDeclaredFiles } from './tick-lanes.mjs';
+import { foldersOf, laneOf, liveTessOf, withDeclaredFiles } from './tick-lanes.mjs';
 import { clean, isMainAgent, short, tickLines } from './tick-lines.mjs';
 import { readMarks, writeMark } from './tick-marks.mjs';
 import { queuesOf, straysOf } from './tick-queue.mjs';
-import { testBranches } from './tick-tests.mjs';
 import { trustedRepos } from './trusted-repos.mjs';
 
 export const TICK_USAGE = 'usage: board.mjs tick --repo <abs main checkout> [--plan <abs pieces.json>]... [--session <id>] [--json]\n'
@@ -213,7 +212,6 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
   const pieces = plans.flatMap(({ plan }) => plan.pieces.map((piece) => ({ ...piece, job: plan.job }))); // job: for laneOf's dev label
   const pieceOn = (branch) => pieces.find((piece) => pieceBranch(piece) === branch) ?? null;
   const lanes = slots.filter((slot) => slot.branch !== null).map((slot) => withDeclaredFiles(laneOf(repo, main.sha, slot, agents, pieceOn(slot.branch)), pieces));
-  const tests = testBranches(repo, main.sha, { lanes, tidy, plan: plans.length === 0 ? null : { pieces } }).map((test) => ({ ...test, agent: agentOn(agents, test.branch) }));
   const ledger = landLedger(repo.dir);
   const liveTess = liveTessOf(agents);
   const tessRunning = liveTess.length;
@@ -229,7 +227,7 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
   const readyLanes = lanes.map((lane) => (problem === null ? lane : { ...lane, isReady: false }));
   const jobs = works.map((entry, at) => jobOf(entry, queues[at], tessRunning));
   return {
-    repo: repo.dir, main, tidy, folders: slots, lanes: readyLanes, tests, overlaps,
+    repo: repo.dir, main, tidy, folders: slots, lanes: readyLanes, overlaps,
     strays: straysOf(lanes, pieces), clashes,
     jobs, planProblems: problems, listProblem, checks: checkFacts(repo.dir, lanes, jobs),
     ledgerSkipped: ledger.skipped, ledgerUnreadable: ledger.unreadable, tessRunning, liveTess, agents, agentsProblem: problem,

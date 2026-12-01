@@ -1,5 +1,5 @@
 // Purpose: the plain lines `board tick` prints from its facts (tick.mjs tickFacts): the base (the branch checked out in the main
-//   checkout, by its own name), the side findings to tidy, the pool's folders, one line per lane, the test branches not landed,
+//   checkout, by its own name), the side findings to tidy, the pool's folders, one line per lane,
 //   overlaps, strays, clashes, the plans that cannot be read, each job's queue line, the `agents` line (main agents only) and one
 //   `job` line per job (tick-pace.mjs), the `sync` line in the setup's own repository, the `tree` line when the last agent-tree sync
 //   failed or its record cannot be read, and last the `next:` header with its numbered `do` lines (tick-do.mjs). With two or more
@@ -20,7 +20,6 @@ import { syncLine } from './tick-sync.mjs';
 const SHORT_SHA = 8;
 const AGENT_ID_CHARS = 7;
 const SHOWN_FILES = 3;
-const SHOWN_TESTS = 5; // test branches on the `tests not landed` line
 const MS_PER_HOUR = 60 * 60 * 1000;
 const BUSY = 'busy';
 const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn
@@ -114,18 +113,6 @@ function laneLine(lane, base) {
   return ['lane', clean(lane.branch), agent, `+${plural(lane.commits, 'commit')}`, changes, laneVerdict(lane, base), folder].filter((part) => part !== '').join(' ');
 }
 
-/** A test branch: its commits, plan piece and agent, or the folder that holds it when it has no commit of its own yet. */
-function testText(test) {
-  if (test.commits === 0) return `${clean(test.branch)} no commit (in ${clean(test.folder)})`;
-  const piece = test.piece === null ? '' : ` (piece ${test.piece})`;
-  const agent = test.agent === null ? '' : ` (${clean(test.agent.type)} ${agentStateText(test.agent)})`;
-  return `${clean(test.branch)} +${test.commits}${piece}${agent}`;
-}
-
-function testsLine(tests) {
-  return tests.length === 0 ? null : `tests not landed: ${firstOf(tests.map(testText), SHOWN_TESTS)}`;
-}
-
 /** One job's line: its queue. */
 const jobQueueLine = (tick, job) => `${jobPrefix(tick, job)}${queueLine(job.queue)}`;
 
@@ -166,7 +153,6 @@ export function tickLines(tick) {
     ...[tidyLine(tick)].filter((line) => line !== null),
     foldersLine(tick.folders),
     ...tick.lanes.map((lane) => laneLine(lane, tick.main.branch)),
-    ...[testsLine(tick.tests)].filter((line) => line !== null),
     ...tick.overlaps.map((pair) => `overlap ${clean(pair.first)} x ${clean(pair.second)}: ${filesText(pair.files)}`),
     ...tick.strays.map((stray) => `stray ${clean(stray.branch)}: ${filesText(stray.files)} (not in its files)`),
     ...tick.clashes.map(clashLine),
