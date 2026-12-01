@@ -7,9 +7,11 @@
 //   command is not judged: its file is on the other host;
 // - a heredoc fed to a shell (`bash <<EOF`, `bash -s <<EOF`): its body, one level deeper (a quoted heredoc in a new shell, an unquoted
 //   one as eval, since the outer shell expands it first); one that `cat` or `tee` writes to a file is kept in ctx.written, so a
-//   `bash <file>` later in the same command reads that body, not the file. Any other heredoc is data and is not judged.
+//   `bash <file>` later in the same command reads that body, not the file (a `>>` or `tee -a` adds it to the file's text). A heredoc
+//   reaches a shell that reads stdin also through a `|` from a `cat` with no file operands (ctx.pipedHeredoc), and reaches the
+//   remote shell of an ssh with no command or a shell that reads stdin. Any other heredoc is data and is not judged.
 // Exports: judgeNestedForm(words, prefix, ctx, walkers) -> refusal text | null | undefined, judgeShellInput(args, prefix, ctx,
-//   walkers) -> refusal text | null (a shell without -c), redirectsOf(words, ctx) -> { heredoc, outputs } and MAX_SCRIPTS.
+//   walkers) -> refusal text | null (a shell without -c), redirectsOf(words, ctx) -> { heredoc, outputs, feeds } and MAX_SCRIPTS.
 // Invariants: the words are model text: read, never run. This file never imports delete-commands.mjs: its walkers come in as
 //   `walkers`, so there is no import cycle. At most MAX_SCRIPTS scripts are read per judged command (ctx.budget, one object every
 //   copy of the context shares; ctx.written is shared the same way), so a script that runs itself stops, and no error but the read's
@@ -26,12 +28,15 @@ const SHELL_SHEBANG = /^#!\s*\S*\/(?:env\s+(?:-\S+\s+)*)?(?:sh|bash|zsh|dash)\b/
 const SOURCERS = new Set(['source', '.']);
 const STDIN_ZERO = 'bash'; // $0 of a shell that reads its commands from a heredoc
 const HEREDOC_OPERATOR = /^<<(?!<)-?/; // `<<` and `<<-`, not the here-string `<<<`
-const OUTPUT_OPERATOR = /^>{1,2}(?![>&|!])([\s\S]*)$/; // `>` and `>>` with the file glued on or in the next word, not `>&2` or `>|`
+const OUTPUT_OPERATOR = /^(>{1,2})(?![>&|!])([\s\S]*)$/; // `>` and `>>` with the file glued on or in the next word, not `>&2` or `>|`
+const TEE_APPEND = /^-[^-]*a|^--append$/;
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
 
-/** `trap <text> <signals..>`: the text is judged one level deeper; `trap`, `trap -p` and `trap - EXIT` read nothing. */
+/** `trap [--] <text> <signals..>`: the text is judged one level deeper; `trap`, `trap -p` and `trap - EXIT` read nothing. */
 function judgeTrap(args, ctx, { judgeText, textsOf }) {
-  if (args.length === 0 || unquote(args[0]).startsWith('-')) return null;
-  return firstFound(textsOf([args[0]], ctx), (text) => judgeText(text, { ...ctx, depth: ctx.depth + 1 }));
+  const text = (args.length > 0 && unquote(args[0]) === '--' ? args.slice(1) : args)[0];
+  if (text === undefined || unquote(text).startsWith('-')) return null;
+  return firstFound(textsOf([text], ctx), (nested) => judgeText(nested, { ...ctx, depth: ctx.depth + 1 }));
 }
 
 const SSH_VALUED = new Set('bcDEeFIiJLlmOopQRSWwB'); // ssh options whose value is the next word
@@ -59,12 +64,24 @@ function remoteContext(ctx) {
     positional: null, cwd };
 }
 
-/** `ssh [options] <host> <words>`: the words, as the local shell passes them on, judged by their own text only; no words, no read. */
+/** Whether the remote words leave the remote shell reading stdin: no command (the login shell), or a shell with -s or no script. */
+function readsRemoteStdin(words) {
+  return words.length === 0 || (SHELLS.has(basenameOf(unquote(words[0]))) && shellOperands(words.slice(1)).readsStdin);
+}
+
+/**
+ * `ssh [options] <host> <words>`: the words, as the local shell passes them on, judged by their own text only. A heredoc that feeds
+ * a remote shell reading stdin is judged as that shell's commands: an unquoted one is expanded here first, so it sees this
+ * command's names, but its paths stay remote.
+ */
 function judgeSsh(args, ctx, { judgeText, textsOf }) {
   const words = remoteWordsOf(args);
-  if (words.length === 0) return null;
   const remote = remoteContext(ctx);
-  return firstFound(textsOf(words, ctx), (text) => judgeText(text, remote));
+  const fromWords = words.length === 0 ? null : firstFound(textsOf(words, ctx), (text) => judgeText(text, remote));
+  const heredoc = stdinHeredocOf(ctx);
+  if (fromWords !== null || heredoc === null || !readsRemoteStdin(words)) return fromWords;
+  const inner = heredoc.quoted ? remoteContext(ctx) : { ...remoteContext(ctx), vars: new Map(ctx.vars), env: ctx.env };
+  return judgeText(heredoc.body, inner);
 }
 
 /**
@@ -88,7 +105,12 @@ function scriptPath(raw, ctx) {
  */
 function readScript(raw, ctx) {
   const path = scriptPath(raw, ctx);
-  if (path === null || ctx.budget.scripts <= 0) return null;
+  return path === null ? null : readPath(path, ctx);
+}
+
+/** The text at a known path, within the budget: what `cat` or `tee` wrote earlier in this command, else the file; null when unread. */
+function readPath(path, ctx) {
+  if (ctx.budget.scripts <= 0) return null;
   ctx.budget.scripts--;
   if (ctx.written.has(path)) return ctx.written.get(path);
   try {
@@ -98,9 +120,26 @@ function readScript(raw, ctx) {
   }
 }
 
-/** A shell that reads its commands from a heredoc: the body judged one level deeper; from a pipe or a terminal, nothing is read. */
+/** The heredoc a command reads as its stdin: its own, else the one a `cat` before a `|` feeds it; null when it reads none. */
+const stdinHeredocOf = (ctx) => ctx.redirects.heredoc ?? ctx.pipedHeredoc ?? null;
+
+/** A shell's words split into its operands (script, then $1 ..) and whether it reads its commands from stdin: -s or no script, not -c. */
+function shellOperands(args) {
+  let i = 0;
+  const flags = { hasText: false, hasStdinFlag: false };
+  for (; i < args.length && /^[-+]./.test(unquote(args[i])); i++) {
+    const flag = unquote(args[i]);
+    if (/^[-+][oO]$/.test(flag)) i++;
+    else if (/^-[^-]*c/.test(flag)) flags.hasText = true;
+    else if (/^-[^-]*s/.test(flag)) flags.hasStdinFlag = true;
+  }
+  const operands = args.slice(i);
+  return { operands, readsStdin: !flags.hasText && (flags.hasStdinFlag || operands.length === 0) };
+}
+
+/** A shell that reads its commands from a heredoc: the body judged one level deeper; from another pipe or a terminal, nothing. */
 function judgeStdin(operands, prefix, ctx, { judgeText, shellContext }) {
-  const { heredoc } = ctx.redirects;
+  const heredoc = stdinHeredocOf(ctx);
   if (heredoc === null) return null;
   const inner = heredoc.quoted ? shellContext([STDIN_ZERO, ...operands], prefix, ctx) : { ...ctx, depth: ctx.depth + 1 };
   return judgeText(heredoc.body, inner);
@@ -116,15 +155,8 @@ function judgeStdin(operands, prefix, ctx, { judgeText, shellContext }) {
  * @returns {string | null} a refusal text, or null when the shell runs nothing the guard can read
  */
 export function judgeShellInput(args, prefix, ctx, walkers) {
-  let i = 0;
-  let readsStdin = false;
-  for (; i < args.length && /^[-+]./.test(unquote(args[i])); i++) {
-    const flag = unquote(args[i]);
-    if (/^[-+][oO]$/.test(flag)) i++;
-    else if (/^-[^-]*s/.test(flag)) readsStdin = true;
-  }
-  const operands = args.slice(i);
-  if (readsStdin || operands.length === 0) return judgeStdin(operands, prefix, ctx, walkers);
+  const { operands, readsStdin } = shellOperands(args);
+  if (readsStdin) return judgeStdin(operands, prefix, ctx, walkers);
   const text = readScript(operands[0], ctx);
   return text === null ? null : walkers.judgeText(text, walkers.shellContext(operands, prefix, ctx));
 }
@@ -145,13 +177,16 @@ function judgeScriptByPath(words, prefix, ctx, { judgeText, shellContext }) {
   return judgeText(text, shellContext(words, prefix, ctx));
 }
 
-/** `cat` or `tee` writing a heredoc to files: each file that is one known path keeps the body (nothing is judged here). */
+/**
+ * `cat` or `tee` writing a heredoc to files: each file that is one known path keeps the body (nothing is judged here); one that
+ * is appended to keeps its current text, unread as ''.
+ */
 function recordWritten(files, ctx) {
   const { heredoc } = ctx.redirects;
   if (heredoc === null) return;
-  for (const raw of files) {
+  for (const { raw, append } of files) {
     const path = scriptPath(raw, ctx);
-    if (path !== null) ctx.written.set(path, heredoc.body);
+    if (path !== null) ctx.written.set(path, (append ? (readPath(path, ctx) ?? '') : '') + heredoc.body);
   }
 }
 
@@ -165,23 +200,34 @@ function takeHeredoc(word, next, ctx) {
 
 /**
  * Reads the redirects of one command's raw words, before they are dropped: the heredoc that feeds it (the last one, as in a shell;
- * each `<<` takes one from ctx.heredocs) and the raw words of the files its `>` and `>>` write.
+ * each `<<` takes one from ctx.heredocs), the raw words of the files its `>` and `>>` write and whether each appends, and `feeds`
+ * (set by judgeNestedForm for a `cat` whose output goes to a pipe).
  * @param {string[]} words the segment's raw words, redirects included
  * @param {{ heredocs: object[] }} ctx the context of the text being judged
- * @returns {{ heredoc: { quoted: boolean, body: string } | null, outputs: string[] }}
+ * @returns {{ heredoc: { quoted: boolean, body: string } | null, outputs: { raw: string, append: boolean }[], feeds: object | null }}
  */
 export function redirectsOf(words, ctx) {
-  const redirects = { heredoc: null, outputs: [] };
+  const redirects = { heredoc: null, outputs: [], feeds: null };
   for (const [index, word] of words.entries()) {
     const output = OUTPUT_OPERATOR.exec(word);
     if (output !== null) {
-      const target = output[1] === '' ? words[index + 1] : output[1];
-      if (target !== undefined) redirects.outputs.push(target);
+      const target = output[2] === '' ? words[index + 1] : output[2];
+      if (target !== undefined) redirects.outputs.push({ raw: target, append: output[1] === '>>' });
     } else if (HEREDOC_OPERATOR.test(word)) {
       redirects.heredoc = takeHeredoc(word, words[index + 1], ctx) ?? redirects.heredoc;
     }
   }
   return redirects;
+}
+
+/** `cat` and `tee` judge nothing: they record the heredoc they write, and a `cat` with no file operands and no output file feeds a pipe. */
+function judgeHeredocWriter(name, args, ctx) {
+  const operands = args.filter((word) => !unquote(word).startsWith('-'));
+  const { outputs, heredoc } = ctx.redirects;
+  if (name === 'cat' && operands.length === 0 && outputs.length === 0) ctx.redirects.feeds = heredoc;
+  const append = args.some((word) => TEE_APPEND.test(unquote(word)));
+  recordWritten(name === 'cat' ? outputs : operands.map((raw) => ({ raw, append })), ctx);
+  return null;
 }
 
 /**
@@ -200,10 +246,7 @@ export function judgeNestedForm(words, prefix, ctx, walkers) {
   if (name === 'trap') return judgeTrap(args, ctx, walkers);
   if (name === 'ssh') return judgeSsh(args, ctx, walkers);
   if (SOURCERS.has(name)) return judgeSource(args, ctx, walkers);
-  if (name === 'cat' || name === 'tee') {
-    recordWritten(name === 'cat' ? ctx.redirects.outputs : args.filter((word) => !unquote(word).startsWith('-')), ctx);
-    return null;
-  }
+  if (name === 'cat' || name === 'tee') return judgeHeredocWriter(name, args, ctx);
   if (spelled.includes('/')) return judgeScriptByPath(words, prefix, ctx, walkers);
   return undefined;
 }

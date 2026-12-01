@@ -194,6 +194,7 @@ function enterGroups(seg, ctx) {
 
 function judgeSegment(seg, ctx) {
   const raw = enterGroups(seg, ctx);
+  ctx.pipedHeredoc = seg.piped === true ? (ctx.redirects?.feeds ?? null) : null; // the heredoc a `cat` before the `|` feeds it
   ctx.redirects = redirectsOf(raw, ctx);
   const words = withoutRedirects(raw);
   if (seg.arrayList === true) {
