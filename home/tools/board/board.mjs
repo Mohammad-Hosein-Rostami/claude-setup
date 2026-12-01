@@ -12,7 +12,7 @@
 // printed (lib/done-tests.mjs), for a piece of a remembered plan; `--tess` with `--tests <test/a,test/b>` also checks the branches.
 // `start` claims the lane of a startable plan piece, or a snapshot for tess (then its mark), and prints the brief to send (lib/start.mjs); `--fix`
 // first adds an off-plan fix to a plan as a piece (lib/start-fix.mjs). `peers` prints a short read-only status of main, the lanes
-// in flight with their agents and files, the newest lands, the open proofs and, with `--piece`, what touches that piece's files
+// in flight with their agents and files, the newest lands and, with `--piece`, what touches that piece's files
 // (lib/peers.mjs); it writes nothing of its own.
 // `ladder` records a run's layer in the trust log (`--start`, `--move`; lib/ladder.mjs).
 // `set-proof` records a fix piece's own proof (and guard commands) before the build, at any layer (lib/set-proof.mjs).
