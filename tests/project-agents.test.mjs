@@ -22,7 +22,8 @@ const atStart = () => 0;
 // spawnSync rejects Infinity with ERR_OUT_OF_RANGE. About 24 days lets the test child finish.
 const NO_KILL_MS = 2 ** 31 - 1;
 const childToEnd = { timeoutMs: NO_KILL_MS, budgetLeftMs: NO_KILL_MS };
-const textOf = async (input, home) => (await hookOutput(input, { home, git: gitToEnd, now: atStart, agentNoteOptions: childToEnd }))?.hookSpecificOutput.additionalContext ?? '';
+const textOf = async (input, home, agentNoteOptions = childToEnd) => (await hookOutput(input, { home, git: gitToEnd, now: atStart, agentNoteOptions }))?.hookSpecificOutput.additionalContext ?? '';
+const HOOK_CAP_MS = 4000; // the owner's cap on this test's runs: a read that blocks on the FIFO fails here, it never hangs
 const NOTE_COMMAND = fileURLToPath(new URL('../home/hooks/lib/project-agents.mjs', import.meta.url));
 test('a project agent with maxTurns is named in the note', async () => {
   const { projectDir, personalDir } = await sandbox({ project: { builder: 'maxTurns: 60\n' } });
@@ -126,11 +127,11 @@ test('a link or a FIFO among the agent files is not read, and the SessionStart h
   await symlink('/dev/zero', join(agents, 'zero.md'));
   assert.equal(spawnSync('mkfifo', [join(agents, 'pipe.md')]).status, 0);
   const input = { hook_event_name: 'SessionStart', session_id: 'abc-2', source: 'startup', cwd: projectDir };
-  // The command run comes first: a read that blocks on the FIFO fails at its 4 s cap before the in-process call could wait on it.
-  const merge = spawnSync(process.execPath, [MERGE_HOOK], { input: JSON.stringify(input), encoding: 'utf8', env: cleanEnv({ HOME: home, USERPROFILE: home }), timeout: 4000 });
+  // The command and the in-process agents child both stop at the 4 s cap: a read that blocks on the FIFO fails there, it never hangs.
+  const merge = spawnSync(process.execPath, [MERGE_HOOK], { input: JSON.stringify(input), encoding: 'utf8', env: cleanEnv({ HOME: home, USERPROFILE: home }), timeout: HOOK_CAP_MS });
   assert.equal(merge.signal, null, 'project-merge ends on its own');
   assert.equal(merge.status, 0, merge.stderr);
-  const note = (await textOf(input, home)).split('\n').find((line) => line.startsWith(NOTE_START)) ?? '';
+  const note = (await textOf(input, home, { timeoutMs: HOOK_CAP_MS, budgetLeftMs: HOOK_CAP_MS })).split('\n').find((line) => line.startsWith(NOTE_START)) ?? '';
   assert.match(note, /builder\.md \(maxTurns 60\)/);
   assert.match(note, /"\.claude\/agents\/zero\.md" \(a link: not read\)/, 'the link is named, not read');
   assert.doesNotMatch(note, /pipe\.md/);

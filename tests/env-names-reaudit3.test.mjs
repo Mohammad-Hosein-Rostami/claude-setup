@@ -61,16 +61,17 @@ test('R3-2: a symlinked env file is skipped and a FIFO in place of an env file d
   assert.deepEqual(JSON.parse(scan.stdout), { names: [], otherLines: 0, status: 'not a regular file, not read' });
 });
 
-/** A child that swaps `.env` between a regular file, a hard link to a FIFO and a symlink to a file outside the tree, as fast as it can. */
+/** A child that says `ready` once after its first swap, then swaps `.env` between a regular file, a hard link to a FIFO and a symlink to a file outside the tree, as fast as it can. */
 function startFlipper(dir) {
   const source = `
     const { linkSync, renameSync, symlinkSync, unlinkSync } = require('node:fs');
     const { join } = require('node:path');
     const dir = process.argv[1];
     const targets = [() => linkSync(join(dir, 'real.env'), join(dir, 'swap')), () => linkSync(join(dir, 'fifo'), join(dir, 'swap')), () => symlinkSync(join(dir, 'outside.txt'), join(dir, 'swap'))];
-    for (let i = 0; ; i += 1) { try { targets[i % targets.length](); renameSync(join(dir, 'swap'), join(dir, '.env')); } catch { try { unlinkSync(join(dir, 'swap')); } catch {} } }
+    let told = false;
+    for (let i = 0; ; i += 1) { try { targets[i % targets.length](); renameSync(join(dir, 'swap'), join(dir, '.env')); if (!told) { told = true; process.stdout.write('ready\\n'); } } catch { try { unlinkSync(join(dir, 'swap')); } catch {} } }
   `;
-  return spawn(process.execPath, ['-e', source, dir], { stdio: 'ignore' });
+  return spawn(process.execPath, ['-e', source, dir], { stdio: ['ignore', 'pipe', 'ignore'] });
 }
 
 test('R3-2: a file swapped for a FIFO or a symlink while the scan runs neither hangs it nor shows a name from outside', onlyPosix, async () => {
@@ -78,6 +79,11 @@ test('R3-2: a file swapped for a FIFO or a symlink while the scan runs neither h
   spawnSync('mkfifo', [join(dir, 'fifo')]);
   await link(join(dir, 'real.env'), join(dir, '.env')).catch(() => rename(join(dir, 'real.env'), join(dir, '.env')));
   const flipper = startFlipper(dir);
+  // The reader starts only after the first swap, so it always races the flipper.
+  await new Promise((resolve, reject) => {
+    flipper.stdout.once('data', resolve);
+    flipper.once('exit', (code) => reject(new Error(`the flipper exited ${code} before its first swap`)));
+  });
   const reader = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import { readEnvFile } from ${JSON.stringify(READER_URL)};
     const seen = new Set();
