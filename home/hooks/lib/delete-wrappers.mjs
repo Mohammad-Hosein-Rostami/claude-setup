@@ -1,5 +1,5 @@
 // Reads the command wrappers (sudo, env, nice, timeout, ionice, setsid, chrt, taskset, stdbuf and the like) for the delete-guard
-// hook (ADR 0054): skips a wrapper and its own words to the command it runs, for delete-commands.mjs and delete-tools.mjs.
+// hook (ADR 0054): skips a wrapper and its own words to the command it runs, for delete-commands.mjs and delete-find.mjs.
 // Exports: ASSIGNMENT (the regex of a `NAME=value` word); commandStart(words, start, onAssign) -> the index of the command the
 //   wrappers run, or of an `env` that has -S (the command is in its text); splitStringText(words, start) -> the text of that
 //   env's -S for find -exec; judgeSplitString(words, prefix, ctx, walkers) -> the refusal for that text, as the walk judges it.

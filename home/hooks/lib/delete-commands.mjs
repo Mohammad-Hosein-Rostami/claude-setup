@@ -3,8 +3,9 @@
 // and refused when a target is a protected place (delete-targets.cjs, plus the home rules for a session HOME that is not the
 // real home), a name that neither this command nor the environment sets (an export from an earlier Bash call is gone), or a
 // recursive target the guard cannot place.
-// find -delete and -exec rm, rsync --delete and --remove-source-files, git clean -ff and xargs are read by delete-tools.mjs; trap, ssh,
-// scripts run by name, function bodies and text fed to a shell (heredoc, pipe, `<<<`, `<`) by delete-nested.mjs.
+// delete-tools.mjs reads find -delete and -exec commands (in delete-find.mjs), rsync --delete and --remove-source-files,
+// git clean -ff and xargs; delete-nested.mjs reads trap, ssh, scripts run by name, function bodies and text fed to a shell
+// (heredoc, pipe, `<<<`, `<`).
 // Exports: judgeCommand(command, { cwd, env, depth }) -> { reason } | null; mayDelete(text) -> boolean (the hook's prefilter).
 // Words are resolved by delete-values.mjs, rm, unlink and mv words read by delete-ops.mjs and each resolved target judged by
 // delete-places.mjs; this file walks the commands.
