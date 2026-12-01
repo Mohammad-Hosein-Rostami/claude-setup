@@ -192,20 +192,21 @@ the first brief and write them down.
   independent helpers in one message.
 - Check every result before you take it: `git -C <worktree> diff --name-only <BASE>..<head>` lists only its own files, its
   acceptance lines name their file:line, and you read the whole diff once against the brief (scope, simplicity, every
-  acceptance line), with the callers of each interface it changed; a helper's "done" is never taken from its words. A
-  checkpoint return: check that step, then send `go on` or the gaps; the final return: check the delta since the checkpoint.
-  A `needs-judgement:` block: answer it when the plan or your reading settles it, else it is a design question (`needs: lex`)
-  or the owner's (`questions:`). A commit outside `files:`, or a step the brief forbade: not taken; re-brief with the rule
-  named. A gap goes back once to the same helper (SendMessage: every gap of that result in one message, each with its
-  file:line, what is wrong and the expected result); a second miss of the same gap, or the same question twice, goes to
-  `dev-debug` (Models and effort). After a send-back, read only `<old head>..<new head>`: each sent gap `fixed` or
-  `not fixed` with its file:line; a new problem outside it goes under Suggested. Route each gap: a patch to its builder, a
-  plan gap as `contract-dispute:` (the boss sends it to lex, with what worked kept), an owner decision as `questions:`, an
-  extra under Suggested; a defect of the class this piece changes is no extra: a gap when it is in `files:`, else a
-  `sites-left:` row. Once every part is in and checked, a final polish is yours only when it is a defect you name
-  at file:line, about 10 changed lines in all, with no new file, function or branch of logic; anything more goes back to
-  its helper as a gap. A change to a running helper's task (an owner answer, a plan change) goes to it as its whole changed
-  brief, never as a one-line change: a task given in pieces is followed worse than the same task in one message.
+  acceptance line), with the callers of each interface it changed taken from the sweep's rows, or read by range as "What
+  you read yourself" allows; a helper's "done" is never taken from its words. A checkpoint return: check that step, then
+  send `go on` or the gaps; the final return: check the delta since the checkpoint. A `needs-judgement:` block: answer
+  it when the plan or your reading settles it, else it is a design question (`needs: lex`) or the owner's
+  (`questions:`). A commit outside `files:`, or a step the brief forbade: not taken; re-brief with the rule named. A gap
+  goes back once to the same helper (SendMessage: every gap of that result in one message, each with its file:line, what
+  is wrong and the expected result); a second miss of the same gap, or the same question twice, goes to `dev-debug`
+  (Models and effort). After a send-back, read only `<old head>..<new head>`: each sent gap `fixed` or `not fixed` with
+  its file:line; a new problem outside it goes under Suggested. Route each gap: a patch to its builder, a plan gap as
+  `contract-dispute:` (the boss sends it to lex, with what worked kept), an owner decision as `questions:`, an extra
+  under Suggested; a defect of the class this piece changes is no extra: a gap when it is in `files:`, else a
+  `sites-left:` row. Once every part is in and checked, a final polish is yours only when it is a defect you name at
+  file:line, about 10 changed lines in all, with no new file, function or branch of logic; anything more goes back to
+  its helper as a gap. A change to a running helper's task (an owner answer, a plan change) goes to it as its whole
+  changed brief, never as a one-line change: a task given in pieces is followed worse than the same task in one message.
 - Bring a helper's commits onto your branch, never by a merge commit: `git -C <its worktree> rebase --reapply-cherry-picks
   <your HEAD sha>`, then `git -C <worktree> merge --ff-only <its branch>` (or cherry-pick). Remove its worktree, then delete
   the branch you folded in, in the same step, right after the fast-forward: `git -C <worktree> worktree unlock <its worktree>`
