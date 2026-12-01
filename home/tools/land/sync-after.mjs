@@ -18,7 +18,7 @@
 //   outlives land. The log is cut to empty when land starts the sync; the waiter and its sync add to it, so the run before
 //   theirs stays readable.
 // - Waits at most START_WAIT_MS for the child to take sync's run lock, so the tick that follows shows `sync running`, not a
-//   `do: sync` line. Never throws: any failure is one `sync not started: <why>` line, and land's exit code never changes.
+//   sync step. Never throws: any failure is one `sync not started: <why>` line, and land's exit code never changes.
 import { spawn } from 'node:child_process';
 import { closeSync, constants, ftruncateSync, mkdirSync, rmSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -40,13 +40,13 @@ const PRIVATE_FILE = 0o600;
 const START_WAIT_MS = 3000;
 const START_STEP_MS = 100;
 // A sync's longest steps have alarms of some 16 minutes together (scripts/sync/machines.mjs: a remote read, the transfer, the remote
-// install); a sync still running after an hour hangs, and the waiter leaves the newer sha to the tick's `do: sync` line.
+// install); a sync still running after an hour hangs, and the waiter leaves the newer sha to the tick's sync step.
 const MS_PER_MINUTE = 60 * 1000;
 const QUEUE_WAIT_MS = 60 * MS_PER_MINUTE;
 const QUEUE_STEP_MS = 1000; // the queued sync starts within a second of the one before it ending
 const MAX_PID_BYTES = 32; // the queue file holds one pid
 const QUEUED_FLAG = '--queued';
-const HUNG_SYNC = `queued sync not started: a sync still ran after ${QUEUE_WAIT_MS / MS_PER_MINUTE} minutes; run the tick's do: sync once it ended`;
+const HUNG_SYNC = `queued sync not started: a sync still ran after ${QUEUE_WAIT_MS / MS_PER_MINUTE} minutes; run the tick's sync step once it ended`;
 const THIS_SCRIPT = fileURLToPath(import.meta.url);
 
 /** The folder of the sync records (sync-record.mjs), under the HOME land runs with: it also holds the log and the queue file. */

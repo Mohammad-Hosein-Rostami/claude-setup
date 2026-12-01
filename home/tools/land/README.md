@@ -23,8 +23,8 @@ refused (`land: <dir> has the lane <b> checked out (claimed on <c>), not a base:
 land again`).
 
 `land` always rebases and lands, also when the base and the lane changed the same files, and runs no test. `--test` and
-`--test-timeout` are gone: `land <branch> --test x` is refused as an unknown option (exit 2). A lane that overlaps another
-lane's files lands last, with this same command.
+`--test-timeout` are gone: `land <branch> --test x` is refused as an unknown option (exit 2). The boss lands a lane that overlaps another
+lane's files last, with this same command.
 
 Steps, in order; nothing changes until every check has passed:
 
@@ -154,13 +154,13 @@ and never waits for the sync to end. One line says what happened:
 - `sync running; one more sync queued after it (pid <n>, log <path>)`: a sync runs already (an earlier land's), and it read
   the base's tip before this land moved it. A waiter process (`sync-after.mjs --queued`) checks every second whether that sync
   still runs and then starts one more, as land does, so the newer sha reaches the machines too; its lines and that sync's are
-  added to the log, after the run before them. It gives up after an hour (a hung sync; once that ended, the tick offers
-  `do: sync`). The running sync then finds this machine (and a target that got the newer sha) past the tip it read: the sync
+  added to the log, after the run before them. It gives up after an hour (a hung sync; once that ended, the tick lists its
+  sync step). The running sync then finds this machine (and a target that got the newer sha) past the tip it read: the sync
   record counts that as no failure (`../board/lib/sync-record.mjs`), so the tick asks no one to tell the owner.
 - `sync running; one more sync is queued already (pid <n>)`: a waiter waits already (its pid is in
   `~/.claude/state/sync/after-land.queued`); the sync it starts reads the newest tip, this land's too.
 - `sync not started: <why>`: the sync's run lock, the log or the queue file is a link or not a plain file, the land was on
-  another branch than the main checkout's, or the sync exited at once (its log says why). The tick then offers `do: sync` (for
+  another branch than the main checkout's, or the sync exited at once (its log says why). The tick then lists its sync step (for
   a run lock it cannot read it shows `sync state unknown` instead).
 
 Nothing starts and nothing prints in any other repository, or when the repository's path is one sync refuses (a space, a quote,

@@ -10,11 +10,11 @@
 //   prints, from the one tick code; the pieces and features of the job's plan from added-pieces.mjs readJobPlan. The claim is
 //   git-tidy's (lane-cli.mjs claimPrepared: claimLane under the pool lock, then the deps prep), at the base's tip: the base is the
 //   branch checked out in the main checkout, so no `--base` is given.
-// Invariants: a piece is claimed only when the tick calls it startable (after, waits, overlap, clash), the base has no finding of its
-//   own and the ledger reads (an unread ledger hides every land); the pool lock lets two starts of one piece make one claim. A piece
+// Invariants: a piece is claimed only when it is startable (no unmet after, no unlanded waits, no lane on its files, no clash), fewer
+//   than MAX_DEV dev lanes are in flight, the base has no finding of its own and the ledger reads (an unread ledger hides every land); the pool lock lets two starts of one piece make one claim. A piece
 //   whose branch a pool lane holds gets no second claim: its brief prints again when no live agent is on it, its `BASE:` the commit the
 //   lane's branch is on, not the base's tip now. A new claim of a piece appends a `start` line for the job's current layer to the
-//   layer record (layers.mjs); a record that cannot be written is one stderr line and the start goes on. `--tess` claims the snapshot first, then writes the mark, so a crash between leaves a
+//   layer record (layers.mjs); a record that cannot be written is one stderr line and the start goes on. `--tess` is refused at MAX_TESS tess running (`tess 3/3`), and claims the snapshot first, then writes the mark, so a crash between leaves a
 //   spare snapshot (released by its printed command), never a mark with no folder. Two `--tess` starts of one feature at once may both claim and mark (TODO(F3): the refusal check is not
 //   under the marks lock). While the tick reads the agents as unknown (`agentsProblem`), a claimed piece's brief again and `--tess` are
 //   refused (`start refused: agents unknown (<why>); run it again`). Every name and path printed goes through cleanText, and every path
@@ -33,6 +33,7 @@ import { startCheck } from './start-check.mjs';
 import { devBrief } from './start-dev.mjs';
 import { FixRefusal, addFix } from './start-fix.mjs';
 import { QUICK, isFirstFull, notDueWhy, releaseCommand, tessBrief } from './start-tess.mjs';
+import { MAX_DEV, MAX_TESS, devLanes } from './tick-do.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { repoStateDir } from './tick-jobs.mjs';
 import { clean, short } from './tick-lines.mjs';
@@ -167,6 +168,8 @@ export function startPiece({ repo, tick, pieceId, job }) {
   if (lane !== undefined) return briefAgain(repo, tick, { plan, piece, lane });
   const why = pieceBlock(tick, entry, piece);
   if (why !== null) return refused(why);
+  const devCount = devLanes(tick).length;
+  if (devCount >= MAX_DEV) return refused(`dev ${devCount}/${MAX_DEV}: start no new piece until a dev lane lands`);
   const current = jobLayer(repo.dir, plan.job); // before the claim: an unreadable layer record fails the start before a lane is taken
   const claim = tryClaim(repo, { branch });
   if (claim.error !== undefined || claim.notReady !== null) return claimRefusal(claim);
@@ -190,6 +193,7 @@ export function startTess({ repo, tick, featureId, job, qa }) {
   const state = entry.features.find((each) => each.id === feature.id);
   const why = notDueWhy(state, tick.liveTess.length > 0);
   if (why !== null) return refused(why);
+  if (tick.tessRunning >= MAX_TESS) return refused(`tess ${tick.tessRunning}/${MAX_TESS}: start no new tess until one returns`);
   const suite = isFirstFull(repo, tick, qa); // read before this tess's own mark is written
   // at the tick's sha, so the snapshot, the mark and the `commits:` ranges are of one commit
   const claim = tryClaim(repo, { snapshot: true, base: tick.main.sha });
@@ -218,7 +222,7 @@ function startFix(repo, session, { tick, options }) {
   const isQueued = result.exit === EXIT.refused && after.jobs.find((entry) => entry.job === added.job)?.queue.some((each) => each.id === id) === true;
   const later = `node ~/.claude/tools/board/board.mjs start --repo ${shellWord(clean(repo.dir))} --piece ${id} --job ${added.job}`;
   const [first, ...rest] = result.lines;
-  const head = isQueued ? `${first}; the fix is queued as piece ${id} of job ${added.job}: start it with ${later} once the tick says startable` : first;
+  const head = isQueued ? `${first}; the fix is queued as piece ${id} of job ${added.job}: start it with ${later} once it is startable` : first;
   return { lines: [head, ...rest], exit: result.exit };
 }
 

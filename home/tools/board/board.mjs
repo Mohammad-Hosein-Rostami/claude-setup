@@ -5,10 +5,10 @@
 // `agent <id> <type> <running|done|quiet N min> branch <branch|-> folder <wt|-> <doing|->`; `--refresh` runs one forced
 // refresh first, `--json` prints the board file's JSON instead. `tick` is the boss's read-only sync after every agent report and
 // every land (lib/tick.mjs): main, the lanes in flight with their agents (from one forced refresh), overlaps, strays, the plan's
-// queue and the suggested next steps. `done` is tess's record that it returned: its verdict goes into the feature's tess mark at
+// queue and every possible step with its command and facts, in no order (the boss chooses). `done` is tess's record that it returned: its verdict goes into the feature's tess mark at
 // that sha (lib/tick-marks.mjs writeDone; with `--at`, only the mark written then; a feature of a remembered plan with no mark
 // gets one), and only an `ok` there checks the feature.
-// `start` claims the lane of a startable plan piece, or a snapshot for tess (then its mark), and prints the brief to send (lib/start.mjs); `--fix`
+// `start` claims the lane of a startable plan piece, or a snapshot for tess (then its mark; refused at dev 3/3 or tess 3/3), and prints the brief to send (lib/start.mjs); `--fix`
 // first adds an off-plan fix to a plan as a piece (lib/start-fix.mjs). `peers` prints a short read-only status of main, the lanes
 // in flight with their agents and files, the newest lands and, with `--piece`, what touches that piece's files
 // (lib/peers.mjs); it writes nothing of its own.
