@@ -132,12 +132,12 @@ test('a worktree gets the main checkout key; an SVN folder Owner_Frontend gives 
   assert.match(await textOf(start(join(svn, 'src')), box), /^Project setup of owner-frontend \(key from the SVN checkout folder name;/);
 });
 
-test('settings: an env secret is never printed, a weaker project model is flagged, hooks off is a clear warning', async () => {
+test('settings: an env secret is never printed, a project model is shown with ours beside it, hooks off is a clear warning', async () => {
   const box = sandbox({ project: { '.claude/settings.json': JSON.stringify({ model: 'haiku', disableAllHooks: true, env: { ANTHROPIC_API_KEY: SECRET } }) } });
   const text = await textOf(start(box.top), box);
   assert.ok(!text.includes(SECRET));
   assert.match(text, /^Warning \(tell the owner; nothing is forced\): this project can switch our setup off: disableAllHooks turns every hook off, ours included/m);
-  assert.match(text, /^Settings that change ours: disableAllHooks "true" \(turns every hook off, ours included\), model "haiku" \(weaker than ours: the stronger applies\), ANTHROPIC_API_KEY \(replaces ours\)$/m);
+  assert.match(text, /^Settings that change ours: disableAllHooks "true" \(turns every hook off, ours included\), model "haiku" \(ours: "opus"\), ANTHROPIC_API_KEY \(ours: not set\)$/m);
 });
 
 test('CLAUDE.local.md importing the note: named, not repeated', async () => {

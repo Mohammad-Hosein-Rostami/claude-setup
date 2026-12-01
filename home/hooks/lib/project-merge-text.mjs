@@ -26,10 +26,9 @@ const AGENTS_MD = {
 };
 const EFFECTS = {
   'hooks-off': 'turns every hook off, ours included', 'hides-our-rules': 'may hide our CLAUDE.md or rules files',
-  'our-switch': 'one of our check switches', 'weaker-model': 'weaker than ours: the stronger applies',
-  'permission-mode': 'permission mode', 'replaces-ours': 'replaces ours',
+  'our-switch': 'one of our check switches', 'permission-mode': 'permission mode',
 };
-const EFFECT_ORDER = Object.keys(EFFECTS);
+const EFFECT_ORDER = [...Object.keys(EFFECTS), 'setting']; // 'setting' items are labelled by what ours sets (oursLabel)
 const WARNING = 'Warning (tell the owner; nothing is forced): this project can switch our setup off: ';
 const PLAIN_KEY = /^[\w.-]{1,64}$/; // an event, env or settings key shown as it is; anything else quoted
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g; // control characters but tab and newline
@@ -81,10 +80,13 @@ function hooksLine(setup) {
   return line && setup.hooks.some(({ event }) => event === 'Stop') ? `${line}; Stop blocks count toward CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` : line;
 }
 
+const oursLabel = (ours) => (ours === false ? 'ours: not set' : ours === true ? 'ours: set' : `ours: ${quotedName(ours)}`);
+
 const sortedOverrides = (setup) => [...setup.overrides].sort((a, b) => EFFECT_ORDER.indexOf(a.effect) - EFFECT_ORDER.indexOf(b.effect));
 
 const settingsLine = (setup) => fitted('Settings that change ours: ', sortedOverrides(setup)
-  .map(({ key, value, effect }) => `${shownKey(key)}${value === null ? '' : ` ${quotedName(value)}`} (${EFFECTS[effect]})`), LINE_ROOM.settings);
+  .map(({ key, value, effect, ours }) => `${shownKey(key)}${value === null ? '' : ` ${quotedName(value)}`} (${effect === 'setting' ? oursLabel(ours) : EFFECTS[effect]})`),
+  LINE_ROOM.settings);
 
 function warningLine(setup) {
   const off = setup.overrides.filter(({ effect }) => effect === 'hooks-off' || effect === 'hides-our-rules');

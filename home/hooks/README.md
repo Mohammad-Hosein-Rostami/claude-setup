@@ -36,7 +36,7 @@ A hook reads a path that comes from its input, a session transcript or a state f
   - `Skills`: the count, and each project skill ours hides by name (any case) with its SKILL.md path.
   - `Agents`: names and `maxTurns`.
   - `Hooks beside ours`: event and count. Stop blocks count toward `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`; our only Stop hook, `agent-tree-sync.mjs`, is async and never blocks.
-  - `Settings that change ours`: a weaker model or effort, our check switches, permission mode, keys that replace ours. Values are shown only for model, effort, mode, `disableAllHooks` and our switches; every other value is never shown.
+  - `Settings that change ours`: the project's model, effort and other Claude Code settings, each with what ours sets for it (our value for model and effort, else "set" or "not set"); our check switches; permission mode. Values are shown only for model, effort, mode, `disableAllHooks` and our switches; every other value is never shown.
   - `MCP`.
   - `Note`: its path, "loaded by CLAUDE.local.md", or the path to write.
   - `Not checked`: anything a limit or the deadline stopped.

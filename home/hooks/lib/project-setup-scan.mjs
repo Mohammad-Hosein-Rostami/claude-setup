@@ -42,25 +42,29 @@ const GIT_TIMEOUT_MS = 3000; // one `ls-files` of one path; it normally takes a 
 const UNCERTAIN_GLOB = /[[\]{}()!+@\\]/; // glob syntax globMatches does not model: such a pattern "may hide" ours
 const CLAUDE_ENV = /^(?:ANTHROPIC|CLAUDE)_/; // variables that change how Claude Code itself runs
 const REPLACING_KEYS = ['statusLine', 'outputStyle', 'agent', 'apiKeyHelper']; // project scalars that win over ours
-const MODEL_FAMILIES = ['haiku', 'sonnet', 'opus']; // weakest first
-const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const NO_OURS = Object.freeze({ model: '', subagentModel: '', effortLevel: '', envKeys: new Set(), memoryPaths: [], agentsMdSetting: false });
+const OUR_VALUE_SETTINGS = { model: 'model', effortLevel: 'effortLevel' }; // project settings key -> the field of ours it sets
+const OUR_VALUE_ENV = { ANTHROPIC_MODEL: 'model', CLAUDE_CODE_SUBAGENT_MODEL: 'subagentModel', CLAUDE_CODE_EFFORT_LEVEL: 'effortLevel' };
+const NO_OURS = Object.freeze({ model: '', subagentModel: '', effortLevel: '', envKeys: new Set(), settingKeys: new Set(), memoryPaths: [],
+  agentsMdSetting: false });
 
-
-/** The rank of a model or effort name in its list (0: unknown). */
-const rankOf = (value, list) => list.findIndex((word) => String(value).toLowerCase().includes(word)) + 1;
-const strengthEffect = (value, ours, list) => {
-  const [theirs, mine] = [rankOf(value, list), rankOf(ours, list)];
-  return theirs > 0 && mine > 0 && theirs < mine ? 'weaker-model' : 'replaces-ours';
-};
+/**
+ * What our setup sets for a key a project also sets: our value for a model or effort key, else whether ours sets the key at all
+ * (its value stays unshown: it may be a secret).
+ * @param {string} key - a settings key, or an env variable name when `isEnv`.
+ * @param {typeof NO_OURS} ours - our own settings.
+ * @param {boolean} isEnv - whether `key` is an env variable of the project.
+ * @returns {string|boolean} our value, or true (ours sets the key) or false (ours does not).
+ */
+function oursFor(key, ours, isEnv) {
+  const table = isEnv ? OUR_VALUE_ENV : OUR_VALUE_SETTINGS;
+  if (Object.hasOwn(table, key)) return ours[table[key]] || false;
+  return (isEnv ? ours.envKeys : ours.settingKeys).has(key);
+}
 
 /** What one project env variable does to ours, or undefined when it does not touch our setup. */
-function envEffect(key, value, ours) {
+function envEffect(key, ours) {
   if (OUR_SWITCHES.includes(envName(key))) return 'our-switch';
-  if (key === 'ANTHROPIC_MODEL') return strengthEffect(value, ours.model, MODEL_FAMILIES);
-  if (key === 'CLAUDE_CODE_SUBAGENT_MODEL') return strengthEffect(value, ours.subagentModel, MODEL_FAMILIES);
-  if (key === 'CLAUDE_CODE_EFFORT_LEVEL') return strengthEffect(value, ours.effortLevel, EFFORT_LEVELS);
-  return ours.envKeys.has(key) || CLAUDE_ENV.test(key) ? 'replaces-ours' : undefined;
+  return ours.envKeys.has(key) || CLAUDE_ENV.test(key) ? 'setting' : undefined;
 }
 
 /**
@@ -97,19 +101,19 @@ function hidesOurs(patterns, memoryPaths) {
 
 /** The settings of one file that change ours, added to `found` (the first file to set a key wins: the local file is read first). */
 function settingsOverrides(settings, ours, found) {
-  const add = (key, value, effect) => {
+  const add = (key, value, effect, oursSets) => {
     if (effect === undefined || found.some((item) => item.key === key)) return;
     const shown = SHOWN_VALUE_KEYS.includes(key) && ['string', 'number', 'boolean'].includes(typeof value);
-    found.push({ key, value: shown ? String(value) : null, effect });
+    found.push({ key, value: shown ? String(value) : null, effect, ...(effect === 'setting' ? { ours: oursSets } : {}) });
   };
   if (settings.disableAllHooks === true) add('disableAllHooks', true, 'hooks-off');
   if (Array.isArray(settings.claudeMdExcludes) && hidesOurs(settings.claudeMdExcludes, ours.memoryPaths)) add('claudeMdExcludes', null, 'hides-our-rules');
-  if (typeof settings.model === 'string') add('model', settings.model, strengthEffect(settings.model, ours.model, MODEL_FAMILIES));
-  if (typeof settings.effortLevel === 'string') add('effortLevel', settings.effortLevel, strengthEffect(settings.effortLevel, ours.effortLevel, EFFORT_LEVELS));
+  if (typeof settings.model === 'string') add('model', settings.model, 'setting', oursFor('model', ours, false));
+  if (typeof settings.effortLevel === 'string') add('effortLevel', settings.effortLevel, 'setting', oursFor('effortLevel', ours, false));
   const mode = isObject(settings.permissions) ? settings.permissions.defaultMode : undefined;
   if (typeof mode === 'string' && mode !== 'default') add('permissions.defaultMode', mode, 'permission-mode');
-  for (const key of REPLACING_KEYS) if (Object.hasOwn(settings, key)) add(key, null, 'replaces-ours');
-  for (const key of keysOf(settings.env)) add(key, settings.env[key], envEffect(key, settings.env[key], ours));
+  for (const key of REPLACING_KEYS) if (Object.hasOwn(settings, key)) add(key, null, 'setting', oursFor(key, ours, false));
+  for (const key of keysOf(settings.env)) add(key, settings.env[key], envEffect(key, ours), oursFor(key, ours, true));
 }
 
 /** Settings: what changes ours, and the hooks beside ours (handlers per event, over all settings files). */
@@ -157,8 +161,8 @@ function personalSkillNames(dir) {
  * @param {string} top - the project root (project-note-key.mjs repoIdentity).
  * @param {string} cwd - the session folder; folders between it and `top` are read too.
  * @param {{ personalSkillsDir: string, budgetMs?: number, ours?: { model: string, subagentModel: string, effortLevel: string,
- *   envKeys: Set<string>, memoryPaths: string[], agentsMdSetting: boolean }, now?: () => number }} options - our skills folder,
- *   the time this scan may take, and our own settings read by project-merge.mjs (what "weaker" and "replaces ours" compare with).
+ *   envKeys: Set<string>, settingKeys: Set<string>, memoryPaths: string[], agentsMdSetting: boolean }, now?: () => number }} options -
+ *   our skills folder, the time this scan may take, and our own settings read by project-merge.mjs (what ours sets, shown beside each project setting).
  *   Tests freeze `now`, the clock in ms.
  * @returns {ProjectSetup}
  */
@@ -228,10 +232,11 @@ export const envName = (key, platform = process.platform) => (platform === 'win3
 
 /** @typedef {{ instructions: string[], agentsMdLoads: 'native'|'setting'|'import'|'none', rules: number, skills: string[],
  *  hiddenSkills: {name: string, path: string}[], agents: {name: string, mark: string}[], hooks: {event: string, count: number}[],
- *  overrides: {key: string, value: string|null, effect: 'weaker-model'|'our-switch'|'hides-our-rules'|'permission-mode'|'hooks-off'|'replaces-ours'}[],
+ *  overrides: {key: string, value: string|null, effect: 'setting'|'our-switch'|'hides-our-rules'|'permission-mode'|'hooks-off', ours?: string|boolean}[],
  *  mcp: string[], localNoteImports: {dir: string, path: string}[], skillLinks: string[], notChecked: string[] }} ProjectSetup
  * `localNoteImports`: each `@...project-notes/<x>.md` import of a CLAUDE.local.md, with the folder that file is in (the hook resolves
  * it and calls a note imported only when it is that very file). `skillLinks`: .claude/skills folders that are links (not read).
  * `instructions`, `skills`, `hiddenSkills`, `agents[].name`, `hooks[].event`, `overrides[].key` (env names), `overrides[].value`
  * and `mcp` are raw repository text (the text layer quotes them); `agents[].mark` and `notChecked` are this file's own words
- * (paths in them already shown by shown-name.mjs). */
+ * (paths in them already shown by shown-name.mjs). `overrides[].ours` (only for effect 'setting'): our value for a model or effort key, else
+ * whether ours sets the key (true or false); never an env value of ours. */

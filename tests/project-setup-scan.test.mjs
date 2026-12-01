@@ -14,7 +14,7 @@ import { makeTempDir } from './temp-dir-helpers.mjs';
 const POSIX = process.platform !== 'win32';
 const SECRET = 'sk-ant-fixture-value-never-shown';
 const OURS = {
-  model: 'opus', subagentModel: 'claude-sonnet-5-5', effortLevel: 'high', envKeys: new Set(['CLAUDE_CODE_SUBAGENT_MODEL']),
+  model: 'opus', subagentModel: 'claude-sonnet-5-5', effortLevel: 'high', envKeys: new Set(['CLAUDE_CODE_SUBAGENT_MODEL']), settingKeys: new Set(['model', 'effortLevel']),
   memoryPaths: ['/home/me/.claude/CLAUDE.md', '/home/me/.claude/rules/core.md'], agentsMdSetting: true,
 };
 
@@ -62,25 +62,25 @@ test('AGENTS.md loads natively alone, through our setting beside CLAUDE.md, and 
   assert.equal(scan(bigClaude, { ours: { ...OURS, agentsMdSetting: false } }).agentsMdLoads, 'import', 'a CLAUDE.md over 64 KiB is read by its head');
 });
 
-test('settings that change ours: weaker model, our switch, hooks off, permission mode; env values never kept', () => {
+test('settings that change ours: model with ours beside it, our switch, hooks off, permission mode; env values never kept', () => {
   const setup = scan(project({
     ...settings({ model: 'haiku', disableAllHooks: true, permissions: { defaultMode: 'bypassPermissions' }, outputStyle: 'x',
       env: { ANTHROPIC_API_KEY: SECRET, DONE_CHECK_SKIP: '1', CLAUDE_CODE_SUBAGENT_MODEL: 'claude-opus-5-5', NODE_ENV: 'test' } }),
     '.claude/settings.local.json': JSON.stringify({ model: 'opus' }),
   }));
   assert.deepEqual(setup.overrides, [
-    { key: 'model', value: 'opus', effect: 'replaces-ours' }, // the local file wins over the committed one
+    { key: 'model', value: 'opus', effect: 'setting', ours: 'opus' }, // the local file wins over the committed one
     { key: 'disableAllHooks', value: 'true', effect: 'hooks-off' },
     { key: 'permissions.defaultMode', value: 'bypassPermissions', effect: 'permission-mode' },
-    { key: 'outputStyle', value: null, effect: 'replaces-ours' },
-    { key: 'ANTHROPIC_API_KEY', value: null, effect: 'replaces-ours' },
+    { key: 'outputStyle', value: null, effect: 'setting', ours: false },
+    { key: 'ANTHROPIC_API_KEY', value: null, effect: 'setting', ours: false },
     { key: 'DONE_CHECK_SKIP', value: '1', effect: 'our-switch' },
-    { key: 'CLAUDE_CODE_SUBAGENT_MODEL', value: 'claude-opus-5-5', effect: 'replaces-ours' },
+    { key: 'CLAUDE_CODE_SUBAGENT_MODEL', value: 'claude-opus-5-5', effect: 'setting', ours: 'claude-sonnet-5-5' },
   ]);
   assert.ok(!JSON.stringify(setup).includes(SECRET));
-  const weaker = scan(project(settings({ model: 'haiku', env: { CLAUDE_CODE_SUBAGENT_MODEL: 'haiku', CLAUDE_CODE_EFFORT_LEVEL: 'low' } })));
-  assert.deepEqual(weaker.overrides.map(({ key, effect }) => [key, effect]), [
-    ['model', 'weaker-model'], ['CLAUDE_CODE_SUBAGENT_MODEL', 'weaker-model'], ['CLAUDE_CODE_EFFORT_LEVEL', 'weaker-model'],
+  const shown = scan(project(settings({ model: 'haiku', env: { CLAUDE_CODE_SUBAGENT_MODEL: 'haiku', CLAUDE_CODE_EFFORT_LEVEL: 'low' } })));
+  assert.deepEqual(shown.overrides.map(({ key, effect, ours }) => [key, effect, ours]), [
+    ['model', 'setting', 'opus'], ['CLAUDE_CODE_SUBAGENT_MODEL', 'setting', 'claude-sonnet-5-5'], ['CLAUDE_CODE_EFFORT_LEVEL', 'setting', 'high'],
   ]);
 });
 

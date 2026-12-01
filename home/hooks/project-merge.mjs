@@ -4,7 +4,7 @@
 // (plan 2026-11-24: workers get no note, and inside a subagent it prints nothing).
 //   SessionStart (startup, resume, clear, compact, fork) -> the lead note:
 //     instructions (CLAUDE.md, AGENTS.md and whether it loads, .claude/rules), skills (ours hide a same-name project skill:
-//     named with its path), agents (with maxTurns), hooks beside ours, settings that change ours (a weaker model, our check
+//     named with its path), agents (with maxTurns), hooks beside ours, settings that change ours (each with what ours sets for it, our check
 //     switches, permission mode, and a clear warning when the project turns all hooks off or may hide our CLAUDE.md), MCP
 //     servers, the note line, the project-agents line (lib/project-agents-timed.mjs; from the session folder by a filesystem
 //     walk, also when git fails) and the notes.
@@ -78,11 +78,11 @@ function effortOf(settings, model) {
 }
 
 /**
- * Our own settings, as the scan compares a project's with them: ~/.claude/settings.json (the merged copy install writes).
+ * Our own settings, as the note shows them beside a project's: ~/.claude/settings.json (the merged copy install writes).
  * @param {string} home - the home folder.
  * @param {string} [coreHome] - the setup's `home/` folder.
  * @returns {{ model: string, subagentModel: string, effortLevel: string, envKeys: Set<string>, memoryPaths: string[],
- *   agentsMdSetting: boolean }} '' and empty sets where the file says nothing or cannot be read (then nothing is called weaker).
+ *   settingKeys: Set<string>, agentsMdSetting: boolean }} '' and empty sets where the file says nothing or cannot be read (then ours sets nothing).
  */
 function ourSetup(home, coreHome = CORE_HOME) {
   let settings = {};
@@ -98,6 +98,7 @@ function ourSetup(home, coreHome = CORE_HOME) {
     subagentModel: typeof env.CLAUDE_CODE_SUBAGENT_MODEL === 'string' ? env.CLAUDE_CODE_SUBAGENT_MODEL : '',
     effortLevel: effortOf(settings, model),
     envKeys: new Set(Object.keys(env)),
+    settingKeys: new Set(Object.keys(settings)),
     memoryPaths: memoryPaths(home, coreHome),
     agentsMdSetting: settings.pluginConfigs?.[AGENTS_MD_PLUGIN]?.options?.instructionFiles === AGENTS_MD_SETTING,
   };
