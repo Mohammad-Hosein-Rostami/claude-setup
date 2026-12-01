@@ -290,15 +290,14 @@ all in one push, so land waits at most 20 s. A failure of the whole step prints 
 
 A failed push never undoes the land and never changes land's exit code. `git config cs.autoPush false` (or
 `git config --global cs.autoPush false`) turns the push off and prints `not pushed: turned off (git config cs.autoPush false)`;
-`false`, `no`, `off` or `0` (any value git reads as false, in any case) turns it off; any
-other value, or none, leaves it on.
+`false`, `no` or `off` in any case, `0` (any number equal to 0) or an empty value turn it off; any other value, or none, leaves it on.
 
 A lane branch is also pushed while you work, not only at the land. The lane-push hook (`home/hooks/README.md`) starts
 `push-lane.mjs <folder>` after a Bash call that ran a real git `commit`, `rebase`, `cherry-pick`, `am`, `revert` or `merge` (also
 after `git -C <dir>`, `-c k=v`, `VAR=val`, `env` or `cd x &&`; never a word inside a quote, a comment or a heredoc), and it calls
 `pushLane` in `push.mjs`. It acts only when the folder's checked-out branch starts with `lane/` and has the
-`branch.<lane>.cs-lane-base` record, which a board `start` writes when it claims the lane (a helper branch has none and is never
-pushed), `cs.autoPush` is not off, and there is a remote: `branch.<base>.remote` of the lane's base, else `origin` when the
+`branch.<lane>.cs-lane-base` record, which a board `start`, `git-tidy lane claim` and `scripts/lane-new.sh` without a base argument write (a helper branch
+and a lane-new.sh lane with an explicit base have none and are never pushed), `cs.autoPush` is not off, and there is a remote: `branch.<base>.remote` of the lane's base, else `origin` when the
 repository has one; with none, or `.`, nothing is pushed. The remote copy is a backup. A lane is rebased freely, so its copy
 moves with `--force-with-lease` at the sha that `git ls-remote` just showed (a copy that does not exist yet must still not
 exist), never `-u` and never `--force`, with no prompt and a 20 s limit. A remote copy that is neither an ancestor of the lane's

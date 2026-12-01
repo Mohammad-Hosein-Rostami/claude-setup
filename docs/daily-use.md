@@ -240,7 +240,7 @@ History stays one straight line: no merge commits, no branch merged into another
   `git merge --ff-only`), one at a time, which then deletes the landed branch and keeps its pool folder for reuse.
 - Ask "clean up the git tree" and the `git-linear-history` skill loads; it backs up first and proves the tree is unchanged.
 - The two commands: `node ~/.claude/tools/git-tidy/git-tidy.mjs check` (what is left to clean) and `... prune --apply`.
-- Agents never push by hand; land pushes main after each land and a hook pushes each lane branch after a commit
+- Agents never push by hand; land pushes main after each land and a hook pushes the lane a board start claimed after a git commit, rebase, cherry-pick, am, revert or merge
   (ADR 0051).
 
 ## Codex

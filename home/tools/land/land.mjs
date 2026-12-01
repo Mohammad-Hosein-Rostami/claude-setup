@@ -22,7 +22,7 @@
 //   refused. A rebase that stops is aborted, so the lane is left as it was.
 // - After the fast-forward the base is marked as a base (`branch.<base>.cs-base`), so no later sweep deletes it once the owner
 //   works on another branch; a mark that cannot be written is one stderr warning, and the landing goes on and exits 0.
-// - After the land, push.mjs pushes the base to its remote (never forced) and deletes the landed lane/* branch's remote copy; a
+// - After the land, push.mjs pushes the base to its remote (never forced) and deletes the landed lane/* branch's remote copy and every other lane/* copy whose work is on the base; a
 //   failed push prints one line and changes neither the landing nor the exit code.
 // - Never forces: a pool folder (`.cs-lanes/<name>-<8 hex>/lane-<n>`, or an old-place `.claude/worktrees/lane-<n>`) is detached and unlocked by git-tidy's
 //   detachLandedSlot (../git-tidy/lib/lane-pool.mjs) under the pool lock; the detach never removes or unlocks it (the lane folder

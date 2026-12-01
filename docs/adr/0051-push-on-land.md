@@ -17,10 +17,10 @@
 2. After a good base push, `land` deletes the landed lane's remote copy and every other remote `lane/*` copy whose work is
    on the base. It deletes under a lease: a copy someone pushed since is kept. It never deletes a copy whose work is not on the base.
 3. A PostToolUse hook, `lane-push`, pushes a lane after a real git commit, rebase, cherry-pick, am, revert or merge. It
-   pushes only a lane a board `start` claimed, never a helper branch. It uses `--force-with-lease` and never writes over a
+   pushes only a lane with the `cs-lane-base` record (written by a board `start`, `git-tidy lane claim` and `scripts/lane-new.sh` without a base), never a helper branch. It uses `--force-with-lease` and never writes over a
    remote copy this lane never had.
 4. A failed push prints one line (`not pushed: <why>`) and never undoes a land or changes its exit code.
-5. `git config cs.autoPush` set to `false`, `no`, `off` or `0` turns all of it off, in one repository or with `--global`. The default is on.
+5. `git config cs.autoPush` set to `false`, `no` or `off` in any case, `0` (any number equal to 0) or an empty value turns all of it off, in one repository or with `--global`; any other value, or none, leaves it on. The default is on.
 6. Any other push still needs the owner.
 
 ## Consequences
