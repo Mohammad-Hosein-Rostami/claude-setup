@@ -1,5 +1,6 @@
 // Purpose: the per-repository layer record: which layer (1 fast, 2 planned, 3 deep) a job stands at. `board ladder --start` and
-//   `--move` append `start` and `move` lines; a `check` line is kept for the readers of the check step.
+//   `--move` append `start` and `move` lines, and a new claim by `board start --piece` or `--fix` a `start` line at the job's
+//   current layer; a `check` line is kept for the readers of the check step.
 // Exports: LAYERS_FILE, appendLayer, readLayers, currentLayer, jobLayer, layerLines.
 // File: <repoStateDir>/layers.jsonl, that is <HOME>/.claude/state/board/repos/<repo-key>/layers.jsonl.
 // Line: {"kind", "job", "piece", "branch", "sha", "layer", "verdict", "why", "at"}; a field the event does not give is null.
