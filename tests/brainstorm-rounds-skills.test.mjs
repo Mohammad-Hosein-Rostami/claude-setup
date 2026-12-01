@@ -76,7 +76,7 @@ const START_BULLETS = [
   [
     "- verdict: aligned: start the work from its file. dev: each part in the brief's parts: starts its own dev, in order",
     "(parts that share no file may run at once): board start --fix <part> --files <the part's files> --spec '<the part's",
-    "goal>; aligned: <its brief:>'. A tess or max brief carries the Decisions block, and max's spec: names the file.",
+    "goal>; aligned: <its brief:>'. --files gets the part's whole files: list as the brief gives it, its partner tests (the tests that pin text the part changes) included; the boss never adds or drops a file. A tess or max brief carries the Decisions block, and max's spec: names the file.",
     'verdict: waiting: hold that job and ask its questions again in your next message to the owner.',
   ].join(' '),
   [
@@ -131,8 +131,9 @@ const BEFORE_START_BULLET_START = '- Before the start:';
 const THEN_THE_ROUNDS_BULLET = [
   '- Then the rounds (skill ask-owner, Brainstorm at the start of a job): layer 1 wakes lex-brainstorm with layer: 1;',
   "layers 2 and 3 begin with lex. On verdict: aligned, each part in the brief's parts: starts its own dev, in order:",
-  "board start --fix <part> --files <the part's files> --spec '<the part's goal>; aligned: <brief path>'. A sites-left",
-  "follow-up or a finding's fix first runs lex-brainstorm the same way, with the finding.",
+  "board start --fix <part> --files <the part's files> --spec '<the part's goal>; aligned: <brief path>'. --files gets the part's",
+  "whole files: list as the brief gives it, its partner tests (the tests that pin text the part changes) included; the boss never adds or drops a file.",
+  "A sites-left follow-up or a finding's fix first runs lex-brainstorm the same way, with the finding.",
 ].join(' ');
 const REVIEW_ROW = [
   "| review | lex | lex reads only the part's diff and the aligned brief (a Sonnet reader may do the read) and weighs only a point it flags |",

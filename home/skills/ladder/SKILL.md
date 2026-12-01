@@ -58,8 +58,10 @@ starts a layer; the boss decides what a finding gets, and a fix is a new layer-1
   names a higher layer for a running job; the review's `layer2` and the first check's `go` record their own moves.
 - Then the rounds (skill `ask-owner`, Brainstorm at the start of a job): layer 1 wakes `lex-brainstorm` with `layer: 1`;
   layers 2 and 3 begin with lex. On `verdict: aligned`, each part in the brief's `parts:` starts its own dev, in order:
-  `board start --fix <part> --files <the part's files> --spec '<the part's goal>; aligned: <brief path>'`. A sites-left
-  follow-up or a finding's fix first runs `lex-brainstorm` the same way, with the finding.
+  `board start --fix <part> --files <the part's files> --spec '<the part's goal>; aligned: <brief path>'`. `--files` gets the
+  part's whole `files:` list as the brief gives it, its partner tests (the tests that pin text the part changes)
+  included; the boss never adds or drops a file. A sites-left follow-up or a finding's fix first runs `lex-brainstorm`
+  the same way, with the finding.
 - Each `<value>` goes in as one shell word: in single quotes, each `'` inside written as `'\''`.
 
 ## Sites left
