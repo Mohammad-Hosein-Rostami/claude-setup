@@ -2,6 +2,7 @@
 // timeout and the other wrappers and inside `sh -c` and eval, are resolved to their real targets and refused when a target is a
 // protected place (delete-targets.cjs, plus the home rules for a session HOME that is not the real home), a name that neither this
 // command nor the environment sets (an export from an earlier Bash call is gone), or a recursive target the guard cannot place.
+// find -delete and -exec rm, rsync --delete and --remove-source-files, git clean -ff and xargs are read by delete-tools.mjs.
 // Exports: judgeCommand(command, { cwd, env, depth }) -> { reason } | null; mayDelete(text) -> boolean (the hook's prefilter).
 // Words are resolved by delete-values.mjs, rm, unlink and mv words read by delete-ops.mjs and each resolved target judged by
 // delete-places.mjs; this file walks the commands.
@@ -13,6 +14,7 @@
 import { isAbsolute, resolve } from 'node:path';
 import { judgeDelete } from './delete-ops.mjs';
 import { firstFound, sessionHomesOf, targetReason } from './delete-places.mjs';
+import { judgeTool } from './delete-tools.mjs';
 import { EMPTY, FRESH, MAX_VALUES, UNKNOWN, UNKNOWN_VALUE, joinValues, matchingEnd, prepare, resolveWord, tildeValues,
   wordValues } from './delete-values.mjs';
 import { lexShell } from './shell-lexer.mjs';
@@ -155,6 +157,8 @@ function judgeCall(words, prefix, ctx) {
   if (DELETERS.has(name)) return judgeDelete(name, args, ctx);
   if (SHELLS.has(name)) return judgeShell(args, prefix, ctx);
   if (name === 'eval') return firstFound(textsOf(args, ctx), (text) => judgeText(text, { ...ctx, depth: ctx.depth + 1 }));
+  const toolReason = judgeTool(name, args, ctx, { judgeText, judgeCall });
+  if (toolReason !== undefined) return toolReason;
   if (CWD_MOVERS.has(name)) moveCwd(name, args, ctx);
   else if (DECLARERS.has(name)) declare(name, args, ctx);
   else if (name === 'for') loopOver(args, ctx);
@@ -231,7 +235,11 @@ function judgeText(command, ctx) {
   const { rawSegs, nested } = lexShell(text);
   restoreSubstitutions(text, rawSegs);
   const subshell = () => ({ ...ctx, depth: ctx.depth + 1, vars: new Map(ctx.vars), groups: [] });
-  return firstFound(nested, (body) => judgeText(body, subshell())) ?? firstFound(rawSegs, (seg) => judgeSegment(seg, ctx));
+  const judgeInOrder = ([index, seg]) => {
+    ctx.pipedFrom = seg.piped === true ? (rawSegs[index - 1] ?? null) : null;
+    return judgeSegment(seg, ctx);
+  };
+  return firstFound(nested, (body) => judgeText(body, subshell())) ?? firstFound(rawSegs.entries(), judgeInOrder);
 }
 
 /**
@@ -252,6 +260,7 @@ export function judgeCommand(command, { cwd, env, depth = 0 }) {
     exported: new Set(),
     positional: null,
     groups: [],
+    pipedFrom: null, // the raw words of the command whose output a `|` feeds into the one judged now (xargs reads them)
     sessionHomes: sessionHomesOf(env),
   };
   const reason = judgeText(command, ctx);
