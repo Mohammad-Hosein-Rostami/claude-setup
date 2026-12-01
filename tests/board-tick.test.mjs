@@ -1,7 +1,7 @@
 // Tests of `board.mjs tick` (home/tools/board/lib/tick.mjs, tick-plan.mjs; boss-integrator design, U14), run as a child process on
 // throw-away repositories whose lanes come from the real `git-tidy lane claim`: the main line, overlaps and strays among the lanes,
 // the plan's exit codes, a land ledger with lines that do not parse, branch and file names with control characters,
-// `--mark-tess`, side findings on the `tidy` line that never block `next:`, snapshot folders, the lane verdicts and a piece that
+// `--mark-tess`, side findings on the `tidy` line that never block the steps, snapshot folders, the lane verdicts and a piece that
 // names its own branch. Every repository is in the OS temp folder (git-tidy-helpers.mjs) and every child has its own temp HOME, so the
 // ledger and the tess marks go to <HOME>/.claude/state/ there and never to the real ~/.claude.
 import assert from 'node:assert/strict';
@@ -239,7 +239,7 @@ test('--mark-tess with a sha that is not 40 hex characters is refused by the tic
 
 const PRUNE = 'node ~/.claude/tools/git-tidy/git-tidy.mjs prune';
 
-test('a branch that reaches a merge commit main lacks is a tidy line, not a main finding: next still lands the lane, exit 1', () => {
+test('a branch that reaches a merge commit main lacks is a tidy line, not a main finding: the tick still prints the lane's land step, exit 1', () => {
   const setup = poolRepo();
   const { repo } = setup;
   git(repo, 'checkout', '-q', '-b', 'side');
@@ -256,13 +256,13 @@ test('a branch that reaches a merge commit main lacks is a tidy line, not a main
   const shown = lines(result);
   assert.equal(shown[0], `base main ${headOf(repo).slice(0, SHORT_SHA)} clean, one line (git-tidy check 0)`);
   assert.ok(shown.includes(`tidy 1 tangled-ref (refs/heads/side) -> ${PRUNE} ${repo}`), result.stdout);
-  assert.ok(shown.at(-1).startsWith('do 1: land lane/a '), result.stdout);
+  assert.ok(shown.at(-1).startsWith('step: land lane/a '), result.stdout);
   const json = JSON.parse(tick(setup.env.HOME, ['--repo', repo, '--json']).stdout);
   assert.deepEqual(json.tidy, [{ kind: 'tangled-ref', subject: 'refs/heads/side' }]);
   assert.deepEqual(json.main.findings, []);
 });
 
-test('a merged branch checked out nowhere is a tidy line and next does not say fix main first', () => {
+test('a merged branch checked out nowhere is a tidy line and the steps do not say fix main first', () => {
   const { repo } = poolRepo();
   git(repo, 'branch', 'test/x', 'HEAD~1');
   const shown = lines(tick(makeHome(), ['--repo', repo]));
@@ -270,14 +270,14 @@ test('a merged branch checked out nowhere is a tidy line and next does not say f
   assert.equal(shown.at(-1).includes('fix main first'), false, shown.at(-1));
 });
 
-test('a changed tracked file in the base checkout still makes main dirty and next says fix main first', () => {
+test('a changed tracked file in the base checkout still makes main dirty and the steps say fix main first', () => {
   const { repo } = poolRepo();
   writeFileSync(join(repo, '.gitignore'), '.claude/\nmore/\n');
   const result = tick(makeHome(), ['--repo', repo]);
   assert.equal(result.status, EXIT_FINDINGS, result.stdout + result.stderr);
   const shown = lines(result);
   assert.ok(shown[0].startsWith(`base main ${headOf(repo).slice(0, SHORT_SHA)} dirty`), shown[0]);
-  assert.ok(shown.at(-1).startsWith('next: fix main first ('), shown.at(-1));
+  assert.ok(shown.at(-1).startsWith('steps: blocked: fix main first ('), shown.at(-1));
 });
 
 test('the base is the branch checked out in the main checkout, by its name: develop on the first line and in fix develop first', () => {
@@ -287,10 +287,10 @@ test('the base is the branch checked out in the main checkout, by its name: deve
   assert.ok(shown[0].startsWith('base develop '), shown[0]);
   writeFileSync(join(repo, '.gitignore'), '.claude/\nmore/\n');
   const dirty = lines(tick(makeHome(), ['--repo', repo]));
-  assert.ok(dirty.at(-1).startsWith('next: fix develop first ('), dirty.at(-1));
+  assert.ok(dirty.at(-1).startsWith('steps: blocked: fix develop first ('), dirty.at(-1));
 });
 
-test('a lane claimed on main while the main checkout is now on feat lands only on main: next does not land it', () => {
+test('a lane claimed on main while the main checkout is now on feat lands only on main: no land step prints for it', () => {
   const setup = poolRepo();
   claimWithCommits(setup, 'lane/a', [['a.txt', 'a']]);
   git(setup.repo, 'switch', '-q', '-c', 'feat');
@@ -310,13 +310,13 @@ test('snapshot claims count as snapshot on the folders line, with the age of the
   assert.ok(shown.includes('folders 1 free, 2 snapshot (oldest 0 h)'), shown.join('\n'));
 });
 
-test('a ready lane behind main says it still lands, and next lands it', () => {
+test('a lane behind main says land rebases it, and the tick prints its land step', () => {
   const setup = poolRepo();
   claimWithCommits(setup, 'lane/a', [['a.txt', 'a']]);
   commit(setup.repo, 'later.txt');
   const shown = lines(tick(setup.env.HOME, ['--repo', setup.repo]));
-  assert.ok(shown.some((line) => line.startsWith('lane lane/a') && line.endsWith('ready to land (behind main; land rebases it)')), shown.join('\n'));
-  assert.ok(shown.at(-1).startsWith('do 1: land lane/a '), shown.at(-1));
+  assert.ok(shown.some((line) => line.startsWith('lane lane/a') && line.endsWith('behind main (land rebases it)')), shown.join('\n'));
+  assert.ok(shown.at(-1).startsWith('step: land lane/a '), shown.at(-1));
 });
 
 const FIX = 'fix-1';
@@ -347,10 +347,10 @@ test('a pool lane on a piece\'s branch takes the piece off the queue and a file 
   assert.ok(lines(result).includes('queue empty'), result.stdout);
 });
 
-test('a startable piece with a branch is claimed on it in next', () => {
+test('a startable piece with a branch is claimed on it in its start step', () => {
   const { repo } = poolRepo();
   const shown = lines(tick(makeHome(), ['--repo', repo, '--plan', writePlan(repo, { pieces: [fixPiece()] })]));
-  assert.equal(shown.at(-1), `do 1: start dev on ${FIX} (job ${JOB}, branch ${REPRO}): node ~/.claude/tools/board/board.mjs start --repo ${repo} --piece ${FIX}`);
+  assert.equal(shown.at(-1), `step: start dev on ${FIX} (job ${JOB}, branch ${REPRO}): node ~/.claude/tools/board/board.mjs start --repo ${repo} --piece ${FIX}`);
 });
 
 test('a piece branch that is no plain name, the base branch, or one two pieces share is exit 2 naming the piece', () => {

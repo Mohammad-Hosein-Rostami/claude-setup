@@ -68,14 +68,14 @@ function writeLands(home, repo, lands) {
   writeFileSync(file, `${rows.join('\n')}\n`);
 }
 
-/** The `next:` header and the `do` lines after it, the tick's last lines, as one text. */
-const nextOf = (result) => {
+/** The `steps:` header and the `step:` lines after it, the tick's last lines, as one text. */
+const stepsOf = (result) => {
   const shown = lines(result);
-  return shown.slice(shown.findIndex((line) => line.startsWith('next: '))).join('\n');
+  return shown.slice(shown.findIndex((line) => line.startsWith('steps: '))).join('\n');
 };
 const forgetCommand = (repo, plan) => `node ~/.claude/tools/board/board.mjs tick --repo ${repo} --forget-plan ${plan}`;
 
-test('two plans in one tick: each job\'s queue line starts with its job, and next claims from both', () => {
+test('two plans in one tick: each job\'s queue line starts with its job, and the steps start from both', () => {
   const repo = makeRepo();
   const home = makeHome();
   const alpha = writePlan(repo, 'alpha', ['a1']);
@@ -89,7 +89,7 @@ test('two plans in one tick: each job\'s queue line starts with its job, and nex
     assert.ok(shown.includes(line), `${line} in:\n${result.stdout}`);
   }
   assert.ok(!shown.some((line) => line.startsWith('alpha: features') || line.startsWith('beta: features')), result.stdout);
-  assert.match(nextOf(result), /^next: 2 steps .*\ndo 1: start dev on a1 \(job alpha\): .* --piece a1 --job alpha\ndo 2: start dev on b1 \(job beta\): .* --piece b1 --job beta$/, nextOf(result));
+  assert.match(stepsOf(result), /^steps: 2 steps in no order, .*\nstep: start dev on a1 \(job alpha\): .* --piece a1 --job alpha\nstep: start dev on b1 \(job beta\): .* --piece b1 --job beta$/, stepsOf(result));
 });
 
 test('a plan passed once is remembered: a tick with no --plan shows it, per repository, and a second plan joins the list', () => {
@@ -127,7 +127,7 @@ test('a remembered plan file that is gone is a line with its forget command and 
   assert.ok(shown[0].startsWith('base main '), shown[0]);
   assert.ok(shown.includes(`plan ${beta}: there is no such file (forget it: ${forgetCommand(repo, beta)})`), result.stdout);
   assert.ok(shown.includes('queue a1 startable'), result.stdout);
-  assert.ok(nextOf(result).startsWith('next: '), result.stdout);
+  assert.ok(stepsOf(result).startsWith('steps: '), result.stdout);
 
   const forgot = tick(home, ['--repo', repo, '--forget-plan', beta]);
   assert.equal(forgot.status, EXIT_SHOWN, forgot.stderr);
@@ -149,24 +149,24 @@ test('a branch two plans name is a clash line and exit 1, and neither piece is s
   assert.ok(shown.includes('clash lane/x: piece x of alpha, piece x of beta'), result.stdout);
   assert.ok(shown.includes('alpha: queue x clash | a2 startable'), result.stdout);
   assert.ok(shown.includes('beta: queue x clash'), result.stdout);
-  assert.equal(nextOf(result).includes('start dev on x '), false, nextOf(result));
-  assert.ok(nextOf(result).includes('start dev on a2 (job alpha)'), nextOf(result));
+  assert.equal(stepsOf(result).includes('start dev on x '), false, stepsOf(result));
+  assert.ok(stepsOf(result).includes('start dev on a2 (job alpha)'), stepsOf(result));
 });
 
-test('a job whose pieces all landed gets a report do line with its forget command and stays remembered until the boss forgets it', () => {
+test('a job whose pieces all landed gets a report step with its forget command and stays remembered until the boss forgets it', () => {
   const repo = makeRepo();
   const home = makeHome();
   const landed = commit(repo, 'a1.txt');
   writeLands(home, repo, [['a1', rootOf(repo), landed]]);
   const alpha = writePlan(repo, 'alpha', ['a1']);
   const landedTick = tick(home, ['--repo', repo, '--plan', alpha]);
-  assert.ok(lines(landedTick).some((line) => line.startsWith('do ') && line.includes('start tess on f ')), landedTick.stdout);
+  assert.ok(lines(landedTick).some((line) => line.startsWith('step: ') && line.includes('start tess on f ')), landedTick.stdout);
   assert.equal(tick(home, ['--repo', repo, '--plan', alpha, '--mark-tess', 'f', '--sha', landed]).status, EXIT_SHOWN);
   assert.equal(spawnSync(process.execPath, [BOARD, 'done', '--repo', repo, '--job', 'alpha', '--tess', 'f', '--sha', landed, '--verdict', 'ok'], { encoding: 'utf8', env: envOf(home) }).status, EXIT_SHOWN);
 
   const done = tick(home, ['--repo', repo]);
   assert.equal(done.status, EXIT_SHOWN, done.stdout + done.stderr);
-  const report = `do 1: report job alpha to the owner: 1/1 pieces landed, 1/1 features checked by tess, base main with no finding; add from the reports the open questions, follow-ups and what was not run; then forget it: ${forgetCommand(repo, alpha)}`;
+  const report = `step: report job alpha to the owner: 1/1 pieces landed, 1/1 features checked by tess, base main with no finding; add from the reports the open questions, follow-ups and what was not run; then forget it: ${forgetCommand(repo, alpha)}`;
   assert.equal(lines(done).at(-1), report, done.stdout);
   assert.deepEqual(rememberedOf(home, repo), [alpha]);
   const forgot = tick(home, ['--repo', repo, '--forget-plan', alpha]);

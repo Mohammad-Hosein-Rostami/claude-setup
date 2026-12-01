@@ -3,8 +3,9 @@
 //   `queue` line.
 // Exports: queuesOf({ works, lanes, entries, clashed }) -> { queues, overlaps }, straysOf(lanes, pieces), queueLine(queue).
 // Invariants: a piece is startable only when its `after` pieces have landed, each branch of its `waits` has a land in the ledger,
-//   no plan names its branch twice (clash), no lane shares a file with it, and no startable piece before it (plan order, then
-//   piece order, across every job) shares a file with it: so the pieces `next:` claims never meet each other. Pure: the lanes and
+//   no plan names its branch twice (clash) and no lane shares a file with it: what `board start` accepts now. No startable piece is
+//   demoted for sharing a file with another one: each lists the others it shares a file with (`shares`), and the boss picks (ADR
+//   0056); once it starts one, `board start` refuses the other (a lane then touches its files). Pure: the lanes and
 //   ledger entries come from tick.mjs. A fix piece whose run moved up (tick.mjs) sits at the end of its job's queue as `moved up
 //   (lex plans it)`, never startable, in no overlap.
 import { cleanText } from './clean-text.mjs';
@@ -30,34 +31,28 @@ function overlapsOf(lanes, candidates) {
 /**
  * One waiting piece in its job's queue: the branch it names (null for `lane/<id>`), its files, the pieces it is after, the
  * branches it waits on that have not landed, the lanes its files touch, whether another plan names its
- * branch too (isClash), and whether it can start now.
+ * branch too (isClash), whether it can start now, and the startable pieces it shares a file with (`shares`, filled by markShared).
  */
 function queueEntry(piece, { overlaps, clashed }) {
   const touched = overlaps.filter((pair) => pair.isPiece && pair.job === piece.job && pair.first === piece.id).map((pair) => pair.second);
   const isClash = clashed.has(pieceBranch(piece));
   const isStartable = piece.after.length === 0 && piece.waits.length === 0 && touched.length === 0 && !isClash;
-  return { id: piece.id, branch: piece.branch, files: piece.files, after: piece.after, waits: piece.waits, overlaps: touched, isClash, isStartable, isMoved: false };
+  return { id: piece.id, branch: piece.branch, files: piece.files, after: piece.after, waits: piece.waits, overlaps: touched, isClash, isStartable, shares: [], isMoved: false };
 }
 
 /** A fix piece whose run moved up, in its job's queue: never startable, no files, so it overlaps nothing. */
-const movedEntry = (id) => ({ id, branch: null, files: [], after: [], waits: [], overlaps: [], isClash: false, isStartable: false, isMoved: true });
+const movedEntry = (id) => ({ id, branch: null, files: [], after: [], waits: [], overlaps: [], isClash: false, isStartable: false, shares: [], isMoved: true });
 
 /**
- * Keeps the startable pieces file-disjoint: in queue order, a startable piece that shares a file with one kept before it waits for
- * that one (`overlaps <piece>`). Every two startable pieces that share a file are an `overlap` pair (isPiece; plan-core-best C1).
+ * Gives every startable piece the ids of the other startable pieces it shares a file with (`shares`, in queue order across every
+ * job), and none is demoted. Every two startable pieces that share a file are an `overlap` pair (isPiece; plan-core-best C1).
  */
-function keepDisjoint(queues) {
-  const startable = []; // { piece, isKept } in queue order
-  const pairs = [];
-  const kept = queues.map((queue) => queue.map((piece) => {
-    if (!piece.isStartable) return piece;
-    const met = startable.map((earlier) => ({ ...earlier, files: sharedFiles(earlier.piece.files, piece.files) })).filter(({ files }) => files.length > 0);
-    pairs.push(...met.map(({ piece: earlier, files }) => ({ first: earlier.id, second: piece.id, files, isPiece: true })));
-    const blockers = met.filter(({ isKept }) => isKept).map(({ piece: earlier }) => earlier.id);
-    startable.push({ piece, isKept: blockers.length === 0 });
-    return blockers.length === 0 ? piece : { ...piece, overlaps: blockers, isStartable: false };
-  }));
-  return { queues: kept, pairs };
+function markShared(queues) {
+  const startable = queues.flat().filter((piece) => piece.isStartable);
+  const sharesOf = (piece) => startable.filter((other) => other !== piece && sharedFiles(other.files, piece.files).length > 0).map((other) => other.id);
+  const pairs = startable.flatMap((piece, at) => startable.slice(0, at).map((earlier) => ({ first: earlier.id, second: piece.id, files: sharedFiles(earlier.files, piece.files), isPiece: true })))
+    .filter((pair) => pair.files.length > 0);
+  return { queues: queues.map((queue) => queue.map((piece) => (piece.isStartable ? { ...piece, shares: sharesOf(piece) } : piece))), pairs };
 }
 
 /**
@@ -67,7 +62,7 @@ function keepDisjoint(queues) {
  * @param {{ branch: string, files: string[] }[]} facts.lanes the lanes in flight, with the declared files of their pieces
  * @param {{ branch: string }[]} facts.entries the whole land ledger: a `waits` branch counts once it has a land there
  * @param {Set<string>} facts.clashed the branches two plans both name
- * @returns {{ queues: object[][], overlaps: object[] }} one queue per work (queueEntry's fields; the moved fixes last, `isMoved`),
+ * @returns {{ queues: object[][], overlaps: object[] }} one queue per work (queueEntry's fields, `shares` included; the moved fixes last, `isMoved`),
  *   and the lane pairs, the pieces that touch a lane and the startable pieces that share a file
  */
 export function queuesOf({ works, lanes, entries, clashed }) {
@@ -75,7 +70,7 @@ export function queuesOf({ works, lanes, entries, clashed }) {
   const waiting = works.map(({ plan, work }) => work.waiting.map((piece) => ({ ...piece, job: plan.job, waits: (piece.waits ?? []).filter((branch) => !landedBranches.has(branch)) })));
   const candidates = waiting.flat().filter((piece) => piece.after.length === 0 && piece.waits.length === 0);
   const laneOverlaps = overlapsOf(lanes, candidates);
-  const { queues, pairs } = keepDisjoint(waiting.map((pieces) => pieces.map((piece) => queueEntry(piece, { overlaps: laneOverlaps, clashed }))));
+  const { queues, pairs } = markShared(waiting.map((pieces) => pieces.map((piece) => queueEntry(piece, { overlaps: laneOverlaps, clashed }))));
   return { queues: queues.map((queue, at) => [...queue, ...works[at].work.moved.map(movedEntry)]), overlaps: [...laneOverlaps, ...pairs] };
 }
 
@@ -91,7 +86,7 @@ export function straysOf(lanes, pieces) {
 /** Why a waiting piece can or cannot start: `startable`, else every blocker it has, joined by `; `. */
 function pieceState(piece) {
   if (piece.isMoved) return MOVED_STATE;
-  if (piece.isStartable) return 'startable';
+  if (piece.isStartable) return piece.shares.length > 0 ? `startable, shares files with ${piece.shares.map(clean).join(', ')}` : 'startable';
   return [
     piece.isClash ? 'clash' : '',
     piece.after.length > 0 ? `after ${piece.after.join(', ')}` : '',

@@ -21,7 +21,6 @@ const STATUS_CODE_CHARS = 3; // `XY ` before each path in `git status --porcelai
 const RENAMED = /^(?:[RC]|.[RC])/; // a rename or copy (staged or in the folder): -z puts its old path in the next field
 const LANE_NAME = /\blane-(\d+)\b/gi; // a pool folder in an agent's name, as a whole word (`tess lane-5 <feature>`: start-tess.mjs)
 const DONE = 'done'; // a board agent's state when its turn ended (agents.mjs)
-const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn: the only end after which a lane lands
 
 const nulList = (text) => text.split('\0').filter((path) => path !== '');
 
@@ -65,8 +64,7 @@ export function agentOn(agents, branch, { claimedAtMs = null, name = null, byLab
 /**
  * One lane in flight: a pool folder holding a branch, with its commits and files against the base, the base it was claimed on
  * (`claimedOn`, null for a lane with no record) and its agent (agentOn, with the folder's lock time and, for a plan piece, its dev's
- * description, alone when the folder has no lock time). Ready only with no agent or one whose turn ended (an interrupt, an API
- * error or a refusal is no report).
+ * description, alone when the folder has no lock time). It carries no judgement of readiness: the boss reads the agent's state.
  * @param {object | null} piece the plan piece on the slot's branch with its plan's `job`, or null
  */
 export function laneOf(repo, mainSha, slot, agents, piece = null) {
@@ -81,12 +79,10 @@ export function laneOf(repo, mainSha, slot, agents, piece = null) {
   const agent = agentOn(agents, slot.branch, { claimedAtMs, name, byLabelOnly: piece !== null && claimedAtMs === null });
   const commits = Number(gitText(repo.dir, ['rev-list', '--count', `${mainSha}..${ref}`]));
   const claimedOn = readLaneBase(repo.dir, slot.branch);
-  const isOnBase = claimedOn === null || claimedOn === repo.base; // land refuses a lane claimed on another base
   return {
     branch: slot.branch, slot: slot.slot, folder: slot.folder, folderState: slot.state, agent, commits, changed, claimedOn,
     files: [...new Set([...nulList(committed.stdout), ...(changed ?? [])])],
     mainMoved: forkPoint !== mainSha,
-    isReady: (agent === null || (agent.state === DONE && agent.endedBy === TURN_END)) && commits > 0 && changed?.length === 0 && isOnBase,
   };
 }
 

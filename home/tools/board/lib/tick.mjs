@@ -1,7 +1,7 @@
 // Purpose: `board tick`, the boss's sync after every agent report and every land (boss-integrator design, section 3): the base's
 //   state, the side findings to tidy, one line per lane in flight, the overlaps and
-//   strays among their files, each open job's queue (tick-queue.mjs), and the steps to run next (tick-do.mjs; the lines:
-//   tick-lines.mjs).
+//   strays among their files, each open job's queue (tick-queue.mjs), and every possible step with its command and facts (tick-do.mjs; the
+//   lines: tick-lines.mjs).
 //   The jobs are every plan the repository's ticks remember (tick-jobs.mjs): each `--plan` is added to that list, only
 //   `--forget-plan` removes one. `--mark-tess` records that tess was started on a feature.
 // Exports: TICK_USAGE, runTick(args, loadBoard) -> exit code, syncFacts(repo) -> the sync facts | null (also land's sync after a
@@ -10,7 +10,7 @@
 //   its findings from git-tidy check (runCheck), split by kind: the base's own findings block new work, the side ones (other refs and
 //   folders, SIDE_KINDS) only go on the `tidy` line; the lanes are the lane pool's folders that hold a branch (tick-lanes.mjs), each with
 //   its commits and files against the base (git) plus the declared files of the plan piece on its branch, the base it was
-//   claimed on (base-record.mjs readLaneBase; a lane of another base is never ready: land refuses it here) and
+//   claimed on (base-record.mjs readLaneBase; a lane of another base gets no land step: land refuses it here) and
 //   its agent from the session's board (tick-lanes.mjs agentOn: by branch or its dev's label, since the claim); landed pieces from the
 //   land ledger (a land of the piece's branch made after the plan's base, tick-jobs.mjs landsOfPlan; an unreadable ledger is one
 //   line, never exit 2); tess marks from tick-marks.mjs; features judged in tick-features.mjs (a mark covers the
@@ -18,12 +18,12 @@
 //   names them), and the board's agents (how many run, and for the agents line), from the board; each job's ledger lands
 //   (for its pace on the job line, tick-pace.mjs); in the setup's own repository (trusted-repos.mjs) with its sync
 //   script, the sync record and whether a sync runs (sync-record.mjs); the last agent-tree sync record (agent-tree README), read
-//   only. When the board could not be read whole (`agentsProblem`, refresh.mjs tickBoard), no lane is ready and tick-do.mjs
-//   prints only sync lines. Nothing comes from an agent's words.
+//   only. When the board could not be read whole (`agentsProblem`, refresh.mjs tickBoard), tick-do.mjs
+//   prints only sync steps. Nothing comes from an agent's words.
 // Invariants: writes only the remembered plans list (an add or a forget; under its lock), with `--mark-tess` the job's
 //   marks file (under its lock), and openRepo's one-time mark of the checked-out base (git config `branch.<base>.cs-base`,
 //   repo.mjs), and nothing else. Every branch name, path and agent name is printed through clean-text.mjs cleanText, so no
-//   control character reaches the terminal. `next:` only suggests: the boss decides. A remembered plan that
+//   control character reaches the terminal. The tick prints facts and each possible step's command; the boss chooses. A remembered plan that
 //   cannot be read, or a list that cannot be read, is a line and the rest still prints; a `--plan` given now is checked first.
 //   Exit 0 shown, 1 findings (an overlap, a stray, a clash, a git-tidy check finding on the base or on the side, a plan or the
 //   list that cannot be read), 2 usage (a bad flag, no repository, a bad `--plan` or marks file) and any unexpected failure (1
@@ -223,11 +223,9 @@ function tickFacts(repo, { plans, problems, listProblem }, { board, problem }) {
   const clashes = clashesOf(plans.map(({ plan }) => plan));
   const clashed = new Set(clashes.map(({ branch }) => branch));
   const { queues, overlaps } = queuesOf({ works, lanes, entries: ledger.entries, clashed });
-  // a lane is never ready while the agents are unknown: its agent may still run
-  const readyLanes = lanes.map((lane) => (problem === null ? lane : { ...lane, isReady: false }));
   const jobs = works.map((entry, at) => jobOf(entry, queues[at], tessRunning));
   return {
-    repo: repo.dir, main, tidy, folders: slots, lanes: readyLanes, overlaps,
+    repo: repo.dir, main, tidy, folders: slots, lanes, overlaps,
     strays: straysOf(lanes, pieces), clashes,
     jobs, planProblems: problems, listProblem, checks: checkFacts(repo.dir, lanes, jobs),
     ledgerSkipped: ledger.skipped, ledgerUnreadable: ledger.unreadable, tessRunning, liveTess, agents, agentsProblem: problem,

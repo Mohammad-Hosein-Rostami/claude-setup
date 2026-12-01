@@ -2,27 +2,25 @@
 //   checkout, by its own name), the side findings to tidy, the pool's folders, one line per lane,
 //   overlaps, strays, clashes, the plans that cannot be read, each job's queue line, the `agents` line (main agents only) and one
 //   `job` line per job (tick-pace.mjs), the `sync` line in the setup's own repository, the `tree` line when the last agent-tree sync
-//   failed or its record cannot be read, and last the `next:` header with its numbered `do` lines (tick-do.mjs). With two or more
+//   failed or its record cannot be read, and last the `steps:` header with its `step:` lines (tick-do.mjs). With two or more
 //   jobs each job's queue line starts with `<job>: `; a `job` line names its job itself. The base line has no tess part.
 // Exports: tickLines(tick) -> string[], clean(text), short(sha), isMainAgent(agent).
 // Invariants: pure apart from reading the clock for the snapshot age and the agents' ages, and the system time zone for the
 //   `tree` line's clock time (and tick-do.mjs's). Every branch name, path and agent name goes through clean-text.mjs cleanText,
-//   so no control character reaches the terminal, and through shellWord too inside a printed command. The `do` lines only suggest: the boss decides (tick-do.mjs says which steps print when).
+//   so no control character reaches the terminal, and through shellWord too inside a printed command. The step lines list facts and commands; the boss decides (tick-do.mjs says which steps print when).
 import { SNAPSHOT_LABEL } from '../../git-tidy/lib/lane-slots.mjs';
 import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { cleanText } from './clean-text.mjs';
 import { clockText, systemTimeZone } from './local-clock.mjs';
-import { doSteps, isSnapshot } from './tick-do.mjs';
+import { agentText, isSnapshot, tickSteps } from './tick-do.mjs';
 import { agentsLine, jobLine } from './tick-pace.mjs';
 import { queueLine } from './tick-queue.mjs';
 import { syncLine } from './tick-sync.mjs';
 
 const SHORT_SHA = 8;
-const AGENT_ID_CHARS = 7;
 const SHOWN_FILES = 3;
 const MS_PER_HOUR = 60 * 60 * 1000;
 const BUSY = 'busy';
-const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn
 // cleanText reads only `ascii` from a look: these lines keep non-ASCII names as they are and carry no colour
 const PLAIN_LOOK = { ascii: false };
 
@@ -49,16 +47,6 @@ const MAIN_AGENTS = new Set(['lex', 'lex-brainstorm', 'dev', 'tess', 'max']);
  * alone, as tick-lanes.mjs liveTessOf).
  */
 export const isMainAgent = (agent) => agent.main !== false && MAIN_AGENTS.has(agent.type);
-
-/**
- * `running` (`running, waiting on <n> background task(s)` while it waits on its own background tasks), `done`, or `quiet N min`, as
- * `board show` prints an agent's state; `stopped (<how>)` when its turn ended by an interrupt, an API error or a refusal (no report).
- */
-function agentStateText(agent) {
-  if (agent.state === 'run') return agent.waiting > 0 ? `running, waiting on ${plural(agent.waiting, 'background task')}` : 'running';
-  if (agent.state === 'quiet') return `quiet ${agent.quietMin} min`;
-  return agent.endedBy === TURN_END ? 'done' : `stopped (${clean(agent.endedBy ?? 'unknown')})`;
-}
 
 function mainLine(tick) {
   const { main } = tick;
@@ -97,20 +85,18 @@ function foldersLine(slots) {
 }
 
 /**
- * A lane's verdict: a lane claimed on another base lands only there (land refuses it here); a ready lane behind the base still
- * lands (land rebases it); a lane not ready only says it is behind.
+ * A lane's verdict: a lane claimed on another base lands only there (land refuses it here); a lane behind the base says so (land
+ * rebases it); a lane on the base says nothing.
  */
 function laneVerdict(lane, base) {
   if (lane.claimedOn !== null && lane.claimedOn !== base) return `claimed on ${clean(lane.claimedOn)}: lands only there`;
-  if (lane.isReady) return lane.mainMoved ? `ready to land (behind ${clean(base)}; land rebases it)` : 'ready to land';
-  return lane.mainMoved ? `behind ${clean(base)}` : '';
+  return lane.mainMoved ? `behind ${clean(base)} (land rebases it)` : '';
 }
 
 function laneLine(lane, base) {
-  const agent = lane.agent === null ? 'no agent' : `${clean(lane.agent.type)} ${clean(lane.agent.id).slice(0, AGENT_ID_CHARS)} ${agentStateText(lane.agent)}`;
   const changes = lane.changed === null ? 'changes ?' : lane.changed.length === 0 ? 'clean' : `~${lane.changed.length} changed`;
   const folder = lane.folderState === BUSY ? '' : `folder ${clean(lane.folderState)}`;
-  return ['lane', clean(lane.branch), agent, `+${plural(lane.commits, 'commit')}`, changes, laneVerdict(lane, base), folder].filter((part) => part !== '').join(' ');
+  return ['lane', clean(lane.branch), agentText(lane.agent), `+${plural(lane.commits, 'commit')}`, changes, laneVerdict(lane, base), folder].filter((part) => part !== '').join(' ');
 }
 
 /** One job's line: its queue. */
@@ -136,16 +122,16 @@ function treeLine({ treeSync }) {
   return `tree: last sync failed at ${at} (${treeSync.problem === null ? 'no problem recorded' : clean(treeSync.problem)})`;
 }
 
-/** The `next:` header, then one `do <n>: <what and why>[: <command>]` line per step, in the order to run them. */
-function doLines(tick) {
-  const { header, steps } = doSteps(tick);
-  return [header, ...steps.map(({ text, command }, at) => `do ${at + 1}: ${text}${command === null ? '' : `: ${command}`}`)];
+/** The `steps:` header, then one `step: <what and its facts>[: <command>]` line per possible step, in no order. */
+function stepLines(tick) {
+  const { header, steps } = tickSteps(tick);
+  return [header, ...steps.map(({ text, command }) => `step: ${text}${command === null ? '' : `: ${command}`}`)];
 }
 
 /**
  * The tick as plain lines (about 20 for 3 lanes and one job of 12 pieces).
  * @param {object} tick tick.mjs tickFacts's result
- * @returns {string[]} the lines in print order, the `next:` header and its `do` lines last
+ * @returns {string[]} the lines in print order, the `steps:` header and its step lines last
  */
 export function tickLines(tick) {
   return [
@@ -165,6 +151,6 @@ export function tickLines(tick) {
     ...tick.jobs.map(jobLine),
     ...[syncLine(tick)].filter((line) => line !== null),
     ...[treeLine(tick)].filter((line) => line !== null),
-    ...doLines(tick),
+    ...stepLines(tick),
   ];
 }

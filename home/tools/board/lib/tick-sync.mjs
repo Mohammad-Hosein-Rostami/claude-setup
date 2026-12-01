@@ -1,4 +1,4 @@
-// Purpose: the tick's sync `do` steps (`sync`, `sync-failed`) and its `sync` status line, so all of the sync's words live here
+// Purpose: the tick's sync steps (`sync`, `sync-failed`) and its `sync` status line, so all of the sync's words live here
 //   (moved from tick-do.mjs).
 // Exports: syncSteps(tick) -> step[], syncLine(tick) -> string | null.
 // Invariants: pure apart from reading the clock's time zone. Every name printed goes through clean-text.mjs cleanText, and every
