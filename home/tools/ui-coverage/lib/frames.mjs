@@ -16,7 +16,7 @@
 //   record without `part`, does not. A frame is "passing" when it has cells and every cell passes with a passing compare record.
 import { resolve } from 'node:path';
 import { cellKey, cellLabel, expectedCells, unmatchedAdvice } from './cells.mjs';
-import { isReason, isText, normalizeNode, problem } from './shape.mjs';
+import { hasReason, isText, normalizeNode, problem } from './shape.mjs';
 
 const COMPARE = 'compare';
 // Owner rule (decision 18): frame sizes are read from Figma within one working day; a longer job makes one more cheap figma-frames call.
@@ -83,8 +83,8 @@ function cellProblems(matrix, frame, wanted, compared) {
 
 function frameProblems(matrix, frame, wanted, compared) {
   if (frameCells(frame).length > 0) return cellProblems(matrix, frame, wanted, compared);
-  if (isReason(frame.notBuilt)) return [];
-  return [problem('frame-unmapped', `frame ${frame.node} ${frameName(frame)} maps to no cell: add cells [{surface,state,locale}] or notBuilt with a 15+ character reason`)];
+  if (hasReason(frame.notBuilt)) return [];
+  return [problem('frame-unmapped', `frame ${frame.node} ${frameName(frame)} maps to no cell: add cells [{surface,state,locale}] or notBuilt with a reason`)];
 }
 
 function sourceProblems(matrix, source) {
@@ -162,7 +162,7 @@ function summarize(matrix, source, merged, compared, { accepted, framesCached })
     total: new Set([...frames, ...(source?.frames ?? [])].map((frame) => normalizeNode(frame.node))).size,
     passing: frames.filter((frame) => settled(frame) && !hasAccepted(frame)).length,
     accepted: frames.filter((frame) => settled(frame) && hasAccepted(frame)).length,
-    notBuilt: frames.filter((frame) => frameCells(frame).length === 0 && isReason(frame.notBuilt)).length,
+    notBuilt: frames.filter((frame) => frameCells(frame).length === 0 && hasReason(frame.notBuilt)).length,
     framesFile: matrix.figma.framesFile,
     readAt: typeof source?.fetchedAt === 'string' ? source.fetchedAt : null,
     cached: framesCached,

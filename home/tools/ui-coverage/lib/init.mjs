@@ -4,7 +4,7 @@
 // `todo` problems only until the placeholders are replaced. `init --from` copies an earlier matrix instead: fromMatrix and rebaseStates.
 // Exports: initMatrix({locales, widths, surfaces, framesSource, rule, breakpoints, schemes, localeChecks, localeWidths}), fromMatrix(source, {fromDir, toDir}), rebaseStates(statesFile, fromDir, toDir),
 //   parseLocales(text), parseWidths(text, flag), parseSurfaces(text),
-//   parseBreakpoints(text) (accepts `none`), parseRule(text), parseSchemes(text), parseLocaleChecks(text), DEFAULT_BREAKPOINTS.
+//   parseBreakpoints(text) (accepts `none`), parseRule(text), parseSchemes(text), parseLocaleChecks(text).
 // Invariants: pure; the parse functions throw a TypeError with a message for the person (the CLI turns it into exit 2).
 //   Every placeholder starts with `TODO` (see isPlaceholder in shape.mjs); surfaces start as `screen` with `controls: []`.
 import { isAbsolute, relative, resolve } from 'node:path';
@@ -51,9 +51,6 @@ export function parseSurfaces(text) {
   return ids;
 }
 
-/** The R118 default breakpoints (MUI 600, 900, 1200, 1536), used when a Figma matrix gets no --breakpoints (UNCONFIRMED: owner question 7). */
-export const DEFAULT_BREAKPOINTS = Object.freeze([600, 900, 1200, 1536]);
-
 /** Parses `600,900` into breakpoints (integers above 1), or `none` into no breakpoints (the layout has one regime). */
 export function parseBreakpoints(text) {
   if (text === NO_BREAKPOINTS) return [];
@@ -97,16 +94,17 @@ function defaultLocaleWidths(widths, frames) {
 /**
  * The skeleton matrix, expanded to todo cells.
  * @param {{locales: {tag: string, dir: string}[], widths?: number[], surfaces: string[], framesSource?: {path: string, data: {file: string, frames: object[]}}, rule?: string, breakpoints?: number[], schemes?: string[], localeChecks?: string, localeWidths?: number[]}} input
- *   widths = the given widths plus every frame width plus each breakpoint -1 and +0 (breakpoints default to DEFAULT_BREAKPOINTS when a frames file is given);
+ *   widths = the given widths plus every frame width plus each breakpoint -1 and +0 (a frames file needs the breakpoints, or `[]` for none);
  *   parsed command-line values; `framesSource` is the frames file (its path as the matrix will name it, relative to the matrix, and its parsed content):
  *   the matrix then gets a `figma` section and every frame with `cells: []`
  *   `localeChecks` rules also writes localeChecks, localeWidths (default: the narrowest width and every frame width) and the reason; `full` or none writes nothing
  * @returns {object} a matrix that passes the structure check and fails `check` with `todo` problems
- * @throws {TypeError} when the values do not form a sound matrix (for example a duplicate surface id, or localeWidths without localeChecks rules)
+ * @throws {TypeError} when the values do not form a sound matrix (for example a duplicate surface id, localeWidths without localeChecks rules, or a frames file without breakpoints)
  */
 export function initMatrix({ locales, widths, surfaces, framesSource, rule, breakpoints, schemes, localeChecks, localeWidths }) {
   const frames = framesSource?.data.frames ?? [];
-  const bps = breakpoints ?? (framesSource ? DEFAULT_BREAKPOINTS : []);
+  if (framesSource && breakpoints === undefined) throw new TypeError("--frames needs --breakpoints: pass the theme's breakpoints (ui-check breakpoints --url <U> prints them) or --breakpoints none");
+  const bps = breakpoints ?? [];
   const all = matrixWidths(widths, frames, bps);
   if (all.length === 0) throw new TypeError('--widths needs positive integers like 320,768,1280 (or give --frames)');
   if (localeWidths !== undefined && localeChecks !== LOCALE_RULES) throw new TypeError('--locale-widths needs --locale-checks rules');

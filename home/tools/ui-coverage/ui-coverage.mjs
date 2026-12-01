@@ -165,7 +165,7 @@ function init(argv) {
   writeFileSync(path, `${JSON.stringify(matrix, null, JSON_INDENT)}\n`);
   console.log(`${path}: skeleton with ${matrix.surfaces.length} surfaces and ${matrix.cells.length} todo cells; replace every TODO, list each surface's controls, run expand, then check`);
   console.log(framesSource ? `${framesSource.data.frames.length} frames listed from ${framesSource.path}: map each to cells or mark it notBuilt` : 'no Figma source: frame inventory off');
-  if (matrix.breakpoints) console.log(`widths ${matrix.widths.join(', ')}: breakpoints ${matrix.breakpoints.join(', ')}${flags['--breakpoints'].length === 0 ? ' (R118 default, UNCONFIRMED: pass --breakpoints with the theme breakpoints)' : ''}, each -1 and +0`);
+  if (matrix.breakpoints) console.log(`widths ${matrix.widths.join(', ')}: breakpoints ${matrix.breakpoints.join(', ')}, each -1 and +0`);
   console.log(`rule: ${matrix.rule ?? 'default'}`);
   return 0;
 }

@@ -1,4 +1,5 @@
 // Purpose: the `check` logic of ui-coverage: validate the matrix, merge ui-check results, and list every reason it is not done.
+//   What a script cannot judge (is a reason real, is a difference accepted, is a component used) needs the final gate's verdict in `matrix.verdicts`.
 // Exports: checkMatrix(matrix, records, options).
 // Invariants: pure apart from the injected `fileExists` and `readText`; never throws on bad input (a malformed matrix
 //   yields `shape` problems and stops). Done means `problems` is empty. Problem codes: shape, surface-controls,
@@ -6,7 +7,7 @@
 //   default-state, state-widths, locale-widths, no-search, deliverable, duplicate-cell, bad-result, unmatched-result, missing-cell,
 //   unknown-cell, cell-status, todo, fail, no-reason, no-evidence, evidence-missing, na-locale, no-rtl-pass, and the Figma
 //   inventory codes of frames.mjs (frame-source, frame-source-stale, frame-size, frame-baseline, frame-missing,
-//   frame-unmapped, frame-cell, no-compare, figma-section-missing) and of accepted.mjs (accepted-reason, accepted-node), frames-missing, breakpoint-widths
+//   frame-unmapped, frame-cell, no-compare, figma-section-missing) and of accepted.mjs (accepted-reason, accepted-node), of verdicts.mjs (no-verdict, verdict-no: a reason, an accepted difference or a reuse claim the final gate has not judged), frames-missing, breakpoint-widths
 //   (shape.mjs figmaWidthRules), rtl-locale-missing and dark-scheme-missing (the project's recorded conditions). A problem
 //   about a cell carries `cell` (its label) and `cause` (what `report` groups by). A cell with status fail in the
 //   matrix and no result record is `handSet` (found by eye, listed on its own).
@@ -16,7 +17,8 @@ import { acceptedChecks } from './accepted.mjs';
 import { frameChecks } from './frames.mjs';
 import { failCause } from './group.mjs';
 import { reuseProblems } from './reuse.mjs';
-import { LOCALE_RULES, MIN_REASON_CHARS, STATUSES, isPlaceholder, isReason, isText, problem, validateRules, validateStructure } from './shape.mjs';
+import { LOCALE_RULES, STATUSES, hasReason, isPlaceholder, isText, problem, validateRules, validateStructure } from './shape.mjs';
+import { reasonVerdictProblems } from './verdicts.mjs';
 
 const URL_EVIDENCE = /^(https?|file):\/\//i;
 
@@ -28,8 +30,8 @@ function cellProblem(cell) {
     const declared = cell.declared ? ` (declared ${cell.declared}, but a result failed)` : '';
     return at('fail', `fail: ${label(cell)}${declared}${isText(cell.evidence) ? ` [${cell.evidence}]` : ''}`, failCause(cell));
   }
-  if ((cell.status === 'na' || cell.status === 'deferred') && !isReason(cell.reason)) {
-    return at('no-reason', `${cell.status} needs a reason of at least ${MIN_REASON_CHARS} characters: ${label(cell)}`, `${cell.status} without a reason of ${MIN_REASON_CHARS}+ characters`);
+  if ((cell.status === 'na' || cell.status === 'deferred') && !hasReason(cell.reason)) {
+    return at('no-reason', `${cell.status} needs a reason: ${label(cell)}`, `${cell.status} without a reason`);
   }
   if (cell.status === 'pass' && !isText(cell.evidence)) return at('no-evidence', `pass without evidence: ${label(cell)}`, 'pass without evidence');
   return null;
@@ -106,7 +108,8 @@ const countBy = (cells, status) => cells.filter((cell) => cell.status === status
  *   `problems` empty means done; `counts` has pass/fail/na/deferred/todo/missing; `notes` are the na and deferred cells
  *   (reported to the owner); `handSet` are the fail cells nobody measured; `stateWidths` is `{widths, reason}` when control states are narrowed, else null; `localeChecks` is `{widths, reason}` when later locales get only the locale cells, else null;
  *   `frames` is the summary of the Figma inventory (see frames.mjs; undefined when the matrix is structurally broken);
- *   `accepted` lists the failing compare cells accepted with a reason (accepted.mjs): their `fail` problem is dropped and `counts` has `accepted <n>` and a `fail` without them
+ *   `accepted` lists the failing compare cells accepted with a reason and a "yes" verdict (accepted.mjs): their `fail` problem is dropped and `counts` has `accepted <n>` and a `fail` without them;
+ *   `problems` also has one `no-verdict` or `verdict-no` row per reason, accepted difference or reuse claim without a "yes" in `matrix.verdicts` (verdicts.mjs)
  */
 export function checkMatrix(matrix, allRecords = [], options = {}) {
   // A diagnostic record (ui-check P3c) proves a cause; it never fills a cell.
@@ -124,7 +127,7 @@ export function checkMatrix(matrix, allRecords = [], options = {}) {
   if (acceptance.accepted.length > 0) counts.accepted = acceptance.accepted.length;
   counts.fail -= acceptance.accepted.length;
   return {
-    problems: [...validateRules(matrix), ...reuseProblems(matrix, { baseDir: files.baseDir, readText: options.readText }), ...merged.problems, ...coverage.filter((p) => !(p.code === 'fail' && acceptedLabels.has(p.cell))), ...naLocaleProblems(matrix, merged.cells), ...rtlProblems(matrix, merged.cells), ...fileProblems(matrix, merged.cells, files), ...frames.problems, ...acceptance.problems, ...projectProblems(matrix, options.conditions ?? null)],
+    problems: [...validateRules(matrix), ...reuseProblems(matrix, { baseDir: files.baseDir, readText: options.readText }), ...merged.problems, ...coverage.filter((p) => !(p.code === 'fail' && acceptedLabels.has(p.cell))), ...naLocaleProblems(matrix, merged.cells), ...rtlProblems(matrix, merged.cells), ...fileProblems(matrix, merged.cells, files), ...frames.problems, ...acceptance.problems, ...projectProblems(matrix, options.conditions ?? null), ...reasonVerdictProblems(matrix)],
     cells: merged.cells,
     counts,
     notes: merged.cells.filter((cell) => cell.status === 'na' || cell.status === 'deferred'),
