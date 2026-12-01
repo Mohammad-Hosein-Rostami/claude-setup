@@ -145,11 +145,11 @@ function readLands(repoDir, since) {
   try {
     ledger = readLandEntries(repoDir);
   } catch {
-    return { entries: null, lands: null, ledgerSkipped: 0 };
+    return { lands: null, ledgerSkipped: 0 };
   }
   const { entries, skipped } = ledger;
   const lands = selectRecentLands(repoDir, entries, since).map((land) => ({ ...land, files: filesOfLand(repoDir, land) }));
-  return { entries, lands, ledgerSkipped: skipped };
+  return { lands, ledgerSkipped: skipped };
 }
 
 function findTouches(yours, lanes, lands) {

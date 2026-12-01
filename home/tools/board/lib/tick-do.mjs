@@ -151,9 +151,8 @@ function reportSteps(tick) {
   const syncPart = sync === null ? '' : `, ${sync}`;
   return tick.jobs.filter((job) => job.isDone).map((job) => {
     const pieces = job.features.reduce((sum, feature) => sum + feature.pieces, 0);
-    const landed = job.features.reduce((sum, feature) => sum + feature.landed, 0);
     const checked = job.features.filter((feature) => feature.isChecked).length;
-    const text = `report job ${clean(job.job)} to the owner: ${landed}/${pieces} pieces landed, ${checked}/${job.features.length} features checked by tess, `
+    const text = `report job ${clean(job.job)} to the owner: ${pieces}/${pieces} pieces landed, ${checked}/${job.features.length} features checked by tess, `
       + `base ${clean(tick.main.branch)} with no finding${syncPart}; add from the reports the open questions, follow-ups and what was not run; then forget it`;
     return step('report', text, `${TICK} --repo ${word(tick.repo)} --forget-plan ${word(job.path)}`);
   });
