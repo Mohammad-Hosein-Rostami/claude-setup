@@ -10,6 +10,12 @@ import { defaultStatesFor } from '../home/tools/ui-coverage/lib/states.mjs';
 
 const TEXT_FIELD_STATES = ['empty', 'focus', 'filled', 'error', 'success', 'disabled'];
 const REASON = 'not part of this design file';
+const BASE_ROWS = ['reuse: login phone', 'reason: static copy only, no controls', 'reason: go build; grep -c authmock bin/app -> 0'];
+
+/** The final gate's verdicts: "yes" for each row key. */
+const verdictsYes = (...keys) => ({ by: 'pixel-qa', rows: Object.fromEntries(keys.map((key) => [key, 'yes'])) });
+/** The matrix with more "yes" rows added to its verdicts. */
+const withYes = (matrix, ...keys) => ({ ...matrix, verdicts: verdictsYes(...Object.keys(matrix.verdicts.rows), ...keys) });
 
 /** A matrix with 2 locales (en ltr, fa rtl), 2 widths, 1 screen with a text field and 1 email without controls. */
 function baseMatrix() {
@@ -28,6 +34,7 @@ function baseMatrix() {
       { id: 'welcome-email', kind: 'email', source: 'api/tpl/welcome.mjml', controls: 'none: static copy only, no controls' },
     ],
     cells: [],
+    verdicts: verdictsYes(...BASE_ROWS),
   };
 }
 
@@ -81,13 +88,18 @@ test('missing cell, todo cell and fail cell are each reported', () => {
   assert.ok(codes(checkMatrix(withCell(matrix, 'phone:focus', 'en', { status: 'maybe' }))).has('cell-status'));
 });
 
-test('na and deferred need a reason of 15+ characters; with one they pass and are listed in the summary', () => {
+test('na and deferred need a reason, and the final gate a verdict on it; with both they pass and are listed in the summary', () => {
   const matrix = passingMatrix();
   for (const status of ['na', 'deferred']) {
-    for (const reason of ['  ', 'n/a', 'no design']) {
+    for (const reason of ['', '  ']) {
       assert.ok(codes(checkMatrix(withCell(matrix, 'phone:success', 'en', { status, reason }))).has('no-reason'), `${status} ${reason}`);
     }
-    const ok = checkMatrix(withCell(matrix, 'phone:success', 'en', { status, reason: 'no success state in the design' }));
+    for (const reason of ['n/a', 'no design']) {
+      const result = checkMatrix(withCell(matrix, 'phone:success', 'en', { status, reason }));
+      assert.ok(!codes(result).has('no-reason'), `${status} ${reason}`);
+      assert.match(messages(result, 'no-verdict'), new RegExp(`reason: ${reason}: no verdict yet`), `${status} ${reason}`);
+    }
+    const ok = checkMatrix(withYes(withCell(matrix, 'phone:success', 'en', { status, reason: 'no success state in the design' }), 'reason: no success state in the design'));
     // a non-base locale of the same cell may not be na on its own, so only the base locale is changed for na
     assert.deepEqual(ok.problems.filter((p) => p.code !== 'na-locale'), [], status);
     assert.match(formatReport(ok), new RegExp(`${status}: login phone:success en @320.*no success state in the design`));
@@ -98,17 +110,24 @@ test('pass without evidence is a problem', () => {
   assert.ok(codes(checkMatrix(withCell(passingMatrix(), 'phone:focus', 'en', { evidence: '' }))).has('no-evidence'));
 });
 
-test('a control needs a component path or a new-reason of 15+ characters', () => {
+test('a control needs a component path or a new-reason, and the final gate a verdict on the reason', () => {
   const failing = (component) => passingMatrix((m) => { m.surfaces[0].controls[0].component = component; });
-  for (const bad of [undefined, '', {}, { new: '' }, { new: '  ' }, { new: 'none exists' }]) assert.ok(codes(checkMatrix(failing(bad))).has('control-component'), JSON.stringify(bad));
-  assert.deepEqual(checkMatrix(failing({ new: 'no phone field exists in the design system' })).problems, []); // mountedAt of the base control stays
+  for (const bad of [undefined, '', {}, { new: '' }, { new: '  ' }]) assert.ok(codes(checkMatrix(failing(bad))).has('control-component'), JSON.stringify(bad));
+  const short = checkMatrix(failing({ new: 'none exists' }));
+  assert.ok(!codes(short).has('control-component'));
+  assert.match(messages(short, 'no-verdict'), /reason: none exists: no verdict yet/);
+  const reason = 'no phone field exists in the design system';
+  assert.deepEqual(checkMatrix(withYes(failing({ new: reason }), `reason: ${reason}`)).problems, []); // mountedAt of the base control stays
 });
 
 test('a control needs states and a reference (a path or none with a reason)', () => {
   const edit = (patch) => passingMatrix((m) => Object.assign(m.surfaces[0].controls[0], patch));
   assert.ok(codes(checkMatrix(edit({ states: [] }))).has('control-states'));
-  for (const bad of [undefined, '', 'none:', 'none:   ', 'none: unknown']) assert.ok(codes(checkMatrix(edit({ reference: bad }))).has('control-reference'), String(bad));
-  assert.deepEqual(checkMatrix(edit({ reference: 'none: no reference app has this field' })).problems, []);
+  for (const bad of [undefined, '', 'none:', 'none:   ']) assert.ok(codes(checkMatrix(edit({ reference: bad }))).has('control-reference'), String(bad));
+  const short = checkMatrix(edit({ reference: 'none: unknown' }));
+  assert.ok(!codes(short).has('control-reference'));
+  assert.match(messages(short, 'no-verdict'), /reason: unknown: no verdict yet/);
+  assert.deepEqual(checkMatrix(withYes(edit({ reference: 'none: no reference app has this field' }), 'reason: no reference app has this field')).problems, []);
 });
 
 test('a default state of the control class may only be dropped with a reason', () => {
@@ -116,7 +135,7 @@ test('a default state of the control class may only be dropped with a reason', (
   const withoutSuccess = TEXT_FIELD_STATES.filter((s) => s !== 'success');
   assert.ok(codes(checkMatrix(edit({ states: withoutSuccess }))).has('default-state'));
   assert.ok(codes(checkMatrix(edit({ states: withoutSuccess, dropped: { success: '' } }))).has('default-state'));
-  assert.deepEqual(checkMatrix(edit({ states: withoutSuccess, dropped: { success: 'the field has no success look' } })).problems, []);
+  assert.deepEqual(checkMatrix(withYes(edit({ states: withoutSuccess, dropped: { success: 'the field has no success look' } }), 'reason: the field has no success look')).problems, []);
 });
 
 test('class aliases map to their default state sets', () => {
@@ -171,10 +190,13 @@ test('a locale-specific na is a problem unless the base locale is na for the sam
   assert.ok(!codes(checkMatrix(deferred)).has('na-locale'));
 });
 
-test('deliverable: reviewUrl needs a URL or an existing path, mockExcluded needs 15+ characters of proof', () => {
-  for (const [field, bad] of [['reviewUrl', ' '], ['mockExcluded', ' '], ['mockExcluded', 'm'], ['mockExcluded', 'no mocks']]) {
+test('deliverable: reviewUrl needs a URL or an existing path, mockExcluded needs proof, and the final gate a verdict on it', () => {
+  for (const [field, bad] of [['reviewUrl', ' '], ['mockExcluded', ' ']]) {
     assert.ok(codes(checkMatrix(passingMatrix((m) => { m.deliverable[field] = bad; }))).has('deliverable'), `${field} ${bad}`);
   }
+  const short = checkMatrix(passingMatrix((m) => { m.deliverable.mockExcluded = 'no mocks'; }));
+  assert.ok(!codes(short).has('deliverable'));
+  assert.match(messages(short, 'no-verdict'), /reason: no mocks: no verdict yet/);
   assert.ok(codes(checkMatrix(passingMatrix((m) => { delete m.deliverable; }))).has('deliverable'));
   const local = passingMatrix((m) => { m.deliverable.reviewUrl = 'review/index.html'; });
   const seen = [];
@@ -184,8 +206,11 @@ test('deliverable: reviewUrl needs a URL or an existing path, mockExcluded needs
   assert.deepEqual(checkMatrix(local, [], { baseDir: '/proj', fileExists: () => true }).problems, []);
 });
 
-test('a surface without controls needs "none: <reason of 15+ characters>"', () => {
-  for (const bad of ['none:', 'none: static']) assert.ok(codes(checkMatrix(passingMatrix((m) => { m.surfaces[1].controls = bad; }))).has('surface-controls'), bad);
+test('a surface without controls needs "none: <reason>", and the final gate a verdict on the reason', () => {
+  for (const bad of ['none:', 'none:  ']) assert.ok(codes(checkMatrix(passingMatrix((m) => { m.surfaces[1].controls = bad; }))).has('surface-controls'), bad);
+  const short = checkMatrix(passingMatrix((m) => { m.surfaces[1].controls = 'none: static'; }));
+  assert.ok(!codes(short).has('surface-controls'));
+  assert.match(messages(short, 'no-verdict'), /reason: static: no verdict yet/);
 });
 
 test('structural errors stop the check with shape problems', () => {
@@ -272,7 +297,7 @@ test('a pass record turns todo, na and deferred into pass but never clears a fai
   assert.ok(codes(checkMatrix(todo, mixed)).has('fail'));
   // na / deferred with a pass record become pass
   const declared = { ...todo, cells: todo.cells.map((c) => (isCell(c, 'phone:focus', 'en', 320) ? { ...c, status: 'deferred', reason: 'declared deferred for now' } : c)) };
-  const result = checkMatrix(declared, all);
+  const result = checkMatrix(withYes(declared, 'reason: declared deferred for now'), all);
   assert.deepEqual(result.problems, []);
   assert.equal(result.cells.find((c) => c.state === 'phone:focus' && c.locale === 'en' && c.width === 320).status, 'pass');
 });
@@ -300,7 +325,7 @@ test('evidence of a passing cell must be a URL or an existing file, resolved fro
 });
 
 test('stateWidths narrows control states only, needs a reason, and the reason is printed', () => {
-  const narrowed = (edit = () => {}) => passingMatrix((m) => { m.stateWidths = [1280]; m.stateWidthsReason = 'control states are width independent'; edit(m); });
+  const narrowed = (edit = () => {}) => passingMatrix((m) => { m.stateWidths = [1280]; m.stateWidthsReason = 'control states are width independent'; m.verdicts = verdictsYes(...BASE_ROWS, 'reason: control states are width independent'); edit(m); });
   const matrix = narrowed();
   // login: rest 4 + phone 6 states x 2 locales x 1 width = 12; email 4 => 20
   assert.equal(matrix.cells.length, 20);
@@ -309,7 +334,10 @@ test('stateWidths narrows control states only, needs a reason, and the reason is
   assert.ok(!matrix.cells.some((c) => c.state === 'phone:focus' && c.width === 320));
   assert.match(formatReport(checkMatrix(matrix)), /control states checked only at 1280 px: control states are width independent/);
   assert.ok(codes(checkMatrix(narrowed((m) => { delete m.stateWidthsReason; }))).has('state-widths'));
-  assert.ok(codes(checkMatrix(narrowed((m) => { m.stateWidthsReason = 'same'; }))).has('state-widths'));
+  assert.ok(codes(checkMatrix(narrowed((m) => { m.stateWidthsReason = '  '; }))).has('state-widths'));
+  const short = checkMatrix(narrowed((m) => { m.stateWidthsReason = 'same'; }));
+  assert.ok(!codes(short).has('state-widths'));
+  assert.match(messages(short, 'no-verdict'), /reason: same: no verdict yet/);
   for (const bad of [[], [999], 'x']) assert.deepEqual([...codes(checkMatrix({ ...baseMatrix(), stateWidths: bad, stateWidthsReason: 'control states are width independent' }))], ['shape'], JSON.stringify(bad));
 });
 

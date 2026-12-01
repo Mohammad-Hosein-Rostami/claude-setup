@@ -25,6 +25,7 @@ const MATRIX = {
     id: 'login', kind: 'screen', source: 'src/login.tsx',
     controls: [{ id: 'submit', class: 'button', component: 'src/Button.tsx', mountedAt: 'src/login.tsx:1', states: BUTTON_STATES, reference: 'none: no design reference exists' }],
   }],
+  verdicts: { by: 'pixel-qa', rows: { 'reuse: login submit': 'yes', 'reason: no design reference exists': 'yes', 'reason: grep -c authmock dist -> 0': 'yes' } },
 };
 
 async function expandedMatrix() {

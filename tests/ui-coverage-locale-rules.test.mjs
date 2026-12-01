@@ -15,6 +15,7 @@ import { formatReport } from '../home/tools/ui-coverage/lib/report.mjs';
 import { scaffoldStates } from '../home/tools/ui-coverage/lib/scaffold.mjs';
 import { validateRules, validateStructure } from '../home/tools/ui-coverage/lib/shape.mjs';
 import { TEXT_STATES, isTextState } from '../home/tools/ui-coverage/lib/states.mjs';
+import { reasonVerdictProblems } from '../home/tools/ui-coverage/lib/verdicts.mjs';
 import { cleanEnv } from './clean-env.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
 
@@ -24,7 +25,6 @@ const LOCALE_WIDTHS_REASON = 'owner 2026-11-30: other languages are checked by r
 const SURFACE_ID = 's';
 const FIRST = 'en';
 const LATER = 'fa';
-const MIN_REASON_CHARS = 15;
 
 const LOCALES = [{ tag: FIRST, dir: 'ltr' }, { tag: LATER, dir: 'rtl' }];
 const control = (id, controlClass, states) => ({ id, class: controlClass, states });
@@ -226,24 +226,28 @@ test('validateStructure accepts localeChecks full and an absent localeChecks, wi
 
 const localeWidthProblems = (matrix) => validateRules(matrix).filter((p) => p.code === 'locale-widths');
 
-test('validateRules refuses a localeWidthsReason shorter than the minimum, whitespace not counted, and a missing one', () => {
-  const short = 'x'.repeat(MIN_REASON_CHARS - 1);
-  for (const localeWidthsReason of [short, ` ${short.slice(0, 7)} ${short.slice(7)} `, '', undefined]) {
-    assert.deepEqual(messagesOf(localeWidthProblems(sound({ localeWidthsReason }))), [`localeChecks "rules" needs localeWidthsReason (${MIN_REASON_CHARS}+ characters)`], JSON.stringify(localeWidthsReason));
+test('validateRules refuses a blank or missing localeWidthsReason', () => {
+  for (const localeWidthsReason of ['', '   ', undefined]) {
+    assert.deepEqual(messagesOf(localeWidthProblems(sound({ localeWidthsReason }))), ['localeChecks "rules" needs localeWidthsReason'], JSON.stringify(localeWidthsReason));
   }
 });
 
-test('validateRules names the stateWidths reason before the localeWidths reason when both are too short', () => {
-  const short = 'x'.repeat(MIN_REASON_CHARS - 1);
-  const problems = validateRules(sound({ stateWidths: [1, 2], stateWidthsReason: short, localeWidthsReason: short }));
+test('validateRules names the stateWidths reason before the localeWidths reason when both are blank', () => {
+  const problems = validateRules(sound({ stateWidths: [1, 2], stateWidthsReason: ' ', localeWidthsReason: '' }));
   assert.deepEqual(messagesOf(problems.filter((p) => ['state-widths', 'locale-widths'].includes(p.code))), [
-    `stateWidths needs stateWidthsReason (${MIN_REASON_CHARS}+ characters)`,
-    `localeChecks "rules" needs localeWidthsReason (${MIN_REASON_CHARS}+ characters)`,
+    'stateWidths needs stateWidthsReason',
+    'localeChecks "rules" needs localeWidthsReason',
   ]);
 });
 
-test('validateRules accepts a localeWidthsReason of the minimum length', () => {
-  assert.deepEqual(localeWidthProblems(sound({ localeWidthsReason: 'x'.repeat(MIN_REASON_CHARS) })), []);
+test('validateRules accepts any written localeWidthsReason; a short one gets a no-verdict row until the final gate says yes', () => {
+  assert.deepEqual(localeWidthProblems(sound({ localeWidthsReason: 'x' })), []);
+  const [row, ...others] = reasonVerdictProblems(sound({ localeWidthsReason: 'x' }));
+  assert.equal(row.code, 'no-verdict');
+  assert.match(row.message, /^reason: x: no verdict yet: is this a real reason\? used at localeWidthsReason;/);
+  assert.deepEqual(others, []);
+  const judged = { by: 'pixel-qa', rows: { 'reason: x': 'yes' } };
+  assert.deepEqual(reasonVerdictProblems({ ...sound({ localeWidthsReason: 'x' }), verdicts: judged }), []);
 });
 
 test('validateRules asks for no localeWidthsReason without rules', () => {
@@ -256,7 +260,7 @@ test('validateRules asks for no localeWidthsReason without rules', () => {
 const FRAMES_PATH = 'frames.json';
 const frame = (node, width) => ({ node, name: `frame ${node}`, width, height: 900 });
 const framesSource = (...widths) => ({ path: FRAMES_PATH, data: { file: 'KEY', frames: widths.map((width, i) => frame(`1:${i + 1}`, width)) } });
-const initInput = (extra = {}) => ({ locales: LOCALES, widths: [320, 1280], surfaces: [SURFACE_ID], ...extra });
+const initInput = (extra = {}) => ({ locales: LOCALES, widths: [320, 1280], surfaces: [SURFACE_ID], breakpoints: [], ...extra }); // a frames file needs breakpoints given, or none
 const LOCALE_KEYS = ['localeChecks', 'localeWidths', 'localeWidthsReason'];
 
 test('init --locale-checks rules writes the keys, with the smallest width and every frame width as the default localeWidths', () => {
@@ -331,6 +335,7 @@ const checkable = () => ({
     { id: 'welcome-email', kind: 'email', source: 'api/tpl/welcome.mjml', controls: 'none: static copy only, no controls' },
   ],
   cells: [],
+  verdicts: { by: 'pixel-qa', rows: Object.fromEntries(['reuse: login phone', 'reason: static copy only, no controls', 'reason: go build; grep -c authmock bin/app -> 0', `reason: ${LOCALE_WIDTHS_REASON}`].map((key) => [key, 'yes'])) },
 });
 const passing = (matrix = checkable()) => ({ ...expandMatrix(matrix), cells: expandMatrix(matrix).cells.map((cell) => ({ ...cell, status: 'pass', evidence: 'out/x.png' })) });
 const codesOf = (result) => result.problems.map((p) => p.code);
@@ -486,7 +491,8 @@ const withCell = (matrix, state, locale, patch, width) => ({
 const NA = { status: 'na', evidence: '', reason: 'not rendered at this width, shown by design' };
 
 test('check: na in a later locale is a problem unless the first locale is na for the same cell, also under rules', () => {
-  const lone = withCell(passing(), 'rest', LATER, NA, 320);
+  const judged = (matrix) => ({ ...matrix, verdicts: { by: 'pixel-qa', rows: { ...matrix.verdicts.rows, [`reason: ${NA.reason}`]: 'yes' } } });
+  const lone = judged(withCell(passing(), 'rest', LATER, NA, 320));
   assert.deepEqual(codesOf(checkMatrix(lone)), ['na-locale']);
   const both = withCell(lone, 'rest', FIRST, NA, 320);
   assert.deepEqual(codesOf(checkMatrix(both)), []);
@@ -548,7 +554,7 @@ test('ui-coverage expand joins a new frame width to localeWidths and writes the 
   const dir = makeTempDir('ui-locale-expand-');
   const framesPath = join(dir, FRAMES_FILE);
   await writeFile(framesPath, `${JSON.stringify({ file: 'KEY', frames: [{ node: '1:1', name: 'frame 1:1', width: NEW_FRAME_WIDTH, height: 900 }] })}\n`);
-  const created = initCli(dir, '--frames', framesPath, '--locale-checks', 'rules', '--locale-widths', '320,1280');
+  const created = initCli(dir, '--frames', framesPath, '--breakpoints', 'none', '--locale-checks', 'rules', '--locale-widths', '320,1280');
   assert.equal(created.status, 0, created.stderr);
   const matrixPath = join(dir, 'matrix.json');
   const before = await writtenMatrix(dir);

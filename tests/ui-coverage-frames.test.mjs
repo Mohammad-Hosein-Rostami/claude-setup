@@ -17,12 +17,15 @@ const run = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding:
 const FRAMES_PATH = 'frames.json';
 const SIGN_IN = { node: '12:40', name: 'Sign in', width: 1440, cells: [{ surface: 'signin', state: 'rest', locale: 'en' }] };
 const framesFile = (...frames) => JSON.stringify({ file: 'KEY', source: 'test', fetchedAt: new Date().toISOString(), frames: frames.map(({ node, name, width }) => ({ node, name, page: 'Hosted', width, height: 900, cache: { width, height: 900, scale: 1, fetchedAt: null } })) });
+const yes = (...keys) => ({ by: 'pixel-qa', rows: Object.fromEntries(keys.map((key) => [key, 'yes'])) });
+const BASE_ROWS = ['reason: text only, no controls here', 'reason: grep -c authmock dist -> 0'];
 const BASE = {
   locales: [{ tag: 'en', dir: 'ltr' }],
   widths: [1440],
   searched: { backend: ['rg -il mjml api/ -> 0 hits'], siblings: [] },
   deliverable: { reviewUrl: 'http://localhost:4099/review', mockExcluded: 'grep -c authmock dist -> 0' },
   surfaces: [{ id: 'signin', kind: 'screen', source: 'src/signin.tsx', controls: 'none: text only, no controls here' }],
+  verdicts: yes(...BASE_ROWS),
 };
 const withFigma = (frames, extra = {}) => ({ ...BASE, figma: { file: 'KEY', framesFile: FRAMES_PATH }, frames, cells: [{ surface: 'signin', state: 'rest', locale: 'en', width: 1440, status: 'todo', evidence: '', reason: '' }], ...extra });
 const record = (extra = {}) => ({ surface: 'signin', state: 'rest', locale: 'en', width: 1440, status: 'pass', evidence: 'https://x/report', ...extra });
@@ -41,15 +44,20 @@ test('T2 frame-missing: an email frame and a dropdown sheet that are in the fram
   ]);
 });
 
-test('T3 frame-unmapped: a frame with no cells, and a frame whose notBuilt is shorter than 15 characters; a real notBuilt passes', () => {
+test('T3 frame-unmapped: a frame with no cells, and a frame whose notBuilt is blank; a written notBuilt passes, and the final gate judges it', () => {
   const empty = { node: '30:1', name: 'Hosted extra', width: 1440, cells: [] };
-  const short = { node: '30:2', name: 'Helper', width: 1440, notBuilt: 'later' };
+  const blank = { node: '30:2', name: 'Helper', width: 1440, notBuilt: '   ' };
+  const later = { node: '30:4', name: 'Short', width: 1440, notBuilt: 'later' };
   const real = { node: '30:3', name: 'Old variant', width: 1440, notBuilt: 'dropped from the product, owner confirmed' };
-  const result = check(withFigma([SIGN_IN, empty, short, real]), [COMPARE_PASS], framesFile(SIGN_IN, empty, short, real));
+  const frames = [SIGN_IN, empty, blank, later, real];
+  const result = check(withFigma(frames), [COMPARE_PASS], framesFile(...frames));
   assert.deepEqual(result.problems.filter((p) => p.code === 'frame-unmapped').map((p) => p.message), [
-    'frame 30:1 "Hosted extra" maps to no cell: add cells [{surface,state,locale}] or notBuilt with a 15+ character reason',
-    'frame 30:2 "Helper" maps to no cell: add cells [{surface,state,locale}] or notBuilt with a 15+ character reason',
+    'frame 30:1 "Hosted extra" maps to no cell: add cells [{surface,state,locale}] or notBuilt with a reason',
+    'frame 30:2 "Helper" maps to no cell: add cells [{surface,state,locale}] or notBuilt with a reason',
   ]);
+  assert.deepEqual(result.problems.filter((p) => p.code === 'no-verdict').map((p) => p.message.split(':')[0]), ['reason', 'reason']);
+  const judged = check(withFigma(frames, { verdicts: yes(...BASE_ROWS, 'reason: later', 'reason: dropped from the product, owner confirmed') }), [COMPARE_PASS], framesFile(...frames));
+  assert.deepEqual(judged.problems.filter((p) => p.code === 'no-verdict'), []);
 });
 
 test('T4 no-compare: a pass from another probe, or a record without part, does not count for a cell that has a Figma frame', () => {
@@ -96,7 +104,7 @@ test('T7 figma-section-missing: compare records in the results but no figma sect
 });
 
 test('T6 the frames line is the third line: on a pass, on a fail, and off when the matrix has no figma section', () => {
-  const pass = formatReport(check(withFigma([SIGN_IN, { node: '30:3', name: 'Old', width: 1, notBuilt: 'dropped from the product, owner confirmed' }]), [COMPARE_PASS], framesFile(SIGN_IN, { node: '30:3', name: 'Old', width: 1 })));
+  const pass = formatReport(check(withFigma([SIGN_IN, { node: '30:3', name: 'Old', width: 1, notBuilt: 'dropped from the product, owner confirmed' }], { verdicts: yes(...BASE_ROWS, 'reason: dropped from the product, owner confirmed') }), [COMPARE_PASS], framesFile(SIGN_IN, { node: '30:3', name: 'Old', width: 1 })));
   assert.deepEqual(pass.split('\n').slice(0, 3), ['result: PASS', 'cells: 1 | pass 1 | fail 0 | na 0 | deferred 0 | todo 0 | missing 0', 'frames: 1/2 compared and passing, 0 accepted, 1 not built']);
   const fail = formatReport(check(withFigma([SIGN_IN]), [record({ part: 'compare', status: 'fail', findings: [{ check: 'pixel', element: 'body', detail: 'd', percent: 3 }] })]));
   assert.match(fail.split('\n')[0], /^result: FAIL/);
@@ -115,7 +123,10 @@ const INIT_ARGS = ['--locales', 'en:ltr', '--widths', '1440', '--surfaces', 'sig
 test('T8 init --frames writes figma and every frame with empty cells; without it init says the inventory is off', async () => {
   const dir = await workdir({ 'frames.json': framesFile(SIGN_IN, { node: '1:2', name: 'Email', width: 600 }) });
   const matrixFile = join(dir, 'matrix.json');
-  const withFrames = run('init', matrixFile, ...INIT_ARGS, '--frames', join(dir, 'frames.json'));
+  const noBreakpoints = run('init', matrixFile, ...INIT_ARGS, '--frames', join(dir, 'frames.json'));
+  assert.equal(noBreakpoints.status, 2);
+  assert.match(noBreakpoints.stderr, /--frames needs --breakpoints: pass the theme's breakpoints \(ui-check breakpoints --url <U> prints them\) or --breakpoints none/);
+  const withFrames = run('init', matrixFile, ...INIT_ARGS, '--frames', join(dir, 'frames.json'), '--breakpoints', 'none');
   assert.equal(withFrames.status, 0, withFrames.stderr);
   const matrix = JSON.parse(await readFile(matrixFile, 'utf8'));
   assert.deepEqual(matrix.figma, { file: 'KEY', framesFile: 'frames.json' });
@@ -123,7 +134,7 @@ test('T8 init --frames writes figma and every frame with empty cells; without it
   const plain = run('init', join(dir, 'plain.json'), ...INIT_ARGS);
   assert.match(plain.stdout, /no Figma source: frame inventory off/);
   assert.equal('figma' in JSON.parse(await readFile(join(dir, 'plain.json'), 'utf8')), false);
-  assert.equal(run('init', join(dir, 'bad.json'), ...INIT_ARGS, '--frames', join(dir, 'missing.json')).status, 2);
+  assert.equal(run('init', join(dir, 'bad.json'), ...INIT_ARGS, '--frames', join(dir, 'missing.json'), '--breakpoints', 'none').status, 2);
 });
 
 test('T8 expand appends the frames the frames file has and the matrix lacks, keeps a hand-edited name, and a second run changes nothing', async () => {

@@ -18,6 +18,7 @@ const MATRIX = {
   searched: { backend: ['rg -il mjml api/ -> 0 hits'], siblings: [] },
   deliverable: { reviewUrl: 'http://localhost:4099/review', mockExcluded: 'grep -c authmock dist -> 0' },
   surfaces: [{ id: 'home', kind: 'screen', source: 'src/home.tsx', controls: 'none: text only, no controls here' }],
+  verdicts: { by: 'pixel-qa', rows: { 'reason: text only, no controls here': 'yes', 'reason: grep -c authmock dist -> 0': 'yes' } },
 };
 
 async function workdir(matrix = MATRIX) {

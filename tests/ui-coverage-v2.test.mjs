@@ -1,4 +1,4 @@
-// Tests for ui-coverage v2: proven reuse (mountedAt + mention), proven reference (searched.reference), `init`, grouped
+// Tests for ui-coverage v2: proven reuse (mountedAt + the final gate's verdict), proven reference (searched.reference), `init`, grouped
 // `check` output with the verdict first, `--verbose`, and hand-set fails. Lib-level tests inject `readText`; the CLI tests
 // run the real tool on temp files.
 import test from 'node:test';
@@ -23,6 +23,11 @@ const FILES = {
 };
 const readText = (path) => FILES[path] ?? null;
 
+const verdictsOf = (rows) => ({ by: 'pixel-qa', rows });
+const REASON_ROWS = { 'reason: a boolean field has no rule': 'yes', 'reason: grep -c authmock dist -> 0': 'yes' };
+const REUSE_ROW = 'reuse: login remember';
+const ALL_YES = verdictsOf({ ...REASON_ROWS, [REUSE_ROW]: 'yes', 'reuse: login terms': 'yes' });
+
 function matrixWith(control, extra = {}) {
   return expandMatrix({
     locales: [{ tag: 'en', dir: 'ltr' }],
@@ -30,6 +35,7 @@ function matrixWith(control, extra = {}) {
     searched: { backend: ['rg -il mjml api/ -> 0 hits'], siblings: [], reference: ['rg -il validate ../ref -> 0 hits'] },
     deliverable: { reviewUrl: 'http://localhost:4099/review', mockExcluded: 'grep -c authmock dist -> 0' },
     surfaces: [{ id: 'login', kind: 'screen', source: 'web/page.html', controls: [{ id: 'remember', class: 'checkbox', states: CHECKBOX_STATES, reference: 'none: a boolean field has no rule', ...control }] }],
+    verdicts: ALL_YES,
     ...extra,
   });
 }
@@ -37,12 +43,19 @@ const passing = (matrix) => ({ ...matrix, cells: matrix.cells.map((cell) => ({ .
 const problemsOf = (matrix, code, options = { baseDir: '/p', readText }) => checkMatrix(passing(matrix), [], options).problems.filter((p) => p.code === code);
 const DS_CHECKBOX = 'ds/Checkbox.js';
 
-test('reuse: a component path whose mount file never mentions it is unproven-reuse; a real mention passes', () => {
-  const fake = problemsOf(matrixWith({ component: DS_CHECKBOX, mountedAt: 'web/page.html:1' }), 'unproven-reuse');
-  assert.equal(fake.length, 1);
-  assert.match(fake[0].message, /no mention of "Checkbox" within 5 lines of web\/page\.html:1/);
-  assert.deepEqual(problemsOf(matrixWith({ component: DS_CHECKBOX, mountedAt: 'web/app.js:2' }), 'unproven-reuse'), []);
-  assert.deepEqual(checkMatrix(passing(matrixWith({ component: DS_CHECKBOX, mountedAt: 'web/app.js:2' })), [], { baseDir: '/p', readText }).problems, []);
+test('reuse: a component path whose mount line exists needs the final gate\'s verdict on it', () => {
+  const control = { component: DS_CHECKBOX, mountedAt: 'web/app.js:2' };
+  const rowed = (verdict) => matrixWith(control, { verdicts: verdictsOf({ ...REASON_ROWS, ...(verdict ? { [REUSE_ROW]: verdict } : {}) }) });
+  const missing = problemsOf(rowed(), 'no-verdict');
+  assert.equal(missing.length, 1);
+  assert.match(missing[0].message, /^reuse: login remember: no verdict yet: does web\/app\.js:2 place ds\/Checkbox\.js\?/);
+  const no = problemsOf(rowed('no'), 'verdict-no');
+  assert.equal(no.length, 1);
+  assert.match(no[0].message, /^reuse: login remember: the final gate's verdict is no: the control does not use the component$/);
+  assert.deepEqual(problemsOf(rowed('yes'), 'no-verdict'), []);
+  assert.deepEqual(checkMatrix(passing(rowed('yes')), [], { baseDir: '/p', readText }).problems, []);
+  // the text of the mount file proves nothing: a file that never names the component raises no problem of its own
+  assert.deepEqual(problemsOf(matrixWith({ component: DS_CHECKBOX, mountedAt: 'web/page.html:1' }), 'unproven-reuse'), []);
 });
 
 test('reuse: a missing mountedAt, a bad format, a missing file and a line past the end are each unproven-reuse', () => {
@@ -54,30 +67,27 @@ test('reuse: a missing mountedAt, a bad format, a missing file and a line past t
   assert.equal(problemsOf(matrixWith({ component: DS_CHECKBOX, mountedAt: 'web/gone.js:1' }), 'unproven-reuse', {}).length, 0);
 });
 
-test('reuse: componentMarker replaces the file-name mention; a {new} control needs a mount site but no mention', () => {
+test('reuse: componentMarker of an older matrix is not read; a {new} control needs a mount site but no reuse verdict', () => {
   const marker = (componentMarker) => matrixWith({ component: 'ds/CheckBox.js', componentMarker, mountedAt: 'web/wc.html:1' });
-  assert.equal(problemsOf(marker(undefined), 'unproven-reuse').length, 1);
-  assert.deepEqual(problemsOf(marker('x-check'), 'unproven-reuse'), []);
+  assert.deepEqual(problemsOf(marker(undefined), 'unproven-reuse'), []);
+  assert.deepEqual(checkMatrix(passing(marker('x-check')), [], { baseDir: '/p', readText }).problems, []);
   const fresh = (mountedAt) => problemsOf(matrixWith({ component: { new: 'no checkbox exists in the design system' }, mountedAt }), 'unproven-mount');
   assert.equal(fresh(undefined).length, 1);
   assert.equal(fresh('web/gone.js:1').length, 1);
   assert.deepEqual(fresh('web/page.html:1'), []);
+  const reasoned = matrixWith({ component: { new: 'no checkbox exists in the design system' }, mountedAt: 'web/page.html:1' }, { verdicts: verdictsOf({ ...REASON_ROWS, 'reason: no checkbox exists in the design system': 'yes' }) });
+  assert.deepEqual(checkMatrix(passing(reasoned), [], { baseDir: '/p', readText }).problems, []);
 });
 
 const lineFile = (mentions) => Array.from({ length: 100 }, (_, i) => (mentions.includes(i + 1) ? 'createCheckbox({ id: "x" });' : '<div></div>')).join('\n');
 
-test('reuse: the mention must be within 5 lines of mountedAt; the real component elsewhere in the file does not count', () => {
+test('reuse: the text near mountedAt decides nothing; any existing line needs the verdict, wherever the component is mentioned', () => {
   const reader = (mentions) => (path) => (path === '/p/web/big.js' ? lineFile(mentions) : null);
-  const check = (mountedAt, mentions) => problemsOf(matrixWith({ component: DS_CHECKBOX, mountedAt }), 'unproven-reuse', { baseDir: '/p', readText: reader(mentions) });
-  const handRolled = check('web/big.js:80', [10]);
-  assert.equal(handRolled.length, 1);
-  assert.match(handRolled[0].message, /no mention of "Checkbox" within 5 lines of web\/big\.js:80/);
-  assert.deepEqual(check('web/big.js:80', [83]), [], 'mention at line+3');
-  assert.deepEqual(check('web/big.js:80', [75]), [], 'mention at line-5');
-  assert.deepEqual(check('web/big.js:80', [85]), [], 'mention at line+5');
-  assert.equal(check('web/big.js:80', [74]).length, 1, 'line-6 is outside');
-  assert.equal(check('web/big.js:80', [86]).length, 1, 'line+6 is outside');
-  assert.deepEqual(check('web/big.js:1', [6]), [], 'window at the top of the file');
+  const check = (mountedAt, mentions, code) => problemsOf(matrixWith({ component: DS_CHECKBOX, mountedAt }, { verdicts: verdictsOf(REASON_ROWS) }), code, { baseDir: '/p', readText: reader(mentions) });
+  for (const [mountedAt, mentions] of [['web/big.js:80', [10]], ['web/big.js:80', [83]], ['web/big.js:80', [75]], ['web/big.js:80', [85]], ['web/big.js:80', [74]], ['web/big.js:80', [86]], ['web/big.js:1', [6]]]) {
+    assert.equal(check(mountedAt, mentions, 'no-verdict').length, 1, `${mountedAt} ${mentions}`);
+    assert.deepEqual(check(mountedAt, mentions, 'unproven-reuse'), [], `${mountedAt} ${mentions}`);
+  }
 });
 
 test('duplicate-mount: two controls may not share one mountedAt file:line', () => {
@@ -101,7 +111,7 @@ test('reuse: paths resolve from the matrix directory, or from root relative to i
   assert.deepEqual(seen, ['/p/coverage/web/app.js', '/p/web/app.js']);
 });
 
-test('reference: "none:" is accepted only when searched.reference lists a search; the message says the 15 characters exclude the prefix', () => {
+test('reference: "none:" is accepted only when searched.reference lists a search; its reason is a reason row for the final gate', () => {
   const control = { component: DS_CHECKBOX, mountedAt: 'web/app.js:1' };
   const without = matrixWith(control, { searched: { backend: ['rg -il mjml api/ -> 0 hits'], siblings: [] } });
   assert.equal(problemsOf(without, 'unproven-reference').length, 1);
@@ -112,7 +122,8 @@ test('reference: "none:" is accepted only when searched.reference lists a search
   const path = matrixWith({ ...control, reference: 'ref/validators.js' }, { searched: { backend: ['rg x -> 1 hit'], siblings: [] } });
   assert.deepEqual(problemsOf(path, 'unproven-reference'), [], 'a reference path needs no search record');
   const short = checkMatrix(passing(matrixWith({ ...control, reference: 'none: unknown' })), [], { baseDir: '/p', readText });
-  assert.match(short.problems.find((p) => p.code === 'control-reference').message, /after the "none:" prefix \(the prefix does not count\)/);
+  assert.ok(!short.problems.some((p) => p.code === 'control-reference'));
+  assert.match(short.problems.find((p) => p.code === 'no-verdict').message, /^reason: unknown: no verdict yet/);
 });
 
 async function project(files) {
@@ -124,19 +135,24 @@ async function project(files) {
   return dir;
 }
 
-test('CLI: the proof-run mistake (component path, mount file never mentions it) exits 1 with unproven-reuse; a real mount passes that check', async () => {
+test('CLI: a component path needs the final gate\'s verdict on its mount line: none or "no" exits 1, "yes" passes', async () => {
   const dir = await project({ 'web/page.html': '<input type="checkbox">\n', 'web/app.js': "import { Checkbox } from './ds/Checkbox.js';\n", 'results.json': '[]', 'out/e.png': 'x' });
-  const write = async (mountedAt) => {
-    const matrix = passing(matrixWith({ component: DS_CHECKBOX, mountedAt }));
+  const write = async (verdict) => {
+    const matrix = passing(matrixWith({ component: DS_CHECKBOX, mountedAt: 'web/app.js:1' }, { verdicts: verdictsOf({ ...REASON_ROWS, ...(verdict ? { [REUSE_ROW]: verdict } : {}) }) }));
     matrix.cells = matrix.cells.map((cell) => ({ ...cell, evidence: 'out/e.png' }));
     await writeFile(join(dir, 'matrix.json'), JSON.stringify(matrix));
   };
-  await write('web/page.html:1');
+  await write();
+  const missing = run('check', join(dir, 'matrix.json'));
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /^result: FAIL, 1 cause\n/);
+  assert.match(missing.stdout, /\[no-verdict\] reuse: login remember: no verdict yet: does web\/app\.js:1 place ds\/Checkbox\.js\?/);
+  await write('no');
   const bad = run('check', join(dir, 'matrix.json'));
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /^result: FAIL, 1 cause\n/);
-  assert.match(bad.stdout, /\[unproven-reuse\] login remember: no mention of "Checkbox" within 5 lines of web\/page\.html:1/);
-  await write('web/app.js:1');
+  assert.match(bad.stdout, /\[verdict-no\] reuse: login remember: the final gate's verdict is no: the control does not use the component/);
+  await write('yes');
   const good = run('check', join(dir, 'matrix.json'));
   assert.equal(good.status, 0, good.stdout);
   assert.match(good.stdout, /^result: PASS/);
@@ -186,6 +202,7 @@ async function failingProject(count, { recordFindings = SAME_FINDING } = {}) {
     searched: { backend: ['rg -il mjml api/ -> 0 hits'], siblings: [] },
     deliverable: { reviewUrl: 'http://localhost:4099/review', mockExcluded: 'grep -c authmock dist -> 0' },
     surfaces: [{ id: 'home', kind: 'screen', source: 'src/home.tsx', controls: 'none: text only, no controls here' }],
+    verdicts: verdictsOf({ 'reason: text only, no controls here': 'yes', 'reason: grep -c authmock dist -> 0': 'yes' }),
   };
   const dir = await project({ 'matrix.json': JSON.stringify(matrix) });
   const records = widths.map((width) => ({ surface: 'home', state: 'rest', locale: 'en', width, status: 'fail', evidence: `r/${width}.md`, findings: recordFindings }));
