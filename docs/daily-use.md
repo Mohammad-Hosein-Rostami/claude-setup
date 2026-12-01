@@ -180,7 +180,7 @@ Keep extra usage off in claude.ai so nothing can bill credits.
   `ui-quality-pass` runs before done at every depth but none, on a builder's own section and, at the final gate, on the whole
   screen (under same as a review that lists `follow-up:` lines).
 - Agents have full access: commands run with no permission prompt, and the rules stay as instructions. The `git-tidy` check
-  at session start names the lanes that are not landed yet.
+  at session start lists every branch that is not landed yet, with its kinds, and the session judges which to land or prune.
 - While agents run you can keep talking to the boss: it answers and asks without stopping the agents. A command that may run
   over 3 minutes goes to the background with its `timeout` set (at most 2 h). A helper's reply that says it `is waiting on its
   own background work` is not its result: the agent that started it keeps a keep-alive running until it returns.
@@ -252,7 +252,7 @@ History stays one straight line: no merge commits, no branch merged into another
   `git merge --ff-only`), one at a time, which then deletes the landed branch and keeps its pool folder for reuse.
 - Ask "clean up the git tree" and the `git-linear-history` skill loads; it backs up first and proves the tree is unchanged.
 - The two commands: `node ~/.claude/tools/git-tidy/git-tidy.mjs check` (what is left to clean) and `... prune --apply`.
-- Agents never push by hand; land pushes main after each land and a hook pushes the lane a board start claimed after a git commit, rebase, cherry-pick, am, revert or merge
+- Agents never push by hand; land pushes main after each land and a hook pushes the lane a board start claimed after every Bash call (it skips a tip it already pushed)
   (ADR 0051).
 
 ## Codex
