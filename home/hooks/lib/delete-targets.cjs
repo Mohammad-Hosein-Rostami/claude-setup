@@ -1,10 +1,11 @@
 // Purpose: says whether a path is a protected place to delete recursively (the root, the home folder, a temp root, a project...).
 // Exports: realHome, tempRoots, isInsideTemp, protectedReason, homePlaceReason.
 // Invariants: the non-strict check (every rule but the strict-only `.git` probes) is lexical: no fs call, so a path that does not
-//   exist is judged like one that does. Protection compares names without case on Windows and macOS. Temp exemptions use
-//   exact names on macOS. TMPDIR and HOME are never read: a team file's env can set them. Loaded by the
-//   node-delete-guard.cjs preload (NODE_OPTIONS) into every node process, so loading this file must never throw or print; it
-//   is CommonJS because --require takes CommonJS on every Node 22 release, and it uses only node builtins.
+//   exist is judged like one that does. Protection compares names without case on Windows and macOS. The rules that free a
+//   place (temp exemptions, the project walk's skip list) use exact names on macOS. TMPDIR and HOME are never read: a team
+//   file's env can set them. Loaded by the node-delete-guard.cjs preload (NODE_OPTIONS) into every node process, so loading
+//   this file must never throw or print; it is CommonJS because --require takes CommonJS on every Node 22 release, and it
+//   uses only node builtins.
 'use strict';
 
 const fs = require('node:fs');
