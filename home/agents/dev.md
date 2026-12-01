@@ -124,7 +124,8 @@ the first brief and write them down.
   say so in the detail file. Give each `dev-part`, `dev-ui` and `dev-docs` part the line `peers: <that command>`.
 - `dev-part`: one part (clear spec, own files, acceptance), or an exact edit list (`edit: <file or glob> | <change> | check:
   <command> -> <count>`). `dev-ui`: screens, components, forms. `dev-pixel`: a Figma frame or a design to match pixel for pixel;
-  a pixel piece's proof is `ui-proof check --tip <sha>`. `dev-debug`: a bug whose cause is unclear after one honest fix, an
+  a pixel job goes as one part per screen section (a header, a list, a form), each with its own Figma frame, and the boss starts
+  `pixel-qa` once the screen's last section is in. `dev-debug`: a bug whose cause is unclear after one honest fix, an
   intermittent one, or one across packages. `dev-run`: installs and long logs. `lex-scout`: a lookup or a map of an area (files,
   entry points, callers, with `path:line`). `dev-docs`: new docs and user-facing text a change needs beyond the lines a code
   part keeps current (a code change and the docs it makes stale stay in one part), started with the code parts from the plan's
