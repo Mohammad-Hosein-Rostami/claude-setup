@@ -1,14 +1,16 @@
 // Purpose: the steps `board tick` ends with (plan-core-best cb-do-1): a `next:` header and numbered `do` lines, each one exact step
-//   in the order to run it (land, resume, release, tess, start dev, test branches, sync, report), worked out from the tick's facts
+//   in the order to run it (land, check, hold, resume, release, tess, start dev, test branches, sync, report), worked out from the tick's facts
 //   (tick.mjs tickFacts), so the boss runs printed steps and writes no claim, release or sync command by hand. The sync steps and
-//   the `sync` status line are tick-sync.mjs's.
+//   the `sync` status line are tick-sync.mjs's. A lane started at layer 1 lands only on lex's `land` verdict for its tip: until
+//   then it gets a check line, and a `layer2` verdict a hold line.
 // Exports: doSteps(tick) -> { header, steps: { kind, text, command }[] }, isSnapshot(slot).
 // Invariants: pure apart from reading the clock (a snapshot lock's age). Only suggests: the
 //   boss runs each line and keeps every judgement (a land only on its report's verdict). Every name printed goes through
 //   clean-text.mjs cleanText, and every word of a command through shellWord. While the base has a finding of its own, or the land
 //   ledger cannot be read (it hides every land), only resume, release and sync lines print. A report line prints for every job
 //   whose pieces have all landed (tick.mjs jobOf isDone), last, every tick, with the command that forgets the job; never while the
-//   base has a finding or the ledger cannot be read. While the tick could not read the session's agents (`agentsProblem`) only
+//   base has a finding or the ledger cannot be read; a job that waits for its layer-3 first check prints that check line instead,
+//   and its report line only after the check's go or stop. While the tick could not read the session's agents (`agentsProblem`) only
 //   sync lines print (no land, resume, release, start or test-branch line: each depends on which agents run) and the `next:`
 //   header ends `; agents unknown: land nothing until a tick reads them`. A snapshot is offered
 //   for release only when its lock is at least an hour old, every live tess names its own folder (`lane-<n>`) and none names
@@ -31,6 +33,7 @@ const MIN_RELEASE_AGE_MS = MS_PER_HOUR;
 const TEST_PREFIX = 'test/'; // tess-write's branches (home/agents/tess.md): they land as test branches, never as a dev lane
 const DONE = 'done'; // a board agent's state when its turn ended
 const TURN_END = 'turn'; // agent-transcript.mjs endedBy of an end_turn; any other end (interrupt, api-error, refusal) is a stop
+const VERDICT_LAYER2 = 'layer2'; // lex's check verdict (tick.checks.lanes) that the lane is a layer-2 job's work
 const BUSY = 'busy';
 const SNAPSHOT_WHY = `${SNAPSHOT_LABEL} `; // lane-slots.mjs: a snapshot claim's busy why is `snapshot <8 of its sha>`
 const LAND = 'node ~/.claude/tools/land/land.mjs';
@@ -61,19 +64,35 @@ const jobFlag = (tick, job) => (tick.jobs.length > 1 ? ` --job ${job.job}` : '')
 export const isSnapshot = (slot) => slot.state === BUSY && slot.why.startsWith(SNAPSHOT_WHY);
 
 /**
- * One land line per ready dev lane: one on the base's tip first, then one land rebases, and last one in an overlap or a stray,
- * which lands with the repository's whole suite as `--test` (home/CLAUDE.md).
+ * The step for one ready dev lane. A lane started at layer 1 (tick.checks.lanes) is checked by lex before it lands: no verdict on
+ * its tip yet is a check line, a `layer2` verdict a hold line, a `land` verdict its land line. A lane with no start line gets its
+ * land line: one on the base's tip, or one land rebases, or in an overlap or a stray one that lands with the repository's whole
+ * suite as `--test` (home/CLAUDE.md).
  */
+function laneStep(tick, lane, facts, isFlagged) {
+  const check = tick.checks.lanes[lane.branch];
+  if (check?.verdict === null) {
+    return step('check', `start lex check on ${clean(lane.branch)} (${facts}): send lex the printed brief`, `${START} --repo ${word(tick.repo)} --check ${word(lane.branch)}`);
+  }
+  if (check?.verdict === VERDICT_LAYER2) return step('hold', `hold ${clean(lane.branch)}: layer 2, start lex on ${clean(check.job)}: ${clean(check.why)}`);
+  if (!isFlagged) return step('land', `land ${clean(lane.branch)} (${facts}) ${LAND_IF}`, landCommand(tick, lane.branch));
+  const text = `land ${clean(lane.branch)} last (${facts}; in an overlap or a stray: put the repository's whole test command for <suite>) ${LAND_IF}`;
+  return step('land', text, `${landCommand(tick, lane.branch)} --test ${SUITE_PLACEHOLDER}`);
+}
+
+/** One step per ready dev lane (laneStep): on the base's tip first, then behind it, and last the lanes in an overlap or a stray. */
 function landSteps(tick) {
   const flagged = new Set([...tick.overlaps.flatMap((pair) => [pair.first, pair.second]), ...tick.strays.map((stray) => stray.branch)]);
   const rank = (lane) => (flagged.has(lane.branch) ? 2 : Number(lane.mainMoved));
   return devLanes(tick).filter((lane) => lane.isReady).sort((first, second) => rank(first) - rank(second)).map((lane) => {
     const agent = lane.agent === null ? 'no agent' : `${clean(lane.agent.type)} ${agentId(lane.agent)} done`;
-    const facts = `${agent}, +${plural(lane.commits, 'commit')}`;
-    if (!flagged.has(lane.branch)) return step('land', `land ${clean(lane.branch)} (${facts}) ${LAND_IF}`, landCommand(tick, lane.branch));
-    const text = `land ${clean(lane.branch)} last (${facts}; in an overlap or a stray: put the repository's whole test command for <suite>) ${LAND_IF}`;
-    return step('land', text, `${landCommand(tick, lane.branch)} --test ${SUITE_PLACEHOLDER}`);
+    return laneStep(tick, lane, `${agent}, +${plural(lane.commits, 'commit')}`, flagged.has(lane.branch));
   });
+}
+
+/** One layer-3 first-check line per layer-2 job whose pieces all landed and that has no go or stop first check yet. */
+function firstCheckSteps(tick) {
+  return tick.checks.firstChecks.map((job) => step('check', `start lex layer-3 first check on ${clean(job)}`, `${START} --repo ${word(tick.repo)} --check ${word(job)}`));
 }
 
 /**
@@ -144,12 +163,12 @@ function testSteps(tick) {
 
 /**
  * One report line per done job (tick.mjs jobOf isDone), every tick until the boss runs its forget command: the boxes checked before
- * the owner report, and what the boss adds from the agents' reports.
+ * the owner report, and what the boss adds from the agents' reports. A job awaiting its layer-3 first check waits for its go or stop.
  */
 function reportSteps(tick) {
   const sync = syncLine(tick);
   const syncPart = sync === null ? '' : `, ${sync}`;
-  return tick.jobs.filter((job) => job.isDone).map((job) => {
+  return tick.jobs.filter((job) => job.isDone && !tick.checks.firstChecks.includes(job.job)).map((job) => {
     const pieces = job.features.reduce((sum, feature) => sum + feature.pieces, 0);
     const checked = job.features.filter((feature) => feature.isChecked).length;
     const text = `report job ${clean(job.job)} to the owner: ${pieces}/${pieces} pieces landed, ${checked}/${job.features.length} features checked by tess, `
@@ -171,7 +190,7 @@ function headerOf(tick, count) {
 /**
  * The steps to run now, in the order to run them.
  * @param {object} tick tick.mjs tickFacts's result
- * @returns {{ header: string, steps: { kind: 'land'|'resume'|'release'|'tess'|'start-dev'|'test-branch'|'sync'
+ * @returns {{ header: string, steps: { kind: 'land'|'check'|'hold'|'resume'|'release'|'tess'|'start-dev'|'test-branch'|'sync'
  *   |'sync-failed'|'report', text: string, command: string|null }[] }} the `next:` line and each step: what it is and why, and the command
  *   to run as printed (null for a step with no command: resume)
  */
@@ -182,6 +201,6 @@ export function doSteps(tick) {
   const steps = isAgentsUnknown ? syncSteps(tick) : isStopped
     ? [...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...syncSteps(tick)]
     : [...landSteps(tick), ...resumeSteps(tick), ...releaseSteps(tick, nowMs), ...tessSteps(tick),
-      ...startDevSteps(tick), ...testSteps(tick), ...syncSteps(tick), ...reportSteps(tick)];
+      ...startDevSteps(tick), ...testSteps(tick), ...syncSteps(tick), ...firstCheckSteps(tick), ...reportSteps(tick)];
   return { header: headerOf(tick, steps.length) + (isAgentsUnknown ? AGENTS_UNKNOWN_TAIL : ''), steps };
 }
