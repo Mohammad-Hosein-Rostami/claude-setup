@@ -22,7 +22,6 @@ const RUNNER = fileURLToPath(new URL('./e2e/run.mjs', import.meta.url));
 const RUNNER_TIMEOUT_MS = 120_000;
 const RESETS_AT_S = 1_795_000_000;
 const SESSION_ID = 'fake-e2e-session-1';
-const TREE_SEEN_MS = 2_500; // past the registry's 1 s tree poll, so the fake's own child has been seen
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 // Fake `claude` scripts (CommonJS, outside every repo). Each answers the runner's login preflight (`auth status`) as logged in,
@@ -177,7 +176,7 @@ test('SIGINT ends every process of the run, also a child the fake claude left in
     for (let waited = 0; waited < RUNNER_TIMEOUT_MS / 2 && !existsSync(pidFile); waited += 100) await pause(100);
     child = Number(readFileSync(pidFile, 'utf8'));
     assert.ok(isAlive(child));
-    await pause(TREE_SEEN_MS);
+    // no wait for the registry's poll: it reads the tree right before it signals (processes.mjs end(), reached from spawn.mjs:35)
     runner.child.kill('SIGINT');
     const { code, stdout } = await runner.done;
     assert.equal(code, 1, stdout);
