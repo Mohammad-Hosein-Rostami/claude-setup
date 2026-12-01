@@ -96,7 +96,7 @@ test('walkTree stops at its depth cap and says so; treeBytes does not follow lin
   const big = folder(join(w.root, 'big'), { files: { 'big.bin': 'x'.repeat(200_000) } });
   const withLink = folder(join(w.root, 'with-link'));
   symlinkSync(big, join(withLink, 'link'));
-  const { bytes, complete } = await treeBytes(withLink, Number.POSITIVE_INFINITY);
+  const { bytes, complete } = await treeBytes(withLink);
   assert.ok(complete && bytes < 100_000, `bytes ${bytes}`);
 });
 
@@ -153,9 +153,9 @@ test('hook state: a symlinked state folder, a symlinked kind folder and a folder
 test('a dry run is partial when the size measuring ran out of time, and when the scan time is over before anything was looked at', async () => {
   const w = world();
   for (const name of ['cs-run-AaAaAa', 'cs-run-BbBbBb']) folder(join(w.tmp, name), { days: 3 });
-  const measured = await runClean({ ...w.options, apply: false, budgetMs: -1 });
+  const measured = await runClean({ ...w.options, apply: false, noDeadline: false, budgetMs: -1 });
   assert.deepEqual([measured.items, measured.partial], [2, true]);
-  const stopped = await runClean({ ...w.options, apply: false, scanMs: -1 });
+  const stopped = await runClean({ ...w.options, apply: false, noDeadline: false, scanMs: -1 });
   assert.deepEqual([stopped.items, stopped.partial], [0, true], 'the deadline is checked inside the rule loops');
   const whole = await runClean({ ...w.options, apply: false });
   assert.deepEqual([whole.items, whole.partial], [2, false]);

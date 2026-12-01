@@ -88,10 +88,10 @@ export async function* walkTree(root, { maxEntries = MAX_WALK_ENTRIES, maxDepth 
 /**
  * Bytes of a file or folder tree as lstat sees them (symlinks count as themselves, are never entered).
  * @param {string} path
- * @param {number} deadlineMs Date.now() value after which measuring stops
+ * @param {number} [deadlineMs] Date.now() value after which measuring stops (omitted: no deadline)
  * @returns {Promise<{ bytes: number, complete: boolean }>} complete is false when the deadline or a walk limit cut the walk short
  */
-export async function treeBytes(path, deadlineMs) {
+export async function treeBytes(path, deadlineMs = Infinity) {
   let bytes = 0;
   const outcome = {};
   for await (const { info } of walkTree(path, {}, outcome)) {

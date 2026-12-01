@@ -160,14 +160,14 @@ async function runRule(rule, context, summary) {
 
 /**
  * Runs the rules; with options.apply also removes what they find.
- * @param {object} options as parseArgs makes them (claudeTmp, projects, tmp, sessions, session, nowMs, budgetMs, scanMs, apply); beforeRemove(path) and afterMoveAside(path) are test hooks called before the first look and after the folder was renamed aside
+ * @param {object} options as parseArgs makes them (claudeTmp, projects, tmp, sessions, session, nowMs, budgetMs, scanMs, noDeadline, apply); beforeRemove(path) and afterMoveAside(path) are test hooks called before the first look and after the folder was renamed aside
  * @returns {Promise<{ items: number, bytes: number, removed: number, changed: number, failed: string[], refused: string[], keptUnknown: number, partial: boolean, rules: object[] }>}
  *   keptUnknown counts the session folders kept only because their session's transcript is not in options.projects; firstSeenKept the
  *   scratchpad cs-test and clone folders this run met for the first time (lib/first-seen.mjs), kept for now
  */
 export async function runClean(options) {
-  const deadlineMs = Date.now() + options.budgetMs;
-  const scanEndsAt = Date.now() + (options.scanMs ?? (options.apply ? Infinity : DEFAULT_DRY_RUN_SCAN_MS));
+  const deadlineMs = options.noDeadline ? Infinity : Date.now() + options.budgetMs;
+  const scanEndsAt = options.noDeadline ? Infinity : Date.now() + (options.scanMs ?? (options.apply ? Infinity : DEFAULT_DRY_RUN_SCAN_MS));
   let scanCutShort = false;
   const refused = [];
   const context = { ...options, home: options.home ?? homedir(), refused, keptUnknown: 0, firstSeenKept: 0, handled: new Set(), deadlineMs, timeUp: () => (scanCutShort ||= Date.now() > scanEndsAt) };
