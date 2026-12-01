@@ -7,22 +7,14 @@ import { spawnSync } from 'node:child_process';
 import { symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hookOutput } from '../home/hooks/project-merge.mjs';
-import { runGit } from '../home/hooks/lib/gated-folder.mjs';
 import { MAX_AGENT_FILES, NOTE_MAX_CHARS, projectAgentNote } from '../home/hooks/lib/project-agents.mjs';
 import { AGENTS, BOTH_ADVICE, CAP_ADVICE, NOTE_START, POSIX, agent, noteOf, sandbox } from './project-agents-helpers.mjs';
 import { cleanEnv } from './clean-env.mjs';
 
 const MERGE_HOOK = fileURLToPath(new URL('../home/hooks/project-merge.mjs', import.meta.url));
 // The hook's limits (git 1 s, the scan 1 s, the agents child 2 s) are product behaviour, pinned in tests/project-agents-timed.test.mjs.
-// A command run here checks only that the hook exits; the text is read in process with git and the child run to completion on a
-// clock frozen at the hook's start.
-const gitToEnd = (cwd, args) => runGit(cwd, args);
-const atStart = () => 0;
-// spawnSync rejects Infinity with ERR_OUT_OF_RANGE. About 24 days lets the test child finish.
-const NO_KILL_MS = 2 ** 31 - 1;
-const childToEnd = { timeoutMs: NO_KILL_MS, budgetLeftMs: NO_KILL_MS };
-const textOf = async (input, home, agentNoteOptions = childToEnd) => (await hookOutput(input, { home, git: gitToEnd, now: atStart, agentNoteOptions }))?.hookSpecificOutput.additionalContext ?? '';
+// A command run here passes --never-kill: git, the scan and the agents child run to their end, so the printed text is checked
+// whatever the machine's speed; the limits are pinned in tests/project-agents-timed.test.mjs.
 const HOOK_CAP_MS = 4000; // the owner's cap on this test's runs: a read that blocks on the FIFO fails here, it never hangs
 const NOTE_COMMAND = fileURLToPath(new URL('../home/hooks/lib/project-agents.mjs', import.meta.url));
 test('a project agent with maxTurns is named in the note', async () => {
@@ -84,15 +76,12 @@ test('the personal agents folder is not flagged as a project', async () => {
   assert.equal(projectAgentNote(home, personalDir), '');
 });
 
-/**
- * What one SessionStart hook prints for the project folder with HOME set to the sandbox's home: the hook is run as a command, which
- * must exit 0, and its text is read from the same hook run in process.
- */
-async function runStartHook(hook, home, projectDir, source = 'startup') {
+/** What one SessionStart hook prints for the project folder, run as a command with HOME set to the sandbox's home and --never-kill. */
+function runStartHook(hook, home, projectDir, source = 'startup') {
   const input = { hook_event_name: 'SessionStart', session_id: 'abc-1', source, cwd: projectDir };
-  const run = spawnSync(process.execPath, [hook], { input: JSON.stringify(input), encoding: 'utf8', env: cleanEnv({ HOME: home, USERPROFILE: home }) });
+  const run = spawnSync(process.execPath, [hook, '--never-kill'], { input: JSON.stringify(input), encoding: 'utf8', env: cleanEnv({ HOME: home, USERPROFILE: home }) });
   assert.equal(run.status, 0, run.stderr);
-  return textOf(input, home);
+  return run.stdout;
 }
 
 /** The sandbox's project made a real git repository (its `.git` folder starts empty), as project-merge asks git for the root. */
@@ -108,12 +97,12 @@ const countOf = (text, part) => text.split(part).length - 1;
 test('project-merge prints the project-agents note once, for startup and compact; quiet for a clean project', async () => {
   const capped = await gitSandbox({ project: { builder: 'maxTurns: 60\n' } });
   for (const source of ['startup', 'compact']) {
-    const note = await runStartHook(MERGE_HOOK, capped.home, capped.projectDir, source);
+    const note = JSON.parse(runStartHook(MERGE_HOOK, capped.home, capped.projectDir, source)).hookSpecificOutput.additionalContext;
     assert.equal(countOf(note, NOTE_START), 1, `${source}: project-merge prints it once`);
     assert.ok(note.includes(noteOf({ advice: CAP_ADVICE, items: [`${AGENTS}builder.md (maxTurns 60)`] })), note);
   }
   const clean = await gitSandbox({ project: { builder: '' } });
-  assert.doesNotMatch(await runStartHook(MERGE_HOOK, clean.home, clean.projectDir), /maxTurns|Project agent files/);
+  assert.doesNotMatch(runStartHook(MERGE_HOOK, clean.home, clean.projectDir), /maxTurns|Project agent files/);
 });
 
 const FOUR_DIGITS = 4; // index width in a file name, so that names sort like their numbers
@@ -127,11 +116,11 @@ test('a link or a FIFO among the agent files is not read, and the SessionStart h
   await symlink('/dev/zero', join(agents, 'zero.md'));
   assert.equal(spawnSync('mkfifo', [join(agents, 'pipe.md')]).status, 0);
   const input = { hook_event_name: 'SessionStart', session_id: 'abc-2', source: 'startup', cwd: projectDir };
-  // The command and the in-process agents child both stop at the 4 s cap: a read that blocks on the FIFO fails there, it never hangs.
-  const merge = spawnSync(process.execPath, [MERGE_HOOK], { input: JSON.stringify(input), encoding: 'utf8', env: cleanEnv({ HOME: home, USERPROFILE: home }), timeout: HOOK_CAP_MS });
+  // The command stops at the owner's 4 s cap: a read that blocks on the FIFO fails there, it never hangs.
+  const merge = spawnSync(process.execPath, [MERGE_HOOK, '--never-kill'], { input: JSON.stringify(input), encoding: 'utf8', env: cleanEnv({ HOME: home, USERPROFILE: home }), timeout: HOOK_CAP_MS });
   assert.equal(merge.signal, null, 'project-merge ends on its own');
   assert.equal(merge.status, 0, merge.stderr);
-  const note = (await textOf(input, home, { timeoutMs: HOOK_CAP_MS, budgetLeftMs: HOOK_CAP_MS })).split('\n').find((line) => line.startsWith(NOTE_START)) ?? '';
+  const note = JSON.parse(merge.stdout).hookSpecificOutput.additionalContext.split('\n').find((line) => line.startsWith(NOTE_START)) ?? '';
   assert.match(note, /builder\.md \(maxTurns 60\)/);
   assert.match(note, /"\.claude\/agents\/zero\.md" \(a link: not read\)/, 'the link is named, not read');
   assert.doesNotMatch(note, /pipe\.md/);

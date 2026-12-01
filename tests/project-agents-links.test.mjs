@@ -14,8 +14,6 @@ import { chmod, mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readdirSync } from 'node:fs';
-import { hookOutput } from '../home/hooks/project-merge.mjs';
-import { runGit } from '../home/hooks/lib/gated-folder.mjs';
 import { NOTE_MAX_CHARS, projectAgentNote } from '../home/hooks/lib/project-agents.mjs';
 import { AGENTS, CAP_ADVICE, LINK_ADVICE, POSIX, SHADOW_ADVICE, agent, noteOf } from './project-agents-helpers.mjs';
 import { makeTempDir } from './temp-dir-helpers.mjs';
@@ -27,13 +25,8 @@ const LONG_NAME_CHARS = 80; // more than the note shows of a name
 const THREE_DIGITS = 3; // index width in a file name, so that names sort like their numbers
 const MERGE_HOOK = fileURLToPath(new URL('../home/hooks/project-merge.mjs', import.meta.url));
 // The hook's limits (git 1 s, the scan 1 s, the agents child 2 s) are product behaviour, pinned in tests/project-agents-timed.test.mjs.
-// The command run below checks only that the hook exits; the text is read in process with git and the child run to completion on a
-// clock frozen at the hook's start.
-const gitToEnd = (cwd, args) => runGit(cwd, args);
-const atStart = () => 0;
-// spawnSync rejects Infinity with ERR_OUT_OF_RANGE. About 24 days lets the test child finish.
-const NO_KILL_MS = 2 ** 31 - 1;
-const childToEnd = { timeoutMs: NO_KILL_MS, budgetLeftMs: NO_KILL_MS };
+// The command run below passes --never-kill: git, the scan and the agents child run to their end, so the printed note is checked
+// whatever the machine's speed.
 const skip = !POSIX && 'making a link needs a privilege on Windows';
 const LINK_OUTSIDE_NOTE = noteOf({ advice: LINK_ADVICE, folders: 1, items: ['".claude/agents" (a link to outside: not read)'] });
 const LINK_INSIDE_NOTE = noteOf({ advice: LINK_ADVICE, folders: 1, items: ['".claude/agents" (a link: not read)'] });
@@ -61,9 +54,9 @@ test('fixture A: .claude/agents is a relative link into another repository: noth
   // becomes a real repository here.
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: projectDir }).status, 0);
   const input = { hook_event_name: 'SessionStart', session_id: 'links-1', source: 'startup', cwd: projectDir };
-  const hook = spawnSync(process.execPath, [MERGE_HOOK], { input: JSON.stringify(input), encoding: 'utf8', env: cleanEnv({ HOME: home, USERPROFILE: home }) });
+  const hook = spawnSync(process.execPath, [MERGE_HOOK, '--never-kill'], { input: JSON.stringify(input), encoding: 'utf8', env: cleanEnv({ HOME: home, USERPROFILE: home }) });
   assert.equal(hook.status, 0, hook.stderr);
-  const text = (await hookOutput(input, { home, git: gitToEnd, now: atStart, agentNoteOptions: childToEnd })).hookSpecificOutput.additionalContext;
+  const text = JSON.parse(hook.stdout).hookSpecificOutput.additionalContext;
   assert.ok(text.split('\n').includes(LINK_OUTSIDE_NOTE), 'the SessionStart hook prints the note');
   assert.doesNotMatch(text, /deploy\.md|never edited/);
 });
