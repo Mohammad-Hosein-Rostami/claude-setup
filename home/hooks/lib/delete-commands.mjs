@@ -27,7 +27,8 @@ import { DECLARERS, MKTEMP_WORD, basenameOf, unquote, withoutRedirects } from '.
 
 const MAX_DEPTH = 3; // sh -c, eval, env -S and $(..) bodies judged inside each other; a deeper text is not parsed (judgeText)
 const NESTED_OP = 'a nested delete'; // the op a refusal names for a text nested deeper than MAX_DEPTH
-// a word that may start a delete the guard reads; a command without one is allowed at once unless it names a path (namesPathCommand)
+// a word that may start a delete the guard reads; a command without one is allowed at once unless it names a path or runs
+// env -S text (namesPathCommand)
 const MAY_DELETE = /\b(rm|unlink|mv|find|rsync|clean|xargs|eval|trap|ssh|source|sh|bash|zsh|dash)\b|(^|[;&|(\s])\.\s|\.(sh|bash|zsh)\b/;
 const QUOTING = /["'\\]/g;
 const UNKNOWN_TEXT = '$RANDOM'; // an unknown part, written back into the text a nested shell reads
@@ -52,14 +53,14 @@ export function mayDelete(text) {
   return [text, text.replace(QUOTING, '')].some((copy) => MAY_DELETE.test(copy) || namesPathCommand(copy));
 }
 
-/** Whether a command runs by a path (`./cleanup`, `sudo /opt/x`): a script with a shell shebang is read. Linear in the text. */
+/** Whether a command runs by a path (`./cleanup`, `sudo /opt/x`: a script with a shell shebang is read) or runs env -S text. Linear. */
 function namesPathCommand(text) {
   return text.split(/[;&|()\n]/).some((part) => {
     const words = part.split(/\s+/).filter(Boolean);
     let i = 0;
     while (ASSIGNMENT.test(words[i] ?? '')) i++;
     const at = commandStart(words, i);
-    return (words[at] ?? '').includes('/') || (commandName(words[at]) === 'env' && part.includes('/')); // env -S text may run a path
+    return (words[at] ?? '').includes('/') || commandName(words[at]) === 'env'; // an env -S: its text is the command, so it is read
   });
 }
 
