@@ -384,146 +384,6 @@ that `openRepo` makes for `tick`, `start` and `done` too. It reads the lane pool
 session's board file. From a lane or a snapshot folder it sees the main checkout's records, because they
 are keyed by the git common dir.
 
-## The trust command
-
-`trust` shows how the jobs of a repository went: how many of their proofs passed on the first try, how many fixes came after
-they landed, and whether the last 10 forgotten jobs meet the bar. It is for the owner and the boss; with `--review` it also
-prints the brief for the evidence review (the view is `lib/trust-view.mjs`, the brief `lib/trust-review.mjs`).
-
-```sh
-node ~/.claude/tools/board/board.mjs trust --repo <abs main checkout> [--job <slug>] [--review]
-```
-
-It reads [the trust log](#the-trust-log), the remembered plans and the land ledger. It writes only the `review` event of
-`--review`, besides the base housekeeping that `openRepo` makes (see [The peers command](#the-peers-command)). With no record
-at all (no event and no line that fails to parse) it prints `trust: no records yet` and nothing else.
-
-One line per job:
-
-```text
-trust <job>: landed <n>/<m>; proofs first try <p>/<q> (strong <s>, weak <wk>, old <od>, ungraded <ug>, vacuous <v>, failed <f>, pending <w>, unproved <u>, guard only <g>); fixes after land <x> (owner <o>, spot <sp>, tess <t>, codex <c>, other <r>, unknown <k>); no defect <nd>
-```
-
-- `m`: the pieces of the plan. `n`: the pieces with a land of their branch in the land ledger after the plan's `base` (the
-  newest land of the branch counts).
-- `q`: the landed pieces that have a `proof` (a piece with only a `guard` is in `g`). For each, the results are the `proof` events of the trust log for that
-  piece at the sha it landed as, in file order.
-- `p`: the pieces of `q` whose first result is `pass`. `v`: those whose first result is `vacuous` (so `v` is part of `q`, not
-  of `p`). `f`: the pieces with a `fail` among their results, first or later.
-- `s`, `wk`, `od` and `ug`: the pieces of `p` by the grade their first pass counts for: `strong`, `weak`, `old` (tess graded
-  it strong before wrong builds were run: the event has no `wrong` count, so it is not strong), or `ungraded` when the event
-  has no strength or an unknown one. `s + wk + od + ug` is `p`.
-- `w` and `u`: the pieces of `q` with no result yet. `w` (pending) while proofs are on, for a remembered job; `u` (unproved)
-  with `BOARD_PROOFS=off` and for every forgotten job, as no proof will run for it.
-- `g` (guard only): the landed pieces with a `guard` and no `proof`: a guard shows the area still passes, not that the change
-  works, so they are not in `q`, the first-try share or the bar. A job forgotten before `g` existed has pieces that cannot tell a
-  proof from a guard: the view takes the pieces of the plan at the job event's `path` when that plan can be read and has the
-  same job; otherwise each such piece with a proof or guard counts in `g`, never as a pass.
-- `x`: the `fix` events of the job in the trust log, and each ladder move that has a `found` (`board ladder --move ... --found
-  <who>`) and whose run is the job's slug (it counts only in that job). Only when its run is the slug of no job known to the
-  command does it count in each job that has a piece with that id. A move with no `found` is not counted. `o`, `sp`, `t`, `c`
-  and `r` count them by `found` (`owner`, `spot`, `tess`, `codex`, `other`); `k` counts the rest: `unknown`, no `found` on a
-  fix, or a value that is none of these. `x` also holds one fix per `repairs` entry of a landed piece that names this job, by its
-  `found`: from any plan of the job or of another job, remembered or forgotten, the same repair counted once. A repair whose branch
-  has not landed counts nothing. The review-due line, the review brief and the tick's report line do not count these entries.
-- `nd` (no defect): the `fix` events with `found` `none` (`start --fix --found none`: new work or a planned follow-up). They
-  are not in `x`.
-
-Two other forms:
-
-```text
-trust <job>: landed unknown/<m>; proofs first try unknown; fixes after land <x> (owner <o>, spot <sp>, tess <t>, codex <c>, other <r>, unknown <k>); no defect <nd>
-trust <job or path>: plan unreadable when forgotten
-```
-
-The first is for a land ledger that cannot be read; the fixes still come from the trust log. The second is for a forgotten job
-whose plan could not be read when it was forgotten (its `job` event has no pieces); it shows the job's name, or the plan's path
-when the name is not known.
-
-**Which jobs show.** The jobs forgotten, oldest first (the last 10 only), then the remembered plans in list order. A forgotten
-job is counted from the plan as saved in its `job` event (one saved before `g` existed: see `g` above). A job forgotten twice counts once, by its newest event. A job
-that is remembered again after a forget shows once, as remembered (the bar below still counts its forget). A `job` event
-that is hand-edited into a shape the tick never writes is skipped. `--job <slug>` shows only that job's line, remembered or
-forgotten; with no such job it is exit 2 and says `no job <slug> in the remembered plans or the trust log`. The bar and the
-review line stay about the whole repository.
-
-After the job lines, only when they apply:
-
-- `plans: <n> unreadable`: <n> remembered plans (or the list of plans) cannot be read; their jobs show no line.
-- `unknown <n>: trust log lines that do not parse (a torn line may hide a result; never counted as a pass)`.
-
-**The bar.** One line, over the last 10 forgotten jobs, counted from the plans saved when they were forgotten (a result still
-missing counts as unproved):
-
-```text
-bar: not yet (<n> of 10 jobs)
-bar: met
-bar: not met (<parts>)
-bar: unknown (the land ledger cannot be read: <why>)
-```
-
-`not yet` while fewer than 10 jobs were forgotten. The bar is met when, summed over the 10: no fix was found by the owner or by spot
-(`o + sp` is 0), no landed proof piece is unproved (`u` is 0), and at least 90% of the proofs passed strong on the first try (`s` is at
-least 90% of `q`, with `q` above 0; a weak, old, ungraded or vacuous first result does not count); guard-only pieces (`g`) are not counted. Otherwise `not met` lists each failing part, in
-this order, joined with `; `:
-
-- `owner or spot fixes <o+sp>`
-- `unproved <u>`
-- `strong first try <s>/<q> under 90%`
-- `<k> jobs unknown`: <k> of the 10 were forgotten with an unreadable plan.
-- `unknown <n>`: <n> trust log lines do not parse.
-
-The last two keep the bar from being met, as each may hide a miss.
-
-**The review-due line.**
-
-```text
-review due: <n> job|jobs and <m> owner- or spot-found fix|fixes since <day> (due at 5 jobs or 1 owner- or spot-found fix)
-```
-
-It shows when, since the last `review` event, 5 or more jobs were forgotten or any fix or ladder move was found by the owner
-or by spot; the counts in the line say which. `<n>` is the jobs forgotten since then (each job once), `<m>` the `fix` events
-found by the owner or by spot plus the ladder moves (`--move`, not `--start`) recorded with `--found owner` or `--found spot`.
-`<day>` is the local day of the last `review` event (or of the first event in the log when there was none), as `Sun 15 Nov`.
-When the review is not due there is no line.
-
-**The review.** `--review` prints the brief for the evidence review: what to look at, in this order.
-
-1. `analysis: evidence review`.
-2. The job lines, the `plans:` and `unknown <n>:` lines, the bar and the review-due line, as above, for every job (so not with
-   `--job`).
-3. `fixes since the last review: <n>` (`fixes: <n>` when there was no review yet), then one line for each `fix` event after the
-   last review: `fix <piece> (job <job>, found <found>, <day>): <spec>`. The spec is the piece's `acceptance` in its plan with
-   `Fix: ` taken off. The plan is the job's remembered plan; for a forgotten job, the plan at the `path` of its newest `job`
-   event. When that plan cannot be read, or the job has no plan, the line ends `spec unknown (its plan cannot be read)`; when the plan
-   has no piece with that id, `spec unknown (its plan has no piece <id>)`; when the piece has no `acceptance`,
-   `spec unknown (its piece has no acceptance)`. Then, when fixes came before the last review,
-   `earlier fixes: <m> (all in <trust log path>)`. Then one line for each ladder move recorded with a `--found` since the last
-   review, oldest first: `move <run> to layer <n> (found <found>, <day>): <why>`, where `<why>` is the move's `--why`.
-   Then one line for each bounce since the last review (a `layer` event of stage `entry` with no `--found`), oldest first:
-   `bounce <run> to layer <n> (<day>): <why>`.
-4. `steps:` and these lines (`<repo>` in step 4 is the repository's path; the seventh only when `scripts/agent-usage.mjs` of the setup repository exists, and
-   then with its absolute path):
-
-```text
-1. Give each fix above its cause class: platform fact, case not stated, caller left out, edge or regression, misread brief, skill knowledge, stale test.
-2. Give each its fix on the ladder: a check in a tool, a platform-facts.md entry, a principle, agent or skill text.
-3. A finding seen twice is a candidate for the ladder; seen three times, it is overdue.
-4. Run node ~/.claude/tools/board/board.mjs ladder --repo <repo>: for each layer, its fails and bounces with their why lines. For layer 1, propose one widening step (the ladder skill's Scores and learning) only when its last 10 settled runs hold at least 9 pass, no fail and at least 2 passes spot-checked clean, as an owner question with that evidence. When layer 1 is paused, find the causes and, once they are fixed, give the boss board ladder --reopen --why <text>.
-5. Read the fast-candidate pieces (headings ending `fast-candidate`) of the plans these jobs name beside the bounces: one that landed clean at layer 2 or 3 is a pick that went too high.
-6. Write the fixes as a plan with pieces.
-7. Read the send-backs with: node <abs path>
-```
-
-Then it appends a `review` event to the trust log, which ends the due period. When that cannot be written, stderr says
-`board trust: the review record was not written (the trust log cannot be made or written); the review stays due` and the exit
-stays 0.
-
-Exit 0 shown; 2 usage, on stderr (`board trust: <message>`): a missing or unknown flag, a `--repo` that is missing, not an
-absolute path or not a git repository, a `--job` that is not a name or that no remembered plan or `job` event has, `--review`
-with `--job` (the review is about the whole repository), a trust log that cannot be read; the same exit for a failure that was
-not expected (`board trust: unexpected failure: <message>`).
-
 ## The start command
 
 The boss runs `start` for a piece the tick names or a feature it picks for tess, so no claim, tess mark or brief is written by hand:
@@ -531,8 +391,8 @@ The boss runs `start` for a piece the tick names or a feature it picks for tess,
 ```sh
 node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --piece <id> [--job <slug>] [--session <id>]
 node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]
-node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --proof <piece> [--regrade] [--job <slug>] [--session <id>]
-node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] --found owner|tess|spot|codex|other|none [--proof-of <piece>] [--session <id>]
+node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --check <branch|job> [--session <id>]
+node ~/.claude/tools/board/board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--session <id>]
 ```
 
 It first runs `tick --json` (`lib/start.mjs`), so it judges a piece or feature by the facts the tick prints: the remembered
@@ -550,7 +410,7 @@ BRANCH: lane/<id>
 BASE: <40-hex>
 repo: <abs main checkout>
 piece: <id> (feature <feature>, job <slug>)
-[layer: <n> (fast|planned|deep): <why>]
+layer: <n> (fast|planned|deep): <why>
 spec: <feature spec>#<id>|none in the plan
 files: <file>, <file>, ...
 tests: none (owner rule): write and run no tests; where your change alters text a test pins, update only that expectation, by reading, and name it as a stale pin
@@ -559,11 +419,10 @@ report: starts with `verdict:` (dev.md, Report)
 
 `spec` is the feature's `spec`, with `#<id>` added when it names no section (in a `rolling` plan it is the fix's own line). A
 fix piece (one whose `acceptance` starts `Fix: `, as `--fix` writes it) gets that line first, right after the header, so dev
-works in its Fix mode. A fix piece with no `proof` gets the line `proof: none yet: write this fix's own proof and record it with
-board set-proof before your first helper brief` right after that one. It refuses (exit 1, `start refused: <why>`) a
+works in its Fix mode. It refuses (exit 1, `start refused: <why>`) a
 piece that has landed, any piece while the base has a finding of its own or the land ledger cannot be read, and a piece the
 queue does not call `startable`, with its queue state as the reason (`<id> after <piece>`, `overlaps
-<lane>`, `clash`, `waits <branch>`, `<id> moved up (lex plans it)`). A piece whose branch a pool lane already holds gets no
+<lane>`, `clash`, `waits <branch>`). A piece whose branch a pool lane already holds gets no
 second claim: with no live agent on it it prints `already claimed in lane-<n>; brief again:` and the
 brief (exit 0, `BASE:` the commit the lane's branch is on: its fork point from the base, the claim's sha until dev rebases,
 never the base's tip now); a live agent is `<type> <id7> is on it (lane-<n>)`
@@ -571,9 +430,13 @@ never the base's tip now); a live agent is `<type> <id7> is on it (lane-<n>)`
 are refused (exit 1, `start refused: agents unknown (<why>); run it again`), since each depends on which agents run; a start of
 an unclaimed piece is unchanged.
 
-The brief has one more line, `layer: <n> (<fast|planned|deep>): <why>`, right after the `piece:` line, when [the trust
-log](#the-trust-log) has a `layer` record for the piece's job, else for the piece id. It shows the current layer and the why of
-the record that set it (the start, or the newest move up). With no record, or a trust log that cannot be read, there is no line and dev works as without the ladder.
+The `layer:` line is the job's current layer and the why of the line of [the layer record](#the-layer-record) that set it (the
+start, or the newest move up). A job with no record is at layer 1: `layer: 1 (fast): no layer record`. A layer record that
+cannot be read stops the start before it claims a lane (exit 2, `board start: unexpected failure: <why>`).
+
+A new claim, by `--piece` or by `--fix`, appends a `start` line to the layer record: the job, the piece, its branch, the sha
+the claim is based on, and the job's layer and why. A brief again appends nothing. When the line cannot be written, stderr
+says `board start: the layer record was not written: <path of layers.jsonl>` and the start goes on.
 
 `--tess` claims a snapshot at the tick's base sha, then marks the feature for tess at that sha (the `qa` level is kept in the
 mark), and prints tess's brief:
@@ -607,77 +470,30 @@ sha (no mark at it has `full`), so one full suite runs per sha. Whatever the `--
 <sha8>`). A mark that cannot be written after the
 claim is refused with the command that releases the spare snapshot.
 
-`--proof` is for the proof run of a piece that has landed: tess's Proof mode runs the piece's `proof` and `guard` commands at
-the piece's own landed commit, or at the land of its linked tests when one landed after it (see [pieces.json](#piecesjson)). The
-linked tests are the `ready` branches of [the tests link](#the-done-command) for the piece, or for its feature when the link names
-no piece. As with `--piece`, an unknown piece, or one that two plans share with no `--job`, is usage (exit 2). It refuses (exit 1,
-`start refused: <why>`), in this order:
-
-- `<piece> has no proof or guard in the plan of job <job>`
-- `the land ledger cannot be read (<why>): it hides every land`
-- `<piece> has not landed since its plan's base (job <job>)`; a piece that landed twice counts by its newest land: `T` is that land's commit
-- `the trust log cannot be read (<first line of the error>)`
-- `a proof of <piece> at <sha8> started <n> min ago: wait for its verdict`, when a `proof-start` of that piece at `T` is under
-  20 minutes old (`<n>` whole minutes). A `proof` verdict, a `proof-start` older than that (tess died) or none lets it start.
-
-Then it makes the folder `~/.claude/state/board/repos/<repo-key>/proofs/` (`0700`; `<repoStateDir>` below) and claims a
-snapshot at `S`, the run-at commit: `T`, the commit the piece landed as, or the newest land of its linked tests after it. It is
-never the base's tip, so a later land on main changes nothing. A failed claim is
-refused as for `--tess`. It then appends a `proof-start` record to [the trust log](#the-trust-log). When that record cannot be
-written it refuses with `snapshot <slot> is claimed, but the proof-start record was not written (the trust log cannot be made
-or written); release it: <release command>`. It prints tess's brief:
+`--check <branch|job>` claims nothing and writes nothing: it prints the brief for lex's check ([The done command](#the-done-command)
+records the verdict). It reads the layer record, git and the job's remembered plan, if the tick has one. For a `<branch>`
+with a `start` line in the layer record (its newest one counts) it prints the brief for a layer-1 part:
 
 ```text
-snapshot <slot> at <T8>; proof of <piece> started (job <job>)
-start tess with description "tess <slot> proof <piece>" and this brief, whole:
-tess proof: <piece> of job <job> at <T8> (landed) in <folder>; base <B8> (main before the land)
-sha: <T, 40-hex>
-run at: <S, 40-hex>
-base: <B, 40-hex>
-files: <the piece's files, comma-space separated>
-spec: <the feature's spec, or none>
-acceptance: <the piece's acceptance, or none>
-second grader: <yes|no>
-proof: <command>
-guard: <command>
-tests: node --test <path>
-tests: <n> more not listed
-detail: <repoStateDir>/proofs/<job>-<piece>-<T8>.md
-done: node ~/.claude/tools/board/board.mjs done --repo <repo> --job <job> --proof <piece> --sha <T> --verdict <pass|fail|vacuous> --strength <strong|weak> --caught <caught>/<shown> [--second <caught>/<shown>] --detail <detail>
-release: node ~/.claude/tools/git-tidy/git-tidy.mjs lane release --repo <repo> --folder <folder>
+check: <branch> (job <job>, piece <piece>) at <tip, 40-hex>
+aligned: <the spec of the piece's feature>|none in the plan (ask the boss for the job's aligned brief)
+diff: git -C <abs main checkout> diff <merge-base, 40-hex>..<tip, 40-hex>
+reader: one lex-scout (model: "sonnet") reads only that diff and the aligned brief and answers good or problem: <points>
+verdict: node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --check <branch> --sha <tip, 40-hex> --verdict land|layer2 --why '<one line>'
 ```
 
-`<slot>` is the snapshot's lane (`lane-<n>`), `<T8>` and `<B8>` the first 8 characters of `T` and of `B`, the base commit
-(main before the land). There is one `proof:` line per proof command and one `guard:` line per guard command, in the plan's
-order. `run at:` prints only when `S` is not `T`. The `tests:` lines print only when the linked lands added or changed test
-files (`*.test.mjs`, `*.test.js` or `*.test.cjs`; a file a later land deleted is left out): one `node --test <path>` line per file,
-at most 8, then `tests: <n> more not listed`. tess runs them like guards, at `run at:`. `second grader: yes` on 1 in 4 shas (by the sha's last byte): tess then starts a second breaker, and the done line asks
-for its `--second` counts. tess runs the `done:` line with its verdict, then the `release:` line, which frees the snapshot.
-Two starts of one piece at the same moment can both claim a snapshot and both record `proof-start`: nothing locks it, and the newest
-result at `T` is the one that counts.
-
-`--proof <piece> --regrade` runs the proof again at the land of the piece's linked tests. `--regrade` goes only with `--proof`
-(else usage, exit 2: `--regrade goes with --proof. <usage>`). It claims the snapshot at `S` and writes a `regrade-start` record
-in place of the `proof-start`. It shares the refusals above up to the trust log, then refuses (exit 1, `start refused: <why>`), in
-this order:
-
-- `<piece> has no first proof at <T8>: start its proof first`
-- when no re-grade is due: `<piece> has a re-grade at <S8> already`; or `<piece>'s first proof at <T8> is <verdict> <strength>: only a pass or vacuous proof that is not strong is re-graded`; or `no test branch linked to <piece> has landed since its first proof`
-- `<piece> has a re-grade running since <at>`, when a `regrade-start` of that piece at `T` and `S` is under 20 minutes old
-
-A re-grade is due once a linked test branch has landed after the piece's first proof started (after the proof record, when no
-`proof-start` was written), the first proof is a `pass` or `vacuous` that does not count as strong, and no `regrade` is recorded
-at `S`. It prints the head lines `snapshot <slot> at <S8>; re-grade of <piece> started (job <job>)` and the same `start tess with
-description "tess <slot> proof <piece>"` line, then tess's brief, which differs from the proof brief in these lines:
+The `<tip>` is the branch's tip now, and the `<merge-base>` is the fork point of the branch from the base's tip. For a `<job>`
+that is not such a branch and stands at layer 2 it prints the brief for the first check, when every piece has landed:
 
 ```text
-tess re-grade: <piece> of job <job> at <S8> (tests landed) in <folder>; landed <T8>, base <B8>
-previous: <the first proof's detail path, or none>
-detail: <repoStateDir>/proofs/<job>-<piece>-<T8>-regrade-<S8>.md
-done: node ~/.claude/tools/board/board.mjs done --repo <repo> --job <job> --proof <piece> --sha <T> --regrade <S> --verdict <pass|fail> --strength <strong|weak> --caught <caught>/<shown> [--second <caught>/<shown>] --detail <detail>
+first check: job <job> at layer 2, every piece landed
+aligned: <the spec of the first feature of the job's plan that has one>|none in the plan (ask the boss for the job's aligned brief)
+verdict: node ~/.claude/tools/board/board.mjs done --repo <abs main checkout> --check <job> --verdict go|stop --why '<one line>'
 ```
 
-`run at:` always prints in a re-grade, `previous:` is right before `detail:`, and every other line is the proof brief's.
+It does not look at whether the pieces have landed: the tick asks for the first check only then. A target that is neither is
+refused (exit 1, on stderr): `start refused: <target> is no lane with a layer start line and no job at layer 2`. Exit 0
+brief shown; 1 refused; 2 usage, a layer record that cannot be read, or a failed tick.
 
 `--fix` is for an off-plan fix: it adds the fix to a plan as a piece, so the tick's queue and its tess marks count it like
 any piece, then starts it as `--piece` does. Without `--job`, the piece goes into the repository's own fixes plan,
@@ -702,416 +518,115 @@ without `--job`, a remembered plan of lex's whose job is `fixes`. A bad id or br
 written; an id that is not 1 to 64 letters, digits, `-` and `_` gives `--fix needs an id of letters, digits, - and _, at most
 64 characters`. When the start is refused after the fix was added (the piece overlaps a lane, the base has a finding), its
 first line ends `the fix is queued as piece <id> of job <job>: start it with node ~/.claude/tools/board/board.mjs start
---repo <repo> --piece <id> --job <job> once the tick says startable`; the tick shows it in the queue meanwhile (once its run moves up it shows
-`moved up (lex plans it)` instead, and lex's plan brings its new pieces). A lex re-plan keeps a piece `--fix --job` added, as it is in the board's file and not in lex's pieces.json; before that, a re-plan
+--repo <repo> --piece <id> --job <job> once the tick says startable`; the tick shows it in the queue meanwhile. A lex re-plan keeps a piece `--fix --job` added, as it is in the board's file and not in lex's pieces.json; before that, a re-plan
 dropped it (`docs/adr/0023-off-plan-fix-start.md`).
 
-`--found owner|tess|spot|codex|other|none` is required with `--fix`: who found the defect the fix is for (`spot`: the board's
-spot check), or `none` for new work or a planned follow-up (no defect). Without it, or with another value, it is usage
-(exit 2): `--fix needs --found owner|tess|spot|codex|other (who found the defect) or none (new work or a planned follow-up: no
-defect). <usage>`, refused before anything is written. `--found` goes only
-with `--fix`; with `--piece`, `--tess` or `--proof` it is usage too. When `--fix` adds a new piece to a plan, it first appends a `fix` event
-to [the trust log](#the-trust-log).
-
-`--proof-of <piece>` says the fix is for a failed proof of that piece. It goes only with `--fix` (else usage, exit 2, like
-`--branch`, `--feature` and `--found`) and takes a name (letters, digits, `-` and `_`). The piece is looked up in the plan the fix
-goes into: the `--job` plan, or the repository's `fixes` plan without `--job`. When that plan has no such piece, the start is
-refused (exit 1) with `--proof-of <piece>: job <job> has no piece <piece>`, and nothing is added. The new fix piece gets no
-`proof`: its `guard` is that piece's `proof` commands, then that piece's `guard` commands, duplicates dropped and the first 8
-kept (a piece with neither gives a fix with no `guard`). The fix's own proof is recorded by dev with `set-proof`. When the fix
-is new and the copy was cut, the second line `start --fix` prints is `guard: <n> of <piece>'s commands dropped (at most 8)`
-(`<n>` is how many were dropped). The `fix` event then carries `proofOf` and `sha`.
+`--found` and `--proof-of` are accepted with `--fix` and ignored (`lib/start.mjs`): a fix piece has no `proof` or `guard`, and
+`start --fix` writes no record of who found the defect. With any other form they are a usage error (exit 2).
 
 Every name and path is cleaned of control characters; the folder, repository and file paths and every word of a printed command
 are shell-quoted when they hold a space or a quote. Exit 0
-started or brief again; 1 refused, or the claim failed (`start refused: lane claim exit <n>: <line>`, the claim's exit codes,
-or its `lane not ready` lines); 2 usage: a bad flag, not exactly one of `--piece`, `--tess`, `--fix` and `--proof`, a `--fix` with no `--found` or with a value that is not one of the six, a `--found` or `--proof-of` that goes with no `--fix`, a `--proof-of` value that is not a name, an unknown id, an id in two
+started, brief again or check brief shown; 1 refused, or the claim failed (`start refused: lane claim exit <n>: <line>`, the claim's exit codes,
+or its `lane not ready` lines); 2 usage: a bad flag, not exactly one of `--piece`, `--tess`, `--fix` and `--check`, a `--found` or `--proof-of` that goes with no `--fix`, an unknown id, an id in two
 plans with no `--job`, no remembered plan (tick once with `--plan`), or a tick that failed.
 
 ## The ladder commands
 
-The ladder gives a run one of three layers: 1 `fast`, 2 `planned`, 3 `deep`. `ladder` records the layer the boss picked and
-each move up, draws the spot check of a layer-1 run (`--spot`) and sets how often it is drawn (`--spot-rate`), and with none of
-`--start`, `--move`, `--reopen`, `--spot` and `--spot-rate` it shows the scores of the runs ([the view](#the-ladder-view));
-`set-proof` gives a fix piece its own proof. A run is a job slug or a piece id.
+The ladder gives a job one of three layers: 1 `fast`, 2 `planned`, 3 `deep`. `ladder` records the layer the boss picked and
+each move up in [the layer record](#the-layer-record), and with no flag it shows the open jobs ([the view](#the-ladder-view)).
+A job is a job slug.
 
 ```sh
-node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --start <run> --layer <1|2|3> --why <text>
-node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --move <run> --layer <2|3> --stage entry|built|landed [--found owner|tess|spot|codex|other] --why <text>
-node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> [--files <path,...> | --run <id>]
-node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --reopen --why <text>
-node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --spot <run>
-node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --spot-rate <0-10> --why <text>
-node ~/.claude/tools/board/board.mjs set-proof --repo <abs main checkout> --piece <id> [--job <slug>] --proof <command> [--proof <command>]... [--guard <command>]... [--replace]
+node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --start <job> --layer <1|2|3> --why <text>
+node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout> --move <job> --layer <2|3> --why <text>
+node ~/.claude/tools/board/board.mjs ladder --repo <abs main checkout>
 ```
 
 The order of use:
 
-- The boss runs `ladder --start` before it starts `lex-brainstorm` (layer 1; `start --fix` follows its aligned brief,
-  with `--spec` ending `; aligned: <path>`) or lex (layers 2 and 3).
-- The boss runs `ladder --move` when a run moves up. A move is one-way and goes to layer 2 or 3 only. A move from layer 3 is
-  refused: stop and ask the owner.
-- After a layer-1 run's proof passes, the boss runs `ladder --spot`. When it prints `picked`, tess reviews the run's feature
-  (`start --tess <feature> --job <job> --qa review`), and a must-fix moves the run up (`--move ... --found spot`).
-  `board tick` prints the draw and, when it is picked, the tess start as `spot` do lines.
-- The boss runs `ladder --spot-rate` only on the owner's word, with the owner's words as `--why`.
-- dev runs `set-proof` on a fix piece whose brief says `proof: none yet`, at any layer, before its first helper brief.
+- The boss runs `ladder --start` before the job's first part starts: layer 1, unless the owner names another layer.
+- The boss runs `ladder --move` only when the owner names a higher layer for a running job. A move is one-way and goes to
+  layer 2 or 3 only. The review's `layer2` and the first check's `go` record their own moves ([The done command](#the-done-command)).
+- A job with no record is at layer 1, so a move needs no start before it.
 
-`ladder --start` appends a `layer` event with stage `start` to [the trust log](#the-trust-log) and prints
-`ladder: <run> starts at layer <n>`. A run that has not moved can be started again: the newest start wins. `ladder --move`
-appends a `layer` event with the `--stage` given and prints `ladder: <run> moves up from layer <n> to <m> (<stage>)`.
-A move at stage `entry` is refused once the run has landed: a landed run moves at `built` or `landed`.
-A move at stage `entry` or `built` of an unlanded fix piece takes it out of the tick's waiting queue (`moved up (lex plans it)`).
-`--found` is for `--move` only. `--why` is one printable line of at most 300 characters.
-
-`ladder --spot <run>` takes only `--repo`. The first call for a run draws 1 in N, where N is the rate in force (0 is off), and
-appends a `spot` event. When the run's first `proof` event is weak (a verdict other than `pass`, or a strength other than
-`strong`, `old` and ungraded included) and the rate is above 0, the run is picked; otherwise the draw is 1 in N. Every call, the first and
-each later one, prints the run's first recorded draw and exits 0:
-
-- `spot <run>: picked (weak proof): a tess review of the run's feature is due`
-- `spot <run>: picked (1 in <N>): a tess review of the run's feature is due`
-- `spot <run>: not picked (1 in <N>)`
-- `spot <run>: not picked (spot checks off)`
-
-A later call never draws again, and when two draws are made at once the run's first `spot` line in the trust log is the draw
-both print. `--spot` refuses (exit 1, on stderr, `spot <run> refused: <why>`):
-
-- `the trust log cannot be read`
-- `only a layer-1 run gets a spot check`, also for a run with no layer record
-- `nothing of it has landed yet`
-
-When the draw cannot be appended it exits 1 with `spot <run>: the draw was not written (the trust log cannot be written)`.
-
-`ladder --spot-rate <0-10> --why <text>` takes only `--repo` and `--why`. It appends a `spot-rate` event and prints
-`spot checks: 1 in <N>`, or `spot checks: every layer-1 run` for 1, or `spot checks: off` for 0. A value that is not a whole
-number from 0 to 10 exits 2 with `--spot-rate takes a whole number from 0 to 10.` followed by the usage text. When the event
-cannot be appended it exits 1 with `spot checks: the rate was not written (the trust log cannot be written)`. The rate in
-force is the newest valid `spot-rate` event; with none it is 1 in 3. A draw uses the rate in force when it is made and
-records it on its line. The rate draws only runs whose first proof is a strong pass, or that have no proof event; a weak first
-proof is picked at any rate above 0.
+`ladder --start` appends a `start` line to the layer record and prints `ladder: <job> starts at layer <n>`. A job that has not
+moved can be started again: the newest start wins. `ladder --move` appends a `move` line and prints
+`ladder: <job> moves up from layer <a> to <b>`. `--why` is one printable line of at most 300 characters.
 
 `ladder` refuses (exit 1, `ladder refused: <why>`):
 
-- `<run> has moved: its start is fixed`, for a `--start` after a move
-- `<run> has landed: its start is fixed`, for a `--start` after a land of the run's branch (`lane/<run>`, or the piece's own
-  `branch`), or of any piece of a job named `<run>`
-- `<run> has landed: move it with --stage built or landed`, for a `--move --stage entry` after a land, by the same check as
-  `--start`
-- `the remembered plans cannot be read: <why>`, for a `--start` or a `--move --stage entry` while the list of remembered plans cannot be read
-  (torn, a link or too big): the land check needs it
-- `<run> has no start: run --start first`
-- `layer 3 is the top: stop and ask the owner`
-- `moves are one-way: <run> is at layer <n>`, for a `--layer` that is not above the current one
-- `the record was not written: <trust file>`
+- `<job> has moved: its start is fixed`, for a `--start` after a move
+- `<job> has landed: its start is fixed`, for a `--start` after a land of the job's branch (`lane/<job>`, or the piece's own
+  `branch`), or of any piece of a job named `<job>`
+- `the remembered plans cannot be read: <why>`, for a `--start` or the view while the list of remembered plans cannot be read: the
+  land check needs it
+- `layer 3 is the top: stop and ask the owner`, for a `--move` of a job at layer 3
+- `<job> is at layer 1: layer 3 comes only after layer 2 was fully used; move it to layer 2 first`, for a `--move` from layer 1 to 3
+- `moves are one-way: <job> is at layer <n>`, for a `--layer` that is not above the current one
+- `the record was not written: <path of layers.jsonl>`
 
 The check and the append are not one step, so two `--move` at once may both append. The reader applies one of them (the
 first in the file that is above the current layer), so the layer stays right.
 
-`set-proof` records the `proof` (and the `guard`, when given) of a fix piece (its `acceptance` starts `Fix: `), at any layer, in the file that holds it, through the same lock, temp file and
-checked rename as `start --fix`: lex's pieces.json or the fixes plan when that file has the piece (a fix appended before the added
-file existed), else the job's added file. It prints `set-proof: <id> of job <job> has its proof now`. The plan reader checks the command as
-it checks any proof: one printable line of 1 to 1000 characters, and at most 4 commands in `proof` and 8 in `guard`.
-`--proof` is given 1 to 4 times (duplicates dropped, order kept; more is usage, exit 2) and `--guard` 0 to 8 times: each given
-guard command is appended to the piece's `guard` when it is not there yet. A proof is set once, or replaced with `--replace`
-(only the proof: the guard commands stay and the given ones are appended), only on a fix piece, and only before its branch has
-landed. `set-proof` refuses (exit 1, `set-proof refused: <why>`):
-
-- `the remembered plans cannot be read: <why>`, while the list of remembered plans cannot be read (torn, a link or too big)
-- `no piece <id> in the remembered plans: check --piece and --repo (a fix piece comes from board start --fix)`
-- `<id> is in jobs <a> and <b>: add --job <slug>`
-- `<id> is a planned piece: its proofs are lex's; ask lex to change them in the plan`
-- `<id> would have <n> guard commands: at most 8`, when the guard with the given commands added is over 8
-- `<id> has a proof already: to change it before its build (after a send-back), run set-proof again with --replace`. A fix
-  started with `--proof-of` has no proof (the copied commands are its `guard`), so set-proof records its own. An empty `proof`
-  list (`[]`) is no proof, so set-proof records over it.
-- `<id> has landed: a proof is recorded before the build; start a new fix with board start --fix and set its proof before its build`
-- `another board command is writing <file>; run it again` (`<file>` is the file that holds the piece)
-- the plan reader's own message for a command it does not accept; the file is unchanged
-
-Exit 0 recorded or shown, 1 refused, 2 usage. A usage error is on stderr and starts `board ladder: ` or `board set-proof: `, then the
-usage text. It is a flag that is unknown or has no value, a `--repo` that is not an absolute path, a run, piece or job that is
-not a name, a missing `--layer`, `--why` or `--proof`, a `--layer` outside the form's range, a `--stage` that is missing
-from `--move` or given with `--start`, a `--found` that is not one of the five values (`none` is refused) or is given with `--start`, and a `--why`
-that is not one printable line of 300 characters at most. The view forms add more: more than one of `--start`, `--move`,
-`--reopen`, `--spot` and `--spot-rate` (`ladder takes at most one of --start, --move, --reopen, --spot and --spot-rate`); a
-`--spot` with any flag but `--repo`; a `--spot-rate` with any flag but `--repo` and `--why`, or with a value that is not a whole
-number from 0 to 10; `--layer`, `--why`, `--stage` or `--found` given to the view; `--files` with `--run`; `--files` or `--run` given with
-`--start` or `--move`; a `--files` path that is bad (see below); and an 11th `--files` path. `ladder` writes only the trust log
-(the `layer`, `ladder-open`, `spot` and `spot-rate` events, and the base housekeeping in git config that `openRepo` makes); `set-proof` writes only the plan file or the added file that holds the piece.
+Exit 0 recorded or shown, 1 refused, 2 usage. A usage error is on stderr and starts `board ladder: `, then the usage text. It is
+a flag that is unknown or has no value, a `--repo` that is not an absolute path, a job that is not a name, a missing `--layer`
+or `--why`, a `--layer` outside the form's range (1 to 3 for `--start`, 2 or 3 for `--move`), a `--why` that is not one printable
+line of 300 characters at most, both `--start` and `--move` (`ladder takes at most one of --start and --move`), and `--layer` or
+`--why` given to the view. A layer record or land ledger that cannot be read gives exit 2 and
+`board ladder: unexpected failure: <why>`. `ladder` writes only the layer record and the base housekeeping in git config that
+`openRepo` makes.
 
 ### The ladder view
 
-`ladder` with none of `--start`, `--move`, `--reopen`, `--spot` and `--spot-rate` shows how the runs did. It reads the trust log, the land ledger, the
-remembered plans and git, and writes nothing. It prints a few lines and exits 0.
+`ladder` with neither `--start` nor `--move` shows the open jobs. It reads the layer record, the land ledger and the
+remembered plans, and writes nothing. It prints and exits 0:
 
-An attempt is the span of one run at one layer. The start opens the first attempt; each move that is applied (one that goes
-up) ends the attempt and opens the next at the new layer. A run with no start has no attempt and is not shown. An attempt
-holds the lands of the run's pieces that fall inside its span. The pieces of a run come from the remembered plans, or from
-the `job` event the trust log kept when the plan was forgotten; when neither has them, the pieces are unknown. A piece read
-from a `job` event counts as having a proof only when the event has `hasProof: true` and `isGuardOnly: false`; a record
-without `isGuardOnly` (written before that field existed) counts as no proof. An attempt after a move leaves out its run's
-own fix piece when that piece never landed.
-
-Each attempt gets one of five verdicts, checked in this order:
-
-1. An attempt that a move ended is `bounce` when the move was at stage `entry`, else `fail`. A `--found owner` or `--found spot` on that
-   move makes it owner- or spot-found.
-2. The last attempt (no move after it) is `fail` when the first proof of a piece failed at any land in it (a later re-land that
-   passes does not clear it). The first proof is the first `proof` event of that piece at the sha of that land.
-3. Else the last attempt is `open` when a piece of the run has not landed or the attempt has no land, when the pieces are
-   unknown, or when a piece that landed in it has a proof and no proof result yet. The run line shows the first of these
-   that holds, in this order: `not all landed`, `pieces unknown`, `proof not run yet`. A missing land or unknown pieces
-   keep it `open` however long; once every piece has landed and the pieces are known, a proof still not run 72 hours
-   after the newest land in it makes it `unproved` (settled) instead.
-4. Else it is `unproved` when a piece that landed in it has no proof or only a guard, its first proof was `vacuous`, or its
-   first proof was a `pass` whose grade counts `weak` or `old` or that was not graded (a proof recorded before plan
-   final-round has no grade).
-5. Else it is `pass`: each landed piece's first proof was a `pass` whose grade counts strong: at least 3 wrong builds a breaker
-   showed, every one caught.
-
-Then a late fix can turn an attempt into `fail` (see the rules below), and a spot check can change a layer-1 attempt (see
-below). `open` never counts as a pass. A `pass` or `unproved`
-that has not settled yet is counted as open, not as a pass.
-
-An attempt settles 72 hours after its newest land in it. Until then its `pass` or `unproved` is not settled. A `fix` event
-counts against an attempt when all of these hold:
-
-- it has a `--found` of `owner`, `tess`, `spot`, `codex` or `other`; a fix with no `--found`, or with `none`, never counts;
-- it has no `--proof-of`;
-- it is not older than the trust log's first `layer` event: a fix from before the ladder was used never counts and is not in
-  the `unattributed` line;
-- it waits or matches an attempt, tried in this order:
-  - its job is a run: it counts against the last attempt of that run;
-  - its piece has landed (the first land of its branch at or after the fix): `git blame` at that land's base
-    (`lib/ladder-cause.mjs`) names the commit that wrote each line the fix changed, and the fix counts against each attempt whose
-    land holds such a commit. A pure insertion is blamed on the line before it. Test files are blamed only when the fix changed
-    nothing else. Only files the fix modified are blamed, not added or deleted ones. A line older than every recorded land counts
-    against no one. Only the newest 20 landed fixes are blamed;
-  - its job is no run and its piece has not landed yet (no land of its branch at or after the fix): until the fix lands it
-    charges no one (`board ladder` shows `fixes not landed: <n>`);
-  - otherwise (only added or deleted files, an older landed fix past those 20, or any git failure): one of its
-    piece's files is in a land of an attempt that came before the fix and no more than 72 hours before it, and the fix counts
-    against the attempt of the newest such land.
-
-A fix whose piece is in no remembered plan of its job is not matched; it is counted in the `unattributed` line.
-
-The attempt becomes `fail` (owner- or spot-found when `--found` was `owner` or `spot`) and is settled.
-
-The `repairs` entries of a landed piece count here as `fix` events dated at that piece's newest land.
-
-A layer-1 attempt that has no move after it and would be `pass` or `unproved` also goes through its spot check, by the run's
-`spot` event, its `spot-found` lines and the tess mark of the run's feature (a mark started at or after the draw, with tess's `done` verdict):
-
-- no draw: `open (spot not drawn: run board ladder --spot <run>)`;
-- picked, with no `spot-found` line, and no such mark has a verdict: `open (spot check pending)`; a tess marks file that cannot be read counts as pending,
-  never as clean;
-- picked, and the verdict is `must-fix`, from a `spot-found` line at or after the draw (written by `board done --verdict must-fix`) or from
-  the mark: `fail`, counted with the owner- or spot-found fails. A later `ok` mark never clears it: the attempt stays failed.
-  The fix that lands for it (`--found spot`) and a move up (`--found spot`) count against the same attempt;
-- picked, with no `spot-found` line, and tess's verdict is `ok`: the verdict as before, and the attempt counts as checked;
-- not picked: the verdict as before.
-
-The lines come in this order:
-
-- (a) The pause line: `ladder: L1 open`, or `ladder: L1 open (no runs recorded yet)` with no attempt at all, or
-  `ladder: L1 paused (3 fails, 1 owner- or spot-found in the last 8): start every job at layer 2 until the evidence review runs board ladder --reopen`.
-- (b) One line for each layer, 1 to 3: `L1 last 8: pass 3 (checked 1), unproved 1, fail 3 (owner or spot 1), bounce 1; open 1`. It counts the last 10
-  settled attempts of the layer. On the L1 line `pass <n>` is followed by `(checked <k>)`, the settled passes whose spot check
-  came back clean; the L2 and L3 lines have no such part. `open` counts all its attempts that are not settled. With no settled attempt:
-  `L3: no settled runs; open 0`.
-- (c) The closed areas: `closed for L1: home/tools/board (2 fails, 0 owner- or spot-found in its last 4)`, or `closed for L1: none`. The
-  areas are sorted by name and joined by commas, 5 at most, then `, +2 more` for the rest.
-- (d) The detection line: `detection: 1 of the last 8 settled layer-1 starts bounced`. It counts the last 10 settled layer-1 attempts.
-  From 3 bounces on, the line ends `: you pick too low; read their why lines` (the ladder skill's rule: 3 of the last 10 layer-1
-  starts bounced means you pick too low).
-- (e) The spot line, right after the detection line: `spot checks: 1 in 3 (default)`. After a `spot-rate` event it reads
-  `spot checks: <1 in N | every layer-1 run | off> (set <YYYY-MM-DD>: <why>)`, with the day and the `--why` of that event.
-- (f) Only when above 0, in this order: `trust: 2 unreadable lines` (lines of the trust log that did not parse),
-  `ledger: 1 unreadable lines` (the same for the land ledger), `unattributed: 3 fixes` and
-  `fixes not landed: 1 (they charge no one until they land)` (counted fixes not under a run whose piece has not landed yet).
-- (g) With `--files`, one line for each path (below).
-
-The pause rule: layer 1 is paused when, among the last 10 settled layer-1 attempts since the newest `ladder-open` event, 3
-are `fail` or 2 are owner- or spot-found. A `bounce` is not a `fail`. While it is paused, the boss starts every job at layer 2.
-
-The area rule: the area of a file is its folder cut to its first 3 parts, so `home/tools/board/lib/x.mjs` is in
-`home/tools/board`, and a file with no folder is in `.`. An area is closed for layer 1 when, among its newest 5 settled
-attempts (any layer) that hold a file in it, 2 are layer-1 fails or 1 is a layer-1 owner- or spot-found. The files of an attempt are
-those of its lands, read from git. A land past the first 60 diffs of one view (newest runs first), or one git cannot read, has
-no files, and an attempt with such a land counts for no area.
-
-`--files <path,...>` is at most 10 paths relative to the repository, with `/` or `\` between the parts. A path that is empty, starts
-with `/`, starts with a drive letter, has a `..` part or has a null or line-break character is a usage error. After the lines above, each path
-gets a line, the open or closed state of its area for layer 1:
-
-```
-file home/tools/board/lib/x.mjs: home/tools/board closed for L1; repeat: run fix-login (layer 1) landed it 20 h ago
+```text
+<job>: layer <n>
+ladder: no open jobs
+layers: <n> unreadable lines
 ```
 
-The repeat note is there when a land that holds the path is less than 72 hours old; it names the newest such land, its run, the
-layer of its attempt and its age in whole hours.
+One `<job>: layer <n>` line for each open job, in the order of their first line in the record, with the layer the job is at now.
+A job is open when the record has a `start` or `move` line for it with a layer and the job has not landed (the same check as
+`--start`'s). With no open job the view prints `ladder: no open jobs` instead. `layers: <n> unreadable lines` follows only when
+the record has lines that could not be read (see [the layer record](#the-layer-record)).
 
-`--run <id>` replaces all lines with one line for that run:
+## The layer record
 
-```
-ladder fix-login: layer 2 (planned) from layer 1: the fix touched two areas -> pass so far, settles in 40 h; landed 2/2, proofs first try 2/2 (strong 2, vacuous 0), fixes after land 0 (owner or spot 0); layer 2 last 4: pass 3, fail 1
-ladder fix-typo: layer 1 (fast) -> open (proof not run yet); landed 1/1, proofs first try 0/1 (strong 0, vacuous 0), fixes after land 0 (owner or spot 0); layer 1 last 6: pass 4, fail 2
-```
-
-It names the layer the run is at now and, when the run has moved, `from layer <n>:` and the why of that move. Then come the verdict
-of the last attempt (`so far, settles in <n> h` when it is a `pass` or `unproved` that has not settled, and the reason in
-brackets when it is `open`) and these counts:
-
-- `landed 2/2`: the pieces of the run that have landed, of all its pieces;
-- `proofs first try 2/2 (strong 2, vacuous 0)`: of the landed pieces that have a proof, those whose first proof was `pass`;
-  `strong`, how many of those count strong (at least 3 wrong builds shown, every one caught); `vacuous`, how many first
-  proofs were `vacuous` (they are not in the first number);
-- `fixes after land 0 (owner or spot 0)`: the fixes counted against the run's attempts, plus its moves that had a `--found`, and
-  how many of them were found by the owner or by a spot check;
-- `layer 2 last 4: pass 3, fail 1`: the line (b) numbers of that layer.
-
-A `--run` with no layer record exits 2 with `no layer record for run <id>`.
-
-`--reopen --why <text>` ends a pause. It is refused (exit 1) with `ladder refused: layer 1 is not paused` when layer 1 is not
-paused. Else it appends a `ladder-open` event to [the trust log](#the-trust-log) and prints
-`ladder: L1 resumes; the pause counts only runs started after now`. From then on the pause rule counts only the attempts that
-started after that event. `--reopen` takes only `--repo` and `--why`; `--why` is one printable line of at most 300 characters.
-
-A trust log or land ledger that cannot be read gives exit 2 and `board ladder: unexpected failure: <why>`.
-
-## The trust log
-
-The trust log of a repository is `~/.claude/state/board/repos/<repo-key>/trust.jsonl`, in the same folder as the tess marks and
-the fixes plan. It holds one JSON line per event (`lib/trust-log.mjs`):
+The layer record of a repository is `~/.claude/state/board/repos/<repo-key>/layers.jsonl`, in the same folder as the tess marks
+and the fixes plan (`lib/layers.mjs`). It says which layer each job stands at, and it holds no counts and no scores. It holds one
+JSON line per event:
 
 ```json
-{ "v": 1, "at": "<ISO time>", "kind": "<kind>" }
+{ "kind": "start|move|check", "job": "<job>", "piece": "<id>", "branch": "<branch>", "sha": "<40-hex>", "layer": 1, "verdict": "<verdict>", "why": "<text>", "at": "<ISO time>" }
 ```
 
-`v` is the format version, `at` the time of the event and `kind` its type; each kind adds its own fields. There are
-thirteen kinds today, `fix`, `proof`, `proof-start`, `job`, `review`, `layer`, `ladder-open`, `spot`, `spot-rate`, `spot-found`, `tests`, `regrade` and `regrade-start`. The `fix` event:
+`at` is the time of the append. A field the event does not give is `null`. Each kind has one or more writers:
 
-```json
-{ "v": 1, "at": "<ISO time>", "kind": "fix", "job": "<job>", "feature": "<feature>", "piece": "<id>", "found": "owner|tess|spot|codex|other|none|unknown" }
-```
+| kind | written by | fields it gives |
+| --- | --- | --- |
+| `start` | `ladder --start` | `job`, `layer`, `why` |
+| `start` | a new claim by `start --piece` or `start --fix` | `job`, `piece`, `branch`, `sha` (the claim's base), `layer` and `why` (the job's current ones) |
+| `move` | `ladder --move` | `job`, `layer`, `why` |
+| `move` | `done --check` with `layer2` (to layer 2, unless the job is there already) or `go` (to layer 3) | `job`, `layer`, `why` |
+| `check` | `done --check` with a branch (`land`, `layer2`) | `job`, `piece`, `branch`, `sha` (the tip checked), `verdict`, `why` |
+| `check` | `done --check` with a job (`go`, `stop`) | `job`, `verdict`, `why` |
 
-`start --fix` writes it when it adds a new fix piece to a plan, before the piece starts; `found` is the `--found` value
-(`unknown` only in records written before plan final-round, when `--found` was optional). With `--proof-of` the event has two more fields, and only then:
+A job's layer is read from its lines in file order. A `start` counts only until the job's first `move`. A `move` counts only
+when its layer is above the current one. A line with a `layer` that is not 1, 2 or 3 is ignored. A job with no `start` or
+`move` line is at layer 1 (`no layer record`).
 
-```json
-{ "v": 1, "at": "<ISO time>", "kind": "fix", "job": "<job>", "feature": "<feature>", "piece": "<id>", "found": "owner|tess|spot|codex|other|none|unknown", "proofOf": "<piece>", "sha": "<40-hex>|null" }
-```
+The file is append only. Each event is one line, written in one append (`O_APPEND`) with no lock, so two writers never mix
+their lines; a last line with no newline (a torn write) gets one before the next event. The file is opened without following
+a link or waiting on a FIFO, and never through a second hard link; it never grows past 32 MiB, and a read takes the same most.
+An append never throws: it says whether the line was written, and each writer tells you when it was not (`ladder` and `done`
+refuse with `the record was not written: <path>`, `start` says it on stderr and goes on).
 
-`proofOf` is the `--proof-of` piece and `sha` the newest commit that piece landed as in the tick's lands, `null` when it has none. The same `--fix` again, while the plan still holds its piece, adds nothing to the plan and writes no second record (a lex
-re-plan keeps a piece in the added file, so that fix adds nothing again; a piece a re-plan dropped from lex's own pieces.json, a fix
-appended before the added file existed, is added and recorded again). A start
-killed between adding the piece and writing the record leaves that fix unrecorded; fixes started before the log existed have
-no record either.
-
-`done --proof` writes the `proof` event: the verdict and strength of a proof run of a piece at one sha. `detail` is there only when given;
-events written before plan final-round have no `strength` and read as ungraded.
-
-```json
-{ "v": 1, "at": "<ISO time>", "kind": "proof", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "verdict": "pass|fail|vacuous", "strength": "strong|weak", "wrong": 3, "caught": 3, "detail": "<abs path>" }
-```
-
-`wrong` and `caught`: the wrong builds the breaker showed and how many a command caught (`wrong2`, `caught2`: the second
-breaker's, on 1 in 4 shas). readTrust gives each `proof` event `graded`, its written strength, and `strength`, the grade it
-counts for: `old` for a strong grade without counts, `weak` once any event of its job, piece and sha shows a missed wrong
-build; nothing raises a grade.
-
-`board start --proof` writes the `proof-start` event, after it claims the snapshot, to mark the start of a proof run. `runAt` is
-the commit the run's snapshot is at: `sha`, or the land of the piece's linked tests when one landed after it. A `proof-start` with
-no `runAt` (written before this field) stays valid.
-
-```json
-{ "v": 1, "at": "<ISO time>", "kind": "proof-start", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "runAt": "<40-hex>" }
-```
-
-`board start --proof --regrade` writes the `regrade-start` event, with the same fields, after it claims the snapshot at `runAt`.
-`board done --proof --regrade` writes the `regrade` event: a `proof` event with `runAt`, whose `verdict` is `pass` or `fail`.
-`withGrades` does not grade a `regrade` event.
-
-```json
-{ "v": 1, "at": "<ISO time>", "kind": "regrade-start", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "runAt": "<40-hex>" }
-{ "v": 1, "at": "<ISO time>", "kind": "regrade", "job": "<job>", "piece": "<id>", "sha": "<40-hex>", "runAt": "<40-hex>", "verdict": "pass|fail", "strength": "strong|weak", "wrong": 3, "caught": 3, "detail": "<abs path>" }
-```
-
-`tick --forget-plan` writes the `job` event when it removes a plan: what the plan was when it left the list, so
-[the trust command](#the-trust-command) can count the job later. `pieces` has one entry for each piece of the plan, in order;
-`hasProof` is true when the piece has a `proof` or `guard`, `isGuardOnly` is true when it has a `guard` and no `proof`, and
-`branch` is there only when the piece names one (else it is `lane/<id>`).
-
-```json
-{ "v": 1, "at": "<ISO time>", "kind": "job", "job": "<job>", "path": "<abs pieces.json>", "base": "<40-hex>", "pieces": [{ "id": "<id>", "hasProof": true, "isGuardOnly": false, "branch": "<branch>" }] }
-```
-
-When the plan could not be read at the forget, `job` and `pieces` are null (and there is no `base`).
-
-`trust --review` writes the `review` event after it prints the review brief. It has no other field; the review-due line counts
-from the newest one.
-
-```json
-{ "v": 1, "at": "<ISO time>", "kind": "review" }
-```
-
-`ladder --start` and `ladder --move` write the `layer` event (`lib/ladder.mjs`): the layer of a run (a job slug or a piece id), the
-stage it was recorded at and the why. `stage` is `start` from `--start`, and `entry`, `built` or `landed` from `--move`. `found` is
-there only when `--move --found` gave it.
-
-```json
-{ "v": 1, "at": "<ISO time>", "kind": "layer", "run": "<run>", "layer": 1, "stage": "start|entry|built|landed", "why": "<text>", "found": "owner|tess|spot|codex|other" }
-```
-
-`currentLayer` (`lib/trust-log.mjs`) reads the layer of a run from these events in file order. A start counts only until the
-first move. A move counts only when its layer is above the current one; a move with no start before it, or not above, is ignored.
-
-`board ladder --reopen` writes the `ladder-open` event, `{ "v": 1, "at": "<ISO time>", "kind": "ladder-open", "why": "<text>" }`
-(`lib/ladder.mjs`). The view reads the newest one to count the pause (see [the ladder view](#the-ladder-view)).
-
-`board ladder --spot` writes the `spot` event (`lib/ladder-spot.mjs`), once for a run: its first call. `picked` is `true` or
-`false`, and `rate` is the rate in force at the draw (0 when spot checks are off). The optional `why` is `"weak proof"` when the draw
-picked the run because its first proof was weak, old, vacuous or ungraded; it is absent otherwise. Every reader takes the run's first `spot` line
-in file order, so a second line from a draw made at the same time never counts.
-
-```json
-{ "v": 1, "at": "<ISO time>", "kind": "spot", "run": "<run>", "picked": true, "rate": 3 }
-{ "v": 1, "at": "<ISO time>", "kind": "spot", "run": "<run>", "picked": true, "rate": 3, "why": "weak proof" }
-```
-
-`board ladder --spot-rate` writes the `spot-rate` event, `{ "v": 1, "at": "<ISO time>", "kind": "spot-rate", "rate": 3, "why": "<text>" }`.
-The newest one whose `rate` is a whole number from 0 to 10 is the rate in force; with none it is 1 in 3. The view's spot line
-shows it.
-
-`board done --verdict must-fix` writes the `spot-found` event (`recordSpotFound` in `lib/ladder-spot.mjs`), one for each picked run of
-the feature. It says tess found a must-fix in the run's feature at `sha`. A picked run with a `spot-found` line at or after its draw
-scores `fail` whatever the tess mark says later, so a later `ok` never clears it.
-
-```json
-{ "v": 1, "at": "<ISO time>", "kind": "spot-found", "run": "<run>", "job": "<job>", "feature": "<feature>", "sha": "<40-hex>" }
-```
-
-`tests` = { job, piece, feature, branch, verdict, why? }, written by `board done --tests` (piece, verdict `ready` or `none`) and by
-`board done --tess --tests` (feature, verdict `ready`). The one not given is null.
-
-```json
-{ "v": 1, "at": "<ISO time>", "kind": "tests", "job": "<job>", "piece": "<id>", "feature": null, "branch": "test/<topic>", "verdict": "ready" }
-```
-
-The newest `tests` event per piece or feature and branch counts (`testLinks` in `lib/trust-log.mjs`); the same link again writes a
-second event.
-
-`latestProof` (`lib/trust-log.mjs`) gives the newest `proof` or `proof-start` record of a job's piece at one sha (it reads no `regrade` or `regrade-start` event). Each landed sha has its own
-records.
-
-The file is append-only and has no lock: each event is one line written in one append (`O_APPEND`), so two writers never mix
-their lines; a last line with no newline (a torn write) gets one before the next event, so it never swallows it. It is owner-only (file `0600`, folder `0700`, made when missing), opened without following a link and never
-through a second hard link, and at most 32 MiB; the reader has the same cap. A record that cannot be written never stops
-the start: stderr gets `trust record not written for fix <id> (job <job>); the start goes on`.
-
-The reader (`readTrust`) returns the records in file order and counts as `unreadable` every line that does not parse or lacks `v`,
-`at` or `kind`, so a torn or edited line is never read as a record. A missing file has no records.
+A read skips and counts every line that does not parse or lacks `kind`, `job` or `at` (or has a `kind` other than the three);
+`ladder` prints the count as `layers: <n> unreadable lines`. A missing file has no events. A file that cannot be read at all (a
+link, a folder, a FIFO, over 32 MiB) is an error, not an empty record: `ladder` and `start --piece` stop with it, and so does the
+tick, which would otherwise land with no check.
 
 ## The status line rows
 
@@ -1213,4 +728,4 @@ The board holds no job, step or estimate facts and no `where` tree (plan 2026-11
 
 Not yet shown: the tidy-gate verdict.
 
-Files: `board.mjs` (the `refresh`, `show`, `tick`, `done`, `start`, `peers`, `trust`, `ladder` and `set-proof` commands), `lib/` (see `lib/README.md`).
+Files: `board.mjs` (the `refresh`, `show`, `tick`, `done`, `start`, `peers` and `ladder` commands), `lib/` (see `lib/README.md`).
