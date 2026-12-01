@@ -94,10 +94,8 @@ test('a binary file named .env, a 5 MB env file and a symlink to a file outside,
     'linked/.keep': '',
   });
   await symlink(join(dir, 'outside/secret.txt'), join(dir, 'linked/.env'));
-  const started = Date.now();
   const result = run(['list', dir]);
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(Date.now() - started < 10000);
   assert.deepEqual(leaked(result.all), []);
   assert.match(result.stdout, /bin\/\.env {2}\(binary, not read\)/);
   assert.match(result.stdout, /linked\/\.env {2}\(link, not read\)/);

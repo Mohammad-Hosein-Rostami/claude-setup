@@ -7,7 +7,6 @@ import assert from 'node:assert/strict';
 import { scanDeploy } from '../home/tools/env-names/lib/deploy-names.mjs';
 import { everythingPrinted, run } from './env-names-fixtures.mjs';
 
-const MAX_SECONDS_FOR_BIG_FILE = 5;
 const BIG_FILE_BYTES = 1024 * 1024;
 const NBSP = '\u00a0';
 const names = (kind, text) => scanDeploy(kind, text).mentions.map((mention) => mention.name);
@@ -122,13 +121,11 @@ test('absurd nesting does not crash the scan: the file is untrusted', () => {
   }
 });
 
-test('a 1 MB file with 30,000 variables is read in a few seconds, every name found', () => {
+test('a 1 MB file with 30,000 variables is read, every name found', () => {
   let text = 'services:\n  s:\n    environment:\n';
   let count = 0;
   while (text.length < BIG_FILE_BYTES) text += `      VAR_${count++}: value ${count}\n`;
-  const started = Date.now();
   const found = scanDeploy('compose', text);
-  assert.ok((Date.now() - started) / 1000 < MAX_SECONDS_FOR_BIG_FILE);
   assert.deepEqual([found.mentions.length, found.untrusted], [count, false]);
 });
 

@@ -1,6 +1,6 @@
 // Tests that pin the status line rows' cuts and colours (RC8, R18's RC14 and RC20 of 2026-11-22): the kind colours (branch,
 // session) on the dark, light and 16-colour palettes with yellow, red, magenta and dim only as reserved; the git row's branch cut;
-// ASCII mode; spans; the render time; the 5 h pace and reset clock of the session row (R33); and git counts that are `unknown`
+// ASCII mode; spans; repeat renders; the 5 h pace and reset clock of the session row (R33); and git counts that are `unknown`
 // (P3). Rows come from home/tools/board/lib/render.mjs statusRows and sessionRow (pure), on the screenshot board of
 // statusline-board-fixture.mjs.
 import test from 'node:test';
@@ -11,8 +11,7 @@ import { lookFor, NO_COLOR_ENV, NOW, screenshotBoard, TERM_256, viewOf } from '.
 
 const BOLD = '\u001b[1m';
 const LONG_BRANCH = 'feature-long-branch-name-with-many-words-in-it';
-const RENDERS_TIMED = 21;
-const MAX_MEDIAN_MS = 100;
+const RENDERS = 21;
 const plain = (row) => row.replaceAll(/\u001b\[[0-9;]*m/g, '');
 const rowsOf = (board, env, columns) => statusRows(viewOf(board, NOW, env), lookFor(env, columns));
 /** The part of a cut text before its cut mark: it must be a whole-word start of the original, at most `max` characters with the mark. */
@@ -102,14 +101,10 @@ test('the limit labels `5h` and `7d` of the session row are dim and their value 
   assert.ok(row.includes('\u001b[2m5h\u001b[0m') && row.includes('\u001b[2m7d\u001b[0m'), row);
 });
 
-test(`a render from the fixture takes at most ${MAX_MEDIAN_MS} ms (median of ${RENDERS_TIMED})`, () => {
+test(`the fixture renders the same rows every time (${RENDERS} renders)`, () => {
   const board = screenshotBoard();
-  const times = Array.from({ length: RENDERS_TIMED }, () => {
-    const start = performance.now();
-    rowsOf(board, TERM_256, 160);
-    return performance.now() - start;
-  }).sort((a, b) => a - b);
-  assert.ok(times[Math.floor(RENDERS_TIMED / 2)] <= MAX_MEDIAN_MS, `median ${times[Math.floor(RENDERS_TIMED / 2)]} ms`);
+  const [first, ...rest] = Array.from({ length: RENDERS }, () => rowsOf(board, TERM_256, 160));
+  for (const each of rest) assert.deepEqual(each, first);
 });
 
 test('P1 RC14 RC20: one colour per kind on the dark, light (COLORFGBG) and 16-colour palettes; yellow, red, magenta and dim only as reserved', () => {

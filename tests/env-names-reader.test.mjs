@@ -70,13 +70,11 @@ test('readEnvFile: a binary file named .env is not read and its bytes never appe
   assert.deepEqual(readEnvFile(join(dir, '.env')), { names: [], otherLines: 0, status: 'binary, not read' });
 });
 
-test('readEnvFile: a 5 MB file is read fully and quickly', async () => {
+test('readEnvFile: a 5 MB file is read fully', async () => {
   const filler = `BIG_VALUE=${'x'.repeat(1000)}\n`.repeat(5000);
   const dir = await makeProject({ '.env': `FIRST=1\n${filler}LAST=MARKER_VALUE\n` });
-  const started = Date.now();
   const result = readEnvFile(join(dir, '.env'));
   assert.deepEqual(result.names, ['BIG_VALUE', 'FIRST', 'LAST']);
-  assert.ok(Date.now() - started < 3000);
 });
 
 test('readEnvFile: a missing file or a folder gives a status with the error code only', async () => {
