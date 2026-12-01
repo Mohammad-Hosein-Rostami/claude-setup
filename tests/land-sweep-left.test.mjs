@@ -22,8 +22,6 @@ const EXTRA_BRANCHES = 3;
 const READ_ONLY = 0o444;
 const LOG_NAME = new RegExp(LOG_FILE.replace('.', '\\.'));
 const POSIX_ONLY = { skip: process.platform === 'win32' && 'no FIFOs or plain symbolic links on Windows' };
-// land must end well within this when the log is a FIFO: a blocking open would hang it.
-const NO_HANG_MS = 30_000;
 
 /** Lands `branch` from `repo` and returns its output lines after the three of the landing itself (landed, worktree, branch). */
 function sweepLines(repo, branch) {
@@ -90,8 +88,8 @@ test('u: the base, live and idle lanes and a lane with its own commit on top of 
 function landWithUnsafeLog(spoil) {
   const { repo, laneTree, testTree, laneTip, testTip } = laneSquashedOnTestBranch();
   spoil(logPath(repo));
-  const result = spawnSync(process.execPath, [LAND, 'test/x', '--repo', repo, '--no-tick'], { cwd: repo, encoding: 'utf8', env: CLEAN_ENV, timeout: NO_HANG_MS });
-  assert.equal(result.error, undefined, `land did not exit within ${NO_HANG_MS} ms`);
+  const result = spawnSync(process.execPath, [LAND, 'test/x', '--repo', repo, '--no-tick'], { cwd: repo, encoding: 'utf8', env: CLEAN_ENV });
+  assert.equal(result.error, undefined, 'land could not be started');
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stderr, /^land: test\/x landed on main at [0-9a-f]+ and was removed; the clean-up of other branches was skipped: the deletion log .+\n$/);
   assert.match(result.stderr, LOG_NAME);

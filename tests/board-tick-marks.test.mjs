@@ -176,6 +176,9 @@ test('a fresh lock file refuses --mark-tess with exit 2 and changes nothing; a l
   assert.equal(first.status, EXIT_SHOWN, first.stderr);
   const before = readFileSync(marksFile(home, repo), 'utf8');
   writeFileSync(lockFile(home, repo), '');
+  // held for the whole step: an mtime of now passes the 10 s stale age when the next tick starts slowly on a loaded machine
+  const ahead = new Date(Date.now() + 60 * 60 * 1000);
+  utimesSync(lockFile(home, repo), ahead, ahead);
 
   const refused = tick(home, markArgs(repo, plan, 'b', secondSha));
   assert.equal(refused.status, EXIT_USAGE, refused.stdout);

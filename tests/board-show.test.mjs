@@ -23,7 +23,6 @@ const STALE_SINCE_MS = NOW_MS - 42_500; // 42.5 s old: the line counts whole sec
 const STALE_SECONDS = 42;
 const QUIET_MINUTES = 7;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
-const CHILD_TIMEOUT_MS = 30_000;
 const EXIT_NO_BOARD = 1;
 
 const agent = (fields) => ({
@@ -83,7 +82,7 @@ test('show prints - for an empty or missing branch, folder and doing text, so ev
 /** Runs `board.mjs show` as a child with a temp HOME, the session by flag (cleanEnv holds no CLAUDE_CODE_SESSION_ID). */
 function runShow(home) {
   const env = cleanEnv({ HOME: home, USERPROFILE: home, TMPDIR: home, TEMP: home, TMP: home });
-  return spawnSync(process.execPath, [BOARD_CLI, 'show', '--session', SESSION], { env, encoding: 'utf8', timeout: CHILD_TIMEOUT_MS });
+  return spawnSync(process.execPath, [BOARD_CLI, 'show', '--session', SESSION], { env, encoding: 'utf8' });
 }
 
 test('show with no board file exits 1, prints nothing to stdout and names the refresh command on stderr, never a stack trace', () => {
