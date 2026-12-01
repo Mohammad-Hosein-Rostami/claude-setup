@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { availableGb, judgeFreeSpace } from '../home/tools/disk-free/disk-free.mjs';
@@ -108,7 +109,7 @@ test('a folder too big to measure in time is still named, without a size', async
 });
 
 test('the time limit covers all folders together, so many slow folders cannot pass the runner timeout', async () => {
-  const slowDu = '#!/bin/sh\nexec sleep 5\n';
+  const slowDu = '#!/bin/sh\necho du >> "$DU_LOG"\nexec sleep 5\n';
   // POSIX: one shared copy (shared-tools.mjs), so its first-run check never lands inside the timed run
   let slowBin;
   if (process.platform === 'win32') {
@@ -116,11 +117,13 @@ test('the time limit covers all folders together, so many slow folders cannot pa
     await writeFile(join(slowBin, 'du'), slowDu, { mode: 0o755 });
   } else slowBin = sharedToolDir({ du: slowDu });
   const home = await fakeHome({ derivedData: 1, simulators: 1, caches: 1, npm: 1 });
-  const startedAt = Date.now();
-  const result = check(home, 3, { PATH: `${slowBin}:${process.env.PATH}`, DISK_FREE_DU_TIMEOUT_MS: '1000' });
-  const elapsedMs = Date.now() - startedAt;
+  const duLog = join(home, 'du-calls.log');
+  const result = check(home, 3, { PATH: `${slowBin}:${process.env.PATH}`, DISK_FREE_DU_TIMEOUT_MS: '1000', DU_LOG: duLog });
   assert.equal((result.stdout.match(/size not measured in time/g) ?? []).length, 4, 'every folder is still named');
-  assert.ok(elapsedMs < 2500, `4 folders with a 1000 ms total limit took ${elapsedMs} ms`);
+  // The first du is killed at the 1000 ms total and the later folders are skipped (disk-free.mjs sizeGb). At most one, not one:
+  // a shell killed before it is scheduled writes no line.
+  const duCalls = existsSync(duLog) ? (await readFile(duLog, 'utf8')).split('\n').filter(Boolean).length : 0;
+  assert.ok(duCalls <= 1, `4 folders with a 1000 ms total limit started du ${duCalls} times; the later ones must be skipped`);
 });
 
 test('check honours the env override of the fail threshold', async () => {
