@@ -5,7 +5,7 @@
 //   isFixesPlan(path, repoDir, env) -> boolean; readJobPlan(path, repo, env) -> plan (readPlan's shape, the added pieces merged in);
 //   replaceAdded(repo, planPath, addedFile, raw), the checked write of the added file.
 // Invariants: the added file is `<repoStateDir>/added-<job>.pieces.json` (tick-jobs.mjs repoStateDir, mode FILE_MODE 0600) and holds
-//   `{ job, base, pieces }`. Only lib/start-fix.mjs (`start --fix --job`) and lib/set-proof.mjs write it, each under `<file>.lock`
+//   `{ job, base, pieces }`. Only lib/start-fix.mjs (`start --fix --job`) writes it, under `<file>.lock`
 //   (tick-jobs.mjs withStateLock) and through replaceAdded: a temp file `<file>.<pid>.tmp`, the merged check, a rename. A crash
 //   leaves the old file and at most a temp file the next writer removes (start-fix.mjs removeDeadTemps). The file counts only
 //   while its `base` equals lex's plan's (a re-plan keeps the base): an earlier plan's file is ignored, and the next fix replaces

@@ -3,7 +3,7 @@
 // Exports: readPlan(path, repo) -> plan, and its steps lib/added-pieces.mjs takes one by one to merge the board's added pieces:
 //   readRawPlan(path) -> parsed JSON, planProblemIn(raw, repo) -> problem | null, checkRawPlan(path, raw, repo), normalPlan(raw) -> plan;
 //   FULL_SHA, MAX_NAME_CHARS, isName(value) and isObject(value), the checks tick-marks.mjs shares;
-//   MAX_PROOFS and MAX_GUARDS, the per-piece command caps (lib/set-proof.mjs); isPrintableLine(text, maxChars) (shared with done-tests.mjs and ladder.mjs).
+//   isPrintableLine(text, maxChars) (shared with done-tests.mjs and ladder.mjs).
 // Invariants: the boundary of the tick: every plan is checked here, so tick.mjs trusts what it gets; a missing or bad plan throws
 //   UsageError, never a guess (the message starts `plan <path>: `). Job, feature and piece ids are safe file names (NAME, a subset
 //   of session-store.mjs isSessionId). The plan's `base` is a commit of the repository (the base's sha when the plan was written).
@@ -30,10 +30,6 @@ const FORMAT_HINT = 'see "pieces.json" in ~/.claude/tools/board/README.md';
 const FEATURE_TEXTS = Object.freeze(['spec', 'qa', 'acceptance']);
 const PIECE_TEXTS = Object.freeze(['acceptance']);
 const MAX_WAITS = 16; // a piece waits on a few branches of other jobs; more is a plan written wrong
-/** The most commands a piece's `proof` may list. */
-export const MAX_PROOFS = 4;
-/** The most commands a piece's `guard` may list (lib/set-proof.mjs). */
-export const MAX_GUARDS = 8;
 // a line break, NUL or other control character, or an invisible format one (bidi, zero-width): tess reads a command as it runs
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]/u;
 

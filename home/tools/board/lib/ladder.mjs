@@ -1,4 +1,4 @@
-// Purpose: `board ladder` records the layer the boss picked with `--start` and one-way moves up with `--move`. With neither
+// Purpose: `board ladder` records the layer the boss picked with `--start` and one-way moves up with `--move` (never from layer 1 straight to 3). With neither
 //   it prints one line per open job: its job id and layer.
 // Exports: LADDER_USAGE, runLadder(args) -> exit code.
 // Invariants: writes are one layers.jsonl append per layer record and openRepo's base housekeeping in git config. The check and
@@ -138,6 +138,9 @@ function moveRun(repo, { job, layer, why }) {
   const { events } = readLayers(repo.dir);
   const from = currentLayer(events, job)?.layer ?? FIRST_LAYER;
   if (from === TOP_LAYER) throw new LadderRefusal(`layer ${TOP_LAYER} is the top: stop and ask the owner`);
+  if (from === FIRST_LAYER && layer === TOP_LAYER) {
+    throw new LadderRefusal(`${job} is at layer ${FIRST_LAYER}: layer ${TOP_LAYER} comes only after layer 2 was fully used; move it to layer 2 first`);
+  }
   if (layer <= from) throw new LadderRefusal(`moves are one-way: ${job} is at layer ${from}`);
   recordLayer(repo, { kind: 'move', job, layer, why });
   return `ladder: ${job} moves up from layer ${from} to ${layer}`;
