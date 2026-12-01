@@ -136,8 +136,9 @@ that edit and return its `needs-judgement:` block ("Ask, don't guess"); go on wi
   `HOME=<scratch>/home TMPDIR=<scratch>/tmp node home/tools/land/land.mjs --help`, which prints its usage and exits 2
   (land has no read-only command), exit 2 expected. `--help` and `peers` do not load the files imported later (push,
   tick-after, board tick, start and done), so each changed .mjs under home/tools/land or home/tools/board also gets
-  `HOME=<scratch>/home TMPDIR=<scratch>/tmp node --input-type=module -e 'await import(process.argv[1])' <absolute path of
-  the file>`, exit 0 expected. Skip land.mjs, board.mjs and any command-line tool that acts on an argument.
+  `HOME=<scratch>/home TMPDIR=<scratch>/tmp SMOKE_FILE=<absolute path of the file> node --input-type=module -e 'await
+  import(process.env.SMOKE_FILE)'`, exit 0 expected (the path goes by env: as an argument it would trip a CLI's
+  run-directly check). Skip land.mjs, board.mjs and any command-line tool that acts on an argument.
   settings/*.json: each hook a changed line names, run as a hook. A crash (a stack trace) or another exit than the
   expected one is a failed parse check. It runs no test suite and gives no grade; leave the scratch folder, never delete
   through HOME, TMPDIR or a variable.
