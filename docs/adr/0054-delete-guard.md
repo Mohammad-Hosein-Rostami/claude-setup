@@ -43,8 +43,9 @@
      judges each start folder as a recursive delete. Any other name or path test is free.
    - `rsync --delete` judges the destination's contents; `--remove-source-files` judges the source's contents.
    - `git clean` with double force (`-ff`) is refused outside a temp root. One `-f` is free.
-   - `xargs rm` without `-r` is free. `xargs rm -r` fed by `find` judges the `find` start folder's contents. Any other
-     `xargs rm -r` is refused, since the guard cannot tell what it deletes.
+   - `xargs rm` judges the targets written after `rm`; what xargs adds is free without `-r`. `xargs rm -r` fed by `find` is
+     judged as that `find` is: free when its name or path test narrows what it prints, else the start folder's contents. Any
+     other `xargs rm -r` is refused, since the guard cannot tell what it deletes.
    - `ssh`'s remote command is judged by its words only: no files are read, and `~` is a home.
    - A script run by name (`bash`, `sh`, `zsh` or `dash` with a file, `source`, `.`, or a path with a shell shebang line) is
      read, at most 256 KiB, and judged like nested text, at most 3 levels deep. A script that cannot be read (missing, not a
