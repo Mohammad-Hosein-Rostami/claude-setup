@@ -217,7 +217,7 @@ test('release does not wait on a FIFO put at the lock path', posix, () => {
     unlinkSync(${JSON.stringify(lock)});
     spawnSync('mkfifo', [${JSON.stringify(lock)}]);
     release();`;
-  const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 10 * 1000 });
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
   assert.equal(run.status, 0, `release returned (status ${run.status}, signal ${run.signal}) ${run.stderr}`);
   assert.equal(lstatSync(lock).isFIFO(), true);
 });

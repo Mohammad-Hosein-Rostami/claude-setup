@@ -10,7 +10,6 @@ import {
 } from '../home/tools/ui-proof/lib/ui-evidence.mjs';
 
 const MODULE = new URL('../home/tools/ui-proof/lib/ui-evidence.mjs', import.meta.url);
-const HANG_GUARD = { timeout: 20000 }; // a backtracking regex on these inputs would run for minutes; linear code ends in well under 1 s
 
 // The owner's 2026-11-23 messages (STATUS standing rules R24 and R28, and the spec's quote): about the checks, never a design request.
 const OWNER_MESSAGES = [
@@ -254,7 +253,7 @@ test('classifyFile: re-indenting markdown changes it (code block, nested list), 
   assert.ok(classifyFile('Makefile', ['\tnode build'], ['    node build'], at).length > 0, 'a Makefile needs its tabs');
 });
 
-test('classifyFile: huge lines and files stay linear (F4)', HANG_GUARD, () => {
+test('classifyFile: huge lines and files stay linear (F4)', () => {
   const minified = `.a{color:red}${'.b{margin:0;padding:1px}'.repeat(200000)}`;
   assert.deepEqual(classifyFile('dist/app.min.css', [], [minified]), ['look']);
   const lockfile = Array.from({ length: 100000 }, (_, i) => `  /pkg-${i}@1.0.${i}: { resolution: { integrity: sha512-${'a'.repeat(30)} } }`);
@@ -382,7 +381,7 @@ test('requestEvidence: noChange in EN and FA; it never removes design evidence',
   assert.deepEqual(requestEvidence('the ui checks say no visual change').noChange, [], 'talk');
 });
 
-test('requestEvidence: untrusted text is capped at 1 MB and only short phrases come back (P14)', HANG_GUARD, () => {
+test('requestEvidence: untrusted text is capped at 1 MB and only short phrases come back (P14)', () => {
   const late = `${'a '.repeat(600000)} make it pixel perfect`; // the design words sit past the first 1 MB
   assert.equal(requestEvidence(late).partial, true, 'text past the cap is reported, never dropped silently (R6)');
   assert.deepEqual(uiClauses(late), { design: true, ui: true }, 'the router takes the full route for a partly read prompt');

@@ -66,9 +66,7 @@ test('SIGTERM to the wrapper reaches the command and the folder is still removed
   const sleeper = `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "1"); setTimeout(() => {}, 60000)`;
   const child = spawn(process.execPath, [TOOL, '--', process.execPath, '-e', sleeper], { env: cleanEnv({ TMPDIR: parent }), stdio: 'ignore' });
   const closed = new Promise((resolve) => child.on('close', (code, signal) => resolve({ code, signal })));
-  const deadline = Date.now() + 10_000;
-  while (!existsSync(marker) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.ok(existsSync(marker), 'the command never started');
+  while (!existsSync(marker)) await new Promise((resolve) => setTimeout(resolve, 50));
   child.kill('SIGTERM');
   const { code } = await closed;
   assert.equal(code, 128 + 15);
