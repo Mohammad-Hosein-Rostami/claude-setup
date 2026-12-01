@@ -9,7 +9,7 @@
 // Invariants: the only fs calls are lstat, realpath and folder listings (MAX_NAMES names per word), so judging is bounded; a remote
 //   command (ctx.remote, an ssh command) makes none and gets the lexical rules, a glob counting as match-all on its folder. No error
 //   is caught to hide it: it reaches the hook, which allows the call (ADR 0054 item 4). Imports delete-values.mjs, never the
-//   reverse.
+//   reverse. A glob word is parsed in one linear pass, so a long word cannot stall the hook (P1).
 import { lstatSync, opendirSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import deleteTargets from './delete-targets.cjs';
@@ -70,15 +70,40 @@ const CLASS_TESTS = new Map(Object.entries({
   blank: /[ \t]/, punct: /[\p{P}\p{S}]/u, cntrl: /\p{Cc}/u, graph: /[^\s\p{Cc}]/u, print: /[^\p{Cc}]/u, word: /[\p{L}\p{Nd}_]/u,
 }));
 const ANY_CHAR = () => true;
-const BRACKET_PART = /\[([:=.])(.+?)\1\]/y; // `[:name:]`, `[=c=]` or `[.c.]` inside a bracket expression
-const BRACKET_MEMBER = /\[([:=.])(.+?)\1\]|(.)-(.)|(.)/gs; // a class, a range `a-z` or one character
+const CLASS_KINDS = ':=.'; // the opening of `[:name:]`, `[=c=]`, `[.c.]`
+const LINE_BREAK = /[\n\r\u2028\u2029]/; // what `.` does not match without the `s` flag
+/**
+ * For each index of `text`, the length of the `[:..:]`, `[=..=]` or `[...]` starting there, else 0, as the lazy regex
+ * `\[([:=.])(.+?)\1\]` finds it (`dotAll`: with the `s` flag). One right-to-left pass: a regex run per index rescanned the rest
+ * of the word each time, which made a long word cubic (P1).
+ */
+function classLengths(text, dotAll) {
+  const lengths = new Array(text.length).fill(0);
+  const closeAt = new Map(); // a class kind -> the first index >= i + 3 where it is followed by `]`
+  let lineBreak = Infinity; // the first line break at or after i + 2
+  for (let i = text.length - 3; i >= 0; i--) {
+    if (text[i + 4] === ']') closeAt.set(text[i + 3], i + 3);
+    if (LINE_BREAK.test(text[i + 2])) lineBreak = i + 2;
+    const close = text[i] === '[' && CLASS_KINDS.includes(text[i + 1]) ? closeAt.get(text[i + 1]) : undefined;
+    if (close !== undefined && (dotAll || lineBreak > close)) lengths[i] = close + 2 - i;
+  }
+  return lengths;
+}
+/** For each index of `pattern`, where a bracket expression with members from there closes (first free `]`), or -1; built right to left. */
+function bracketCloses(pattern) {
+  const parts = classLengths(pattern, false);
+  const closes = new Array(pattern.length + 1).fill(-1);
+  for (let i = pattern.length - 1; i >= 0; i--) closes[i] = pattern[i] === ']' ? i : closes[i + (parts[i] || 1)];
+  return closes;
+}
 
 /** One glob segment as match tokens for tokensMatch: `*` (and an unknown part) any run, `?` any character, `[..]` a class. */
 export function globTokens(pattern) {
   const tokens = [];
+  const closes = bracketCloses(pattern);
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i];
-    const close = c === '[' ? bracketEnd(pattern, i) : -1;
+    const close = c === '[' ? bracketEnd(pattern, i, closes) : -1;
     if (c === '*' || c === UNKNOWN) tokens.push(ANY_RUN);
     else if (c === '?') tokens.push(ANY_CHAR);
     else if (close === -1) tokens.push((ch) => ch === c);
@@ -90,34 +115,34 @@ export function globTokens(pattern) {
   return tokens;
 }
 
-/**
- * The index of the `]` that closes the bracket expression opened at `open`, or -1 (the `[` is then a literal character). As in
- * bash, after an optional `!` or `^` a leading `]` is a member, and a `[:..:]`, `[=..=]` or `[...]` inside holds its own `]`.
- */
-function bracketEnd(pattern, open) {
+/** The `]` index closing the bracket expression opened at `open`, or -1 (the `[` is then literal); as in bash, after an optional
+ * `!` or `^` a leading `]` is a member, and a class part (`[:..:]`, `[=..=]`, `[...]`) holds its own `]`. */
+function bracketEnd(pattern, open, closes) {
   let i = open + 1;
   if (pattern[i] === '!' || pattern[i] === '^') i++;
   if (pattern[i] === ']') i++;
-  while (i < pattern.length) {
-    BRACKET_PART.lastIndex = i;
-    const part = BRACKET_PART.exec(pattern);
-    if (pattern[i] === ']' && part === null) return i;
-    i += part === null ? 1 : part[0].length;
-  }
-  return -1;
+  return closes[i];
 }
 
 function bracketToken(body) {
   const negated = body[0] === '!' || body[0] === '^';
-  const tests = [...(negated ? body.slice(1) : body).matchAll(BRACKET_MEMBER)].map(memberTest);
+  const members = negated ? body.slice(1) : body;
+  const classes = classLengths(members, true);
+  const tests = [];
+  for (let i = 0, size; i < members.length; i += size) {
+    size = classes[i] || (members[i + 1] === '-' && i + 2 < members.length ? 3 : 1);
+    tests.push(memberTest(members.slice(i, i + size)));
+  }
   return (ch) => tests.some((test) => test(ch)) !== negated;
 }
 
-/** The test of one bracket member; an unknown class name matches any character (matching more protects more). */
-function memberTest([, kind, text, from, to, single]) {
-  if (kind === ':') return CLASS_TESTS.has(text) ? (ch) => CLASS_TESTS.get(text).test(ch) : ANY_CHAR;
-  if (kind !== undefined) return (ch) => ch === text;
-  return from === undefined ? (ch) => ch === single : (ch) => from <= ch && ch <= to;
+/** The test of one bracket member; its length tells its kind: 1 a char, 3 a range, 5+ a class. An unknown class matches any character. */
+function memberTest(member) {
+  if (member.length === 1) return (ch) => ch === member;
+  if (member.length === 3) return (ch) => member[0] <= ch && ch <= member[2];
+  const [kind, name] = [member[1], member.slice(2, -2)];
+  if (kind === ':') return CLASS_TESTS.has(name) ? (ch) => CLASS_TESTS.get(name).test(ch) : ANY_CHAR;
+  return (ch) => ch === name;
 }
 
 /** Wildcard match that backtracks only to the last `*` (at most name x pattern steps; a RegExp could backtrack without end). */
