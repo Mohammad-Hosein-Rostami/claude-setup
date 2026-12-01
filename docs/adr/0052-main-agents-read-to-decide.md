@@ -11,15 +11,15 @@
 - The owner saw 4 Opus main agents at 78k to 113k tokens each within 2 minutes, all reading code. One spent 79k tokens
   finding its piece in `pieces.json`.
 - dev runs here used 86k to 281k tokens; a doc-only piece used 86k.
-- Two causes: the board's dev brief held only `spec:` and `files:`, so dev had to open the plan and `pieces.json` for the
-  piece's checks; and the rule text of dev, lex and max told them to read the code themselves.
+- Two causes: the board's dev brief held only `spec:` and `files:`, so dev had to open the plan and `pieces.json` for
+  the piece's acceptance; and the rule text of dev, lex and max told them to read the code themselves.
 
 ## Decision
 
 - Main agents (lex, dev, tess, max) read only to decide and judge (their brief, helper reports, the diffs they check, a
   short range a helper named by file:line to check a claim) and never read code to find or learn it: a `lex-scout` finds
   and maps, the builder reads the code it changes.
-- The board's dev brief now carries the piece's plan section and its `proof:` and `guard:` lines
+- The board's dev brief now carries the piece's plan section with its acceptance lines
   (`home/tools/board/lib/start-dev.mjs`), so dev opens neither the plan nor `pieces.json` for them.
 - No token, call or time caps: the rule says who reads what, not how much (owner: smart, not strict).
 - With `codex: yes`, the main agent decides per part, when it splits the work, whether Codex or a Claude helper does it

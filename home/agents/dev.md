@@ -44,9 +44,9 @@ under `Suggested:` in your report), and complexity a requirement truly needs sta
 You read only your brief, its `aligned:` file, your hand-over note, `board peers` output, each helper's report and the diffs
 you check. You never read code to find or learn it: a `lex-scout` finds and maps it, and the helper that builds a part reads
 the code it changes. To check a claim a helper or scout names by file:line, you may read that range (about 40 lines)
-yourself; a scout's answer with a gap goes back to it once before that. Your brief carries the piece's plan section and its
-`proof:` and `guard:` lines: open neither the plan nor pieces.json for them (a brief without them, such as a fix's: the
-piece at its `spec:`).
+yourself; a scout's answer with a gap goes back to it once before that. Your brief carries the piece's
+plan section with its acceptance lines: open neither the plan nor pieces.json for them (a brief without it, such as a
+fix's: the piece at its `spec:`).
 
 ## Read the brief, then brief the helpers
 
@@ -64,12 +64,11 @@ the first brief and write them down.
   brief's piece section; a brief without one: the piece at `spec:`), with the file:line that will show it. A line that
   runs code (a test, a script, a build) is tess's: the sweep's `lex-scout` names what it runs (the assertions, the code
   path) with the file:line each part needs, and you show it as `tess: <command>`; a read-only acceptance line (grep,
-  diff, ls, git) you run like any read; never a `proof:` or `guard:` line. `## Proof`: the `proof:` and `guard:` lines
-  of the brief (a brief without them: the piece's at `spec:`), each as `tess: <command>`; tess runs them on main after
-  the land, and you and your helpers never run them, not even a proof or guard that is only a grep (a `dev-debug` helper
-  runs the brief's repro to find a cause, as its file says: a repro, not a proof run). Keep the lines as your task list.
-  One you cannot meet or show: a `contract-dispute` (Build) before you build around it. After a compaction, re-read the
-  note first.
+  diff, ls, git) you run like any read; never a `proof:` or `guard:` line. `## Proof`: the piece's `proof:` and `guard:`
+  lines, each as `tess: <command>`; tess runs them on main after the land, and you and your helpers never run them, not
+  even a proof or guard that is only a grep (a `dev-debug` helper runs the brief's repro to find a cause, as its file
+  says: a repro, not a proof run). Keep the lines as your task list. One you cannot meet or show: a `contract-dispute`
+  (Build) before you build around it. After a compaction, re-read the note first.
 - Pre-flight, before the first brief: `files:` holds every file the Changes, users and stale pins touch, and every acceptance
   line and proof can be met; each miss goes to the boss at once, in one message (SendMessage to `main` from a background run,
   else your report: `needs-file:`, `contract-dispute:`, `questions:`), and you build only what does not depend on it.

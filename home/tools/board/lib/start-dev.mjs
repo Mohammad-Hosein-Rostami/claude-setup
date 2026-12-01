@@ -1,8 +1,8 @@
 // Purpose: dev's brief for `board start --piece` and `--fix` (start.mjs startPiece, briefAgain), moved out of start.mjs so it stays
 //   under 300 lines. The brief gets a `layer:` line when the trust log has a ladder record for the job or the piece (ladder.mjs layerLines).
 // Exports: devBrief(repo, { plan, piece, folder, base }) -> string[].
-//   A plan piece (not a fix piece, not a rolling plan) also gets, between `spec:` and `files:`, its `proof:` and `guard:` lines (one per
-//   command) and, when its acceptance is `plan section <id>`, a `piece section (<spec path>):` line with its section of the plan (from
+//   A plan piece (not a fix piece, not a rolling plan) also gets, between `spec:` and `files:`, when its acceptance is `plan section
+//   <id>`, a `piece section (<spec path>):` line with its section of the plan (from
 //   `### <id>:` to the next `### ` or `## `, at most SECTION_MAX_LINES lines of the first PLAN_MAX_BYTES bytes, then a cut line), so dev
 //   opens neither the plan nor pieces.json. A plan that cannot be read gives no section lines: dev falls back to `spec:`.
 // Invariants: reads only (the plan file, once, bounded). Every name and path goes through clean, and every path also through shellWord. A fix piece's
@@ -33,14 +33,6 @@ const DEV_RULES = Object.freeze([
 function pieceSpec(plan, feature, piece) {
   if (feature.spec === undefined) return NO_SPEC;
   return clean(plan.rolling || feature.spec.includes('#') ? feature.spec : `${feature.spec}#${piece.id}`);
-}
-
-/** A piece's `proof:` lines, then its `guard:` lines: one per command (a missing or empty list gives none). */
-function checkLines(piece) {
-  return [
-    ...(piece.proof ?? []).map((command) => `proof: ${clean(command)}`),
-    ...(piece.guard ?? []).map((command) => `guard: ${clean(command)}`),
-  ];
 }
 
 /** The first PLAN_MAX_BYTES of a plan file, or null: a plan read must never fail a brief, dev falls back to `spec:`. */
@@ -96,7 +88,7 @@ export function devBrief(repo, { plan, piece, folder, base }) {
   const fix = piece.acceptance?.startsWith(FIX_PREFIX) ? [clean(piece.acceptance)] : [];
   if (fix.length > 0 && (piece.proof?.length ?? 0) === 0) fix.push(PROOF_NONE_YET);
   const isPlanPiece = fix.length === 0 && !plan.rolling;
-  const planLines = isPlanPiece ? [...checkLines(piece), ...pieceSection(repo.dir, feature, piece)] : [];
+  const planLines = isPlanPiece ? pieceSection(repo.dir, feature, piece) : [];
   return [
     `start dev with description "${devDescription(plan.job, piece.id)}" and this brief, whole:`, // the tick finds the lane's dev by it
     ...fix,
