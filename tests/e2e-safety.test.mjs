@@ -76,7 +76,7 @@ test('runDetached: a child that prints a token leaves only the masked text in it
   const dir = makeTempDir('harness-spawn-');
   const outFile = join(dir, 'out.log');
   const exit = await runDetached({ command: process.execPath, args: ['-e', `console.log(${JSON.stringify(madeUpToken())})`],
-    env: cleanEnv(), cwd: dir, outFile, errFile: join(dir, 'err.log'), timeoutMs: 30_000, registry: new ProcessRegistry() });
+    env: cleanEnv(), cwd: dir, outFile, errFile: join(dir, 'err.log'), registry: new ProcessRegistry() });
   assert.equal(exit.code, 0);
   assert.equal(readFileSync(outFile, 'utf8'), `${REDACTED}\n`);
 });
