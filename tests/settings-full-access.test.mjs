@@ -40,7 +40,7 @@ for (const name of LAYER_NAMES) {
     assert.equal(group.matcher, 'Bash|Monitor');
     assert.equal(group.hooks.length, 1);
     assert.ok(group.hooks[0].command.includes('hooks/delete-guard.mjs'));
-    assert.equal(group.hooks[0].onFailure, 'block');
+    assert.ok(!('onFailure' in group.hooks[0]), 'the delete guard never blocks a call by failing (no onFailure)');
   });
 
   test(`${name} layer has no permissions.ask and no sandbox`, () => {

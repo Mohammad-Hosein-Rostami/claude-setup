@@ -117,8 +117,7 @@
           {
             "type": "command",
             "command": "node \"{{CLAUDE_HOME}}/hooks/delete-guard.mjs\"",
-            "timeout": 10,
-            "onFailure": "block"
+            "timeout": 10
           }
         ]
       }

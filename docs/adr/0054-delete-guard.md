@@ -29,11 +29,17 @@
 3. A node `--require` preload, `node-delete-guard.cjs`, loaded through `env.NODE_OPTIONS`, refuses the same class for recursive
    `fs.rm`, `fs.rmSync` and `rmdir` in the node processes Claude starts. It does not protect `~/.claude/<entry>`: uninstall and
    `links.mjs` delete there. The hook does.
-4. The hook fails closed: an error, the 4 s deadline or input over 1 MiB denies the call, but only when the command holds a
-   delete word (`rm`, `unlink`, `mv`, `find`, `rsync`, `xargs`, `git clean`). Any other command is allowed.
+4. The hook never blocks a call by failing: an error while judging, the 4 s stdin deadline or input over 1 MiB allows the call
+   with no output. The settings entry has no `onFailure`: in Claude Code 2.1.332 `onFailure: "block"` turns a missing script, a
+   crash or the 10 s timeout into a block of every Bash and Monitor call, with no Bash left to repair it. Nesting deeper than 3
+   (`sh -c`, `eval`, `$(..)`) counts as an unknown target, refused only when the delete is recursive.
 5. What the hook reads now: `rm`, `unlink`, `mv`; the wrappers `sudo`, `env`, `command`, `builtin`, `exec`, `nohup`, `time`,
    `nice`, `timeout` and `/bin/rm`; nested `sh`, `bash`, `zsh` and `dash` with `-c`; `eval` of literal words. For the targets it
-   follows values set earlier in the same command, `$(mktemp ...)` (always free) and `cd`.
+   follows values set earlier in the same command, `$(mktemp ...)` (always free) and `cd`. A prefilter looks for a delete word
+   (`rm`, `unlink`, `mv` and the like) before any parsing; it reads the command twice, the second time with quotes and
+   backslashes stripped, so `"r"m` and `r\m` are judged too.
+6. Without `-r`, and for `mv`, a top-level home file or an entry of `~/.claude` is refused only when its path came through `~`,
+   `$HOME`, a variable, a glob or `cd ~`. A fully written-out path is allowed, and the refusal says so.
 
 ## Options rejected
 
@@ -50,8 +56,9 @@
   is fed to a shell.
 - Bad: an uninstall of a top-level `~/.claude-backup-*` started from an agent's Bash is refused (a top-level home entry). The
   owner runs it.
-- Later: `find`, `rsync`, `git clean`, `xargs` and scripts come in a later piece (rg-d4). Until then the hook only denies them
-  when it cannot read the command.
+- Known gaps: a delete word built at run time is not seen, for example `$'\x72m'` and `x=rm; $x`.
+- Later: `find`, `rsync`, `git clean`, `xargs` and scripts come in a later piece (rg-d4). Until then the hook does not judge
+  them.
 
 Where it is described: `home/hooks/README.md`, `home/hooks/lib/README.md` and `settings/README.md` (the `hooks` and
 `env.NODE_OPTIONS` rows).
