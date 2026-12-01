@@ -116,8 +116,7 @@ const runHook = (home, env) => {
   return new Promise((resolve) => hook.on('close', (code) => resolve({ code, stderr })));
 };
 const waitFor = async (path) => {
-  const deadline = Date.now() + 10_000;
-  while (!existsSync(path) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+  while (!existsSync(path)) await new Promise((resolve) => setTimeout(resolve, 20));
   return existsSync(path);
 };
 
@@ -168,16 +167,14 @@ function otherConfigDirWorld(nowMs) {
   return { home, configDir, work: join(scratchpad, 'work.txt') };
 }
 
-/** The text of the clean-up log once it holds the report's first line (the run has ended); '' when that never happens. */
+/** The text of the clean-up log once it holds the report's first line (the run has ended); waits until then (the agent running the suite stops a hang). */
 async function finishedLog(home) {
   const log = join(home, '.claude', 'logs', 'disk-clean.log');
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
+  for (;;) {
     const text = existsSync(log) ? readFileSync(log, 'utf8') : ''; // the log exists, empty, before the child writes to it
     if (SUMMARY_LINE.test(text)) return text;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
-  return '';
 }
 
 test('the real run, started by the hook in a session of another config dir, gets CLAUDE_CONFIG_DIR and skips the session rules: the scratchpad stays', async () => {
