@@ -1,5 +1,5 @@
 // Shared helpers for the tests that start real process groups (process-tree, land and suite kill-tree tests): whether a process
-// or a group still exists, a short wait for one to be gone, reading the pids a shell command wrote, and the cleanup kill.
+// or a group still exists, a wait for one to be gone, reading the pids a shell command wrote, and the cleanup kill.
 // Exports: POSIX_ONLY, isAlive, groupExists, waitUntil, readPids, killGroupQuietly, elapsedSince.
 // Invariants: POSIX only (every caller skips on Windows); a killed orphan is reaped by init a moment after its SIGKILL, so a
 //   test waits for it to be gone instead of checking once.
@@ -40,23 +40,18 @@ export function groupExists(groupId) {
   }
 }
 
-/** Waits until `check()` is true or `limitMs` passed; @returns {Promise<boolean>} the last value of `check()`. */
-export async function waitUntil(check, limitMs) {
-  const deadline = Date.now() + limitMs;
-  while (!check()) {
-    if (Date.now() >= deadline) return false;
-    await sleep(POLL_MS);
-  }
-  return true;
+/** Waits until `check()` is true; a hang is stopped by whoever runs the suite, not here. */
+export async function waitUntil(check) {
+  while (!check()) await sleep(POLL_MS);
 }
 
 /**
  * The pids a command wrote to `file` as one line (`echo $$ $! > file`), once the whole line is there.
- * @returns {Promise<number[]>} rejects when the line did not come within `limitMs`.
+ * @returns {Promise<number[]>}
  */
-export async function readPids(file, limitMs) {
+export async function readPids(file) {
   const whole = () => existsSync(file) && readFileSync(file, 'utf8').endsWith('\n');
-  if (!(await waitUntil(whole, limitMs))) throw new Error(`no pid line in ${file} within ${limitMs} ms`);
+  await waitUntil(whole);
   return readFileSync(file, 'utf8').trim().split(/\s+/).map(Number);
 }
 

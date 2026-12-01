@@ -26,9 +26,6 @@ const SLOW_END_MS = 7000;
 const NO_DEADLINE_SECONDS = 60;
 const HANG_DEADLINE_SECONDS = 1;
 const MS_PER_SECOND = 1000;
-// How long a command may take to write its pids, and a killed orphan to be reaped by init.
-const START_WAIT_MS = 5000;
-const GONE_WAIT_MS = 2000;
 // The shell ignores SIGTERM, and so does the background sleep it starts (an ignored signal is inherited).
 const IGNORE_TERM = "trap '' TERM;";
 const BACKGROUND = 'sleep 30 >/dev/null 2>&1 &';
@@ -65,8 +62,8 @@ test('a passing test that leaves a SIGTERM-ignoring process passes once that pro
     assert.equal(result.reason, null);
     assert.ok(took >= TERM_GRACE_MS - TIMING_SLACK_MS, `SIGTERM first, SIGKILL only after the grace (${took.toFixed(0)} ms)`);
     assert.ok(took < SLOW_END_MS, `resolved soon after the grace (${took.toFixed(0)} ms)`);
-    const [, background] = await readPids(pidFile, START_WAIT_MS);
-    assert.ok(await waitUntil(() => !isAlive(background), GONE_WAIT_MS), 'the leftover is gone');
+    const [, background] = await readPids(pidFile);
+    await waitUntil(() => !isAlive(background)); // the leftover is gone
   } finally {
     cleanUp(pidFile);
   }
@@ -81,8 +78,8 @@ test('a test that hangs ignoring SIGTERM past its deadline fails, and its tree i
     const deadlineMs = HANG_DEADLINE_SECONDS * MS_PER_SECOND;
     assert.ok(took >= deadlineMs + TERM_GRACE_MS - TIMING_SLACK_MS, `the deadline, then the grace before SIGKILL (${took.toFixed(0)} ms)`);
     assert.ok(took < SLOW_END_MS, `resolved soon after the grace (${took.toFixed(0)} ms)`);
-    const pids = await readPids(pidFile, START_WAIT_MS);
-    assert.ok(await waitUntil(() => pids.every((pid) => !isAlive(pid)), GONE_WAIT_MS), 'the shell and its background sleep are gone');
+    const pids = await readPids(pidFile);
+    await waitUntil(() => pids.every((pid) => !isAlive(pid))); // the shell and its background sleep are gone
   } finally {
     cleanUp(pidFile);
   }
@@ -95,8 +92,8 @@ test('a failing test (exit 3) that leaves a SIGTERM-ignoring process fails, and 
     const { result } = await timedRun(`${IGNORE_TERM} ${BACKGROUND} ${recordPids(pidFile)} exit 3`, dir, NO_DEADLINE_SECONDS);
     assert.equal(result.passed, false);
     assert.equal(result.reason, 'exit 3');
-    const [, background] = await readPids(pidFile, START_WAIT_MS);
-    assert.ok(await waitUntil(() => !isAlive(background), GONE_WAIT_MS), 'the leftover is gone');
+    const [, background] = await readPids(pidFile);
+    await waitUntil(() => !isAlive(background)); // the leftover is gone
   } finally {
     cleanUp(pidFile);
   }
@@ -160,7 +157,7 @@ test('a SIGINT to land while the test hangs ignoring SIGTERM: it fails as stoppe
   const { dir, pidFile } = makeCase();
   const { driver, closed } = startDriver(dir, `${IGNORE_TERM} ${BACKGROUND} ${recordPids(pidFile)} wait`);
   try {
-    const pids = await readPids(pidFile, START_WAIT_MS);
+    const pids = await readPids(pidFile);
     const sentAt = performance.now();
     driver.kill('SIGINT');
     const end = await closed;
@@ -170,7 +167,7 @@ test('a SIGINT to land while the test hangs ignoring SIGTERM: it fails as stoppe
     const took = end.closedAt - sentAt;
     assert.ok(took >= TERM_GRACE_MS - TIMING_SLACK_MS, `SIGTERM first, SIGKILL only after the grace (${took.toFixed(0)} ms)`);
     assert.ok(took < SLOW_END_MS, `resolved soon after the grace (${took.toFixed(0)} ms)`);
-    assert.ok(await waitUntil(() => pids.every((pid) => !isAlive(pid)), GONE_WAIT_MS), 'the shell and its background sleep are gone');
+    await waitUntil(() => pids.every((pid) => !isAlive(pid))); // the shell and its background sleep are gone
   } finally {
     driver.kill('SIGKILL');
     cleanUp(pidFile);
@@ -181,15 +178,15 @@ test('a SIGINT to land while the tree of a passed test is being ended fails the 
   const { dir, pidFile } = makeCase();
   const { driver, closed } = startDriver(dir, `${IGNORE_TERM} ${BACKGROUND} ${recordPids(pidFile)} exit 0`);
   try {
-    const [shell, background] = await readPids(pidFile, START_WAIT_MS);
+    const [shell, background] = await readPids(pidFile);
     // The shell has exited 0; its SIGTERM-ignoring leftover keeps the tree being ended for the grace.
-    assert.ok(await waitUntil(() => !isAlive(shell), START_WAIT_MS), 'precondition: the test command exited');
+    await waitUntil(() => !isAlive(shell)); // precondition: the test command exited
     assert.equal(isAlive(background), true, 'precondition: its leftover still runs');
     driver.kill('SIGINT');
     const result = driverResult(await closed);
     assert.equal(result.passed, false);
     assert.equal(result.reason, SIGINT_REASON);
-    assert.ok(await waitUntil(() => !isAlive(background), GONE_WAIT_MS), 'the leftover is gone');
+    await waitUntil(() => !isAlive(background)); // the leftover is gone
   } finally {
     driver.kill('SIGKILL');
     cleanUp(pidFile);

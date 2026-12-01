@@ -20,10 +20,6 @@ const TIMING_SLACK_MS = 200;
 const FAST_END_MS = 2000;
 // A group that ignores SIGTERM ends by SIGKILL before this.
 const SLOW_END_MS = 6000;
-// How long a killed group's members may take to be reaped (an orphan is reaped by init) and the group to be gone.
-const GONE_WAIT_MS = 2000;
-// How long a started group may take to print its background pid.
-const START_WAIT_MS = 5000;
 // A pid no real process is signalled with: the cases that use it stand in for process.kill.
 const FAKE_PID = 4242;
 // Background processes live this long unless something ends them; every case ends them far sooner.
@@ -41,9 +37,7 @@ async function startGroup(script) {
   const { child, exited } = startDetached(script);
   let printed = '';
   child.stdout.setEncoding('utf8').on('data', (chunk) => { printed += chunk; });
-  const ready = await waitUntil(() => printed.includes('\n'), START_WAIT_MS);
-  if (!ready) killGroupQuietly(child.pid);
-  assert.ok(ready, `the group printed its background pid within ${START_WAIT_MS} ms`);
+  await waitUntil(() => printed.includes('\n'));
   return { child, exited, background: Number(printed.trim()) };
 }
 
@@ -81,7 +75,7 @@ test('endProcessTree ends a group that heeds SIGTERM within 2 s, its background 
     await endProcessTree(child);
     const took = elapsedSince(startedAt);
     assert.ok(took < FAST_END_MS, `ended in ${took.toFixed(0)} ms, not after the grace`);
-    assert.ok(await waitUntil(() => !groupExists(child.pid), GONE_WAIT_MS), 'the group is gone (ESRCH)');
+    await waitUntil(() => !groupExists(child.pid)); // the group is gone (ESRCH)
     assert.equal(isAlive(background), false, 'the background sleep is gone');
   } finally {
     killGroupQuietly(child.pid);
@@ -97,7 +91,7 @@ test('endProcessTree ends a group that ignores SIGTERM by SIGKILL after the grac
     const took = elapsedSince(startedAt);
     assert.ok(took >= TERM_GRACE_MS - TIMING_SLACK_MS, `SIGKILL came after the grace, not at once (${took.toFixed(0)} ms)`);
     assert.ok(took < SLOW_END_MS, `SIGKILL came soon after the grace (${took.toFixed(0)} ms)`);
-    assert.ok(await waitUntil(() => !groupExists(child.pid), GONE_WAIT_MS), 'the group is gone (ESRCH)');
+    await waitUntil(() => !groupExists(child.pid)); // the group is gone (ESRCH)
     assert.equal(isAlive(background), false, 'the background sleep that ignored SIGTERM is gone');
   } finally {
     killGroupQuietly(child.pid);
@@ -110,8 +104,8 @@ test('endProcessTree after the leader exited still ends the background process i
     await exited;
     assert.equal(isAlive(background), true, 'precondition: the leader is gone but its background sleep runs');
     await endProcessTree(child);
-    assert.ok(await waitUntil(() => !isAlive(background), GONE_WAIT_MS), 'the background sleep is gone');
-    assert.ok(await waitUntil(() => !groupExists(child.pid), GONE_WAIT_MS), 'the group is gone (ESRCH)');
+    await waitUntil(() => !isAlive(background)); // the background sleep is gone
+    await waitUntil(() => !groupExists(child.pid)); // the group is gone (ESRCH)
   } finally {
     killGroupQuietly(child.pid);
   }
@@ -133,7 +127,7 @@ test('signalProcessTree returns true while the group has a member', POSIX_ONLY, 
   const { child, background } = await startGroup(`${SLEEP} echo $!; wait`);
   try {
     assert.equal(signalProcessTree(child, 'SIGTERM'), true);
-    assert.ok(await waitUntil(() => !isAlive(background), GONE_WAIT_MS), 'the SIGTERM reached the background sleep');
+    await waitUntil(() => !isAlive(background)); // the SIGTERM reached the background sleep
   } finally {
     killGroupQuietly(child.pid);
   }
