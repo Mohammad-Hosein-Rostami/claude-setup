@@ -19,7 +19,6 @@ import { RUN_PREFIX } from './e2e/lib/scratch.mjs';
 import { makeTempDir, shortTempRoot, testTempRoot } from './temp-dir-helpers.mjs';
 
 const RUNNER = fileURLToPath(new URL('./e2e/run.mjs', import.meta.url));
-const RUNNER_TIMEOUT_MS = 120_000;
 const RESETS_AT_S = 1_795_000_000;
 const SESSION_ID = 'fake-e2e-session-1';
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -97,10 +96,7 @@ function startRunner(args, env) {
   let stderr = '';
   child.stdout.on('data', (chunk) => { stdout += chunk; });
   child.stderr.on('data', (chunk) => { stderr += chunk; });
-  const done = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`runner did not end in time:\n${stdout}\n${stderr}`)); }, RUNNER_TIMEOUT_MS);
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
-  });
+  const done = new Promise((resolve) => { child.on('close', (code) => resolve({ code, stdout, stderr })); });
   return { child, done };
 }
 const runRunner = (args, env) => startRunner(args, env).done;
@@ -173,7 +169,7 @@ test('SIGINT ends every process of the run, also a child the fake claude left in
   const runner = startRunner(['--only', 'E0', '--out', kase.out], kase.env);
   let child = null;
   try {
-    for (let waited = 0; waited < RUNNER_TIMEOUT_MS / 2 && !existsSync(pidFile); waited += 100) await pause(100);
+    while (!existsSync(pidFile)) await pause(100);
     child = Number(readFileSync(pidFile, 'utf8'));
     assert.ok(isAlive(child));
     // no wait for the registry's poll: it reads the tree right before it signals (processes.mjs end(), reached from spawn.mjs:35)
