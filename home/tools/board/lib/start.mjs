@@ -1,13 +1,10 @@
 // Purpose: `board start` (plan-core-best cb-start-1): claims the pool lane of a startable plan piece, or a snapshot for tess, and
 //   prints the brief to send whole, so the boss never writes a claim, a tess mark or a brief by hand. `--fix` first adds an off-plan
 //   fix to a plan as a piece (start-fix.mjs addFix; with --job, into the added file: a lex re-plan keeps it, and a piece id lex's plan
-//   has is lex's), then starts that piece; a fix piece's brief starts `Fix: <spec>`. A new fix piece also gets a `fix` event in the
-//   trust log (trust-log.mjs), with `--found` (required: owner, tess, spot, codex or other, or none for a fix that repairs no defect),
-//   and with `--proof-of <piece>` the piece it proves and that piece's landed sha: that piece's proof and guard commands become the
-//   fix's guard (at most 8; a cut prints a `guard:` line second); dev sets its own proof. `--proof` claims a snapshot at the sha a
-//   piece's proof runs at (its landed sha, or its linked tests' land), `--regrade` a re-grade there. Briefs: start-tess.mjs, start-proof.mjs, start-dev.mjs.
-// Exports: START_USAGE, runStart(args, session) -> exit code, startPiece({ repo, tick, pieceId, job }), startTess({ repo, tick,
-//   featureId, job, qa }) and startProof({ repo, tick, pieceId, job, isRegrade }) -> { lines, exit }.
+//   has is lex's), then starts that piece; a fix piece's brief starts `Fix: <spec>`. `--found` and `--proof-of` are accepted with
+//   `--fix` and ignored (today's rule text still passes them). Briefs: start-tess.mjs, start-dev.mjs.
+// Exports: START_USAGE, runStart(args, session) -> exit code, startPiece({ repo, tick, pieceId, job }) and startTess({ repo, tick,
+//   featureId, job, qa }) -> { lines, exit }.
 // Facts: the tick's own: `board tick --json` runs as a child process, so the queue, the lanes and their agents are the ones the tick
 //   prints, from the one tick code; the pieces and features of the job's plan from added-pieces.mjs readJobPlan. The claim is
 //   git-tidy's (lane-cli.mjs claimPrepared: claimLane under the pool lock, then the deps prep), at the base's tip: the base is the
@@ -16,10 +13,7 @@
 //   own and the ledger reads (an unread ledger hides every land); the pool lock lets two starts of one piece make one claim. A piece
 //   whose branch a pool lane holds gets no second claim: its brief prints again when no live agent is on it, its `BASE:` the commit the
 //   lane's branch is on, not the base's tip now. `--tess` claims the snapshot first, then writes the mark, so a crash between leaves a
-//   spare snapshot (released by its printed command), never a mark with no folder. `--proof` likewise claims the snapshot first, then
-//   appends `proof-start` (`regrade-start`) to the trust log (trust-log.mjs): a crash between leaves a spare snapshot, freed by its release
-//   command or the tick's release line; two `--proof` starts of one piece at once may both claim and both record (no lock; the newest
-//   verdict at that sha wins). Two `--tess` starts of one feature at once may both claim and mark (TODO(F3): the refusal check is not
+//   spare snapshot (released by its printed command), never a mark with no folder. Two `--tess` starts of one feature at once may both claim and mark (TODO(F3): the refusal check is not
 //   under the marks lock). While the tick reads the agents as unknown (`agentsProblem`), a claimed piece's brief again and `--tess` are
 //   refused (`start refused: agents unknown (<why>); run it again`). Every name and path printed goes through cleanText, and every path
 //   through shellWord. Exit 0 started or brief again, 1 refused (`start refused: <why>` on stderr; a fix start refused after its add
@@ -33,24 +27,19 @@ import { shellWord } from '../../git-tidy/lib/shell-word.mjs';
 import { readJobPlan } from './added-pieces.mjs';
 import { devBrief } from './start-dev.mjs';
 import { FixRefusal, addFix } from './start-fix.mjs';
-import { proofBrief, proofRunOf } from './start-proof.mjs';
 import { QUICK, isFirstFull, notDueWhy, releaseCommand, tessBrief } from './start-tess.mjs';
 import { pieceBranch } from './tick-features.mjs';
 import { clean, short } from './tick-lines.mjs';
 import { writeMark } from './tick-marks.mjs';
-import { MAX_GUARDS, isName } from './tick-plan.mjs';
 import { queueLine } from './tick-queue.mjs';
-import { FOUND, NO_DEFECT, appendTrust } from './trust-log.mjs';
 
 export const START_USAGE = 'usage: board.mjs start --repo <abs main checkout> --piece <id> [--job <slug>] [--session <id>]\n'
   + '       board.mjs start --repo <abs main checkout> --tess <feature> [--job <slug>] [--qa <level>] [--session <id>]\n'
-  + '       board.mjs start --repo <abs main checkout> --proof <piece> [--regrade] [--job <slug>] [--session <id>]\n'
-  + '       board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] --found owner|tess|spot|codex|other|none [--proof-of <piece>] [--session <id>]';
+  + '       board.mjs start --repo <abs main checkout> --fix <id> --files <path,...> --spec <text> [--branch <branch>] [--job <slug> --feature <feature>] [--found <who>] [--proof-of <piece>] [--session <id>]';
 const EXIT = Object.freeze({ started: 0, refused: 1, usage: 2 });
 // `--session` is the board the tick loads; board.mjs resolves it (the flag, else CLAUDE_CODE_SESSION_ID)
 const VALUE_FLAGS = Object.freeze({ '--repo': 'repo', '--piece': 'piece', '--tess': 'tess', '--fix': 'fix', '--files': 'files', '--spec': 'spec',
-  '--proof': 'proof', '--proof-of': 'proofOf', '--branch': 'branch', '--feature': 'feature', '--job': 'job', '--qa': 'qa', '--found': 'found', '--session': 'session' });
-const REGRADE_FLAG = '--regrade'; // takes no value: the only flag outside VALUE_FLAGS
+  '--proof-of': 'proofOf', '--branch': 'branch', '--feature': 'feature', '--job': 'job', '--qa': 'qa', '--found': 'found', '--session': 'session' });
 const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/])/;
 const BOARD_SCRIPT = fileURLToPath(new URL('../board.mjs', import.meta.url));
 const TICK_SHOWN = new Set([0, 1]); // tick.mjs: 0 shown, 1 findings (still the whole tick); 2 usage or a failure
@@ -74,35 +63,23 @@ function qaLevel(value) {
   return words.join(' ');
 }
 
-/** `--fix`'s `--found`: who found the defect, or NO_DEFECT for new work or a planned follow-up; required. */
-function foundOf(value) {
-  if (value === null || ![...FOUND, NO_DEFECT].includes(value)) throw new UsageError(`--fix needs --found ${FOUND.join('|')} (who found the defect) or ${NO_DEFECT} (new work or a planned follow-up: no defect). ${START_USAGE}`);
-  return value;
-}
-
 function parseStartArgs(args) {
-  const options = { repo: null, piece: null, tess: null, fix: null, proof: null, regrade: false, proofOf: null, files: null, spec: null, branch: null, feature: null, job: null, qa: null, found: null, session: null };
+  const options = { repo: null, piece: null, tess: null, fix: null, proofOf: null, files: null, spec: null, branch: null, feature: null, job: null, qa: null, found: null, session: null };
   for (let at = 0; at < args.length; at++) {
-    if (args[at] === REGRADE_FLAG) {
-      options.regrade = true;
-      continue;
-    }
     const name = VALUE_FLAGS[args[at]];
     if (name === undefined) throw new UsageError(`unknown argument ${JSON.stringify(args[at])} for start. ${START_USAGE}`);
     if (args[at + 1] === undefined || args[at + 1].startsWith('--')) throw new UsageError(`${args[at]} needs a value. ${START_USAGE}`);
     options[name] = args[++at];
   }
   if (!ABSOLUTE_PATH.test(options.repo ?? '')) throw new UsageError(`start needs --repo <absolute path of the main checkout>. ${START_USAGE}`);
-  const forms = [options.piece, options.tess, options.fix, options.proof].filter((value) => value !== null).length;
-  if (forms !== 1) throw new UsageError(`start needs one of --piece <id>, --tess <feature>, --fix <id> and --proof <piece>. ${START_USAGE}`);
-  if (options.regrade && options.proof === null) throw new UsageError(`--regrade goes with --proof. ${START_USAGE}`);
+  const forms = [options.piece, options.tess, options.fix].filter((value) => value !== null).length;
+  if (forms !== 1) throw new UsageError(`start needs one of --piece <id>, --tess <feature> and --fix <id>. ${START_USAGE}`);
   if (options.qa !== null && options.tess === null) throw new UsageError(`--qa goes with --tess. ${START_USAGE}`);
   const isFix = options.fix !== null;
   if (isFix !== (options.files !== null) || isFix !== (options.spec !== null)) throw new UsageError(`--fix needs --files and --spec, and they go only with it. ${START_USAGE}`);
   if (!isFix && (options.branch !== null || options.feature !== null || options.found !== null || options.proofOf !== null)) throw new UsageError(`--branch, --feature, --found and --proof-of go with --fix. ${START_USAGE}`);
-  if (options.proofOf !== null && !isName(options.proofOf)) throw new UsageError(`--proof-of needs a piece id of letters, digits, - and _. ${START_USAGE}`);
   if (isFix && (options.job === null) !== (options.feature === null)) throw new UsageError(`--fix takes --job and --feature together. ${START_USAGE}`);
-  return { ...options, qa: qaLevel(options.qa), found: isFix ? foundOf(options.found) : null };
+  return { ...options, qa: qaLevel(options.qa) };
 }
 
 /** The tick's facts as `board tick --json` prints them (exit 0 or 1); a tick that fails is a UsageError with its first line. */
@@ -201,7 +178,7 @@ export function startTess({ repo, tick, featureId, job, qa }) {
   const unknown = agentsUnknown(tick);
   if (unknown !== null) return unknown;
   const state = entry.features.find((each) => each.id === feature.id);
-  const why = notDueWhy(state, tick.liveTess.some(({ isProof }) => !isProof));
+  const why = notDueWhy(state, tick.liveTess.length > 0);
   if (why !== null) return refused(why);
   const suite = isFirstFull(repo, tick, qa); // read before this tess's own mark is written
   // at the tick's sha, so the snapshot, the mark and the `commits:` ranges are of one commit
@@ -220,54 +197,19 @@ export function startTess({ repo, tick, featureId, job, qa }) {
 }
 
 /**
- * `board start --proof [--regrade]`: claims a snapshot at the sha the piece's proof runs at (its landed sha, or the newest land of
- * its linked tests), records the run's start in the trust log (trust-log.mjs `proof-start` or `regrade-start`) and gives tess's brief.
- * @param {{ repo: object, tick: object, pieceId: string, job: string | null, isRegrade: boolean }} start openRepo's result, the
- *   tick's facts (`board tick --json`), the piece, `--job` and whether `--regrade` was given
- * @returns {{ lines: string[], exit: number }} what to print and the exit code (EXIT)
- * @throws {UsageError} an unknown or ambiguous piece, or a plan that no longer reads
- */
-export function startProof({ repo, tick, pieceId, job, isRegrade }) {
-  const { entry, plan, item: piece } = jobWith(repo, tick, { id: pieceId, job, kind: 'piece' });
-  if ((piece.proof ?? []).length === 0 && (piece.guard ?? []).length === 0) return refused(`${piece.id} has no proof or guard in the plan of job ${entry.job}`);
-  if (tick.ledgerUnreadable !== null) return refused(`the land ledger cannot be read (${clean(tick.ledgerUnreadable)}): it hides every land`);
-  const landed = entry.proofs.find((each) => each.piece === piece.id);
-  if (landed === undefined) return refused(`${piece.id} has not landed since its plan's base (job ${entry.job})`);
-  const run = proofRunOf(repo, { job: entry.job, landed, isRegrade }, Date.now()); // before the claim, so a failure leaves no snapshot to free
-  if (run.refusal !== null) return refused(run.refusal);
-  const claim = tryClaim(repo, { snapshot: true, base: run.start.runAt });
-  if (claim.error !== undefined || claim.notReady !== null) return claimRefusal(claim);
-  const { claimed } = claim;
-  if (!appendTrust(repo.dir, run.start)) return refused(`snapshot ${claimed.slot} is claimed, but the ${run.start.kind} record was not written (the trust log cannot be made or written); release it: ${releaseCommand(repo, claimed.folder)}`);
-  const brief = proofBrief({ repo, job: entry.job, piece: piece.id, sha: landed.sha, base: landed.base, folder: claimed.folder, detail: run.detail, planPiece: piece, plan, runAt: landed.runAt, tests: run.tests, previous: run.previous, isRegrade });
-  const lines = [`snapshot ${claimed.slot} at ${short(landed.runAt)}; ${isRegrade ? 're-grade' : 'proof'} of ${piece.id} started (job ${entry.job})`,
-    `start tess with description "tess ${claimed.slot} proof ${piece.id}" and this brief, whole:`, ...brief];
-  return { lines, exit: EXIT.started };
-}
-
-/** The sha the newest land of `piece` made in job `jobName` of the tick, or null when it has not landed. */
-const landedShaOf = (tick, jobName, piece) => tick.jobs.find((each) => each.job === jobName)?.lands.findLast((land) => land.branch === pieceBranch(piece))?.to ?? null;
-
-/**
- * `board start --fix`: adds the fix to its plan (start-fix.mjs addFix; a new fix piece is recorded in the trust log first, trust-log.mjs,
- * `found` from `--found`; with `--proof-of`, also the piece it proves and its landed sha; that piece's commands become the fix's guard,
- * a cut printing its line second), reads the tick again and starts the piece; a start refused while queued says so, with the later command.
+ * `board start --fix`: adds the fix to its plan (start-fix.mjs addFix), reads the tick again and starts the piece; a start refused
+ * while queued says so, with the later command.
  */
 function startFix(repo, session, { tick, options }) {
-  const { fix: id, branch, job, feature, proofOf } = options;
-  const added = addFix({ repo, tick, id, files: options.files.split(','), spec: options.spec, branch, job, feature, proofOf });
-  const proof = proofOf === null || !added.isNew ? {} : { proofOf, sha: landedShaOf(tick, added.job, added.proven) };
-  if (added.isNew && !appendTrust(repo.dir, { kind: 'fix', job: added.job, feature: added.feature, piece: id, found: options.found, ...proof })) {
-    console.error(`trust record not written for fix ${id} (job ${added.job}); the start goes on`);
-  }
+  const { fix: id, branch, job, feature } = options;
+  const added = addFix({ repo, tick, id, files: options.files.split(','), spec: options.spec, branch, job, feature });
   const after = readTick(repo.dir, session);
   const result = startPiece({ repo, tick: after, pieceId: id, job: added.job });
   const isQueued = result.exit === EXIT.refused && after.jobs.find((entry) => entry.job === added.job)?.queue.some((each) => each.id === id) === true;
   const later = `node ~/.claude/tools/board/board.mjs start --repo ${shellWord(clean(repo.dir))} --piece ${id} --job ${added.job}`;
   const [first, ...rest] = result.lines;
   const head = isQueued ? `${first}; the fix is queued as piece ${id} of job ${added.job}: start it with ${later} once the tick says startable` : first;
-  const cut = added.droppedGuards === 0 ? [] : [`guard: ${added.droppedGuards} of ${proofOf}'s commands dropped (at most ${MAX_GUARDS})`];
-  return { lines: [head, ...cut, ...rest], exit: result.exit };
+  return { lines: [head, ...rest], exit: result.exit };
 }
 
 /**
@@ -284,7 +226,6 @@ export function runStart(args, session) {
     let result;
     if (options.fix !== null) result = startFix(repo, session, { tick, options });
     else if (options.piece !== null) result = startPiece({ repo, tick, pieceId: options.piece, job: options.job });
-    else if (options.proof !== null) result = startProof({ repo, tick, pieceId: options.proof, job: options.job, isRegrade: options.regrade });
     else result = startTess({ repo, tick, featureId: options.tess, job: options.job, qa: options.qa });
     (result.exit === EXIT.started ? console.log : console.error)(result.lines.join('\n'));
     return result.exit;
