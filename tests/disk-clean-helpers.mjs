@@ -10,6 +10,8 @@ import { cleanEnv } from './clean-env.mjs';
 
 export const posix = { skip: process.platform === 'win32' && 'needs symlinks and file modes' };
 export const DAY_MS = 24 * 60 * 60 * 1000;
+// The scan budget is product behaviour, pinned by the tests that pass their own budgetMs; every other run measures its real folders to the end.
+const NO_BUDGET_MS = Number.POSITIVE_INFINITY;
 export const OLD = 'aaaaaaaa-0000-4000-8000-000000000001';
 export const RECENT = 'bbbbbbbb-0000-4000-8000-000000000002';
 export const NO_TRANSCRIPT_OLD = 'cccccccc-0000-4000-8000-000000000003';
@@ -26,7 +28,7 @@ export function world() {
   const home = join(root, 'home');
   mkdirSync(home);
   const now = Date.now();
-  return { ...dirs, root, home, now, options: { ...dirs, home, nowMs: now, budgetMs: 5000, apply: true, session: undefined } };
+  return { ...dirs, root, home, now, options: { ...dirs, home, nowMs: now, budgetMs: NO_BUDGET_MS, apply: true, session: undefined } };
 }
 
 /**

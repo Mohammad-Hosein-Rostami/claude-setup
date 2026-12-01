@@ -96,7 +96,7 @@ test('walkTree stops at its depth cap and says so; treeBytes does not follow lin
   const big = folder(join(w.root, 'big'), { files: { 'big.bin': 'x'.repeat(200_000) } });
   const withLink = folder(join(w.root, 'with-link'));
   symlinkSync(big, join(withLink, 'link'));
-  const { bytes, complete } = await treeBytes(withLink, Date.now() + 5000);
+  const { bytes, complete } = await treeBytes(withLink, Number.POSITIVE_INFINITY);
   assert.ok(complete && bytes < 100_000, `bytes ${bytes}`);
 });
 
