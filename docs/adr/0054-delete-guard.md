@@ -34,10 +34,23 @@
    crash or the 10 s timeout into a block of every Bash and Monitor call, with no Bash left to repair it. Nesting deeper than 3
    (`sh -c`, `eval`, `$(..)`) counts as an unknown target, refused only when the delete is recursive.
 5. What the hook reads now: `rm`, `unlink`, `mv`; the wrappers `sudo`, `env`, `command`, `builtin`, `exec`, `nohup`, `time`,
-   `nice`, `timeout` and `/bin/rm`; nested `sh`, `bash`, `zsh` and `dash` with `-c`; `eval` of literal words. For the targets it
-   follows values set earlier in the same command, `$(mktemp ...)` (always free) and `cd`. A prefilter looks for a delete word
-   (`rm`, `unlink`, `mv` and the like) before any parsing; it reads the command twice, the second time with quotes and
-   backslashes stripped, so `"r"m` and `r\m` are judged too.
+   `nice`, `timeout` and `/bin/rm`; nested `sh`, `bash`, `zsh` and `dash` with `-c`; `eval` of literal words. It also reads
+   find -delete and -exec rm, rsync --delete, git clean -ff, xargs rm, trap, ssh, shell scripts run by name and heredocs fed to
+   a shell. For the targets it follows values set earlier in the same command, `$(mktemp ...)` (always free) and `cd`. A
+   prefilter looks for a delete word (`rm`, `unlink`, `mv` and the like) before any parsing; it reads the command twice, the
+   second time with quotes and backslashes stripped, so `"r"m` and `r\m` are judged too. How the added forms are judged:
+   - `find` with no name or path test, with `-L` or `-follow`, or with a name or path test that can match `.git` or everything,
+     judges each start folder as a recursive delete. Any other name or path test is free.
+   - `rsync --delete` judges the destination's contents; `--remove-source-files` judges the source's contents.
+   - `git clean` with double force (`-ff`) is refused outside a temp root. One `-f` is free.
+   - `xargs rm` without `-r` is free. `xargs rm -r` fed by `find` judges the `find` start folder's contents. Any other
+     `xargs rm -r` is refused, since the guard cannot tell what it deletes.
+   - `ssh`'s remote command is judged by its words only: no files are read, and `~` is a home.
+   - A script run by name (`bash`, `sh`, `zsh` or `dash` with a file, `source`, `.`, or a path with a shell shebang line) is
+     read, at most 256 KiB, and judged like nested text, at most 3 levels deep. A script that cannot be read (missing, not a
+     plain file, too big) is not judged.
+   - A heredoc is judged only when it is fed to a shell (`bash <<EOF`) or written by `cat` or `tee` to a file the same command
+     then runs.
 6. Without `-r`, and for `mv`, a top-level home file or an entry of `~/.claude` that is not a folder is refused only when its
    path came through `~`, `$HOME`, a variable, a glob or `cd ~`. A fully written-out path is allowed, and the refusal says so.
 
@@ -57,8 +70,6 @@
 - Bad: an uninstall of a top-level `~/.claude-backup-*` started from an agent's Bash is refused (a top-level home entry). The
   owner runs it.
 - Known gaps: a delete word built at run time is not seen, for example `$'\x72m'` and `x=rm; $x`.
-- Later: `find`, `rsync`, `git clean`, `xargs` and scripts come in a later piece (rg-d4). Until then the hook does not judge
-  them.
 
 Where it is described: `home/hooks/README.md`, `home/hooks/lib/README.md` and `settings/README.md` (the `hooks` and
 `env.NODE_OPTIONS` rows).
