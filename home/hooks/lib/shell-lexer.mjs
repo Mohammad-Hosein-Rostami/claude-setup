@@ -1,6 +1,6 @@
 // Character-level shell lexer: the second, independent parser used by delete-commands.mjs, and the
-// source of truth for heredocs and `$(...)` bodies inside double quotes. Pure, no I/O, never evaluates anything.
-// Exports: lexShell(text) -> {rawSegs, nested, stripped, chained}; isSimpleSubstitutionBody. The segment flags are set through segment-marks.mjs.
+// source of truth for heredocs (the scan itself lives in delete-heredocs.mjs) and `$(...)` bodies inside double quotes. Pure, no I/O, never evaluates anything.
+// Exports: lexShell(text) -> {rawSegs, nested, stripped, chained}; heredocs(text) -> [{delimiter, quoted, body, start}]; isSimpleSubstitutionBody. The segment flags are set through segment-marks.mjs.
 //   rawSegs   simple commands as lists of RAW words (quotes and escapes intact; `.piped` is true when a `|` fed the segment, `.arrayList`
 //             when the segment is the element list of `NAME=(...)` / `NAME+=(...)`; `.joinedBy` holds the operators between the word before
 //             the segment and its first word, as written: '' at the start, `&&`, `;`, `(`, `)&&`, a newline;
@@ -214,8 +214,8 @@ function walk(state, start, closer) {
       begin(i);
       if (text[i + 2] === '<') i += 3; // here-string
       else {
-        const delimiter = heredocDelimiter(text, i);
-        if (delimiter !== undefined) state.pending.push(delimiter);
+        const heredoc = heredocDelimiter(text, i);
+        if (heredoc !== undefined) state.pending.push(heredoc);
         i += 2;
       }
     } else {
@@ -238,12 +238,21 @@ function withoutRanges(text, removed) {
   return out + text.slice(at);
 }
 
+const newState = (text) => ({ text, pending: [], removed: [], heredocs: [], comments: [], missing: new Set(), depth: 0 });
+
+/** The heredocs of `text` that have a terminator line, in text order: `body` is the text before the terminator line, `start` where it begins. */
+export function heredocs(text) {
+  const state = newState(text);
+  walk(state, 0, null);
+  return state.heredocs;
+}
+
 /**
  * @param {string} text a command line (may span lines)
  * @returns {{rawSegs: string[][], nested: string[], stripped: string}} see the file header
  */
 export function lexShell(text) {
-  const state = { text, pending: [], removed: [], comments: [], missing: new Set(), depth: 0 };
+  const state = newState(text);
   const { segs, nested } = walk(state, 0, null);
   const chained = withoutRanges(text, [...state.removed, ...state.comments].sort((x, y) => x[0] - y[0]));
   return { rawSegs: segs.filter((seg) => seg.length), nested, stripped: withoutRanges(text, state.removed), chained };
