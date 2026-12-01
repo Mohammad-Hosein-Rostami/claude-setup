@@ -32,7 +32,7 @@ and the local branch each remote's HEAD points at (`refs/remotes/<r>/HEAD`). Any
 goes, whatever its name. A work branch is never marked, and a mark it got before (a test branch once checked out in the
 main checkout) is skipped and removed by the next run that marks, so prune and claim then treat it like any branch.
 
-`land` has its own codes (0 landed and clean, 1 landed with findings, 2 not ready or no `--tip`, 3 conflict, 5 base moved, 6 ui-proof, 7 new-file-size, 8 upstream-moved, 9 tip-moved). The plain landing route is the `land` tool (`tools/land/README.md`: rebase, `merge --ff-only`, then the branch and its worktree removed, then `prune --apply` run over the repository, ending with a `left:` list). Landing has no test run and no review record; `--checks` and the old UI waiver flag are refused (exit 2).
+`land` has its own codes (0 landed and clean, 1 landed with findings, 2 not ready or no `--tip`, 3 conflict, 5 base moved, 7 new-file-size, 8 upstream-moved, 9 tip-moved). The plain landing route is the `land` tool (`tools/land/README.md`: rebase, `merge --ff-only`, then the branch and its worktree removed, then `prune --apply` run over the repository, ending with a `left:` list). Landing has no test run and no review record; `--checks`, `--matrix` and the old UI waiver flag are refused (exit 2). No UI proof holds a land: pixel-qa runs once per finished screen, started by the boss.
 
 | Code | `check` | `prune` |
 | ---- | ------- | ------- |
@@ -142,7 +142,7 @@ decide anything; it grows by one line per deleted branch, and deleting it by han
 
 ## land
 
-`git-tidy land <branch> [dir] [--base <branch>] [--rebase-only] --tip <sha> [--brief <file>] [--matrix <abs lane matrix>] [--json]`
+`git-tidy land <branch> [dir] [--base <branch>] [--rebase-only] --tip <sha> [--brief <file>] [--json]`
 puts a lane on the base as one straight line:
 
 0. `--tip <full 40-hex sha>` is the sha the caller expects the lane to be at. A full land without it exits 2 (`land needs --tip <full sha of the lane's tip>`),
@@ -163,14 +163,6 @@ puts a lane on the base as one straight line:
    - A file the lane adds (`<base>..<tip>`, renames counted as adds) over the commit gate's `MAX_NEW_FILE_BYTES` (5 MB, imported from
      `hooks/lib/new-file-size.mjs`) whose path the `--brief <file>` text does not name (the commit gate's `namesPath`) stops it: exit 7
      (`new-file-size`). No `--brief` names no path; a file already on the base never counts.
-   - The UI check plan of the rebased diff must be proved (`lib/ui-plan-check.mjs`): `ui-proof check --plan --base <base> --tip <tip>`
-     with `--request <brief>` and `--matrix <lane matrix>` recomputes the plan (rules: `home/standards/ui-checks.md`) and checks its proof
-     on the records: none needs nothing, same and render need dev-run or pixel-qa runs at both ends, visual and pixel a pixel-qa PASS for
-     the tree (today's check, its line word for word). Not proved: exit 6 (`ui-proof`) with the failing states and the reason. A plan other
-     than none with no `--brief` is exit 6 too (the request would be unread). Always on, no waiver; when the ui-proof tool cannot be loaded
-     every landing exits 6 with that reason. A proved plan other than pixel prints `ui plan <depth>: proved` and its `follow-up:` lines
-     (JSON `uiPlan: { depth, followUps }`); none does so only when a UI file changed (a docs page), so a lane with no UI file prints what
-     it printed before. The old UI waiver flag was removed (exit 2, owner 2026-11-23: no waivers).
 4. The base moves with `git merge --ff-only <the rebased tip sha>` run in the base folder (the sha, not the lane's branch, so a commit added to the lane after the checks is never landed unchecked and stays on the lane). When the base moved since the rebase: exit 5, rerun the landing.
    The base tip read right before the merge is printed as `from <sha>` (JSON `from`); when the base's reflog entry before the new tip is
    another commit (another process moved it in between), the reflog's value is printed, so that commit falls in no landed range.

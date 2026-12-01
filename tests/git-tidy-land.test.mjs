@@ -1,5 +1,5 @@
-// Tests for `git-tidy land`: rebase a lane onto the base, run the UI proof and size checks on the rebased tip, fast-forward the base, and
-// clean up (no suite or review step since checks reset S2). In-process tests hand `landLane` a fake `uiCheck` where a test needs a step to
+// Tests for `git-tidy land`: rebase a lane onto the base, run the size check on the rebased tip, fast-forward the base, and
+// clean up (no suite or review step since checks reset S2). In-process tests hand `landLane` a `beforeFastForward` hook where a test needs a step to
 // run code between the rebase and the fast-forward. Every repo is built in a temp folder (git-tidy-helpers.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -110,10 +110,10 @@ test('an untracked file the merge would overwrite exits 2 naming it, and nothing
   assert.equal(readFileSync(join(dir, 'lane.txt'), 'utf8'), 'untracked and in the way\n');
 });
 
-test('a base that moves between the UI check and the merge is exit 5', () => {
+test('a base that moves just before the merge is exit 5', () => {
   const { dir } = laneWithWorktree();
-  const moveBase = () => { commit(dir, 'late.txt'); return null; };
-  const result = land(dir, 'lane/x', { uiCheck: moveBase });
+  const moveBase = () => { commit(dir, 'late.txt'); };
+  const result = land(dir, 'lane/x', { beforeFastForward: moveBase });
   assert.equal(result.status, 'base-moved');
   assert.equal(landExitCode(result), 5);
   assert.ok(branchNames(dir).includes('lane/x'), 'the lane stays so the landing can be rerun');
@@ -161,8 +161,8 @@ test('an unknown lane, and the base itself, are usage errors (exit 2)', () => {
 
 test('the base gets the commit that was checked, not a commit added to the lane meanwhile', () => {
   const { dir, worktree } = laneWithWorktree();
-  const commitDuringCheck = () => { commit(worktree, 'late.txt'); return null; };
-  const result = land(dir, 'lane/x', { uiCheck: commitDuringCheck });
+  const commitDuringCheck = () => { commit(worktree, 'late.txt'); };
+  const result = land(dir, 'lane/x', { beforeFastForward: commitDuringCheck });
   assert.equal(git(dir, 'rev-parse', 'main'), result.tip, 'main is the checked tip');
   assert.equal(git(dir, 'ls-tree', '--name-only', 'main', '--', 'late.txt'), '', 'the unchecked commit is not on main');
   assert.ok(branchNames(dir).includes('lane/x'), 'the lane keeps its extra commit');
@@ -184,8 +184,8 @@ test('cleanup after a landing keeps another lane\'s recently used worktree (only
 test('a cleanup that must refuse after the fast-forward still reports the landing (exit 1 with the leftovers), not a usage error', () => {
   const { dir, worktree } = laneWithWorktree();
   const unfinishedElsewhere = addWorktree(dir, 'wt-busy', 'busy');
-  const startMerge = () => { writeFileSync(join(git(unfinishedElsewhere, 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD'), `${git(dir, 'rev-parse', 'main')}\n`); return null; };
-  const result = land(dir, 'lane/x', { uiCheck: startMerge });
+  const startMerge = () => { writeFileSync(join(git(unfinishedElsewhere, 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD'), `${git(dir, 'rev-parse', 'main')}\n`); };
+  const result = land(dir, 'lane/x', { beforeFastForward: startMerge });
   assert.equal(result.status, 'landed');
   assert.equal(git(dir, 'rev-parse', 'main'), result.tip, 'main moved');
   assert.match(result.cleanupRefused, /merge is not finished/);

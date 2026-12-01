@@ -21,7 +21,6 @@ The parts of the `git-tidy` tool. `../git-tidy.mjs` is the command; see `../READ
 | `prune-stale.mjs` | prune's step for stale worktree entries: keep one that holds work, keep its HEAD on a `stale-head/<id>` branch, remove one entry at a time |
 | `pinned-base.mjs` | the base commit one `prune --apply` compares with, and whether the base branch moved away from it |
 | `report.mjs` | text and JSON output, the exit codes of `prune` and `land` |
-| `ui-plan-check.mjs` | `land`'s UI step: the check plan of the rebased diff and its proof (`ui-proof check --plan`), the row pointer it proved |
 | `lane-slots.mjs` | read the lane folder pool: each `lane-<n>` folder and whether it is free, busy (why), missing, filling or broken |
 | `lane-pool.mjs` | `lane claim` (in clone mode two steps under the pool lock, the fill between them); re-exports lane-release.mjs, so callers import release, reclaim and `detachLandedSlot` from here |
 | `lane-slot-steps.mjs` | a claim's steps on one slot folder: the dependency folders its clean keeps (none in a folder carrying the moved mark), the switch to the lane, the slot's lock |

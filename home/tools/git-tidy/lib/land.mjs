@@ -4,12 +4,12 @@
 //   touched, and an untracked path the lane would overwrite is refused before anything changes. The rebase runs in the worktree that
 //   holds the lane, or in a temporary one that is removed again; a conflict aborts the rebase and leaves the lane where it was. The
 //   base moves only by `merge --ff-only` run in the base folder, and the merge names that very commit (not the lane's branch, which may have moved since), so what lands is exactly the
-//   rebased tip that was checked (UI proof, file size). Cleanup is prune's (every safety it has); only the landed lane skips prune's 60-minute rule, and a cleanup
+//   rebased tip that was checked (file size). Cleanup is prune's (every safety it has); only the landed lane skips prune's 60-minute rule, and a cleanup
 //   that prune refuses (an unfinished operation somewhere) is reported in `cleanupRefused` since the base has already moved.
-//   Before the fast-forward (spec-p3 `r9-land-speed`): a lane whose UI files differ from the base needs `uiCheck` to pass for the rebased
-//   tip (status `ui-proof`), and a file the lane adds over MAX_NEW_FILE_BYTES that its brief does not name stops it (`new-file-size`).
+//   Before the fast-forward (spec-p3 `r9-land-speed`): a file the lane adds over MAX_NEW_FILE_BYTES that its brief does not name stops it
+//   (`new-file-size`); no UI proof holds a land (pixel-qa runs once per finished screen).
 //   A landing reports `from`, the base tip just before the fast-forward (the reflog's value when another process moved the base between).
-//   Before the size and UI checks (`r9-git-line`): the base's upstream is fetched and compared (lib/upstream.mjs); upstream commits the base lacks
+//   Before the size check (`r9-git-line`): the base's upstream is fetched and compared (lib/upstream.mjs); upstream commits the base lacks
 //   stop it (`upstream-moved`), and every result after that point carries `upstream` (published count, WARN of an offline fetch).
 //   Before anything (`tip`): a branch that is not at the `tip` sha the caller gave is refused as `tip-moved` with nothing changed.
 //   A full land fast-forwards only the `tip` sha the caller gave (the commit its own checks ran on): when the rebase rewrites it (the base
@@ -143,12 +143,12 @@ function cleanUp(atBase, branch, other) {
  * @param {object} repo the repository (openRepo)
  * @param {string} branch the lane, a local branch other than the base
  * @param {{ rebaseOnly?: boolean, tip?: string|null,
- *   uiCheck?: (repoDir: string, baseSha: string, tip: string) => string|null, briefText?: string|null }} options
+ *   beforeFastForward?: () => void, briefText?: string|null }} options
  *   `rebaseOnly` stops after the rebase; `tip` is the full sha the caller expects the lane to be at and, for a full land, the only commit that may land
- *   (a rebase that rewrites it is `base-moved`; null: not checked, only for a caller that has none); `uiCheck` returns null when the UI
- *   proof holds (or no UI file changed) and else the reason (the CLI always passes one, failing closed when ui-proof cannot be loaded);
+ *   (a rebase that rewrites it is `base-moved`; null: not checked, only for a caller that has none); `beforeFastForward` is a test seam: runs right before the
+ *   fast-forward, so a test can move the base or start an operation there (no caller outside tests);
  *   `briefText` is the lane's brief, whose named paths may add files over the size limit (null: none)
- * @returns {{ status: 'landed'|'rebased'|'conflict'|'base-moved'|'ui-proof'|'new-file-size'|'upstream-moved'|'tip-moved', tip: string, upstream: object|null, from: string|null,
+ * @returns {{ status: 'landed'|'rebased'|'conflict'|'base-moved'|'new-file-size'|'upstream-moved'|'tip-moved', tip: string, upstream: object|null, from: string|null,
  *   patchesChanged: number, removed: string[], cleanupRefused: string|null, findings: object[], files: string[], why: string|null }} `tip`
  *   is the lane's tip after the rebase, `from` the base tip before the fast-forward (landed only), `files` the conflicting files (or the
  *   oversize ones), `removed` what cleanup removed (`<kind> <name or path>`), `findings` what `check` still reports on the base afterwards;
@@ -157,7 +157,7 @@ function cleanUp(atBase, branch, other) {
  * @throws {UsageError} when the base folder is not ready (not checked out, tracked changes, an untracked path in the way), the lane
  *   is missing or is the base, or a rebase or merge is unfinished somewhere; any other git failure throws an Error
  */
-export function landLane(repo, branch, { rebaseOnly = false, tip: expectedTip = null, uiCheck = () => null, briefText = null }) {
+export function landLane(repo, branch, { rebaseOnly = false, tip: expectedTip = null, beforeFastForward = () => {}, briefText = null }) {
   const moved = movedBranch(repo, branch, expectedTip);
   if (moved !== null) return { status: 'tip-moved', tip: moved.now, from: null, patchesChanged: 0, removed: [], cleanupRefused: null, findings: [], files: [], why: moved.why, upstream: null };
   const { baseFolder, laneFolder } = prepare(repo, branch);
@@ -174,8 +174,7 @@ export function landLane(repo, branch, { rebaseOnly = false, tip: expectedTip = 
   const baseSha = gitText(repo.dir, ['rev-parse', repo.baseRef]);
   const big = oversizeAdded(repo, baseSha, tip, briefText);
   if (big.length > 0) return result('new-file-size', { patchesChanged, files: big.map(({ path }) => path), why: big.map(({ path, bytes }) => `${path} (${bytes} bytes)`).join(', ') });
-  const uiWhy = uiCheck(baseFolder, baseSha, tip);
-  if (uiWhy !== null) return result('ui-proof', { patchesChanged, why: uiWhy });
+  beforeFastForward();
   const readBefore = gitText(repo.dir, ['rev-parse', repo.baseRef]);
   if (fastForward(repo, baseFolder, tip).moved) return result('base-moved', { patchesChanged });
   const from = landedFrom(repo, readBefore);

@@ -41,10 +41,10 @@ export function formatPrune({ base, baseSource, apply, items }, json) {
 /** 1 when `--apply` left something it planned to remove (kept or failed; a detached worktree is only listed), else 0. */
 export const pruneExitCode = (items) => (items.some((entry) => NOT_REMOVED.has(entry.action) && entry.kind !== 'detached-worktree') ? 1 : 0);
 
-const LAND_EXIT = { rebased: 0, conflict: 3, 'base-moved': 5, 'ui-proof': 6, 'new-file-size': 7, 'upstream-moved': 8, 'tip-moved': 9 };
+const LAND_EXIT = { rebased: 0, conflict: 3, 'base-moved': 5, 'new-file-size': 7, 'upstream-moved': 8, 'tip-moved': 9 };
 
 /** Exit code of `land`: 0 landed clean (or only rebased), 1 landed with findings left, 3 conflict, 5 base moved,
- * 6 no UI proof for the rebased tip, 7 a new file over the size limit that the brief does not name, 8 the upstream holds commits the base lacks, 9 the branch is not at the given `--tip`. */
+ * 7 a new file over the size limit that the brief does not name, 8 the upstream holds commits the base lacks, 9 the branch is not at the given `--tip` (6, the removed UI proof, is unused). */
 export const landExitCode = ({ status, findings }) => (status === 'landed' ? (findings.length > 0 ? 1 : 0) : LAND_EXIT[status]);
 
 /** The upstream lines of a landing: the WARN of a fetch that did not happen, and the published count (never amend, rebase or prune those). */
@@ -52,16 +52,6 @@ function upstreamText(upstream) {
   if (!upstream?.upstream) return [];
   const warn = upstream.warn ? [`WARN ${upstream.warn}; compared with the last fetched ${upstream.upstream}`] : [];
   return [...warn, `published ${upstream.published} base commit(s) are on ${upstream.upstream} (${upstream.unpublished} not pushed): fixes go on top, never amend or rebase them (C37)`];
-}
-
-/**
- * The refusal of a UI check plan that is not proved: a planned check (`uiDepth`) names its plan; a visual or pixel plan, which prints
- * today's pixel-qa check, keeps today's line word for word (F5).
- */
-function uiProofText({ tip, why, uiDepth }) {
-  const short = tip.slice(0, 8);
-  if (typeof uiDepth !== 'string') return `ui-proof: the UI files changed and ${short} has no pixel-qa PASS: ${why} (run pixel-qa on the rebased tip, then land again)`;
-  return `ui-proof: the ui check plan (${uiDepth}) of ${short} is not proved: ${why} (ui-proof plan --base <base> --tip ${short} --request <brief> shows what it needs; prove it on the rebased tip, then land again)`;
 }
 
 /**
@@ -74,9 +64,6 @@ function detachText({ folder, kept, why, old } = {}, tip) {
   return typeof why === 'string' ? [`lane folder detach skipped: ${why}`] : [];
 }
 
-/** The lines of a proved check plan: `ui plan <depth>: proved`, then its `follow-up:` lines. */
-const planText = (uiPlan) => (uiPlan ? [`ui plan ${uiPlan.depth}: proved`, ...uiPlan.followUps] : []);
-
 /** `land` result as text (`tip` and `patches-changed` for a rebase; else what happened, what was removed, `check: clean` or the findings) or as JSON. */
 export function formatLand(result, json) {
   if (json) return JSON.stringify(result, null, 2);
@@ -86,11 +73,10 @@ export function formatLand(result, json) {
   if (status === 'tip-moved') return `tip-moved: ${why}: the lane changed since the tip was read: land again with its new tip (nothing was touched)`;
   if (status === 'rebased') return `tip ${tip}\npatches-changed ${patchesChanged}`;
   if (status === 'conflict') return [`conflict: the rebase hit conflicts and was aborted, the lane is unchanged`, ...files.map((file) => `conflict ${file}`)].join('\n');
-  if (status === 'ui-proof') return uiProofText(result);
   if (status === 'new-file-size') return [`new-file-size: the lane adds files over the size limit that its brief does not name: ${why}`, ...files.map((file) => `big ${file}`)].join('\n');
   if (status === 'base-moved') return `base-moved: ${why ?? 'the base moved during the landing'}: land again with --tip ${tip} (the lane stays rebased, nothing landed)`;
   const outcome = findings.length === 0 ? ['check: clean'] : findings.map(line);
   const refused = cleanupRefused === null ? [] : [`cleanup skipped: ${cleanupRefused}`];
   const detached = detachText(result.detached, tip);
-  return [`landed ${tip}`, ...(from ? [`from ${from}`] : []), ...planText(result.uiPlan), ...upstreamLines, ...detached, ...removed.map((entry) => `removed ${entry}`), ...refused, ...outcome].join('\n');
+  return [`landed ${tip}`, ...(from ? [`from ${from}`] : []), ...upstreamLines, ...detached, ...removed.map((entry) => `removed ${entry}`), ...refused, ...outcome].join('\n');
 }
