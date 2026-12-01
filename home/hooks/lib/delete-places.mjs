@@ -1,9 +1,12 @@
 // Judges one resolved delete target for delete-commands.mjs (the delete-guard hook, ADR 0054): a target is refused when it is a
 // protected place (delete-targets.cjs, plus the home rules for a session HOME that is not the real home), a name that neither this
 // command nor the environment sets (an export from an earlier Bash call is gone), or a recursive target the guard cannot place.
+// Without -r, and for mv, a top-level home entry or a ~/.claude entry is refused only when its path came through `~`, a `$`
+// reference or substitution, a glob or a cd that did (ADR 0054 item 6); a written-out path is allowed.
 // Exports: targetReason(target, ctx) -> refusal text | null, sessionHomesOf(env), firstFound(items, judge).
 // Invariants: the only fs calls are lstat, realpath and folder listings (MAX_NAMES names per word), so judging is bounded. No error
-//   is caught to hide it: it reaches the hook, which fails closed on delete words. Imports delete-values.mjs, never the reverse.
+//   is caught to hide it: it reaches the hook, which allows the call (ADR 0054 item 4). Imports delete-values.mjs, never the
+//   reverse.
 import { lstatSync, opendirSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import deleteTargets from './delete-targets.cjs';
@@ -23,6 +26,12 @@ const ANY_RUN = Symbol('any run of characters');
 const MATCH_ALL = /^[.?]?[*\uE000]+$/; // `*`, `?*`, `.*`, an unknown tail
 const HINT = ' A HOME or TMPDIR exported in an earlier Bash call is gone: each call starts a new shell.'
   + ' Set it in this same command, or delete your scratch folder by its full path.';
+// delete-targets.cjs's texts for the two places a written-out path may reach without -r or with mv (not exported there)
+const HOME_ENTRY = 'a top-level entry of your home folder';
+const CLAUDE_ENTRY = 'an entry of your Claude folder (~/.claude)';
+const ENTRY_REASONS = new Set([HOME_ENTRY, CLAUDE_ENTRY]);
+const SUBSTITUTION = '$(..)';
+const GLOB = 'a glob';
 const DETAILS = {
   path: ({ path, what }) => ` -> ${path}: ${what}.`,
   match: ({ path, what }) => `: it matches ${path}, ${what}.`,
@@ -31,6 +40,7 @@ const DETAILS = {
   lost: ({ name }) => `: $${name} is not set in this command or the environment, so it expands to nothing. An export from an`
     + ' earlier Bash call is gone: each call starts a new shell. Set it in this same command, or write the full path.',
 };
+const THROUGH = ({ through, path }) => ` It came through ${through}; if you mean this file, write its full path, e.g. ${path}.`;
 
 /** The first non-null result of `judge` over `items`, in order; later items are not judged. */
 export function firstFound(items, judge) {
@@ -174,11 +184,24 @@ function patternReason({ base, segments, kind }, target, budget, ctx) {
 
 function refusal(target, found) {
   const hint = target.value.homeVar && found.kind !== 'lost' ? HINT : '';
-  const reason = `delete guard: refused ${target.op} of ${target.word.slice(0, MAX_WORD)}${DETAILS[found.kind](found)}${hint}`;
+  const via = found.through === undefined ? '' : THROUGH(found);
+  const word = target.word.slice(0, MAX_WORD);
+  const reason = `delete guard: refused ${target.op} of ${word}${DETAILS[found.kind](found)}${via}${hint}`;
   return reason.slice(0, MAX_REASON);
 }
 
-/** The refusal for one resolved target of a delete, or null when it is free. */
+/** What a path came through when it is not written out in full (`~`, `$NAME`, `$(..)`, a glob, `cd ~`), else null. */
+function indirectionOf(value, text, ctx) {
+  if (value.through !== null) return value.through;
+  if (text.includes(UNKNOWN)) return SUBSTITUTION;
+  if (value.glob) return GLOB;
+  return isAbsolute(text) ? null : ctx.cwdThrough;
+}
+
+/**
+ * The refusal for one resolved target of a delete, or null when it is free. Without -r, and for mv, a top-level home entry or a
+ * ~/.claude entry is refused only when its path is not written out in full (ADR 0054 item 6).
+ */
 export function targetReason(target, ctx) {
   const { value } = target;
   if (value.lost !== null) return refusal(target, { kind: 'lost', name: value.lost });
@@ -190,5 +213,8 @@ export function targetReason(target, ctx) {
   const segments = text.slice(root.length).split('/').filter(Boolean);
   const place = { ...target, trailingSlash: text.endsWith('/') };
   const found = patternReason({ base, segments, kind: 'path' }, place, { names: MAX_NAMES }, ctx);
-  return found === null ? null : refusal(target, found);
+  if (found === null) return null;
+  if (!ENTRY_REASONS.has(found.what) || (target.recursive && target.op !== 'mv')) return refusal(target, found);
+  const through = indirectionOf(value, text, ctx);
+  return through === null ? null : refusal(target, { ...found, through });
 }

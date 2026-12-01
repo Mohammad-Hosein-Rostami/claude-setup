@@ -2,19 +2,25 @@
 // timeout and the other wrappers and inside `sh -c` and eval, are resolved to their real targets and refused when a target is a
 // protected place (delete-targets.cjs, plus the home rules for a session HOME that is not the real home), a name that neither this
 // command nor the environment sets (an export from an earlier Bash call is gone), or a recursive target the guard cannot place.
-// Exports: judgeCommand(command, { cwd, env, depth }) -> { reason } | null.
+// Exports: judgeCommand(command, { cwd, env, depth }) -> { reason } | null; mayDelete(text) -> boolean (the hook's prefilter).
 // Words are resolved by delete-values.mjs and each resolved target judged by delete-places.mjs; this file walks the commands.
-// cwd follows cd, pushd and popd; a cd inside ( ) or { } leaves it unknown.
+// cwd follows cd, pushd and popd; a cd inside ( ) or { } leaves it unknown. A cwd reached through `~` or a `$` keeps that origin
+// (cwdThrough) until a cd to an absolute written-out path.
 // Invariants: the command is model text: lexed by shell-lexer.mjs, never evaluated or run. No error is caught to hide it: it
-//   reaches the hook, which fails closed on delete words; nesting deeper than MAX_DEPTH throws for the same reason.
+//   reaches the hook, which allows the call (ADR 0054 item 4). A text nested deeper than MAX_DEPTH is not parsed, so the walk
+//   stays bounded: when it may delete it counts as one recursive delete of an unknown target, else it is free.
 import { isAbsolute, resolve } from 'node:path';
 import { firstFound, sessionHomesOf, targetReason } from './delete-places.mjs';
-import { EMPTY, FRESH, MAX_VALUES, UNKNOWN, UNKNOWN_VALUE, joinValues, prepare, resolveWord, tildeValues,
+import { EMPTY, FRESH, MAX_VALUES, UNKNOWN, UNKNOWN_VALUE, joinValues, matchingEnd, prepare, resolveWord, tildeValues,
   wordValues } from './delete-values.mjs';
 import { lexShell } from './shell-lexer.mjs';
 import { DECLARERS, MKTEMP_WORD, basenameOf, unquote, withoutRedirects } from './shell-words.mjs';
 
-const MAX_DEPTH = 3; // sh -c, eval and $(..) bodies judged inside each other; deeper throws, so the hook fails closed
+const MAX_DEPTH = 3; // sh -c, eval and $(..) bodies judged inside each other; a deeper text is not parsed (judgeText)
+const NESTED_OP = 'a nested delete'; // the op a refusal names for a text nested deeper than MAX_DEPTH
+// a word that may start a delete the guard reads (now or later); a command without one is allowed at once
+const MAY_DELETE = /\b(rm|unlink|mv|find|rsync|clean|xargs|eval|trap|ssh|source|sh|bash|zsh|dash)\b|(^|[;&|(\s])\.\s|\.(sh|bash|zsh)\b/;
+const QUOTING = /["'\\]/g;
 const UNKNOWN_TEXT = '$RANDOM'; // an unknown part, written back into the text a nested shell reads
 const DELETERS = new Set(['rm', 'unlink', 'mv']);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
@@ -32,6 +38,16 @@ const WRAPPERS = new Map([
 const NAME = /^[A-Za-z_]\w*$/;
 const ASSIGNMENT = /^([A-Za-z_]\w*)(\+?)=/;
 const commandName = (raw) => basenameOf(unquote(raw ?? ''));
+
+/**
+ * The prefilter: whether a text may hold a delete the guard reads. It is tested as written and again with quotes and
+ * backslashes stripped, so `"r"m` and `r\m` count (ADR 0054 item 5).
+ * @param {string} text a command, or a text nested in one
+ * @returns {boolean} false when the text can hold no delete, so it needs no parsing
+ */
+export function mayDelete(text) {
+  return MAY_DELETE.test(text) || MAY_DELETE.test(text.replace(QUOTING, ''));
+}
 
 /** rm and unlink: targets are the words that are not flags, and every word after `--`; recursive with -r, -R or --recursive. */
 function removeTargets(args) {
@@ -136,7 +152,11 @@ function moveCwd(name, args, ctx) {
   const isUnknown = name === 'popd' || (word === undefined ? name === 'pushd' : /^[-+]/.test(unquote(word)));
   const values = isUnknown ? [UNKNOWN_VALUE] : word === undefined ? tildeValues('', ctx) : wordValues(word, ctx);
   const [value] = values;
-  ctx.cwd = values.length === 1 && value.lost === null && !value.glob ? placeOf(value.text, ctx.cwd) : null;
+  const isPlaced = values.length === 1 && value.lost === null && !value.glob;
+  ctx.cwd = isPlaced ? placeOf(value.text, ctx.cwd) : null;
+  // a relative cd keeps the origin of the cwd it starts from (ADR 0054 item 6)
+  if (isPlaced && value.through !== null) ctx.cwdThrough = `cd ${value.through}`;
+  else if (isPlaced && isAbsolute(value.text)) ctx.cwdThrough = null;
   if (ctx.groups.length > 0) ctx.groups[ctx.groups.length - 1] = true;
 }
 
@@ -205,10 +225,42 @@ function judgeSegment(seg, ctx) {
   return null;
 }
 
-/** Judges each command of a text in order; `$(..)` bodies inside double quotes run in a copy of the context. */
+/**
+ * Puts back the whole `$(..)` that the lexer splits off a word (it keeps only the `$`), so a reason names the word as written
+ * (`$(ls -d build*)`); the word resolves to the same unknown part. The lexer keeps each word as written, a segment's words in
+ * order and the segments in the order they start, so each word is looked up in `text` after the one before it.
+ */
+function restoreSubstitutions(text, segs) {
+  let segStart = 0;
+  for (const seg of segs) {
+    let at = segStart;
+    for (const [index, word] of seg.entries()) {
+      at = text.indexOf(word, at);
+      if (at === -1) break;
+      if (index === 0) segStart = at + 1;
+      let end = at + word.length;
+      if (word.endsWith('$') && text[end] === '(' && text[end - 2] !== '\\') {
+        end = matchingEnd(text, end, '(', ')');
+        seg[index] = text.slice(at, end);
+      }
+      at = end;
+    }
+  }
+}
+
+/**
+ * Judges each command of a text in order; `$(..)` bodies inside double quotes run in a copy of the context. A text nested
+ * deeper than MAX_DEPTH is not parsed: when it may delete it counts as one recursive delete of an unknown target (ADR 0054
+ * item 4).
+ */
 function judgeText(command, ctx) {
-  if (ctx.depth > MAX_DEPTH) throw new Error(`shell nesting deeper than ${MAX_DEPTH}`);
-  const { rawSegs, nested } = lexShell(prepare(command));
+  if (ctx.depth > MAX_DEPTH) {
+    const unknownDelete = { op: NESTED_OP, word: command, value: UNKNOWN_VALUE, recursive: true };
+    return mayDelete(command) ? targetReason(unknownDelete, ctx) : null;
+  }
+  const text = prepare(command);
+  const { rawSegs, nested } = lexShell(text);
+  restoreSubstitutions(text, rawSegs);
   const subshell = () => ({ ...ctx, depth: ctx.depth + 1, vars: new Map(ctx.vars), groups: [] });
   return firstFound(nested, (body) => judgeText(body, subshell())) ?? firstFound(rawSegs, (seg) => judgeSegment(seg, ctx));
 }
@@ -219,11 +271,12 @@ function judgeText(command, ctx) {
  * @param {{ cwd: unknown, env: Record<string, string | undefined>, depth?: number }} options cwd from the hook input (unknown
  *   unless an absolute path), env the hook's environment (process.env), depth the nesting already judged
  * @returns {{ reason: string } | null} a `delete guard:` reason when a delete must be refused, else null
- * @throws {Error} when the text nests deeper than MAX_DEPTH, or a file-system read fails in an unexpected way
+ * @throws {Error} when a file-system read fails in an unexpected way (the hook then allows the call)
  */
 export function judgeCommand(command, { cwd, env, depth = 0 }) {
   const ctx = {
     cwd: typeof cwd === 'string' && isAbsolute(cwd) ? cwd : null,
+    cwdThrough: null,
     env,
     depth,
     vars: new Map(),

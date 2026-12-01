@@ -1,10 +1,10 @@
 // Resolves one raw shell word to the values it can have, for delete-commands.mjs (the delete-guard hook, ADR 0054).
-// Exports: wordValues(raw, ctx) -> values, resolveWord, tildeValues, joinValues, prepare; the markers UNKNOWN and FRESH; the shared
-//   constants EMPTY, UNKNOWN_VALUE, MAX_VALUES and GLOB_CHAR.
+// Exports: wordValues(raw, ctx) -> values, resolveWord, tildeValues, joinValues, prepare, matchingEnd; the markers UNKNOWN and
+//   FRESH; the shared constants EMPTY, UNKNOWN_VALUE, MAX_VALUES and GLOB_CHAR.
 // Values: literal words; assignments earlier in the command (`X=`, export/local/declare/readonly/typeset, `for x in`; read and
 // mapfile names are unknown); `$(mktemp ..)` is FRESH (free); `$(pwd)` the cwd; `$(git rev-parse --show-toplevel)` the nearest
 // folder with .git; `${X:-word}`; `${X:?}` stops the shell when X is unset (free); `~` and `$HOME` from env unless the command
-// sets HOME; other substitutions are an unknown tail.
+// sets HOME; other substitutions are an unknown tail. A value reached through `~` or a `$` reference names it in `through`.
 // Invariants: the command is model text: lexed by shell-lexer.mjs, never evaluated or run. The only fs call is existsSync (the
 //   .git lookup). This file imports no other delete-*.mjs file.
 import { existsSync } from 'node:fs';
@@ -37,10 +37,14 @@ const PWD_SUBSTITUTION = /\$\(\s*pwd\s*\)/g;
 // mktemp always makes a new unique path, wherever its template points, so every `$(mktemp ..)` is FRESH
 const MKTEMP_SUBSTITUTION = /\$\(\s*mktemp\b[^)]*\)/g;
 
-/** A resolved word: its text (with UNKNOWN and FRESH marks), whether it globs, the unset name it used, whether it used env HOME. */
-export const EMPTY = Object.freeze({ text: '', glob: false, lost: null, homeVar: false });
+/**
+ * A resolved word: its text (with UNKNOWN and FRESH marks), whether it globs, the unset name it used, whether it used env HOME,
+ * and the first `~` or `$NAME` it came through (null when written out), for the written-out rule of ADR 0054 item 6.
+ */
+export const EMPTY = Object.freeze({ text: '', glob: false, lost: null, homeVar: false, through: null });
 const literal = (text) => ({ ...EMPTY, text });
 export const UNKNOWN_VALUE = literal(UNKNOWN);
+const cameThrough = (values, through) => values.map((value) => ({ ...value, through }));
 
 export const prepare = (command) =>
   command
@@ -57,12 +61,13 @@ export function joinValues(results, values, quoted) {
       glob: result.glob || value.glob || (!quoted && GLOB_CHAR.test(value.text)),
       lost: result.lost ?? value.lost,
       homeVar: result.homeVar || value.homeVar,
+      through: result.through ?? value.through,
     })));
   return joined.length > MAX_VALUES ? [UNKNOWN_VALUE] : joined;
 }
 
 /** The index after the `close` matching the `open` at `from`, past escapes and single-quoted text; the end when there is none. */
-function matchingEnd(raw, from, open, close) {
+export function matchingEnd(raw, from, open, close) {
   let depth = 0;
   for (let i = from; i < raw.length; i++) {
     if (raw[i] === '\\') i++;
@@ -157,18 +162,19 @@ function referenceValues(ref, ctx) {
   if (match === null) return [UNKNOWN_VALUE];
   const [, name, operator, word] = match;
   const values = lookup(name, ctx);
-  if (operator === undefined) return values ?? [{ ...EMPTY, text: `$${name}`, lost: name }];
+  const through = `$${name}`; // the outermost name: `$F` for an F that holds `~/x`
+  if (operator === undefined) return values === null ? [{ ...EMPTY, text: `$${name}`, lost: name }] : cameThrough(values, through);
   const isUnset = values === null || (operator.startsWith(':') && values.every((value) => value.text === ''));
-  if (!isUnset) return values;
-  return operator.endsWith('?') ? [literal(FRESH)] : resolveWord(word, ctx);
+  if (!isUnset) return cameThrough(values, through);
+  return operator.endsWith('?') ? [literal(FRESH)] : cameThrough(resolveWord(word, ctx), through);
 }
 
 /** `~` is HOME (the command's, else env, else the account's); `~user` is unknown. */
 export function tildeValues(user, ctx) {
   if (user !== '') return [UNKNOWN_VALUE];
-  if (ctx.vars.has('HOME')) return ctx.vars.get('HOME');
+  if (ctx.vars.has('HOME')) return cameThrough(ctx.vars.get('HOME'), '~');
   const home = typeof ctx.env.HOME === 'string' ? ctx.env.HOME : realHome();
-  return [home === null ? UNKNOWN_VALUE : { ...literal(home), homeVar: true }];
+  return [home === null ? UNKNOWN_VALUE : { ...literal(home), homeVar: true, through: '~' }];
 }
 
 /** The values one brace-free raw word resolves to (more than one through a `for` name). */
