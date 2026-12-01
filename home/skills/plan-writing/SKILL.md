@@ -27,9 +27,9 @@ them. An existing test that pins a rule a piece changes is in that piece (Stale 
 running it (the Pieces section tells dev so).
 
 `### <id>: <outcome> (feature <f>; after <ids>)`, then:
-- Files: every file it changes, new ones marked `(new)`, with its partner tests (each test that pins its old rules, text, counts or
-  caps, found by the file's path, by the name the tests read it by and by each old phrase it edits or removes) and the docs,
-  comments and help text it makes stale.
+- Files: every file it changes, new ones marked `(new)`, with its partner tests (each test that pins its old rules, text,
+  counts or caps, found by the file's path, by the name the tests read it by and by each old phrase it edits or removes)
+  and the docs, comments and help text it makes stale.
 - Rule: one `old -> new` line per behaviour it changes (output, exit code, default, flag, refusal, format); `none` if none.
 - Changes: one line per file; exact names, signatures (no bodies unless the spec fixes the algorithm), values and user-facing
   text, so a builder can do only one reasonable thing; never `TBD`, `as needed`, `handle errors`, `similar to` or `etc.`.

@@ -24,9 +24,9 @@ new rounds:
   as the answer. Other jobs go on meanwhile.
 - `verdict: aligned`: start the work from its file. dev: each part in the brief's `parts:` starts its own dev, in order
   (parts that share no file may run at once): `board start --fix <part> --files <the part's files> --spec '<the part's
-  goal>; aligned: <its brief:>'`. `--files` gets the part's
-  whole `files:` list as the brief gives it, its partner tests (the tests that pin text the part changes) included; the
-  boss never adds or drops a file. A tess or max brief carries the Decisions block, and max's `spec:` names the file.
+  goal>; aligned: <its brief:>'`. `--files` gets the part's whole `files:` list as the brief gives it, its partner tests
+  (the tests that pin text the part changes) included; the boss never adds or drops a file. A tess or max brief carries
+  the Decisions block, and max's `spec:` names the file.
   `verdict: waiting`: hold that job and ask its questions again in your next message to the owner.
 - Later questions only for facts that could not be known at the start. A plan from lex ends with its `questions:` block:
   ask them before any work starts.
