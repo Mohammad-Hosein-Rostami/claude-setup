@@ -20,8 +20,7 @@
 //   script, the sync record and whether a sync runs (sync-record.mjs); the last agent-tree sync record (agent-tree README), read
 //   only. When the board could not be read whole (`agentsProblem`, refresh.mjs tickBoard), no lane is ready and tick-do.mjs
 //   prints only sync lines. Nothing comes from an agent's words.
-// Invariants: writes only the remembered plans list (an add or a forget; under its lock; a forget that removed a plan also appends
-//   one `job` event to the trust log), with `--mark-tess` the job's
+// Invariants: writes only the remembered plans list (an add or a forget; under its lock), with `--mark-tess` the job's
 //   marks file (under its lock), and openRepo's one-time mark of the checked-out base (git config `branch.<base>.cs-base`,
 //   repo.mjs), and nothing else. Every branch name, path and agent name is printed through clean-text.mjs cleanText, so no
 //   control character reaches the terminal. `next:` only suggests: the boss decides. A remembered plan that
@@ -48,9 +47,7 @@ import { clean, isMainAgent, short, tickLines } from './tick-lines.mjs';
 import { readMarks, writeMark } from './tick-marks.mjs';
 import { queuesOf, straysOf } from './tick-queue.mjs';
 import { testBranches } from './tick-tests.mjs';
-import { appendTrust } from './trust-log.mjs';
 import { trustedRepos } from './trusted-repos.mjs';
-import { jobEvent } from './trust-view.mjs';
 
 export const TICK_USAGE = 'usage: board.mjs tick --repo <abs main checkout> [--plan <abs pieces.json>]... [--session <id>] [--json]\n'
   + '       board.mjs tick --repo <abs> --plan <abs> --mark-tess <feature> --sha <40-hex>\n'
@@ -256,11 +253,7 @@ export function runTick(args, loadBoard) {
     const options = parseTickArgs(args);
     const repo = openRepo(options.repo, null);
     if (options.forgetPlan !== null) {
-      const event = jobEvent(options.forgetPlan, repo); // read before the plan leaves the list
       const isForgotten = forgetPlan(repo.dir, options.forgetPlan);
-      if (isForgotten && !appendTrust(repo.dir, event)) {
-        console.error(`board tick: trust record not written for the forget of ${clean(options.forgetPlan)}; the forget stands`);
-      }
       console.log(isForgotten ? `forgot ${clean(options.forgetPlan)}` : `${clean(options.forgetPlan)} was not remembered`);
       return EXIT.shown;
     }

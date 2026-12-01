@@ -1,10 +1,10 @@
-// Purpose: `board done --tests` (plan strong-checks stc-9): appends tess's tests-first result for a piece, `ready` on its `test/*`
-//   branch or `none` with why, as a `tests` event to the trust log, for a piece of a remembered plan. `board done --tess --tests`
-//   uses parseTestBranches and addFeatureLinks to record the branches tess made for a feature.
-// Exports: TEST_BRANCH, DONE_TESTS_EXIT, testBranchProblem, parseTestBranches, addFeatureLinks,
+// Purpose: `board done --tests` (plan strong-checks stc-9): checks tess's tests-first result for a piece, `ready` on its `test/*`
+//   branch or `none` with why, for a piece of a remembered plan, and prints it. `board done --tess --tests` uses parseTestBranches
+//   to check the branches tess made for a feature.
+// Exports: TEST_BRANCH, DONE_TESTS_EXIT, testBranchProblem, parseTestBranches,
 //   runDoneTests(args, { flagValue, usage, doneFailure, rememberedPlan }) -> Promise<exit code>.
 // Invariants:
-// - It writes one trust line or nothing: a refusal (exit 1) or a usage error (exit 2) writes nothing.
+// - It writes nothing: a refusal is exit 1, a usage error exit 2.
 // - A remembered-plan read that fails goes to doneFailure (exit 2), nothing written: it fails closed.
 import { isAbsolute } from 'node:path';
 import { UsageError } from '../../git-tidy/lib/git.mjs';
@@ -12,7 +12,7 @@ import { checkBranchName } from '../../git-tidy/lib/lane-pool.mjs';
 import { openRepo } from '../../git-tidy/lib/repo.mjs';
 import { cleanText } from './clean-text.mjs';
 import { isName, isPrintableLine } from './tick-plan.mjs';
-import { TEST_VERDICTS, appendTrust } from './trust-log.mjs';
+import { TEST_VERDICTS } from './trust-log.mjs';
 
 // plan strong-checks Decision 23: git's check-ref-format --branch accepts `test/;rm`, so this pattern comes before it
 export const TEST_BRANCH = /^test\/[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
@@ -62,16 +62,6 @@ export function parseTestBranches(repo, text) {
   return branches;
 }
 
-/**
- * Appends one `ready` `tests` event of a feature per branch, in order.
- * @param {object} repo the opened repository
- * @param {{ job: string, feature: string, branches: string[] }} link the checked job, feature and parseTestBranches's branches
- * @returns {boolean} false at the first append that fails (later branches are not tried), else true
- */
-export function addFeatureLinks(repo, { job, feature, branches }) {
-  return branches.every((branch) => appendTrust(repo.dir, { kind: 'tests', job, piece: null, feature, branch, verdict: 'ready' }));
-}
-
 /** The first problem with the arguments of `done --tests`, or null; `flags` are the values read by flagValue. */
 function testsDoneProblem(args, flags) {
   const { repoDir, job, piece, branch, verdict, why } = flags;
@@ -95,12 +85,12 @@ function refusalOf(repo, plan, { job, piece, branch }) {
 }
 
 /**
- * The `done --tests` command: appends a `tests` event, tess's tests-first result for a piece, to the repository's trust log and
+ * The `done --tests` command: checks tess's tests-first result for a piece and
  * prints `done: tests of <piece>: ready on <branch>` or `done: tests of <piece>: none (<why>)`. It never throws.
  * @param {string[]} args the arguments after `done`
  * @param {{ flagValue: Function, usage: string, doneFailure: Function, rememberedPlan: Function }} board board.mjs's flag reader,
  *   usage text, failure printer and remembered-plan reader
- * @returns {Promise<number>} DONE_TESTS_EXIT: recorded, refused (nothing written), or usage (nothing written)
+ * @returns {Promise<number>} DONE_TESTS_EXIT: recorded, refused, or usage
  */
 export async function runDoneTests(args, { flagValue, usage, doneFailure, rememberedPlan }) {
   const [repoDir, job, piece, branch, verdict, why] = FLAGS.map((name) => flagValue(args, name));
@@ -111,11 +101,6 @@ export async function runDoneTests(args, { flagValue, usage, doneFailure, rememb
     const refusal = refusalOf(repo, await rememberedPlan(repo, job), { job, piece, branch });
     if (refusal !== null) {
       console.error(`done refused: ${cleanText(refusal, PLAIN_LOOK)}`);
-      return DONE_TESTS_EXIT.refused;
-    }
-    const event = { kind: 'tests', job, piece, feature: null, branch: branch ?? null, verdict, ...(why === undefined ? {} : { why }) };
-    if (!appendTrust(repo.dir, event)) {
-      console.error(`done refused: the test link of ${piece} was not written (the trust log cannot be made or written)`);
       return DONE_TESTS_EXIT.refused;
     }
     console.log(`done: tests of ${piece}: ${verdict === 'ready' ? `ready on ${branch}` : `none (${cleanText(why, PLAIN_LOOK)})`}`);
